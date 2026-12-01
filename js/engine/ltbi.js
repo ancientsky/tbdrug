@@ -1,0 +1,435 @@
+// 潛伏結核感染（LTBI）：檢驗選擇、處方資格與劑量、中斷接續、處方轉換（第十章、表 8-4、第九章 9.6）
+import { DRUGS } from './drugs.js';
+import { calcDose, pickDose, tabletsFor } from './dosing.js';
+import { normalizePatient, failure, fire, alert, cite, round1, roundToStep, isNum, isIsoDate, addDays, diffDays } from './util.js';
+
+const C10 = (ref) => cite('第十章', ref);
+
+/** 表 10-5：處方、劑次與完治期限 */
+export const LTBI_REGIMENS = Object.freeze({
+  '3HP': { id: '3HP', name: '3HP（每週 1 次 INH + rifapentine，共 12 次）', months: 3, frequency: 'weekly', intervalDays: 7, doses: 12, deadlineDays: 120, dot: 'required', short: true, drugs: ['INH', 'RPT'] },
+  '1HP': { id: '1HP', name: '1HP（每日 1 次 INH + rifapentine，共 28 次）', months: 1, frequency: 'daily', intervalDays: 1, doses: 28, deadlineDays: 40, dot: 'required', short: true, drugs: ['INH', 'RPT'] },
+  '3HR': { id: '3HR', name: '3HR（每日 1 次 INH + RMP，共 90 次）', months: 3, frequency: 'daily', intervalDays: 1, doses: 90, deadlineDays: 120, dot: 'required', short: true, drugs: ['INH', 'RMP'] },
+  '4R': { id: '4R', name: '4R（每日 1 次 RMP，共 120 次）', months: 4, frequency: 'daily', intervalDays: 1, doses: 120, deadlineDays: 160, dot: 'required', short: true, drugs: ['RMP'] },
+  '6H': { id: '6H', name: '6H（每日 1 次 INH，共 180 次）', months: 6, frequency: 'daily', intervalDays: 1, doses: 180, deadlineDays: 240, dot: 'encouraged', short: false, drugs: ['INH'] },
+  '9H': { id: '9H', name: '9H（每日 1 次 INH，共 270 次）', months: 9, frequency: 'daily', intervalDays: 1, doses: 270, deadlineDays: 365, dot: 'encouraged', short: false, drugs: ['INH'] },
+  '6FQ': { id: '6FQ', name: '6FQ（每日 1 次 LFX 或 MFX，共 180 次）', months: 6, frequency: 'daily', intervalDays: 1, doses: 180, deadlineDays: 240, dot: 'required', short: false, drugs: ['FQ'], tmtcOnly: true },
+  '9FQ': { id: '9FQ', name: '9FQ（每日 1 次 LFX 或 MFX，共 270 次）', months: 9, frequency: 'daily', intervalDays: 1, doses: 270, deadlineDays: 365, dot: 'required', short: false, drugs: ['FQ'], tmtcOnly: true },
+});
+export const INDEX_DST = Object.freeze({
+  susceptible: '全敏感', unknown: '未知/尚無藥敏', inh_r: '單一 INH 抗藥', rmp_r: '單一 RMP 抗藥', mdr: 'MDR-TB（FQ 敏感）', mdr_fq_r: 'MDR-TB 且 FQ 抗藥',
+});
+
+/* ---------------- 檢驗 ---------------- */
+/** 依年齡選擇 LTBI 檢驗工具（10.4.2） */
+export function ltbiTestSelection(input) {
+  const trace = [];
+  const age = input && isNum(input.ageYears) ? input.ageYears : isNum(input && input.ageMonths) ? input.ageMonths / 12 : null;
+  if (age == null || age < 0 || age > 120) return failure([{ field: 'ageYears', code: 'INVALID_INPUT', message: '請輸入年齡' }]);
+  let test, detail;
+  if (age < 2) { test = 'TST'; detail = '未滿 2 歲以結核菌素皮膚測驗（TST）檢驗。'; fire(trace, 'LTBI-TEST-TST-LT2', { ageYears: round1(age) }, 'TST'); }
+  else if (age < 5) { test = 'IGRA'; detail = '2 歲（含）以上以 IGRA 檢驗；2 歲至未滿 5 歲倘無法執行 IGRA，得使用 TST。'; fire(trace, 'LTBI-TEST-2TO5', { ageYears: round1(age) }, 'IGRA（無法執行時得用 TST）'); }
+  else { test = 'IGRA'; detail = '2 歲（含）以上以抽血 IGRA 方式檢驗。'; fire(trace, 'LTBI-TEST-IGRA', { ageYears: round1(age) }, 'IGRA'); }
+  const alerts = [];
+  if (age < 5) {
+    fire(trace, 'LTBI-WINDOW-LT5', { ageYears: round1(age) }, '未滿 5 歲接觸者：儘速檢驗並先給予預防性治療；陰性者終止有效暴露滿 8 週再驗');
+    alerts.push(alert('warning', 'WINDOW_PROPHYLAXIS', '未滿 5 歲接觸者：先給予預防性治療', '未滿 5 歲幼童接觸者發病風險高，應儘速執行 LTBI 檢驗並先給予預防性治療（window prophylaxis）；檢驗陰性者俟與指標個案終止有效暴露滿 8 週後再次檢驗，依結果決定是否完成治療。', C10('10.2.4')));
+  } else {
+    alerts.push(alert('info', 'TEST_TIMING', '檢驗時機', '5 歲以上接觸者與指標個案終止有效暴露滿 8 週後，再進行 LTBI 診斷及治療評估；第 1 個月內先完成胸部 X 光以排除活動性結核病。', C10('10.2.2、表 10-2')));
+  }
+  return { ok: true, test, alternative: age >= 2 && age < 5 ? 'TST' : null, detail, alerts, trace, cite: C10('10.4.2') };
+}
+
+/** TST 判讀（10.2.3；表 8-4 備註 2） */
+export function tstInterpret(input) {
+  const trace = [];
+  const i = input || {};
+  if (!isNum(i.indurationMm) || i.indurationMm < 0 || i.indurationMm > 100) return failure([{ field: 'indurationMm', code: 'INVALID_INPUT', message: '請輸入硬結橫徑（mm）' }]);
+  const low = !i.bcgVaccinated || !!i.hiv || !!i.immunosuppressed;
+  const cutoff = low ? 5 : 10;
+  fire(trace, low ? 'LTBI-TST-CUTOFF-5' : 'LTBI-TST-CUTOFF-10', { bcgVaccinated: !!i.bcgVaccinated, hiv: !!i.hiv, immunosuppressed: !!i.immunosuppressed, indurationMm: i.indurationMm }, `臨界值 ${cutoff} mm → ${i.indurationMm >= cutoff ? '陽性' : '陰性'}`);
+  return {
+    ok: true, cutoffMm: cutoff, positive: i.indurationMm >= cutoff,
+    detail: low ? '未接種過卡介苗者、愛滋感染者、接受 TNF-α 抑制劑或其他免疫抑制治療/免疫不全者，以 5 mm 為陽性臨界值。' : '接種過卡介苗者以 10 mm 為陽性判讀標準。',
+    notes: ['注射後 48–72 小時判讀，測量與前臂長徑垂直之硬結橫徑。', '陽性無法區分潛伏感染與活動性結核病；陰性亦不能排除結核病。', '第八章 8.3 另列兒童 TST 詳細判讀標準（含 ≥15 mm 一項），與第十章現行政策標準不同；本工具採第十章/表 8-4 之標準。'],
+    alerts: [], trace, cite: C10('10.2.3；表 8-4 備註 2'),
+  };
+}
+
+/** IGRA 判讀與 indeterminate 處置（10.2.3） */
+export function igraInterpret(input) {
+  const trace = [];
+  const i = input || {};
+  if (!['positive', 'negative', 'indeterminate'].includes(i.result)) return failure([{ field: 'result', code: 'INVALID_INPUT', message: 'IGRA 結果需為 positive / negative / indeterminate' }]);
+  const alerts = [];
+  let action, detail;
+  if (i.result === 'positive') {
+    fire(trace, 'LTBI-IGRA-POS', { result: i.result }, '排除活動性結核病後評估 LTBI 治療');
+    action = 'evaluate_treatment'; detail = 'IGRA 陽性：先以症狀、身體評估及最近 1 個月內胸部 X 光排除活動性結核病，再提供 LTBI 治療。';
+  } else if (i.result === 'negative') {
+    fire(trace, 'LTBI-IGRA-NEG', { result: i.result }, '不需 LTBI 治療；有症狀仍須排除結核病');
+    action = 'no_treatment'; detail = 'IGRA 陰性：不需 LTBI 治療；但出現疑似結核病症狀時，陰性結果不能排除結核病（免疫低下者可能偽陰性）。';
+  } else if (isNum(i.nil) && i.nil > 8) {
+    fire(trace, 'LTBI-IGRA-INDET-NIL', { nil: i.nil }, '多為人為操作不當：重新採檢');
+    action = 'repeat'; detail = 'Nil 值 >8 IU/mL（不論 TB 抗原及 mitogen 值）：通常為人為操作不當，建議重新採檢。';
+  } else if (isNum(i.nil) && isNum(i.mitogenMinusNil) && i.mitogenMinusNil < 0.5) {
+    fire(trace, 'LTBI-IGRA-INDET-MITOGEN', { nil: i.nil, mitogenMinusNil: i.mitogenMinusNil }, '可能免疫力不佳：排除發病後提供 LTBI 治療（有疑義可重新採檢）');
+    action = 'treat_after_exclusion'; detail = 'Nil ≤8 且 mitogen−nil <0.5：可能是個人免疫力不佳；考量接觸者發病風險高，建議合作醫師排除結核病發病後提供 LTBI 治療，如有疑義可重新採檢。';
+  } else {
+    fire(trace, 'LTBI-IGRA-INDET', { nil: i.nil ?? null, mitogenMinusNil: i.mitogenMinusNil ?? null }, '請確認 Nil 與 mitogen 數值；必要時重新採檢');
+    action = 'repeat'; detail = '無法判定：請確認 Nil 值及 mitogen−nil 值以判斷原因（操作問題或免疫力不足），必要時重新採檢。';
+  }
+  return { ok: true, result: i.result, action, detail, alerts, trace, cite: C10('10.2.3') };
+}
+
+/* ---------------- 劑量 ---------------- */
+function line(drug, name, doseMg, frequency, w, extra = {}) {
+  return { drug, name, doseMg, frequency, mgPerKg: round1(doseMg / w), tablets: null, notes: [], ...extra };
+}
+function inhDaily(p, trace) {
+  const w = p.weightKg;
+  if (p.isChild) {
+    const step = w < 10 ? 10 : w < 30 ? 25 : 50;
+    const pk = pickDose(w, 10, [7, 15], step, 300);
+    fire(trace, 'LTBI-DOSE-INH-DAILY', { weightKg: w, child: true }, `INH ${pk.doseMg} mg/日（兒童 10 mg/kg，最大 300 mg）`);
+    const l = line('INH', 'isoniazid', pk.doseMg, 'daily', w, { targetMgPerKg: 10, rangeMgPerKg: [7, 15], maxMg: 300 });
+    l.tablets = tabletsFor(pk.doseMg, [100], 'isoniazid');
+    return l;
+  }
+  const d = calcDose('INH', p);
+  fire(trace, 'LTBI-DOSE-INH-DAILY', { weightKg: w, child: false }, `INH ${d.doseMg} mg/日（成人 5 mg/kg，最大 300 mg）`);
+  return line('INH', 'isoniazid', d.doseMg, 'daily', w, { targetMgPerKg: 5, rangeMgPerKg: [4, 6], maxMg: 300, tablets: d.tablets });
+}
+function rmpDaily(p, trace) {
+  const d = calcDose('RMP', p);
+  fire(trace, 'LTBI-DOSE-RMP-DAILY', { weightKg: p.weightKg, child: p.isChild }, `RMP ${d.doseMg} mg/日（${p.isChild ? '兒童 15 mg/kg' : '成人 10 mg/kg'}，最大 600 mg）`);
+  return line('RMP', 'rifampicin', d.doseMg, 'daily', p.weightKg, { targetMgPerKg: d.targetMgPerKg, rangeMgPerKg: d.rangeMgPerKg, maxMg: 600, tablets: d.tablets, notes: d.notes });
+}
+/** 3HP rifapentine 體重分級；<10 kg 回傳 null */
+export function rpt3hpDose(w) {
+  if (w < 10) return null;
+  if (w <= 14.0) return 300;
+  if (w <= 25.0) return 450;
+  if (w <= 32.0) return 600;
+  if (w < 50) return 750;
+  return 900;
+}
+export function rpt1hpDose(w) { return w < 35 ? 300 : w < 45 ? 450 : 600; }
+export function inh3hpDose(w, ageYears) {
+  const perKg = ageYears >= 12 ? 15 : 25;
+  return { perKg, doseMg: Math.min(900, Math.max(50, roundToStep(perKg * w, 50))) };
+}
+
+function regimenDoses(id, p, trace) {
+  const w = p.weightKg;
+  const out = { drugs: [], fdc: null, alternatives: [] };
+  if (id === '3HP') {
+    const h = inh3hpDose(w, p.ageYears);
+    fire(trace, 'LTBI-DOSE-3HP-INH', { weightKg: w, ageYears: Math.floor(p.ageYears), mgPerKg: h.perKg }, `INH ${h.doseMg} mg 每週 1 次（計算至最近 50 mg，最大 900 mg）`);
+    const r = rpt3hpDose(w);
+    fire(trace, 'LTBI-DOSE-RPT-3HP', { weightKg: w }, `RPT ${r} mg 每週 1 次`);
+    const il = line('INH', 'isoniazid', h.doseMg, 'weekly', w, { targetMgPerKg: h.perKg, maxMg: 900 });
+    il.tablets = h.doseMg % 300 === 0 ? [{ strengthMg: 300, count: h.doseMg / 300, label: `isoniazid 300 mg × ${h.doseMg / 300} 顆` }] : tabletsFor(h.doseMg, [100], 'isoniazid') || [{ strengthMg: 100, count: h.doseMg / 100, label: `isoniazid 100 mg × ${h.doseMg / 100} 顆` }];
+    const rl = line('RPT', 'rifapentine', r, 'weekly', w, { maxMg: 900 });
+    rl.tablets = [{ strengthMg: 150, count: r / 150, label: `rifapentine 150 mg × ${r / 150} 顆` }];
+    out.drugs = [il, rl];
+    if (w >= 50) {
+      fire(trace, 'LTBI-DOSE-HP-FDC', { weightKg: w }, 'HP 複方每次 3 顆（INH 900 mg + RPT 900 mg）');
+      out.fdc = { product: 'HP-FDC', label: 'HP 複方（INH 300 mg / RPT 300 mg）', tablets: 3, note: '限體重 50 公斤（含）以上；固定每次 3 顆，不依體重或年齡調整，共 12 次；建議優先使用複方（每劑次少 6 顆藥）。' };
+    }
+  } else if (id === '1HP') {
+    const r = rpt1hpDose(w);
+    fire(trace, 'LTBI-DOSE-RPT-1HP', { weightKg: w }, `INH 300 mg + RPT ${r} mg 每日 1 次`);
+    const il = line('INH', 'isoniazid', 300, 'daily', w, { maxMg: 300 });
+    il.tablets = [{ strengthMg: 300, count: 1, label: 'isoniazid 300 mg × 1 顆' }];
+    const rl = line('RPT', 'rifapentine', r, 'daily', w, { maxMg: 600 });
+    rl.tablets = [{ strengthMg: 150, count: r / 150, label: `rifapentine 150 mg × ${r / 150} 顆` }];
+    out.drugs = [il, rl];
+    if (r === 600) out.fdc = { product: 'HP-FDC', label: 'HP 複方（INH 300 mg / RPT 300 mg）', tablets: null, note: '1HP 可使用單劑型或複方劑型；複方每顆含 INH 300 mg/RPT 300 mg，INH 每次固定 300 mg，請依公費藥規定搭配。' };
+  } else if (id === '3HR') {
+    out.drugs = [inhDaily(p, trace), rmpDaily(p, trace)];
+    out.alternatives.push('3HR 可依體重使用 INH + RMP 之二合一劑型（Rifinah）。');
+  } else if (id === '4R') {
+    out.drugs = [rmpDaily(p, trace)];
+  } else if (id === '6H' || id === '9H') {
+    out.drugs = [inhDaily(p, trace)];
+  } else {
+    const l = calcDose('LFX', p, { indication: 'ltbi' });
+    const m = calcDose('MFX', p, { indication: 'ltbi' });
+    trace.push(...l.trace, ...m.trace);
+    out.drugs = [line('LFX', 'levofloxacin', l.doseMg, l.frequency, w, { rangeMgPerKg: l.rangeMgPerKg, maxMg: 750, tablets: l.tablets, notes: l.notes, choice: true })];
+    out.alternatives.push(`或 moxifloxacin ${m.doseMg} mg 每日 1 次（成人 400 mg；兒童 10–15 mg/kg）。`);
+    out.alternatives.push('以 FQ 單方為主，可選擇性合併第二種藥物（EMB、prothionamide 或 cycloserine）；應進行 FQ 血中濃度檢驗以調整劑量。');
+    out.altDrug = line('MFX', 'moxifloxacin', m.doseMg, 'daily', w, { maxMg: 400, tablets: m.tablets });
+  }
+  return out;
+}
+
+/**
+ * LTBI 處方建議：列出 8 種處方之適用性、劑量、劑次與完治期限。
+ * @param {object} patientInput
+ * @param {object} [ctxInput] {indexDst, activeTbExcluded, cxrWithinMonth, interactingDrugs, tnfBlocker, hivPoorControl, fqAlternative, isContact}
+ */
+export function recommendLtbi(patientInput, ctxInput = {}) {
+  const n = normalizePatient(patientInput);
+  const c = ctxInput && typeof ctxInput === 'object' ? ctxInput : {};
+  const indexDst = c.indexDst == null ? 'unknown' : c.indexDst;
+  const errors = [...n.errors];
+  if (!INDEX_DST[indexDst]) errors.push({ field: 'indexDst', code: 'INVALID_INPUT', message: `指標個案藥敏需為 ${Object.keys(INDEX_DST).join(' / ')}` });
+  if (errors.length) return failure(errors, { regimens: [], recommendedIds: [] });
+  const p = n.patient, age = p.ageYears, w = p.weightKg;
+  const trace = [], alerts = [];
+  const res = { ok: true, regimens: [], recommendedIds: [], adjuncts: [], alerts, trace, indexDst, errors: [] };
+
+  // 0. 排除活動性結核病
+  fire(trace, 'LTBI-EXCLUDE-ACTIVE', { activeTbExcluded: !!c.activeTbExcluded, cxrWithinMonth: !!c.cxrWithinMonth }, c.activeTbExcluded && c.cxrWithinMonth ? '已排除活動性結核病' : '尚未確認：開始治療前必須先排除');
+  if (!(c.activeTbExcluded && c.cxrWithinMonth)) {
+    alerts.push(alert('danger', 'EXCLUDE_ACTIVE_TB', '開始 LTBI 治療前必須先排除活動性結核病', '須完成症狀詢問、身體檢查與最近 1 個月內的胸部 X 光；若為活動性結核病應給予標準結核病治療，避免以 LTBI 處方治療結核病而產生抗藥性。以下處方僅在排除活動性結核病後適用。', C10('10.2.2、10.4.4-1')));
+  }
+  // 1. 指標個案藥敏
+  const rifOk = !['rmp_r', 'mdr', 'mdr_fq_r'].includes(indexDst);
+  const inhOk = !['inh_r', 'mdr', 'mdr_fq_r'].includes(indexDst);
+  const idxRule = { susceptible: 'LTBI-INDEX-SUSC', unknown: 'LTBI-INDEX-SUSC', inh_r: 'LTBI-INDEX-INH-R', rmp_r: 'LTBI-INDEX-RMP-R', mdr: 'LTBI-INDEX-MDR', mdr_fq_r: 'LTBI-INDEX-MDR-FQR' }[indexDst];
+  fire(trace, idxRule, { indexDst }, { susceptible: '建議處方皆可選', unknown: '比照全敏感；藥敏結果出來後需再評估', inh_r: '4R', rmp_r: '6H/9H', mdr: '6FQ/9FQ（轉介 TMTC 或約定院所）', mdr_fq_r: '無建議之預防性處方：轉介 TMTC 評估並定期追蹤' }[indexDst]);
+  if (indexDst === 'unknown') alerts.push(alert('info', 'INDEX_UNKNOWN', '指標個案藥敏未知', '暫以全敏感評估；若治療中或完成後發現指標個案抗藥，需依表 10-3 調整為具療效之處方並重新計算療程。', C10('10.2.4、表 10-3')));
+  if (indexDst === 'mdr' || indexDst === 'mdr_fq_r') alerts.push(alert('warning', 'MDR_CONTACT', 'MDR-TB 接觸者', 'MDR-TB 接觸者之 LTBI 治療應轉介至 TMTC 團隊（含聯盟醫院）或約定院所；指標若非 FQ 抗藥可使用 6FQ/9FQ（± EMB、PTO 或 CS）。日後每半年追蹤胸部 X 光至完成治療或終止暴露後滿 2 年。', C10('10.2.4、表 10-2')));
+  const pi = p.hiv.positive && p.hiv.art === 'pi_or_cobi';
+
+  const defs = [];
+  const add = (id, eligible, reasons, cautions, ruleId, inputs) => {
+    fire(trace, ruleId, inputs, eligible ? '適用' : `不適用：${reasons.join('；')}`);
+    defs.push({ id, eligible, reasons, cautions });
+  };
+  // 3HP
+  {
+    const r = [], ct = [];
+    if (age < 2) { r.push('未滿 2 歲不建議使用 3HP'); fire(trace, 'LTBI-3HP-AGE', { ageYears: round1(age) }, '不適用'); }
+    if (p.pregnant) { r.push('目前不建議孕婦使用'); fire(trace, 'LTBI-3HP-PREG', { pregnant: true }, '不適用'); }
+    if (!rifOk || !inhOk) r.push('指標個案對 INH 或 RMP 抗藥');
+    if (rpt3hpDose(w) == null) { r.push('體重 <10 kg，表 10-5 無 rifapentine 劑量'); fire(trace, 'LTBI-RPT-LOWWT', { weightKg: w }, '不適用'); }
+    if (pi) r.push('使用蛋白酶抑制劑/cobicistat：與 rifapentine 交互作用影響愛滋治療');
+    add('3HP', r.length === 0, r, ct, 'LTBI-3HP-ELIG', { ageYears: round1(age), pregnant: p.pregnant, weightKg: w, indexDst });
+  }
+  { // 1HP
+    const r = [];
+    if (age < 13) { r.push('未滿 13 歲不使用 1HP'); fire(trace, 'LTBI-1HP-AGE', { ageYears: round1(age) }, '不適用'); }
+    if (p.pregnant) { r.push('目前不建議孕婦使用'); fire(trace, 'LTBI-1HP-PREG', { pregnant: true }, '不適用'); }
+    if (!rifOk || !inhOk) r.push('指標個案對 INH 或 RMP 抗藥');
+    if (pi) r.push('使用蛋白酶抑制劑/cobicistat：與 rifapentine 交互作用');
+    add('1HP', r.length === 0, r, [], 'LTBI-1HP-ELIG', { ageYears: round1(age), pregnant: p.pregnant, indexDst });
+  }
+  { // 3HR
+    const r = [];
+    if (!rifOk || !inhOk) r.push('指標個案對 INH 或 RMP 抗藥');
+    if (pi) r.push('使用蛋白酶抑制劑：rifampin 會大幅降低其濃度');
+    add('3HR', r.length === 0, r, [], 'LTBI-3HR-ELIG', { indexDst });
+  }
+  { // 4R
+    const r = [];
+    if (!rifOk) r.push('指標個案對 RMP 抗藥');
+    if (pi) r.push('使用蛋白酶抑制劑：rifampin 會大幅降低其濃度');
+    add('4R', r.length === 0, r, [], 'LTBI-4R-ELIG', { indexDst });
+  }
+  for (const id of ['6H', '9H']) {
+    const r = [], ct = [];
+    if (!inhOk) r.push('指標個案對 INH 抗藥');
+    if (p.conditions.chronicLiverDisease) ct.push('慢性肝炎者使用要相對謹慎（INH 肝毒性隨年齡增加）');
+    add(id, r.length === 0, r, ct, 'LTBI-H-ELIG', { regimen: id, indexDst });
+  }
+  for (const id of ['6FQ', '9FQ']) {
+    const r = [];
+    const alt = !!c.fqAlternative && (indexDst === 'inh_r' || indexDst === 'rmp_r');
+    if (indexDst === 'mdr_fq_r') r.push('指標個案對 FQ 抗藥');
+    else if (indexDst !== 'mdr' && !alt) r.push('僅用於 MDR-TB（FQ 敏感）指標之接觸者，或 RMP/INH 抗藥指標接觸者無法耐受 6H/9H 或 4R 時');
+    add(id, r.length === 0, r, ['限 TMTC 團隊（含聯盟醫院）或約定院所提供；治療前確認無主動脈瘤病史並做心電圖'], 'LTBI-FQ-ELIG', { regimen: id, indexDst, fqAlternative: !!c.fqAlternative });
+  }
+
+  // 共通注意
+  if (c.interactingDrugs) {
+    fire(trace, 'LTBI-INTERACTION', { interactingDrugs: true }, '含 rifamycin 處方（3HP/1HP/4R/3HR）需評估交互作用');
+    alerts.push(alert('warning', 'LTBI_INTERACTION', '併用易與 rifamycin 交互作用之藥物', '如 coumadin、methadone、phenytoin 等：須評估是否適用 3HP/1HP/4R/3HR；RMP 及 RPT 活化 CYP450 會使併用藥濃度偏低，若併用藥療效不足可能危及生命時要格外謹慎。', C10('10.2.4、附件 10-1')));
+    for (const d of defs) if (['3HP', '1HP', '3HR', '4R'].includes(d.id)) d.cautions.push('併用藥物可能與 rifamycin 產生交互作用，使用要相對謹慎');
+  }
+  if (p.hiv.positive) {
+    if (pi) {
+      fire(trace, 'LTBI-HIV-PI', { art: p.hiv.art }, '含 rifamycin 之處方不適用');
+      alerts.push(alert('warning', 'LTBI_HIV_PI', 'HIV 感染者使用蛋白酶抑制劑', '含 rifapentine/rifampin 之處方會影響愛滋治療；請參考第九章表 9-1 選擇處方（如 6H/9H），或與愛滋病專科醫師討論。', cite('第九章', '9.6、表 9-1')));
+    } else {
+      alerts.push(alert('info', 'LTBI_HIV', 'HIV 感染者', '請參考第九章表 9-1 選擇最適合之治療選項；併用 efavirenz、raltegravir 或 dolutegravir 時 3HP 仍可使用，須留意病毒量。', cite('第九章', '9.6、表 9-1')));
+    }
+    fire(trace, 'LTBI-HIV-9H', { hivPoorControl: !!c.hivPoorControl }, c.hivPoorControl ? '若採 INH 處方：可考慮 9H' : '病毒量控制不佳或免疫不全時可考慮 9H');
+    if (c.hivPoorControl) { const h9 = defs.find((d) => d.id === '9H'); h9.cautions.push('HIV 病毒量控制不佳或免疫不全：採 INH 處方時可考慮選擇較長的 9H'); }
+  }
+  if (p.pregnant) {
+    fire(trace, 'LTBI-PREG', { pregnant: true }, '處方可選 4R、3HR 或 6H/9H；不延遲治療');
+    alerts.push(alert('info', 'LTBI_PREG', '孕婦', '懷孕不應視為延遲治療的原因；LTBI 檢驗陽性孕婦應儘速治療，處方可選擇 4R、3HR 或 6H/9H。', C10('10.2.4')));
+  }
+  if (p.conditions.chronicLiverDisease || p.conditions.alcoholism || p.hiv.positive || p.pregnant || age >= 35) {
+    fire(trace, 'LTBI-HEPATITIS-CAUTION', { chronicLiverDisease: p.conditions.chronicLiverDisease, alcoholism: p.conditions.alcoholism, hiv: p.hiv.positive, pregnant: p.pregnant, ageYears: Math.floor(age) }, '治療前檢驗肝功能基礎值並依圖 10-2 監測');
+    alerts.push(alert('info', 'LTBI_LFT', '肝功能監測', '肝硬化、慢性肝炎或肝病變、酒癮、靜脈毒癮、HIV 陽性、孕婦及產後 3 個月內婦女：檢驗肝功能基礎值，前 2 個月每月檢驗；其餘 ≥35 歲者檢驗肝功能基礎值、HBsAg、anti-HCV、HIV Ag+Ab。治療中每月回診評估。', C10('圖 10-2')));
+  }
+  if (c.tnfBlocker) {
+    fire(trace, 'LTBI-TNF-4WK', { tnfBlocker: true }, '至少先接受 4 週以上 LTBI 治療才開始 TNF-α 阻斷劑');
+    alerts.push(alert('warning', 'TNF', '準備使用 TNF-α 阻斷劑', '潛伏結核感染者須至少先接受 4 週以上 LTBI 治療，方能開始 TNF-α 阻斷劑治療；免疫低下者 LTBI 檢驗可能偽陰性，治療期間需監測結核病症狀。', C10('10.3.5')));
+  }
+  if (age < 5) {
+    fire(trace, 'LTBI-WINDOW-LT5', { ageYears: round1(age) }, '未滿 5 歲接觸者先給予預防性治療');
+    alerts.push(alert('warning', 'WINDOW_PROPHYLAXIS', '未滿 5 歲接觸者', '應儘速執行 LTBI 檢驗並先給予預防性治療；檢驗陰性者俟終止有效暴露滿 8 週後再次檢驗，陰性則停止治療。未滿 2 歲不使用 3HP，未滿 13 歲不使用 1HP，其餘優先使用短程處方。', C10('10.2.4')));
+  }
+  // B6
+  const b6 = [];
+  if (p.pregnant) b6.push('懷孕');
+  if (p.breastfeeding) b6.push('哺乳');
+  if (b6.length) {
+    fire(trace, 'LTBI-B6', { reasons: b6 }, '使用含 INH 處方者可同時補充 pyridoxine');
+    res.adjuncts.push({ id: 'pyridoxine', name: 'pyridoxine（vitamin B6）', dose: '依臨床（指引未列劑量）', strength: 'consider', reasons: b6.map((x) => `${x}：使用 INH 者可同時補充`), cite: C10('10.2.4') });
+  }
+
+  // 組裝
+  const anyShort = defs.some((d) => d.eligible && LTBI_REGIMENS[d.id].short);
+  for (const d of defs) {
+    const info = LTBI_REGIMENS[d.id];
+    const reg = {
+      ...info, eligible: d.eligible, preferred: false, reasons: d.reasons, cautions: d.cautions,
+      drugs: [], fdc: null, alternatives: [],
+      dotLabel: info.dot === 'required' ? '必須加入都治（DOPT）' : '鼓勵加入都治',
+      cite: C10('10.4.3、表 10-5'),
+    };
+    if (d.eligible) {
+      Object.assign(reg, regimenDoses(d.id, p, trace));
+      if (info.short) reg.preferred = true;
+      else if (!anyShort && !info.tmtcOnly) reg.preferred = true;
+      else if (info.tmtcOnly && indexDst === 'mdr' && d.id === '9FQ') reg.preferred = true;
+      if (info.dot === 'required') fire(trace, 'LTBI-DOT', { regimen: d.id }, '必須接受直接觀察預防治療');
+    }
+    res.regimens.push(reg);
+  }
+  if (anyShort) fire(trace, 'LTBI-SHORT-PREFERRED', { eligibleShort: defs.filter((d) => d.eligible && LTBI_REGIMENS[d.id].short).map((d) => d.id) }, '建議優先提供短程處方；無法使用時再考慮 6H 或 9H');
+  if (indexDst === 'mdr') alerts.push(alert('info', 'FQ_9_PREFERRED', '6FQ / 9FQ 選擇', '若接觸者無特殊副作用建議以 9FQ 為主，倘無法耐受副作用則鼓勵至少使用 6 個月 FQ。', C10('10.2.4')));
+  res.recommendedIds = res.regimens.filter((r) => r.preferred).map((r) => r.id);
+  if (!res.regimens.some((r) => r.eligible)) {
+    alerts.push(alert('danger', 'LTBI_NO_REGIMEN', '無適用之建議處方', '依輸入條件，指引所列處方皆不適用；請轉介 TMTC 團隊或專家個別評估，並依表 10-2 定期追蹤胸部 X 光。', C10('表 10-2、10-3')));
+  }
+  const order = { danger: 0, warning: 1, info: 2, success: 3 };
+  alerts.sort((a, b) => order[a.level] - order[b.level]);
+  void DRUGS;
+  return res;
+}
+
+/* ---------------- 中斷接續（10.4.4-5、表 10-5） ---------------- */
+/**
+ * @param {{regimenId, startDate, dosesTaken, lastDoseDate?, resumeDate}} input
+ */
+export function ltbiResume(input) {
+  const i = input || {};
+  const info = LTBI_REGIMENS[i.regimenId];
+  const errors = [];
+  if (!info) errors.push({ field: 'regimenId', code: 'INVALID_INPUT', message: '未知的 LTBI 處方' });
+  if (!isIsoDate(i.startDate)) errors.push({ field: 'startDate', code: 'INVALID_INPUT', message: '開始治療日格式需為 YYYY-MM-DD' });
+  if (!isIsoDate(i.resumeDate)) errors.push({ field: 'resumeDate', code: 'INVALID_INPUT', message: '預計接續日格式需為 YYYY-MM-DD' });
+  if (!Number.isInteger(i.dosesTaken) || i.dosesTaken < 0) errors.push({ field: 'dosesTaken', code: 'INVALID_INPUT', message: '已服劑次需為 0 以上整數' });
+  if (i.lastDoseDate != null && !isIsoDate(i.lastDoseDate)) errors.push({ field: 'lastDoseDate', code: 'INVALID_INPUT', message: '最後服藥日格式需為 YYYY-MM-DD' });
+  if (!errors.length && diffDays(i.startDate, i.resumeDate) < 0) errors.push({ field: 'resumeDate', code: 'INVALID_INPUT', message: '接續日不可早於開始治療日' });
+  if (!errors.length && i.lastDoseDate && (diffDays(i.startDate, i.lastDoseDate) < 0 || diffDays(i.lastDoseDate, i.resumeDate) < 0)) errors.push({ field: 'lastDoseDate', code: 'INVALID_INPUT', message: '最後服藥日需介於開始日與接續日之間' });
+  if (!errors.length && i.dosesTaken > info.doses) errors.push({ field: 'dosesTaken', code: 'INVALID_INPUT', message: `已服劑次超過療程總劑次（${info.doses}）` });
+  if (errors.length) return failure(errors);
+  const trace = [], alerts = [];
+  const remaining = info.doses - i.dosesTaken;
+  const deadlineDate = addDays(i.startDate, info.deadlineDays - 1);
+  const gapDays = i.lastDoseDate ? diffDays(i.lastDoseDate, i.resumeDate) : null;
+  const out = { ok: true, regimenId: info.id, totalDoses: info.doses, dosesTaken: i.dosesTaken, remainingDoses: remaining, deadlineDays: info.deadlineDays, deadlineDate, gapDays, needCxr: false, alerts, trace, cite: C10('10.4.4-5、表 10-5') };
+  if (remaining === 0) {
+    out.action = 'completed'; out.actionLabel = '已服滿療程劑次'; out.projectedEndDate = i.lastDoseDate || null;
+    fire(trace, 'LTBI-RESUME-CONTINUE', { dosesTaken: i.dosesTaken, totalDoses: info.doses }, '已完成');
+    return out;
+  }
+  const projected = addDays(i.resumeDate, (remaining - 1) * info.intervalDays);
+  const can = diffDays(projected, deadlineDate) >= 0;
+  if (can) {
+    out.action = 'continue'; out.actionLabel = '可於完治期限內完成：接續完成原療程';
+    out.projectedEndDate = projected; out.slackDays = diffDays(projected, deadlineDate);
+    fire(trace, 'LTBI-RESUME-CONTINUE', { regimenId: info.id, remaining, resumeDate: i.resumeDate, projectedEndDate: projected, deadlineDate }, `接續服滿剩餘 ${remaining} 劑次`);
+    alerts.push(alert('success', 'LTBI_CONTINUE', '接續完成原療程', `剩餘 ${remaining} 劑次，若自 ${i.resumeDate} 起不再中斷，預計 ${projected} 完成（完治期限 ${deadlineDate}，餘裕 ${out.slackDays} 天）。`, C10('10.4.4-5')));
+  } else {
+    out.action = 'restart'; out.actionLabel = '無法於完治期限內完成：應重啟治療';
+    out.restart = { startDate: i.resumeDate, doses: info.doses, projectedEndDate: addDays(i.resumeDate, (info.doses - 1) * info.intervalDays), deadlineDate: addDays(i.resumeDate, info.deadlineDays - 1) };
+    out.projectedEndDate = out.restart.projectedEndDate;
+    fire(trace, 'LTBI-RESUME-RESTART', { regimenId: info.id, remaining, resumeDate: i.resumeDate, projectedEndDate: projected, deadlineDate }, `重啟治療：自 ${i.resumeDate} 起重新服滿 ${info.doses} 劑次`);
+    alerts.push(alert('warning', 'LTBI_RESTART', '應重啟治療', `即使自 ${i.resumeDate} 起不再中斷，也需至 ${projected} 才能服滿，已超過完治期限 ${deadlineDate}；應重啟治療（重新計算完整療程 ${info.doses} 劑次）。亦可與醫師討論轉換處方。`, C10('10.4.4-5、表 10-5')));
+  }
+  if (gapDays != null && gapDays > 30) {
+    out.needCxr = true;
+    fire(trace, 'LTBI-RESUME-CXR', { gapDays }, '中斷超過 1 個月：再做胸部 X 光及臨床評估');
+    alerts.push(alert('danger', 'LTBI_CXR', '中斷超過 1 個月：接續前須排除活動性結核病', '務必再做身體檢查、臨床評估與 1 個月內的胸部 X 光以排除活動性結核病，才可接續或重啟治療。', C10('10.4.4-1、10.4.4-5')));
+  } else if (gapDays == null) {
+    alerts.push(alert('info', 'LTBI_GAP_UNKNOWN', '未提供最後服藥日', '若中斷治療超過 1 個月，接續前須再做胸部 X 光及臨床評估以排除活動性結核病。', C10('10.4.4-5')));
+  }
+  return out;
+}
+
+/** 處方轉換：按已服用比例接續（10.4.4-3）；指標對原處方抗藥則重新計算（表 10-3） */
+export function ltbiSwitch(input) {
+  const i = input || {};
+  const from = LTBI_REGIMENS[i.fromId], to = LTBI_REGIMENS[i.toId];
+  const errors = [];
+  if (!from) errors.push({ field: 'fromId', code: 'INVALID_INPUT', message: '未知的原處方' });
+  if (!to) errors.push({ field: 'toId', code: 'INVALID_INPUT', message: '未知的新處方' });
+  if (from && (!Number.isInteger(i.dosesTaken) || i.dosesTaken < 0 || i.dosesTaken > from.doses)) errors.push({ field: 'dosesTaken', code: 'INVALID_INPUT', message: `已服劑次需介於 0–${from.doses}` });
+  if (from && to && from.id === to.id) errors.push({ field: 'toId', code: 'INVALID_INPUT', message: '新舊處方相同' });
+  if (errors.length) return failure(errors);
+  const trace = [], alerts = [];
+  let remaining, proportion = i.dosesTaken / from.doses;
+  if (i.indexResistantToOriginal) {
+    remaining = to.doses; proportion = 0;
+    fire(trace, 'LTBI-SWITCH-RESIST', { fromId: from.id, toId: to.id }, `指標個案對原處方抗藥：改處方後重新治療完整療程 ${to.doses} 劑次`);
+    alerts.push(alert('warning', 'SWITCH_RESIST', '重新計算療程', '指標個案對原治療處方抗藥時，不採計已服用比例；改處方後需完成完整療程。', C10('表 10-3、10.4.4-4')));
+  } else {
+    remaining = Math.ceil((1 - proportion) * to.doses - 1e-9);
+    fire(trace, 'LTBI-SWITCH-PROP', { fromId: from.id, dosesTaken: i.dosesTaken, fromTotal: from.doses, toId: to.id, toTotal: to.doses }, `已完成 ${round1(proportion * 100)}%；新處方需再服 ${remaining} 劑次`);
+    alerts.push(alert('info', 'SWITCH_PROP', '按已服用比例接續', `原處方已服 ${i.dosesTaken}/${from.doses}（${round1(proportion * 100)}%）；轉換後 ${to.id} 需再服 ${remaining}/${to.doses} 劑次（無條件進位，儘可能不要短少）。正式完治天數請以疾管署「LTBI 轉換處方試算表」或結核病追蹤管理系統試算為準。`, C10('10.4.4-3')));
+  }
+  return { ok: true, fromId: from.id, toId: to.id, proportionCompleted: Math.round(proportion * 1000) / 1000, remainingDoses: remaining, toTotalDoses: to.doses, frequency: to.frequency, alerts, trace, cite: C10('10.4.4-3') };
+}
+
+/** 已接受含 RMP+PZA ≥2 個月或 INH+RMP ≥3 個月者，等同完成 LTBI 治療（10.4.4-7） */
+export function tbTreatmentEquivalent(input) {
+  const i = input || {};
+  if (!['RZ', 'HR'].includes(i.combination) || !isNum(i.months) || i.months < 0) return failure([{ field: 'combination', code: 'INVALID_INPUT', message: "combination 需為 'RZ'（含 RMP+PZA）或 'HR'（INH+RMP），months 為已治療月數" }]);
+  const need = i.combination === 'RZ' ? 2 : 3;
+  const eq = i.months >= need;
+  const trace = [];
+  fire(trace, 'LTBI-TB-EQUIV', { combination: i.combination, months: i.months }, eq ? '等同已完成 LTBI 治療' : '未達等同完成之標準');
+  return {
+    ok: true, equivalent: eq, requiredMonths: need,
+    detail: eq ? '結核病診斷未確定前已接受足夠之含 rifampin 處方，等同於已完成 LTBI 治療；於排除活動性結核病後，不需再重複 LTBI 治療。' : `尚未達標準（含 RMP+PZA 處方需 ≥2 個月，或 INH+RMP 處方需 ≥3 個月）；排除活動性結核病後仍需評估 LTBI 治療。`,
+    alerts: [], trace, cite: C10('10.4.4-7'),
+  };
+}
+
+/** 表 8-4 嬰幼兒（未滿 2 歲）接觸者之處置 */
+export function infantContactPlan(input) {
+  const i = input || {};
+  if (!isNum(i.ageDaysAtExposure) || i.ageDaysAtExposure < 0 || i.ageDaysAtExposure > 730) return failure([{ field: 'ageDaysAtExposure', code: 'INVALID_INPUT', message: '暴露時日齡需介於 0–730 天（未滿 2 歲）' }]);
+  const trace = [], steps = [], alerts = [];
+  const bcg = !!i.bcgVaccinated;
+  if (i.ageDaysAtExposure <= 30) {
+    fire(trace, 'LTBI-INFANT-NEWBORN', { ageDaysAtExposure: i.ageDaysAtExposure, bcgVaccinated: bcg }, '無須 TST，排除結核病後完成預防性治療');
+    steps.push('無須執行 TST（避免偽陰性）。');
+    steps.push('胸部 X 光正常並排除結核病後，完成預防性治療（prophylaxis）。');
+    steps.push(bcg ? '已接種 BCG：無須再執行 TST/BCG。' : '未接種 BCG：完成預防性治療後儘早執行 TST；TST ≥5 mm 無須接種 BCG，<5 mm 於完成預防性治療後儘早接種 BCG。');
+    return { ok: true, group: 'newborn', action: 'complete_prophylaxis', steps, alerts, trace, cite: cite('第八章', '表 8-4、8.5') };
+  }
+  const cutoff = bcg && !i.immunocompromised ? 10 : 5;
+  let action = 'tst_first';
+  steps.push(`暴露後儘速執行 TST，最晚於 1 個月內完成；陽性判讀標準 ${cutoff} mm（${bcg ? '已接種 BCG' : '未接種 BCG'}${i.immunocompromised ? '、免疫不全' : ''}）。`);
+  if (isNum(i.tst1Mm)) {
+    if (i.tst1Mm >= cutoff) { action = 'complete_ltbi'; steps.push(`第 1 次 TST ${i.tst1Mm} mm（陽性）：胸部 X 光正常時應完成 LTBI 治療。`); }
+    else if (i.tst1AfterExposureEnd8w) { action = 'stop'; steps.push(`第 1 次 TST ${i.tst1Mm} mm（陰性）且執行時已與指標個案終止有效暴露滿 8 週：無須第 2 次 TST，不需治療。`); }
+    else if (isNum(i.tst2Mm)) {
+      if (i.tst2Mm >= cutoff) { action = 'complete_ltbi'; steps.push(`第 2 次 TST ${i.tst2Mm} mm（陽性）：繼續完成 LTBI 治療。`); }
+      else { action = 'stop'; steps.push(`第 2 次 TST ${i.tst2Mm} mm（陰性）：停止治療。${bcg ? '' : '未接種 BCG 者於停止治療後儘早接種 BCG。'}`); }
+    } else { action = 'prophylaxis_then_tst2'; steps.push(`第 1 次 TST ${i.tst1Mm} mm（陰性）：先進行預防性治療；與第 1 次 TST 間隔 8 週後（終止有效暴露滿 8 週）執行第 2 次 TST，≥${cutoff} mm 繼續完成 LTBI 治療，否則停止治療。`); }
+  }
+  fire(trace, 'LTBI-INFANT-TST', { ageDaysAtExposure: i.ageDaysAtExposure, bcgVaccinated: bcg, tst1Mm: i.tst1Mm ?? null, tst2Mm: i.tst2Mm ?? null, cutoff }, action);
+  return { ok: true, group: 'infant', cutoffMm: cutoff, action, steps, alerts, trace, cite: cite('第八章', '表 8-4') };
+}

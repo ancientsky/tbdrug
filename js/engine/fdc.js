@@ -1,0 +1,128 @@
+// 固定成分複方製劑（6.1.7、表 6-2、表 8-3）
+import { DRUGS, FDC_PRODUCTS } from './drugs.js';
+import { calcDose } from './dosing.js';
+import { normalizePatient, failure, fire, alert, cite, round1 } from './util.js';
+
+function componentCheck(drug, mg, p) {
+  const d = DRUGS[drug];
+  let range = null, max = null;
+  if (p.isChild) {
+    const pd = drug === 'INH' ? (p.weightKg < 30 ? d.peds.lt30 : d.peds.ge30) : d.peds;
+    if (pd) { range = pd.range; max = pd.max; }
+  } else if (d.adult) { range = d.adult.range; max = d.adult.max; }
+  const v = mg / p.weightKg;
+  const lowOk = !range || range[0] == null || v >= range[0] - 0.05;
+  const highOk = !range || range[1] == null || v <= range[1] + 0.05;
+  return {
+    drug, name: d.name, mg, mgPerKg: round1(v), rangeMgPerKg: range, maxMg: max,
+    inRange: lowOk && highOk, belowRange: !lowOk, aboveRange: !highOk, overMax: max != null && mg > max,
+  };
+}
+
+/**
+ * 單一複方製劑的每日顆數與成分換算。
+ * @returns {{ok, product, label, tablets, suitable, bandConformant, reasons, components, notes, alerts, trace}}
+ */
+export function fdcDose(productCode, patientInput) {
+  const prod = FDC_PRODUCTS[productCode];
+  if (!prod) return failure([{ field: 'product', code: 'UNKNOWN_PRODUCT', message: `不支援的複方代碼：${productCode}` }], { product: productCode });
+  const n = normalizePatient(patientInput);
+  if (!n.ok) return failure(n.errors, { product: productCode });
+  const p = n.patient, w = p.weightKg;
+  const r = {
+    ok: true, product: prod.code, label: prod.label, tablets: null, suitable: true, bandConformant: false,
+    frequency: prod.code === 'HP-FDC' ? 'weekly' : 'daily',
+    reasons: [], components: [], notes: [], alerts: [], trace: [], cite: prod.cite,
+  };
+  const unsuit = (ruleId, inputs, reason, level = 'warning') => {
+    r.suitable = false; r.reasons.push(reason);
+    fire(r.trace, ruleId, inputs, `不適用：${reason}`);
+    r.alerts.push(alert(level, ruleId.replace(/-/g, '_'), `${prod.label} 不適用`, reason, prod.cite, ruleId === 'FDC-UNSUIT-CHILD' ? 'TW' : 'TW'));
+  };
+
+  if (prod.population === 'child') {
+    if (!p.isChild) unsuit('FDC-PEDS-DT-OUT', { ageYears: Math.floor(p.ageYears) }, '兒童複方可溶錠僅列於兒童結核病章節（表 8-3）。');
+    else if (w < 4 || w >= 25) unsuit('FDC-PEDS-DT-OUT', { weightKg: w }, `表 8-3 僅列 4–24 kg 之顆數；體重 ${round1(w)} kg 需以單方依 mg/kg 開立${w >= 25 ? '（WHO 補充：≥25 kg 可採成人劑量與成人複方）' : ''}。`);
+  } else if (prod.population === 'adult' && p.isChild) {
+    unsuit('FDC-UNSUIT-CHILD', { ageYears: round1(p.ageYears), weightKg: w },
+      '指引之成人複方體重分級僅針對成人；兒童（未滿 18 歲）請依表 8-2 以單方計算，或 4–24 kg 使用兒童複方可溶錠。（WHO 補充：體重 ≥25 kg 之兒童可採成人劑量，需由醫師個別判斷）');
+  } else if (w < prod.minWeight) {
+    unsuit('FDC-UNSUIT-WEIGHT', { weightKg: w, minWeight: prod.minWeight }, `體重小於 ${prod.minWeight} 公斤不建議使用，須單方開立並依體重調整劑量。`);
+  } else if (prod.maxWeightExclusive && w >= prod.maxWeightExclusive) {
+    unsuit('FDC-UNSUIT-WEIGHT', { weightKg: w, maxWeightExclusive: prod.maxWeightExclusive }, `此規格用於未滿 ${prod.maxWeightExclusive} 公斤者；請改用對應規格。`);
+  }
+  if (r.suitable) {
+    const band = prod.bands.find(([lo, hi]) => w >= lo && w < hi);
+    if (!band) {
+      unsuit('FDC-UNSUIT-WEIGHT', { weightKg: w, maxTablets: prod.maxTablets }, `依體重每日劑量超過 ${prod.maxTablets} 錠，不建議使用，須單方開立並依體重調整劑量。`);
+    } else {
+      r.tablets = band[2]; r.bandConformant = true;
+      const ruleId = prod.population === 'child' ? 'FDC-PEDS-DT' : 'FDC-BAND';
+      fire(r.trace, ruleId, { product: prod.code, weightKg: w }, `每日 ${r.tablets} 錠`);
+      if ((prod.code === 'AKT-4' || prod.code === 'AKT-3') && w >= 50 && w < 55) {
+        fire(r.trace, 'FDC-AKT-50-54', { weightKg: w }, '50–54 kg：可考慮依肝腎功能調整至每日 4 錠');
+        r.notes.push('體重 50 kg 以上（50–54 kg）：可考慮依病人肝腎功能調整至每日 4 錠。');
+        r.altTablets = 4;
+      }
+      if ((prod.code === 'AKT-4' || prod.code === 'AKT-3') && w >= 71) r.notes.push('≥71 kg：指引為「可考慮」投與每日 5 錠。');
+    }
+  }
+  if (p.renalImpaired && !prod.renalOk) {
+    const why = prod.components.PZA
+      ? '腎功能不全者不應開立含 PZA 之複方，以避免 PZA 過量（PZA 須改為每週 3 次）。'
+      : '腎功能不全（CCr <30 mL/min）時 EMB 須改為每週 3 次，每日服用之含 EMB 複方無法配合（依 4.7 推論）。';
+    r.suitable = false; r.reasons.push(why);
+    fire(r.trace, 'FDC-UNSUIT-RENAL', { product: prod.code, renal: p.renal }, `不適用：${why}`);
+    r.alerts.push(alert('danger', 'FDC_UNSUIT_RENAL', `${prod.label} 不適用於腎功能不全`, why, prod.components.PZA ? cite('第六章', '6.1.7') : cite('第四章', '4.7')));
+  }
+  const tabs = r.tablets;
+  if (tabs != null) {
+    r.components = Object.entries(prod.components).filter(([d]) => DRUGS[d] && d !== 'RPT').map(([d, mg]) => componentCheck(d, mg * tabs, p));
+    if (prod.components.RPT) r.components.push({ drug: 'RPT', name: 'rifapentine', mg: prod.components.RPT * tabs, mgPerKg: round1(prod.components.RPT * tabs / w), rangeMgPerKg: null, maxMg: 900, inRange: true, belowRange: false, aboveRange: false, overMax: false });
+    const off = prod.population === 'ltbi' ? [] : r.components.filter((c) => !c.inRange || c.overMax);
+    if (off.length && r.suitable) {
+      fire(r.trace, 'FDC-BAND-OUTRANGE', { product: prod.code, tablets: tabs, components: off.map((c) => `${c.drug} ${c.mg} mg (${c.mgPerKg} mg/kg)`) }, '符合指引體重分級，但部分成分換算超出單方容許範圍（僅提示）');
+      r.alerts.push(alert('info', 'FDC_BAND_OUTRANGE', '符合指引體重分級，成分換算與單方範圍略有差異',
+        off.map((c) => `${c.name} ${c.mg} mg（${c.mgPerKg} mg/kg${c.rangeMgPerKg ? `；單方範圍 ${c.rangeMgPerKg[0]}–${c.rangeMgPerKg[1]} mg/kg` : ''}${c.overMax ? `；高於單方最大劑量 ${c.maxMg} mg` : ''}）`).join('；') + '。此為指引分級表本身之差異，非開立錯誤；如有疑慮可改以單方依體重開立。', prod.cite));
+    }
+  }
+  return r;
+}
+
+const SETS = [
+  { products: ['AKT-4'], covers: ['INH', 'RMP', 'PZA', 'EMB'] },
+  { products: ['AKT-3'], covers: ['INH', 'RMP', 'EMB'] },
+  { products: ['RFT'], covers: ['INH', 'RMP', 'PZA'] },
+  { products: ['RFN300', 'RFN150'], covers: ['INH', 'RMP'] },
+  { products: ['RHZ-DT'], covers: ['INH', 'RMP', 'PZA'] },
+  { products: ['RH-DT'], covers: ['INH', 'RMP'] },
+];
+
+/**
+ * 針對一組藥物（如 ['INH','RMP','PZA','EMB']）列出可用的複方組合與需補上的單方。
+ * @returns {{ok, options:[{product,label,tablets,suitable,reasons,components,complements,alerts,notes}], trace, alerts}}
+ */
+export function fdcOptions(patientInput, drugCodes, ctx = {}) {
+  const n = normalizePatient(patientInput);
+  if (!n.ok) return failure(n.errors, { options: [] });
+  const p = n.patient;
+  const want = new Set(drugCodes || []);
+  const out = { ok: true, options: [], alerts: [], trace: [] };
+  for (const s of SETS) {
+    if (!s.covers.every((d) => want.has(d))) continue;
+    for (const code of s.products) {
+      const prod = FDC_PRODUCTS[code];
+      if (prod.population === 'child' && !p.isChild) continue;
+      if (code === 'RFN300' && !p.isChild && p.weightKg < 50) continue;
+      if (code === 'RFN150' && !p.isChild && p.weightKg >= 50) continue;
+      const f = fdcDose(code, p);
+      const rest = [...want].filter((d) => !s.covers.includes(d));
+      f.complements = rest.map((d) => calcDose(d, p, ctx));
+      f.covers = s.covers;
+      out.trace.push(...f.trace);
+      out.options.push(f);
+    }
+  }
+  out.options.sort((a, b) => (b.suitable - a.suitable) || (b.covers.length - a.covers.length));
+  return out;
+}

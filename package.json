@@ -4,7 +4,11 @@
   "type": "module",
   "description": "台灣結核病診治指引第七版 — 診斷、用藥、排程與處方審核輔助工具（純靜態網頁）",
   "scripts": {
-    "test": "node --test tests/",
-    "serve": "python3 -m http.server 8080"
+    "test": "node --test tests/engine tests/content",
+    "serve": "python3 -m http.server 8080",
+    "test:ui": "node tests/ui/smoke.mjs && node tests/ui/contrast.mjs"
+  },
+  "devDependencies": {
+    "axe-core": "^4.10.0"
   }
 }

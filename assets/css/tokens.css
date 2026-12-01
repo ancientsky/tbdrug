@@ -1,0 +1,146 @@
+/* Design tokens — 結核病診治輔助
+   Contrast of every text/surface pair below is checked by tests/ui/contrast.mjs
+   (≥ 4.5:1 for text, ≥ 3:1 for UI boundaries / focus). */
+
+:root {
+  /* palette — light */
+  --bg: #f4f6f3;
+  --bg-sunken: #e9eeea;
+  --surface: #ffffff;
+  --surface-2: #f7faf8;
+  --ink: #12222b;
+  --ink-2: #364a56;
+  --muted: #51636e;
+  --line: #d5ddd9;
+  --line-strong: #6f8089;
+
+  --primary: #0b6266;
+  --primary-hover: #084d50;
+  --primary-ink: #ffffff;
+  --primary-soft: #dcf0ee;
+  --primary-soft-ink: #07484b;
+  --accent: #a34a06;
+  --accent-soft: #fdf0dc;
+  --focus: #0a3fd6;
+
+  --danger: #a9231b;
+  --danger-bg: #fdecea;
+  --warning: #7d4a00;
+  --warning-bg: #fdf3d9;
+  --info: #17528f;
+  --info-bg: #e6f0fb;
+  --success: #17633a;
+  --success-bg: #e3f4ea;
+
+  /* treatment-phase colours for timelines */
+  --phase-1: #0b6266;
+  --phase-2: #a34a06;
+  --phase-3: #5a3f9e;
+  --phase-4: #17528f;
+
+  /* type */
+  --font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --fs-xs: 0.8125rem;
+  --fs-sm: 0.9375rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.375rem;
+  --fs-2xl: 1.75rem;
+  --fs-3xl: clamp(1.75rem, 1.2rem + 2.4vw, 2.75rem);
+  --lh: 1.65;
+
+  /* space, radius, elevation */
+  --sp-1: 0.25rem; --sp-2: 0.5rem; --sp-3: 0.75rem; --sp-4: 1rem;
+  --sp-5: 1.5rem; --sp-6: 2rem; --sp-7: 3rem;
+  --r-sm: 8px; --r-md: 14px; --r-lg: 22px; --r-pill: 999px;
+  --shadow-1: 0 1px 2px rgba(18, 34, 43, .06), 0 2px 8px rgba(18, 34, 43, .05);
+  --shadow-2: 0 4px 12px rgba(18, 34, 43, .08), 0 16px 40px rgba(18, 34, 43, .10);
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --dur: 180ms;
+
+  --sidenav-w: 272px;
+  --topbar-h: 60px;
+  --tabbar-h: 64px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1418;
+    --bg-sunken: #091013;
+    --surface: #152027;
+    --surface-2: #1b2932;
+    --ink: #e9eff2;
+    --ink-2: #c9d5db;
+    --muted: #a6b6bf;
+    --line: #2c3d47;
+    --line-strong: #7f929c;
+
+    --primary: #62cfc6;
+    --primary-hover: #86dfd7;
+    --primary-ink: #04201f;
+    --primary-soft: #12393a;
+    --primary-soft-ink: #a9ebe5;
+    --accent: #f2b56b;
+    --accent-soft: #3a2a12;
+    --focus: #9ec1ff;
+
+    --danger: #ffa198;
+    --danger-bg: #3b1b19;
+    --warning: #f3c56d;
+    --warning-bg: #37290d;
+    --info: #94c4ff;
+    --info-bg: #13283f;
+    --success: #84dba8;
+    --success-bg: #12301f;
+
+    --phase-1: #62cfc6;
+    --phase-2: #f2b56b;
+    --phase-3: #b9a4f5;
+    --phase-4: #94c4ff;
+
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, .4), 0 2px 8px rgba(0, 0, 0, .3);
+    --shadow-2: 0 4px 12px rgba(0, 0, 0, .45), 0 16px 40px rgba(0, 0, 0, .45);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0d1418;
+  --bg-sunken: #091013;
+  --surface: #152027;
+  --surface-2: #1b2932;
+  --ink: #e9eff2;
+  --ink-2: #c9d5db;
+  --muted: #a6b6bf;
+  --line: #2c3d47;
+  --line-strong: #7f929c;
+
+  --primary: #62cfc6;
+  --primary-hover: #86dfd7;
+  --primary-ink: #04201f;
+  --primary-soft: #12393a;
+  --primary-soft-ink: #a9ebe5;
+  --accent: #f2b56b;
+  --accent-soft: #3a2a12;
+  --focus: #9ec1ff;
+
+  --danger: #ffa198;
+  --danger-bg: #3b1b19;
+  --warning: #f3c56d;
+  --warning-bg: #37290d;
+  --info: #94c4ff;
+  --info-bg: #13283f;
+  --success: #84dba8;
+  --success-bg: #12301f;
+
+  --phase-1: #62cfc6;
+  --phase-2: #f2b56b;
+  --phase-3: #b9a4f5;
+  --phase-4: #94c4ff;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .4), 0 2px 8px rgba(0, 0, 0, .3);
+  --shadow-2: 0 4px 12px rgba(0, 0, 0, .45), 0 16px 40px rgba(0, 0, 0, .45);
+  color-scheme: dark;
+}

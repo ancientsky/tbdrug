@@ -1,0 +1,36 @@
+/* Print: A4, prescription summaries and audit reports. */
+@page { size: A4; margin: 14mm 14mm 16mm; }
+
+:root, :root[data-theme="dark"] {
+  --bg: #fff; --bg-sunken: #f2f2f2; --surface: #fff; --surface-2: #fafafa;
+  --ink: #000; --ink-2: #1a1a1a; --muted: #3d3d3d; --line: #bdbdbd; --line-strong: #6b6b6b;
+  --primary: #0b6266; --primary-ink: #fff; --primary-soft: #eef6f5; --primary-soft-ink: #07484b;
+  --accent: #7a3704; --accent-soft: #fbf3e6;
+  --danger: #8e1d16; --danger-bg: #fff; --warning: #6a3f00; --warning-bg: #fff; --info: #17528f; --info-bg: #fff; --success: #17633a; --success-bg: #fff;
+  --shadow-1: none; --shadow-2: none; color-scheme: light;
+}
+html { font-size: 10.5pt; }
+body { background: #fff; }
+.topbar, .sidenav, .tabbar, .skip-link, .guide-brick, .toasts, .backdrop, .no-print,
+.btn, .wizard-actions, .tabs-list, .tip-wrap, .rules-toolbar { display: none !important; }
+.app { display: block; }
+.main { padding: 0; }
+.view { max-width: none; }
+.view > * { animation: none !important; }
+.footer { margin: 12pt 0 0; padding: 8pt 0 0; background: none; font-size: 8.5pt; }
+.footer-links { display: none; }
+.print-only { display: block; }
+.card, .alert, .dose, .disclosure, .trace, .table-wrap, .timeline { box-shadow: none; break-inside: avoid; }
+.card { padding: 10pt; }
+.split, .grid-2, .grid-3 { display: block; }
+.split > *, .grid-2 > *, .grid-3 > *, .stack > * { margin-bottom: 10pt; }
+h1, h2, h3 { break-after: avoid; }
+.table-wrap { overflow: visible; }
+.table thead { display: table-header-group; }
+.table tr { break-inside: avoid; }
+/* expanded content must be readable on paper */
+details > *:not(summary) { display: block !important; }
+details > summary .chev { display: none; }
+.tab-panel[hidden] { display: block !important; }
+a { color: inherit; text-decoration: none; }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
