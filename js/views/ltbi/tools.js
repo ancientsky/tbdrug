@@ -192,10 +192,10 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
       extra: h('div', h('ul.lt-reasons', rc.reasons.map((x) => h('li', x))), h('p.lt-verdict-sub', rc.eligibleAlternatives.length ? `可改用：${rc.eligibleAlternatives.join('、')}（以「轉換處方」計算剩餘療程）` : '沒有適用的指引處方，請轉介 TMTC 或專家。')) }));
   } else if (rc) {
     blocks.push(h('p.lt-check.small', icon('check'), h('span', `已依「處方建議」分頁的病人條件確認 ${info.id} 仍適用。`)));
-  } else {
+  } else if (!unchecked) {
     blocks.push(h('p.lt-check.is-unchecked.small', icon('info'), h('span', '未依病人條件檢核處方是否仍適用（請先在「處方建議」分頁輸入年齡與體重）。')));
   }
-  if (res.plausibilityChecked === false) {
+  if (res.plausibilityChecked === false && res.dosesTaken > 0) {
     blocks.push(Alert({ level: 'warning', code: 'PLAUSIBILITY_UNCHECKED', title: '未能檢核已服劑次與日期是否相符', detail: '沒有最後服藥日，無法確認輸入的已服劑次是否合理，也無法判斷中斷是否超過 1 個月。請補上最後服藥日，或改用「由中斷開始日推算」。' }));
   }
   blocks.push(facts([
