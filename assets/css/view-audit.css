@@ -194,3 +194,11 @@
 .au-rx { display: grid; line-height: 1.35; }
 .au-mgkg { font-size: var(--fs-xs); font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .au-compare .table { min-width: 420px; }
+.au-sec.print-only { display: none; }
+@media print { .au-sec.print-only { display: grid; } }
+.au-result-card .card-head, .au-form-card .card-head { flex-wrap: wrap; }
+.au-result-card .card-head > .card-title, .au-form-card .card-head > .card-title { flex: 1 1 10em; }
+@media (max-width: 559px) { .au-result-card .card-actions { flex-basis: 100%; } }
+.au-row-grid .field { align-content: start; }
+.au-dose { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.au-role { font-size: var(--fs-xs); color: var(--muted); }

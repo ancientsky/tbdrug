@@ -94,7 +94,7 @@ export function RowEditor({ rows: initial = [], mode, getWeight, defaultFreq, on
       const i = views.indexOf(v) + 1;
       num.textContent = String(i);
       prodLabel.replaceChildren(srNum(), '藥品');
-      strLabel.replaceChildren(srNum(), '規格');
+      strLabel.replaceChildren(srNum(), isDrug(r.code) ? `每${unitOf(r.code)}規格` : '規格');
       freqLabel.replaceChildren(srNum(), '頻率');
       const fdc = isFdc(r.code); const drug = isDrug(r.code);
       // 規格選項
@@ -102,7 +102,7 @@ export function RowEditor({ rows: initial = [], mode, getWeight, defaultFreq, on
       strField.hidden = !drug || strs.length === 0;
       if (drug && strs.length) {
         const want = r.strength == null ? String(strs[0]) : String(r.strength);
-        strength.replaceChildren(...strs.map((s) => h('option', { value: String(s) }, `${s} mg／${unitOf(r.code)}`)), h('option', { value: 'mg' }, '直接輸入 mg'));
+        strength.replaceChildren(...strs.map((s) => h('option', { value: String(s) }, `${s} mg`)), h('option', { value: 'mg' }, '輸入 mg'));
         strength.value = [...strs.map(String), 'mg'].includes(want) ? want : String(strs[0]);
         r.strength = strength.value === 'mg' ? 'mg' : Number(strength.value);
       } else if (drug) r.strength = 'mg';

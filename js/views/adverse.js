@@ -268,8 +268,7 @@ function rechallengeTool(env) {
     const table = DataTable({
       caption: `${r.type === 'hepatitis' ? '表 5-1 重新給藥' : '表 5-2 減敏'}逐日時程（起始日 ${fmt.date(F.startDate.value)}）`, rowHeader: 'date',
       columns: [
-        { key: 'date', label: '日期', render: (s) => h('span.nowrap', fmt.date(s.dateFrom), s.dateTo !== s.dateFrom ? h('span.ae-to', ` 至 ${fmt.date(s.dateTo)}`) : null) },
-        { key: 'day', label: '天數', render: (s) => (s.dayFrom === s.dayTo ? `第 ${s.dayFrom} 天` : `第 ${s.dayFrom}–${s.dayTo} 天`) },
+        { key: 'date', label: '日期（第幾天）', render: (s) => h('span', h('span.nowrap', fmt.date(s.dateFrom)), s.dateTo !== s.dateFrom ? h('span.ae-to', `至 ${fmt.date(s.dateTo)}`) : null, h('span.ae-to', s.dayFrom === s.dayTo ? `第 ${s.dayFrom} 天` : `第 ${s.dayFrom}–${s.dayTo} 天`)) },
         { key: 'dose', label: '藥物與每日劑量', render: (s) => (s.drug ? h('span', h('strong', s.doseLabel), s.full ? [' ', Badge('足量', 'success', 'check')] : null, s.frequencyNote ? h('span.ae-note', s.frequencyNote) : null) : h('span', s.note || '—')) },
         { key: 'lft', label: '肝功能', render: (s) => (s.lft ? Badge('檢驗', 'info', 'diagnosis') : '—') },
       ],

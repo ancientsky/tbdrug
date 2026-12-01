@@ -87,11 +87,11 @@ export function comparisonRows(res, mode) {
     let guide = '不在建議處方中';
     if (e) {
       if (e.contraindicated || e.doseMg == null) guide = '不建議使用';
-      else guide = `${fmt.num(e.doseMg, 1)} mg・${e.frequencyLabel || freqLabel(e.frequency)}${e.role ? `（${ROLE_LABEL[e.role] || e.role}）` : ''}`;
+      else guide = [`${fmt.num(e.doseMg, 1)} mg`, e.frequencyLabel || freqLabel(e.frequency), e.role ? ROLE_LABEL[e.role] || e.role : null];
     }
     return {
       drug, name: DRUGS[drug]?.name || drug, status, rel,
-      rxText: rx ? `${fmt.num(rx.mg, 1)} mg・${freqLabel(rx.frequency)}` : '未開立',
+      rxText: rx ? [`${fmt.num(rx.mg, 1)} mg`, freqLabel(rx.frequency)] : ['未開立'],
       sources: rx ? rx.sources.join(' + ') : '',
       mgkg: rx ? `${fmt.num(rx.mgPerKg, 1)}` : '—',
       guide,
@@ -109,8 +109,8 @@ export function ComparisonTable(res, mode) {
     rowHeader: 'drug',
     columns: [
       { key: 'drug', label: '藥物', render: (r) => h('span.au-drug', h('strong', r.drug), h('span.au-drug-name', r.name)) },
-      { key: 'rxText', label: '醫師處方', render: (r) => h('span.au-rx', h('span', r.rxText), r.mgkg !== '—' ? h('span.au-mgkg', `${r.mgkg} mg/kg`) : null, r.sources ? h('span.au-src', r.sources) : null) },
-      { key: 'guide', label: '指引建議' },
+      { key: 'rxText', label: '醫師處方', render: (r) => h('span.au-rx', h('span.au-dose', r.rxText[0]), r.rxText[1] ? h('span', r.rxText[1]) : null, r.mgkg !== '—' ? h('span.au-mgkg', `${r.mgkg} mg/kg`) : null, r.sources ? h('span.au-src', r.sources) : null) },
+      { key: 'guide', label: '指引建議', render: (r) => (Array.isArray(r.guide) ? h('span.au-rx', h('span.au-dose', r.guide[0]), h('span', r.guide[1]), r.guide[2] ? h('span.au-role', r.guide[2]) : null) : r.guide) },
       { key: 'status', label: '比對', render: (r) => { const [t, tone, ic] = STATUS[r.status]; return Badge(t, tone, ic); } },
     ],
     rows,

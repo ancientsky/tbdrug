@@ -1,5 +1,6 @@
 /* 不良反應（#/adverse）專用樣式。只使用 tokens.css 的變數。 */
-.ae { display: grid; gap: var(--sp-4); }
+.ae { display: grid; gap: var(--sp-4); grid-template-columns: minmax(0, 1fr); }
+.ae .tab-panel { min-width: 0; }
 .ae-privacy { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; color: var(--ink-2); }
 .ae-privacy svg { flex: none; margin-top: 3px; color: var(--primary); }
 .ae .tabs-list { overflow-x: auto; }
