@@ -12,7 +12,7 @@ import {
 const today = () => new Date().toISOString().slice(0, 10);
 const store = createStore({ tab: 'hep', hep: {}, adr: {}, re: {}, t53: {} }, { persistKey: 'adverse:v1' });
 
-const TONE = { continue: 'success', stop_all: 'danger', stop_and_bridge: 'danger', stop: 'danger', stop_drug: 'warning' };
+const TONE = { clinical_evaluation: 'danger', continue: 'success', stop_all: 'danger', stop_and_bridge: 'danger', stop: 'danger', stop_drug: 'warning' };
 const TONE_ICON = { success: 'success', danger: 'danger', warning: 'warning', info: 'info' };
 const ADR_TYPES = [
   { value: 'rash', label: '皮疹／搔癢', description: '輕微可觀察或抗組織胺；嚴重（SJS/TEN）立即停藥' },
@@ -46,6 +46,14 @@ function alertsWithRules(alerts = []) {
   const order = { danger: 0, warning: 1, info: 2, success: 3 };
   return h('ul.alert-list', [...alerts].sort((a, b) => (order[a.level] ?? 2) - (order[b.level] ?? 2)).map((a) => h('li', Alert(a),
     a.ruleId ? h('p.ae-alert-rule', h('a.rule-link', { href: `#/rules?id=${encodeURIComponent(a.ruleId)}` }, `規則 ${a.ruleId}`)) : null)));
+}
+/** 由共用 appState.rx.regimen 取得目前處方之一線藥（INH/RMP/EMB/PZA）。 */
+function regimenDrugs(state) {
+  const reg = state.get('rx')?.regimen;
+  if (!reg?.phases?.length) return null;
+  const set = new Set(reg.phases.flatMap((ph) => ph.drugs.filter((d) => ['core', 'optional'].includes(d.role) && d.doseMg != null).map((d) => d.drug)));
+  const out = ['INH', 'RMP', 'EMB', 'PZA'].filter((c) => set.has(c));
+  return out.length ? out : null;
 }
 function steps(list) { return list?.length ? h('ol.ae-steps', list.map((s) => h('li', s))) : null; }
 function sec(title, ...children) { return h('section.ae-sec', h('h3.ae-sec-title', title), children); }
@@ -238,11 +246,14 @@ function rechallengeTool(env) {
     renal: selectField({ label: '腎功能', name: 'renal', value: pt.renal || 'normal', options: [{ value: 'normal', label: '正常（CCr ≥30 mL/min）' }, { value: 'ccr_lt30', label: 'CCr <30 mL/min' }, { value: 'hemodialysis', label: '血液透析' }] }),
     includePza: toggle({ label: '流程包含 PZA', name: 'includePza', value: true, hint: '藥物性肝炎嚴重或合併黃疸者，不建議再試 PZA' }),
     discreet: toggle({ label: '行事曆標題不顯示藥名（隱私模式）', name: 'discreet', value: true }),
+    drugs: checkboxGroup({ label: '病人原處方中的一線藥', name: 'reDrugs', value: regimenDrugs(env.state) || ['INH', 'RMP', 'EMB', 'PZA'],
+      options: ['INH', 'RMP', 'EMB', 'PZA'].map((c) => ({ value: c, label: DRUG_LABEL(c) })),
+      hint: regimenDrugs(env.state) ? '已依「結核病處方」帶入之處方預選；只會重新給予勾選之藥物' : '只會重新給予勾選之藥物（未滿 4 歲不列 EMB）' }),
   };
   const fields = Object.values(F);
-  const form = h('div.stack-lg', F.type, formSection('病人與日期', formGrid(F.startDate), formGrid(F.weightKg, F.ageYears), F.renal), formSection('選項', F.includePza, F.discreet));
+  const form = h('div.stack-lg', F.type, formSection('病人與日期', formGrid(F.startDate), formGrid(F.weightKg, F.ageYears), F.renal), F.drugs, formSection('選項', F.includePza, F.discreet));
   const out = h('div');
-  const input = () => ({ type: F.type.value, startDate: F.startDate.value, includePza: F.includePza.value,
+  const input = () => ({ type: F.type.value, startDate: F.startDate.value, includePza: F.includePza.value, drugs: F.drugs.value,
     patient: { weightKg: F.weightKg.value, ageYears: F.ageYears.value, renal: F.renal.value } });
   let lastRes = null;
   const events = (r) => {
@@ -284,7 +295,8 @@ function rechallengeTool(env) {
     return h('div.stack',
       verdict({ tone: 'info', kicker: r.type === 'hepatitis' ? '表 5-1 肝炎後重新給藥' : '表 5-2 皮疹減敏', label: `${fmt.date(r.steps[0].dateFrom)} 起，${fmt.date(r.endDate)} 完成`, sub: `共 ${r.steps.length} 個步驟；各步驟不超過依體重計算之足量。` }),
       disclaimer(),
-      sec('依體重計算之足量（full dose）', h('ul.ae-full', Object.entries(r.fullDose).filter(([k]) => k !== 'PZA' || F.includePza.value).map(([k, v]) => h('li', h('span.ae-full-k', DRUG_LABEL(k)), h('span.ae-full-v', v == null ? '—' : `${v.toLocaleString('zh-TW')} mg`))))),
+      r.skippedDrugs?.length ? Alert({ level: 'info', title: '未列入此流程的藥物', detail: r.skippedDrugs.map((x) => `${x.drug}：${x.reason}`) }) : null,
+      sec('依體重計算之足量（full dose）', h('ul.ae-full', Object.entries(r.fullDose).filter(([k]) => (k !== 'PZA' || F.includePza.value) && F.drugs.value.includes(k) && !(r.skippedDrugs || []).some((x) => x.drug === k)).map(([k, v]) => h('li', h('span.ae-full-k', DRUG_LABEL(k)), h('span.ae-full-v', v == null ? '—' : `${v.toLocaleString('zh-TW')} mg`))))),
       h('div.ae-actions.no-print', { role: 'group', 'aria-label': '時程動作' },
         Button('下載行事曆（.ics）', { icon: 'download', small: true, onClick: exportIcs }), CopyButton(() => asText(r), { label: '複製時程' }), PrintButton({ label: '列印' })),
       table, alertsWithRules(r.alerts), sec('注意事項', h('ul.ae-notes', r.notes.map((n) => h('li', n)))), h('div.row', CiteChip(r.cite)), traceBlock(r.trace));
@@ -292,7 +304,7 @@ function rechallengeTool(env) {
   const formCard = Card({ title: '重新給藥／減敏時程', subtitle: '指引 第五章 表 5-1、表 5-2', icon: 'calendar', level: 2 }, form);
   const ctl = live(env, {
     key: 're', fields, form, out,
-    missing: () => [F.startDate.value ? null : '起始日', F.weightKg.value == null ? '體重' : null, F.ageYears.value == null ? '年齡' : null].filter(Boolean),
+    missing: () => [F.startDate.value ? null : '起始日', F.weightKg.value == null ? '體重' : null, F.ageYears.value == null ? '年齡' : null, F.drugs.value.length ? null : '至少一種原處方藥物'].filter(Boolean),
     compute: () => rechallengeSchedule(input()), render,
     summary: (r) => (r.ok ? `已產生 ${r.steps.length} 個步驟，${r.endDate} 完成` : '輸入資料有誤'),
   });

@@ -341,6 +341,81 @@ const SCENARIOS = [
     expect: 'pass', code: 'PHASE_NOT_SPECIFIED',
   },
   {
+    name: 'dtg-standard-regimen',
+    ui: async (page) => { await patient(page, { age: 45, weight: 60 }); await seg(page, 'HIV 感染', 'HIV 感染者'); await selectByLabel(page, /^抗愛滋病毒藥物/, 'dtg'); await addRow(page, { code: 'AKT-4', qty: 4 }); await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 9); },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal', hiv: { positive: true, art: 'dtg' } }, {}, { items: [{ code: 'AKT-4', tablets: 4 }], monthOfTreatment: 1, plannedTotalMonths: 9 }),
+    expect: 'caution', code: 'ART_DOSE_ADJUST',
+  },
+  {
+    name: 'pediatric-hr-tb-hrze',
+    ui: async (page) => {
+      await patient(page, { age: 8, weight: 25 }); await selectByLabel(page, /^INH 藥敏/, 'R'); await selectByLabel(page, /^RMP 藥敏/, 'S');
+      await addRow(page, { code: 'INH', strength: 100, qty: 2.5 }); await addRow(page, { code: 'RMP', strength: 300, qty: 1 }); await addRow(page, { code: 'PZA', strength: 500, qty: 1.5 }); await addRow(page, { code: 'EMB', strength: 400, qty: 1.5 });
+      await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6);
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 8, weightKg: 25, renal: 'normal' }, { dst: { inh: 'R', rmp: 'S' } }, { items: [{ code: 'INH', doseMg: 250 }, { code: 'RMP', doseMg: 300 }, { code: 'PZA', doseMg: 750 }, { code: 'EMB', doseMg: 600 }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
+    expect: 'pass',
+  },
+  {
+    name: 'late-hr-rez-pass',
+    ui: async (page) => {
+      await patient(page, { age: 45, weight: 60 }); await selectByLabel(page, /^INH 藥敏/, 'R'); await selectByLabel(page, /^RMP 藥敏/, 'S'); await sw(page, '治療開始後才得知 INH 抗藥');
+      await addRow(page, { code: 'RMP', strength: 300, qty: 2 }); await addRow(page, { code: 'PZA', strength: 500, qty: 3 }); await addRow(page, { code: 'EMB', strength: 400, qty: 3 });
+      await fill(page, /^目前是治療第幾個月/, 3); await fill(page, /^醫師預計總療程/, 6);
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { dst: { inh: 'R', rmp: 'S' }, hrIdentifiedAfterStart: true }, { items: [{ code: 'RMP', doseMg: 600 }, { code: 'PZA', doseMg: 1500 }, { code: 'EMB', doseMg: 1200 }], monthOfTreatment: 3, plannedTotalMonths: 6 }),
+    expect: 'pass',
+  },
+  {
+    name: 'late-hr-lfx-without-recent-molecular',
+    ui: async (page) => {
+      await patient(page, { age: 45, weight: 60 }); await selectByLabel(page, /^INH 藥敏/, 'R'); await selectByLabel(page, /^RMP 藥敏/, 'S'); await sw(page, '治療開始後才得知 INH 抗藥');
+      await addRow(page, { code: 'RMP', strength: 300, qty: 2 }); await addRow(page, { code: 'PZA', strength: 500, qty: 3 }); await addRow(page, { code: 'EMB', strength: 400, qty: 3 }); await addRow(page, { code: 'LFX', strength: 750, qty: 1 });
+      await fill(page, /^目前是治療第幾個月/, 3); await fill(page, /^醫師預計總療程/, 6);
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { dst: { inh: 'R', rmp: 'S' }, hrIdentifiedAfterStart: true }, { items: [{ code: 'RMP', doseMg: 600 }, { code: 'PZA', doseMg: 1500 }, { code: 'EMB', doseMg: 1200 }, { code: 'LFX', doseMg: 750 }], monthOfTreatment: 3, plannedTotalMonths: 6 }),
+    expect: 'fail', code: 'FQ_BEFORE_RR_EXCLUDED',
+  },
+  {
+    name: 'late-hr-lfx-recent-molecular-sensitive',
+    ui: async (page) => {
+      await patient(page, { age: 45, weight: 60 }); await selectByLabel(page, /^INH 藥敏/, 'R'); await selectByLabel(page, /^RMP 藥敏/, 'S'); await sw(page, '治療開始後才得知 INH 抗藥');
+      await selectByLabel(page, /^最新痰檢體/, 'sensitive');
+      await addRow(page, { code: 'RMP', strength: 300, qty: 2 }); await addRow(page, { code: 'PZA', strength: 500, qty: 3 }); await addRow(page, { code: 'EMB', strength: 400, qty: 3 }); await addRow(page, { code: 'LFX', strength: 750, qty: 1 });
+      await fill(page, /^目前是治療第幾個月/, 3); await fill(page, /^醫師預計總療程/, 6);
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { dst: { inh: 'R', rmp: 'S' }, hrIdentifiedAfterStart: true, rmpMolecularRecent: 'sensitive' }, { items: [{ code: 'RMP', doseMg: 600 }, { code: 'PZA', doseMg: 1500 }, { code: 'EMB', doseMg: 1200 }, { code: 'LFX', doseMg: 750 }], monthOfTreatment: 3, plannedTotalMonths: 6 }),
+    expect: 'pass',
+  },
+  {
+    name: 'akt4-4tabs-80kg',
+    ui: async (page) => { await patient(page, { age: 45, weight: 80 }); await addRow(page, { code: 'AKT-4', qty: 4 }); await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6); },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 80, renal: 'normal' }, {}, { items: [{ code: 'AKT-4', tablets: 4 }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
+    expect: 'pass',
+  },
+  {
+    name: 'ltbi-3hr-rifinah',
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 45, weight: 60 });
+      await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await selectByLabel(page, /^醫師開立的 LTBI 處方/, '3HR');
+      await addRow(page, { code: 'RFN300', qty: 2, freq: 'daily' }); await fill(page, /^預計總劑次/, 90);
+    },
+    engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '3HR', items: [{ code: 'RFN300', tablets: 2, frequency: 'daily' }], plannedDoses: 90 }),
+    expect: 'pass', code: 'LTBI_FDC_BAND',
+  },
+  {
+    name: 'ltbi-1hp-45kg-rpt450',
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 45, weight: 45 });
+      await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await selectByLabel(page, /^醫師開立的 LTBI 處方/, '1HP');
+      await addRow(page, { code: 'INH', strength: 300, qty: 1, freq: 'daily' }); await addRow(page, { code: 'RPT', strength: 150, qty: 3, freq: 'daily' }); await fill(page, /^預計總劑次/, 28);
+    },
+    engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 45, renal: 'normal' }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '1HP', items: [{ code: 'INH', doseMg: 300, frequency: 'daily' }, { code: 'RPT', doseMg: 450, frequency: 'daily' }], plannedDoses: 28 }),
+    expect: 'pass',
+  },
+  {
     name: 'pediatric-conforming',
     ui: async (page) => { await patient(page, { age: 5, weight: 18 }); await addRow(page, { code: 'RHZ-DT', qty: 4 }); await addRow(page, { code: 'EMB', strength: 400, qty: 1 }); await fill(page, /^目前是治療第幾個月/, 1); },
     engine: () => E.auditTbPrescription({ ageYears: 5, weightKg: 18 , renal: 'normal' }, {}, { items: [{ code: 'RHZ-DT', tablets: 4 }, { code: 'EMB', doseMg: 400 }], monthOfTreatment: 1 }),
@@ -348,7 +423,7 @@ const SCENARIOS = [
   },
 ];
 
-const EXAMPLE_VERDICTS = { '符合指引：成人標準處方': 'pass', '劑量不足': 'fail', '複方顆數與體重分級不符': 'fail', '腎功能不全頻率錯誤': 'fail', '符合指引：兒童可溶錠': 'pass', 'LTBI 處方不適用（1 歲用 3HP）': 'fail', '腦膜炎卻只規劃 6 個月': 'fail', 'Hr-TB：未排除 RMP 抗藥即加 LFX': 'fail', '6 kg 嬰兒 MDR 接觸者 LFX 250 mg': 'fail', 'RMP 與 rifabutin 同時開立': 'fail', '兒童腦膜炎只開 HRZ': 'fail', '9FQ 合併 EMB 5000 mg': 'fail' };
+const EXAMPLE_VERDICTS = { '符合指引：成人標準處方': 'pass', '劑量不足': 'fail', '複方顆數與體重分級不符': 'fail', '腎功能不全頻率錯誤': 'fail', '符合指引：兒童可溶錠': 'pass', 'LTBI 處方不適用（1 歲用 3HP）': 'fail', '腦膜炎卻只規劃 6 個月': 'fail', 'Hr-TB：未排除 RMP 抗藥即加 LFX': 'fail', '6 kg 嬰兒 MDR 接觸者 LFX 250 mg': 'fail', 'RMP 與 rifabutin 同時開立': 'fail', '兒童腦膜炎只開 HRZ': 'fail', '9FQ 合併 EMB 5000 mg': 'fail', '符合指引：兒童 INH 抗藥 HRZE': 'pass', 'HIV（DTG）＋標準處方：需注意': 'caution' };
 
 const browser = await chromium.launch();
 if (shotsDir) await mkdir(shotsDir, { recursive: true });
@@ -413,6 +488,13 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     ok(!bad.ok, `${L}: expected engine ok:false for pregnancy at 65`);
     ok(await page.locator('.au-result-body .au-error').count() === 1 && await page.locator('.au-verdict').count() === 0, `${L}: ok:false must show errors and no verdict`);
     ok((await page.locator('.au-result-body').textContent()).includes(bad.errors[0].message), `${L}: engine error message not shown`);
+    await fresh(page);
+    await patient(page, { age: 45, weight: 14 });
+    await addRow(page, { code: 'INH', strength: 100, qty: 1 });
+    await submit(page);
+    const bad2 = E.auditTbPrescription({ ageYears: 45, weightKg: 14, renal: 'normal' }, {}, { items: [{ code: 'INH', doseMg: 100 }] });
+    ok(!bad2.ok && await page.locator('.au-verdict').count() === 0 && (await page.locator('.au-result-body').textContent()).includes(bad2.errors[0].message), `${L}: adult <15 kg must show engine message and no verdict`);
+    ok(await fieldByLabel(page, /^體重/).locator('input').getAttribute('aria-invalid') === 'true', `${L}: engine error not attached to the weight field`);
     await pageChecks('engine-error');
 
     // 數量錯誤：列內錯誤訊息須以 aria-describedby 與輸入關聯

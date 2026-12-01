@@ -155,6 +155,15 @@
 .lt-ics .btn { justify-self: start; }
 
 .lt-ics-msg:empty { display: none; }
+.lt-ack { border: 1.5px solid var(--warning); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); margin: 0; display: grid; gap: var(--sp-2); background: var(--warning-bg); min-width: 0; }
+.lt-ack > legend { font-weight: 800; padding: 0 var(--sp-1); display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+.lt-ack > legend svg { width: 18px; height: 18px; color: var(--warning); }
+.lt-ack-hint { margin: 0; color: var(--ink-2); }
+.lt-ack-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.lt-ack-list .choice { width: 100%; align-items: flex-start; }
+.lt-ack-list .choice input { width: 24px; height: 24px; margin-top: 2px; }
+.lt-export { display: grid; gap: var(--sp-3); }
+.lt-gated p { margin: 0; }
 .lt-check { margin: 0; display: flex; gap: var(--sp-2); align-items: flex-start; color: var(--ink-2); }
 .lt-check[hidden] { display: none; }
 .lt-check svg { flex: none; width: 18px; height: 18px; margin-top: 3px; color: var(--success); }

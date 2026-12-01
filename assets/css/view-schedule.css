@@ -223,3 +223,15 @@ table.sc-grid { width: 100%; border-collapse: separate; border-spacing: 3px; tab
 .sc-precond, .sc-tl-note, .sc-export-pending { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); border: 2px solid var(--danger); background: var(--danger-bg); font-size: var(--fs-sm); }
 .sc-precond svg, .sc-tl-note svg, .sc-export-pending svg { width: 18px; height: 18px; margin-top: 3px; color: var(--danger); flex: none; }
 .sc-tl-note { margin-bottom: var(--sp-3); }
+.sc-mark.m-chg { color: var(--accent); background: var(--accent-soft); border: 2px solid var(--accent); font-size: 10px; }
+.sc-mode { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); font-size: var(--fs-sm); }
+.sc-mode svg { width: 18px; height: 18px; margin-top: 3px; flex: none; }
+.sc-mode > span { display: flex; flex-wrap: wrap; gap: 4px var(--sp-2); align-items: center; }
+.sc-mode.is-manual { border: 2px solid var(--warning); background: var(--warning-bg); }
+.sc-mode.is-manual svg { color: var(--warning); }
+.sc-mode.is-checked { border: 1px solid var(--success); background: var(--success-bg); }
+.sc-mode.is-checked svg { color: var(--success); }
+.sc-summary > .sc-mode { margin-bottom: var(--sp-4); }
+.sc-rxtext { margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-3); border-left: 4px solid var(--primary); background: var(--surface-2); border-radius: var(--r-sm); font-size: var(--fs-sm); }
+.sc-rxtext-k { font-weight: 800; color: var(--primary-soft-ink); }
+.sc-clock .alert { border-width: 2px; }

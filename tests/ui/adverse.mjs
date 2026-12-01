@@ -92,6 +92,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     await page.fill('input[name="baseAlt"]', '120'); await page.fill('input[name="alt"]', '200'); await page.fill('input[name="bili"]', '4');
     r = E.assessHepatitis({ context: 'tb', altXuln: 5, baselineXuln: 3, symptomatic: true, totalBilirubin: 4 });
     ok(await verdictIs(page, r.actionLabel), `${L} hep abnormal baseline: expected “${r.actionLabel}”`);
+    if (r.action === 'clinical_evaluation') ok(await panel(page).locator('.ae-verdict.tone-danger').count() === 1, `${L} hep: clinical_evaluation not shown as danger`);
     if (r.bilirubinCaution) {
       ok(await panel(page).locator('[data-code="HEP_BILI_ABN_BASE"]').count() === 1, `${L} hep: bilirubinCaution alert missing`);
       ok((await panel(page).locator('[data-code="HEP_BILI_ABN_BASE"]').textContent()).includes('本工具慣例'), `${L} hep: TOOL badge missing on bilirubinCaution`);
@@ -116,7 +117,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     /* ── 3. rechallenge (table 5-1 without PZA) ── */
     await page.fill('input[name="startDate"]', '2026-12-01');
     await page.fill('input[name="ageYears"]', '40'); await page.fill('input[name="weightKg"]', '60');
-    let rs = E.rechallengeSchedule({ type: 'hepatitis', startDate: '2026-12-01', includePza: false, patient: { weightKg: 60, ageYears: 40, renal: 'normal' } });
+    let rs = E.rechallengeSchedule({ type: 'hepatitis', startDate: '2026-12-01', includePza: false, drugs: ['INH', 'RMP', 'EMB', 'PZA'], patient: { weightKg: 60, ageYears: 40, renal: 'normal' } });
     ok(await page.waitForFunction((n) => document.querySelectorAll('.tab-panel:not([hidden]) .ae-result tbody tr').length === n, rs.steps.length, { timeout: 5000 }).then(() => true, () => false), `${L} 5-1: expected ${rs.steps.length} rows`);
     const rows = await panel(page).locator('.ae-result tbody tr').evaluateAll((trs) => trs.map((tr) => tr.textContent));
     rs.steps.forEach((s, i) => {
@@ -130,8 +131,9 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     // switch to table 5-2 and export the calendar
     await page.locator('input[name="reType"][value="rash"]').check({ force: true });
     await label(page, 'input[name="includePza"]');
-    rs = E.rechallengeSchedule({ type: 'rash', startDate: '2026-12-01', includePza: true, patient: { weightKg: 60, ageYears: 40, renal: 'normal' } });
+    rs = E.rechallengeSchedule({ type: 'rash', startDate: '2026-12-01', includePza: true, drugs: ['INH', 'RMP', 'EMB', 'PZA'], patient: { weightKg: 60, ageYears: 40, renal: 'normal' } });
     ok(await page.waitForFunction((n) => document.querySelectorAll('.tab-panel:not([hidden]) .ae-result tbody tr').length === n, rs.steps.length, { timeout: 5000 }).then(() => true, () => false), `${L} 5-2: expected ${rs.steps.length} rows`);
+    ok(await page.locator('input[name="reDrugs-EMB"]').isChecked(), `${L}: original-regimen drugs not preselected`);
     const [dl] = await Promise.all([page.waitForEvent('download'), panel(page).locator('button', { hasText: '下載行事曆' }).click()]);
     const ics = await readFile(await dl.path(), 'utf8');
     const parsed = E.parseIcs(ics);
@@ -149,6 +151,12 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     const ics2 = await readFile(await dl2.path(), 'utf8');
     ok(/INH/.test(ics2), `${L}: non-discreet .ics lacks drug names`);
     await label(page, 'input[name="discreet"]');
+    // only the drugs the patient was on are rechallenged
+    await label(page, 'input[name="reDrugs-EMB"]');
+    const rsNoE = E.rechallengeSchedule({ type: 'rash', startDate: '2026-12-01', includePza: true, drugs: ['INH', 'RMP', 'PZA'], patient: { weightKg: 60, ageYears: 40, renal: 'normal' } });
+    ok(await page.waitForFunction((n) => document.querySelectorAll('.tab-panel:not([hidden]) .ae-result tbody tr').length === n, rsNoE.steps.length, { timeout: 5000 }).then(() => true, () => false)
+      && !(await panel(page).locator('.ae-result tbody').textContent()).includes('EMB'), `${L} 5-2 without EMB: rows ≠ engine (${rsNoE.steps.length})`);
+    await label(page, 'input[name="reDrugs-EMB"]');
     await checksAt('rechallenge');
     await shot('rechallenge');
 

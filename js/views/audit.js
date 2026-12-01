@@ -7,7 +7,7 @@ import {
 import { auditTbPrescription, auditLtbiPrescription, recommendTbRegimen, normalizeRxItems, LTBI_REGIMENS, DRUGS, HISTORIES, SITES, INDEX_DST } from '../engine/index.js';
 import {
   EXAMPLES, HISTORY_OPTIONS, SITE_OPTIONS, INDEX_DST_OPTIONS, LTBI_OPTIONS, DST_OPTIONS, RENAL_OPTIONS, ART_OPTIONS, CONDITION_OPTIONS,
-  INTOLERANT_OPTIONS, MOLECULAR_OPTIONS, freqLabel, dailyFactor,
+  INTOLERANT_OPTIONS, MOLECULAR_OPTIONS, MOLECULAR_RECENT_OPTIONS, freqLabel, dailyFactor,
 } from './audit/catalog.js';
 import { RowEditor, rowToItem } from './audit/rows.js';
 import {
@@ -21,7 +21,7 @@ const DEFAULTS = {
   patient: { age: null, ageUnit: 'y', weightKg: null, sex: 'U', pregnant: false, breastfeeding: false, renal: 'unknown', hiv: 'neg', art: 'none', conditions: [] },
   disease: {
     history: 'new', site: 'pulmonary', cavitaryOrExtensive: false, dstInh: 'U', dstRmp: 'U', dstEmb: 'U', dstPza: 'U',
-    rmpMolecular: 'not_done', intolerant: [], severe: false, month2CulturePositive: false, pzaFullIntensive: true,
+    rmpMolecular: 'not_done', rmpMolecularRecent: 'not_done', hrIdentifiedAfterStart: false, hrHighRisk: false, intolerant: [], severe: false, month2CulturePositive: false, pzaFullIntensive: true,
   },
   tbRx: { rows: [{ code: '', qty: null, strength: null, freq: 'daily' }], phaseId: '', month: null, planned: null, pyridoxine: 'unknown', poorResponse: false, addedDrugs: [] },
   ltbi: { indexDst: 'unknown', activeTbExcluded: false, cxrWithinMonth: false, interactingDrugs: false, tnfBlocker: false, hivPoorControl: false, fqAlternative: false },
@@ -166,6 +166,9 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     dstEmb: selectField({ label: 'EMB 藥敏', name: 'dstEmb', options: DST_OPTIONS, value: s.disease.dstEmb }),
     dstPza: selectField({ label: 'PZA 藥敏', name: 'dstPza', options: DST_OPTIONS, value: s.disease.dstPza }),
     rmpMolecular: selectField({ label: 'RMP 抗藥基因快速檢測', name: 'rmpMolecular', options: MOLECULAR_OPTIONS, value: s.disease.rmpMolecular }),
+    hrIdentifiedAfterStart: toggle({ label: '治療開始後才得知 INH 抗藥', name: 'hrIdentifiedAfterStart', value: s.disease.hrIdentifiedAfterStart }),
+    hrHighRisk: toggle({ label: '醫師評估續發 RMP 抗藥風險高', name: 'hrHighRisk', value: s.disease.hrHighRisk, hint: '如病灶廣泛、治療反應不佳等' }),
+    rmpMolecularRecent: selectField({ label: '最新痰檢體的 RMP 抗藥基因快速檢測', name: 'rmpMolecularRecent', options: MOLECULAR_RECENT_OPTIONS, value: s.disease.rmpMolecularRecent, hint: '治療中才得知 INH 抗藥時，加入 levofloxacin 前需以最新檢體排除 RMP 抗藥；治療前的檢測結果不能取代' }),
     intolerant: checkboxGroup({ label: '因不良反應已無法使用的藥物（沒有則不勾）', name: 'intolerant', options: INTOLERANT_OPTIONS, value: s.disease.intolerant }),
     severe: toggle({ label: '兒童：醫師判定為嚴重肺外結核', name: 'severe', value: s.disease.severe }),
     month2CulturePositive: toggle({ label: '治療滿 2 個月痰培養仍陽性', name: 'month2CulturePositive', value: s.disease.month2CulturePositive }),
@@ -220,10 +223,11 @@ function buildView({ say, sayResult, prefilled, onReset }) {
 
   const prefillNote = prefilled ? Alert({ level: 'info', title: '已帶入其他頁面輸入的病人條件', detail: '病人條件取自您在本裝置其他頁面（如「結核病處方」）輸入的資料；請確認與處方單一致。' }) : null;
 
+  const hrWrap = h('div.au-hr.stack', h('p.au-hr-title', icon('info'), 'INH 抗藥：補充資料'), D.hrIdentifiedAfterStart.el, D.hrHighRisk.el, formGrid(D.rmpMolecularRecent));
   const tbDisease = formSection('2. 疾病資料',
     formGrid(D.history, D.site), D.cavitaryOrExtensive,
     h('fieldset.form-section.au-sub', h('legend', '藥物感受性試驗（藥敏）結果'), h('p.field-hint', '尚未有結果請選「不清楚／未驗」'),
-      h('div.au-grid-4', D.dstInh.el, D.dstRmp.el, D.dstEmb.el, D.dstPza.el), formGrid(D.rmpMolecular)),
+      h('div.au-grid-4', D.dstInh.el, D.dstRmp.el, D.dstEmb.el, D.dstPza.el), formGrid(D.rmpMolecular), hrWrap),
     D.intolerant,
     Disclosure({ summary: '進階條件（選填）', icon: 'more' }, h('div.stack', D.severe.el, D.month2CulturePositive.el, D.pzaFullIntensive.el)));
   const ltbiContext = formSection('2. 接觸者與檢查',
@@ -280,6 +284,11 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     const dst = PICK({ inh: D.dstInh.value, rmp: D.dstRmp.value, emb: D.dstEmb.value, pza: D.dstPza.value }, ['inh', 'rmp', 'emb', 'pza']);
     if (Object.values(dst).some((v) => v !== 'U')) d.dst = dst;
     if (D.rmpMolecular.value !== 'not_done') d.rmpMolecular = D.rmpMolecular.value;
+    if (D.dstInh.value === 'R') {
+      if (D.hrIdentifiedAfterStart.value) d.hrIdentifiedAfterStart = true;
+      if (D.hrHighRisk.value) d.hrHighRisk = true;
+      if (D.rmpMolecularRecent.value !== 'not_done') d.rmpMolecularRecent = D.rmpMolecularRecent.value;
+    }
     if (D.intolerant.value.length) d.intolerant = D.intolerant.value;
     if (D.severe.value) d.severe = true;
     if (D.month2CulturePositive.value) d.month2CulturePositive = true;
@@ -325,6 +334,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     P.art.el.closest('.au-art').hidden = P.hiv.value !== 'pos';
     C.hivPoorControl.el.hidden = P.hiv.value !== 'pos';
     addedWrap.hidden = !X.poorResponse.value;
+    hrWrap.hidden = D.dstInh.value !== 'R';
     injWrap.hidden = !tbRows.rows.some((r) => DRUGS[r.code]?.injectable);
   }
 
@@ -378,7 +388,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
   /* ───────── 審核 ───────── */
   const numberFields = [P.age, P.weightKg, X.month, X.planned, X.injectableMonths, L.plannedDoses];
   const FIELD_BY_ENGINE = {
-    ageYears: P.age, ageMonths: P.age, weightKg: P.weightKg, sex: P.sex, pregnant: P.pregnant, renal: P.renal, 'hiv.art': P.art,
+    ageYears: P.age, ageMonths: P.age, weightKg: P.weightKg, sex: P.sex, pregnant: P.pregnant, breastfeeding: P.breastfeeding, renal: P.renal, 'hiv.art': P.art, 'hiv.positive': P.hiv, 'hiv.cd4': P.hiv, rmpMolecularRecent: D.rmpMolecularRecent,
     history: D.history, site: D.site, rmpMolecular: D.rmpMolecular, intolerant: D.intolerant,
     'dst.inh': D.dstInh, 'dst.rmp': D.dstRmp, 'dst.emb': D.dstEmb, 'dst.pza': D.dstPza,
     monthOfTreatment: X.month, plannedTotalMonths: X.planned, injectableMonths: X.injectableMonths, plannedDoses: L.plannedDoses, regimenId: L.regimenId, indexDst: C.indexDst,
@@ -467,6 +477,8 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       if (d.cavitaryOrExtensive) out.push('開洞或廣泛病灶');
       if (d.dst) out.push(`藥敏：${Object.entries(d.dst).map(([k, v]) => `${k.toUpperCase()} ${labelOf(DST_OPTIONS, v)}`).join('、')}`);
       if (d.rmpMolecular) out.push(`RMP 基因檢測：${labelOf(MOLECULAR_OPTIONS, d.rmpMolecular)}`);
+      if (d.hrIdentifiedAfterStart) out.push(`治療中才得知 INH 抗藥${d.hrHighRisk ? '（RMP 抗藥風險高）' : ''}`);
+      if (d.rmpMolecularRecent) out.push(labelOf(MOLECULAR_RECENT_OPTIONS, d.rmpMolecularRecent));
       if (d.intolerant) out.push(`無法使用：${d.intolerant.map((x) => labelOf(INTOLERANT_OPTIONS, x)).join('、')}`);
       const { rx } = rxInput();
       out.push(`階段：${X.phaseId.input.selectedOptions[0]?.textContent || '未選'}`);

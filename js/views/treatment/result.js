@@ -426,5 +426,5 @@ export function textSummary(rec, { patient, disease, mode, acked = [] }) {
 }
 function drugText(d) {
   const tabs = d.tablets ? `（${d.tablets.map((t) => `${t.strengthMg} mg × ${t.count}`).join(' + ')}）` : (DRUGS[d.drug]?.injectable ? '' : '（需由藥師調劑／個別化）');
-  return `${d.drug} ${d.name} ${doseWording(d)}${tabs}${d.mgPerKg != null ? `，${d.mgPerKg} mg/kg` : ''}${d.role === 'optional' ? '［選用］' : ''}${d.onlyFirstMonths ? `［僅前 ${d.onlyFirstMonths} 個月］` : ''}`;
+  return `${d.drug} ${d.name} ${doseWording(d)}${tabs}${d.mgPerKg != null ? `，${d.mgPerKg} mg/kg` : ''}${d.role === 'optional' ? '［選用］' : ''}${d.onlyFirstMonths ? `［僅前 ${d.onlyFirstMonths} 個月］` : ''}${d.pendingPrecondition ? '［待排除 RMP 抗藥後加入，目前不可開立］' : ''}`;
 }

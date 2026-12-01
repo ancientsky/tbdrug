@@ -67,3 +67,5 @@
 .ir-supp .ir-sub { margin: 0; }
 .ir .alert-meta { align-items: center; row-gap: var(--sp-2); }
 .ir .alert-meta .rule-link { min-height: 28px; min-width: 28px; padding: 2px 4px; overflow-wrap: anywhere; }
+/* 範例載入後捲到結果卡片：保留足夠上緣空間，表單最後的控制項不會卡在固定頂欄邊緣 */
+.ir-card { scroll-margin-top: calc(var(--topbar-h) + 72px); }

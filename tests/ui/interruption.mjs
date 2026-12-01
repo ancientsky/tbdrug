@@ -108,6 +108,18 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
   ok((await page.textContent('.ir-result')).includes('請輸入'), 'empty form should show a waiting prompt');
   ok(await page.locator('.ir-form [aria-invalid="true"]').count() === 0, 'empty form should not mark fields invalid');
 
+  // A0. 5-day interruption, rpoB not done, no retreatment/poor response/suspected resistance → continue (short gap, tool convention)
+  await page.click('.ir-ex-list button:has-text("中斷 5 天")');
+  const r5 = await check(page, '5-day gap', { phase: 'intensive', consecutiveDays: 5, cumulativeMissedDays: 5, dosesTakenInPhase: 20, dosesPlannedInPhase: 60, daysTreatedBefore: 20, initialSmearPositive: true, rpoB: 'not_done' });
+  ok(r5.action === 'continue' && r5.shortGap, 'engine: 5-day gap without flags should be continue/shortGap');
+  ok((await page.textContent('.ir-verdict')).includes('本工具慣例'), '5-day gap: short-gap threshold not labelled as a tool convention');
+  ok(await page.locator('.ir-card .trace a[href="#/rules?id=INT-TW-SHORT-GAP"]').count() === 1, '5-day gap: INT-TW-SHORT-GAP rule not linked');
+  // same gap in a retreatment patient → rpoB first
+  await page.click('label.choice:has-text("再治病人")');
+  await check(page, '5-day gap, retreatment', { phase: 'intensive', consecutiveDays: 5, cumulativeMissedDays: 5, dosesTakenInPhase: 20, dosesPlannedInPhase: 60, daysTreatedBefore: 20, initialSmearPositive: true, rpoB: 'not_done', retreatment: true });
+  await axe(page, '5-day gap');
+  await fresh(page);
+
   // A. 10 days in the intensive phase, typed in by hand (dates mode)
   await page.fill('input[name="from"]', '2026-11-01');
   await page.fill('input[name="resume"]', '2026-11-11');
@@ -186,7 +198,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('request', (r) => { if (!r.url().startsWith(origin) && !/^(data|blob):/.test(r.url())) errors.push(`external request: ${r.url()}`); });
     await fresh(page);
-    for (const [i, ex] of [[0, 'int10'], [1, 'cont6w'], [2, 'ltfu']]) {
+    for (const [i, ex] of [[0, 'short5'], [1, 'int10'], [2, 'cont6w'], [3, 'ltfu']]) {
       await page.locator('.ir-ex-list button').nth(i).click();
       await page.waitForSelector('.ir-verdict-label');
       await page.waitForTimeout(150);
@@ -207,7 +219,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
 {
   const ctx = await browser.newContext({ viewport: { width: 320, height: 640 }, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
-  await fresh(page); await page.locator('.ir-ex-list button').nth(1).click(); await page.waitForSelector('.ir-verdict-label');
+  await fresh(page); await page.locator('.ir-ex-list button').nth(2).click(); await page.waitForSelector('.ir-verdict-label');
   ok((await overflow(page)) <= 0, `320px: horizontal overflow ${await overflow(page)} px`);
   await ctx.close();
 }

@@ -66,6 +66,7 @@ export const INTOLERANT = [
   { value: 'H', label: 'INH（H）' }, { value: 'R', label: 'RMP（R）' }, { value: 'E', label: 'EMB（E）' },
   { value: 'Z', label: 'PZA（Z）' }, { value: 'B', label: 'rifabutin（B）亦無法使用' },
 ];
+const SUPPORTS_RECENT = ENG.normalizeDisease ? ENG.normalizeDisease({ rmpMolecularRecent: 'sensitive' }).ok : false;
 const CONDITION_KEYS = [...COMORBID, ...LIVER, ...COMEDS].map((o) => o.value);
 
 /**
@@ -98,13 +99,14 @@ export function buildForm(prefs) {
     pzaFull: toggle({ label: '加強期全程使用 PZA', name: 'pzaFullIntensive', value: true, hint: '關閉＝加強期未能全程使用 PZA（持續期需延長）' }),
     rmpMolecular: selectField({ label: 'RMP 快速分子檢測（rpoB）', name: 'rmpMolecular', options: RMP_MOLECULAR, value: 'not_done' }),
     hrLate: toggle({ label: '治療一段時間後才得知 INH 抗藥', name: 'hrIdentifiedAfterStart' }),
+    rmpRecent: selectField({ label: '最新痰檢體之 RMP 快速分子檢測', name: 'rmpMolecularRecent', options: RMP_MOLECULAR, value: 'not_done', hint: '治療中才得知 INH 抗藥時，須以最新檢體排除續發 RMP 抗藥（12.3.1）；治療起始時之結果不能取代' }),
     hrHighRisk: toggle({ label: '續發 RMP 抗藥風險高', name: 'hrHighRisk', hint: 'EMB 抗藥、廣泛病灶、痰陰轉慢或藥物種類不足' }),
     intolerant: checkboxGroup({ label: '因不良反應無法使用的藥物', name: 'tx-intolerant', options: INTOLERANT, hint: '勾選後依表 5-3 建議替代處方' }),
   };
   const dst = {};
   [...DST_DRUGS, ...DST_DRUGS_2].forEach(([k, label]) => { dst[k] = segmented({ label, name: `tx-dst-${k}`, value: 'U', options: DST_OPTS }); });
   F.art.el.classList.add('tx-sub'); F.cd4.el.classList.add('tx-sub'); F.bilateral.el.classList.add('tx-sub');
-  F.hrLate.el.classList.add('tx-sub'); F.hrHighRisk.el.classList.add('tx-sub');
+  F.hrLate.el.classList.add('tx-sub'); F.hrHighRisk.el.classList.add('tx-sub'); F.rmpRecent.el.classList.add('tx-sub');
 
   const patientSec = formSection('病人條件',
     h('div.tx-age', F.ageMode, F.ageYears, F.ageMonths),
@@ -119,7 +121,7 @@ export function buildForm(prefs) {
   const dstSec = formSection('藥物感受性與分子檢測',
     F.rmpMolecular,
     h('div.tx-dst', DST_DRUGS.map(([k]) => dst[k])),
-    h('div.tx-toggles', F.hrLate, F.hrHighRisk),
+    h('div.tx-toggles', F.hrLate, F.hrHighRisk, F.rmpRecent),
     Disclosure({ summary: '二線藥藥敏（FQ、LZD、BDQ）', icon: 'shield' }, h('div.tx-dst', DST_DRUGS_2.map(([k]) => dst[k]))));
   const intolSec = formSection('藥物不耐', F.intolerant);
 
@@ -137,14 +139,14 @@ export function buildForm(prefs) {
     const age = ageValue();
     const female = F.sex.value === 'F';
     const fertile = female && (age == null || (age >= 10 && age <= 60));
-    show(F.pregnant, fertile); show(F.breastfeeding, female && (age == null || age >= 10));
+    show(F.pregnant, fertile); show(F.breastfeeding, fertile);
     const hiv = F.hiv.value;
     F.art.el.closest('.tx-reveal').hidden = !hiv;
     const child = age != null && age < 18;
     show(F.severe, child && !['pulmonary', 'cns'].includes(F.site.value));
     show(F.bilateral, F.cavitary.value);
     const inhR = dst.inh.value === 'R';
-    show(F.hrLate, inhR); show(F.hrHighRisk, inhR && F.hrLate.value);
+    show(F.hrLate, inhR); show(F.hrHighRisk, inhR && F.hrLate.value); show(F.rmpRecent, inhR && F.hrLate.value);
     F.hrLate.el.parentElement.hidden = !inhR;
   }
 
@@ -182,6 +184,7 @@ export function buildForm(prefs) {
       hrIdentifiedAfterStart: vis(F.hrLate) ? F.hrLate.value : false,
       hrHighRisk: vis(F.hrHighRisk) ? F.hrHighRisk.value : false,
     };
+    if (vis(F.rmpRecent) && SUPPORTS_RECENT) disease.rmpMolecularRecent = F.rmpRecent.value || 'not_done';
     const missing = [];
     if ((months ? F.ageMonths.value : F.ageYears.value) == null) missing.push(months ? '月齡' : '年齡');
     if (F.weightKg.value == null) missing.push('體重');
@@ -212,6 +215,7 @@ export function buildForm(prefs) {
     Object.keys(dst).forEach((k) => { if (['S', 'R', 'U'].includes(ds[k])) dst[k].value = ds[k]; });
     if (Array.isArray(d.intolerant)) F.intolerant.value = d.intolerant;
     F.hrLate.value = !!d.hrIdentifiedAfterStart; F.hrHighRisk.value = !!d.hrHighRisk;
+    if (d.rmpMolecularRecent) F.rmpRecent.value = d.rmpMolecularRecent;
     sync();
   }
 
@@ -219,7 +223,7 @@ export function buildForm(prefs) {
     restore({ sex: null }, {});
     F.ageYears.value = null; F.ageMonths.value = null; F.weightKg.value = null; F.ageMode.value = 'years'; F.sex.value = '';
     F.cd4.value = null; F.art.value = 'none'; F.renal.value = 'normal'; F.history.value = 'new'; F.site.value = 'pulmonary';
-    F.rmpMolecular.value = 'not_done'; F.intolerant.value = [];
+    F.rmpMolecular.value = 'not_done'; F.rmpRecent.value = 'not_done'; F.intolerant.value = [];
     Object.values(dst).forEach((f) => { f.value = 'U'; });
     fields.forEach((f) => f.setError(null));
     sync();

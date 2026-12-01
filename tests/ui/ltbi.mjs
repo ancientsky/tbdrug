@@ -150,12 +150,26 @@ async function checkRx(page, rec, id, label) {
   // 劑量列警示放在該劑量旁
   const lineCodes = await page.locator('.lt-rx .lt-dose .alert[data-code]').evaluateAll((els) => els.map((e) => e.dataset.code));
   for (const d of [...r.drugs, ...(r.altDrug ? [r.altDrug] : [])]) for (const a of d.alerts || []) ok(lineCodes.includes(a.code), `${label}: ${id} dose-line alert ${a.code} next to ${d.drug}`);
-  // 需個別化／需指定 ART：不得呈現為可直接開立
-  const gated = r.individualize || r.needsArtSpecification;
-  const schedBtn = await page.locator('.lt-rx button', { hasText: '排入行事曆' }).count();
-  const icsBtn = await page.locator('.lt-rx button', { hasText: '下載 .ics' }).count();
-  if (gated) ok(schedBtn === 0 && icsBtn === 0 && (await page.locator('.lt-rx').innerText()).includes(r.individualize ? '不可直接開立' : '指定'), `${label}: ${id} gated (no schedule/ics, warning shown)`);
-  else ok(schedBtn === 1 && icsBtn === 1, `${label}: ${id} offers schedule and .ics`);
+  // 排程／匯出守門（引擎 phasesFromLtbiRecommendation）
+  const btns = async () => [await page.locator('.lt-rx button', { hasText: '排入行事曆' }).count(), await page.locator('.lt-rx button', { hasText: '下載 .ics' }).count()];
+  const gate0 = E.phasesFromLtbiRecommendation(rec, id, {});
+  const boxes = page.locator('.lt-rx .lt-ack input[type=checkbox]');
+  if (gate0.ok) { eq(await btns(), [1, 1], `${label}: ${id} gate passes → schedule and .ics offered`); ok(await boxes.count() === 0, `${label}: ${id} no acknowledgement needed`); return; }
+  const code = gate0.errors[0].code;
+  eq(await btns(), [0, 0], `${label}: ${id} gate ${code} → no schedule/.ics`);
+  ok((await page.locator('.lt-rx .lt-gated').innerText()).includes(gate0.errors[0].message.slice(0, 18)), `${label}: ${id} engine reason shown (${code})`);
+  if (code === 'ACTIVE_TB_NOT_EXCLUDED') { ok(await boxes.count() === 0, `${label}: active TB not excluded cannot be acknowledged away`); return; }
+  if (code !== 'DANGER_ALERT_UNACKNOWLEDGED') return;
+  const codes = await boxes.evaluateAll((els) => els.map((e) => [e.dataset.code, e.checked]));
+  eq(codes.map((c) => c[0]), gate0.requiresAcknowledgement, `${label}: ${id} one checkbox per alert to acknowledge`);
+  ok(codes.every((c) => !c[1]), `${label}: ${id} acknowledgement checkboxes not pre-ticked`);
+  for (let i = 0; i < codes.length; i += 1) {
+    await boxes.nth(i).check();
+    if (i < codes.length - 1) eq((await btns())[0], 0, `${label}: ${id} still gated until every item is acknowledged`);
+  }
+  const gate1 = E.phasesFromLtbiRecommendation(rec, id, { acknowledgedAlerts: codes.map((c) => c[0]) });
+  ok(gate1.ok, `engine: ${label} ${id} passes gate after acknowledgement`);
+  eq(await btns(), [1, 1], `${label}: ${id} acknowledged → schedule and .ics offered`);
 }
 
 async function checkFlags(page, rec, s, label) {
@@ -250,7 +264,8 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
         const fq = rec.regimens.find((r) => r.id === '9FQ');
         ok(fq.drugs[0].drug === 'MFX' && !fq.individualize && fq.altDrug.drug === 'LFX' && fq.altDrug.individualize, 'engine: CCr<30 → MFX primary, LFX individualize');
         const rxT = await page.locator('.lt-rx').innerText();
-        ok(rxT.includes('僅供參考') && (await page.locator('.lt-rx button', { hasText: '排入行事曆' }).count()) === 1, `${label}: MFX prescribable, LFX shown as reference only`);
+        const g = E.phasesFromLtbiRecommendation(rec, '9FQ', { acknowledgedAlerts: E.phasesFromLtbiRecommendation(rec, '9FQ', {}).requiresAcknowledgement });
+        ok(rxT.includes('僅供參考') && g.ok && g[0].drugs.map((d) => d.drug).join() === 'MFX' && (await page.locator('.lt-rx button', { hasText: '排入行事曆' }).count()) === 1, `${label}: MFX prescribable (schedulable after acknowledgement), LFX shown as reference only`);
       }
       if (sc.s.pregnant && sc.s.indexDst === 'mdr') ok((await page.locator('.lt-status .alert[data-code="LTBI_FQ_PREG"]').count()) === 1 && (await page.locator('.lt-rx').innerText()).includes('懷孕'), `${label}: FQ pregnancy caution`);
       if (['adult', 'mdr', 'infant18m', 'hiv-pi', 'infant-mdr', 'hiv-insti', 'renal-mdr', 'child-3hr', 'hiv-bic'].includes(sc.id)) await shot(sc.id);
@@ -277,15 +292,27 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     const evs = parsed.events || parsed;
     ok(/SUMMARY:服藥提醒/.test(ics) && !/3HP|LTBI|isoniazid|結核|tbdrug/i.test(ics), `${tag}: discreet .ics hides disease, drug and tool names`);
     ok(/SUMMARY:回診\/檢查提醒/.test(ics), `${tag}: .ics includes LTBI follow-up reminders`);
-    const expectSched = E.buildSchedule({ startDate: '2026-12-01', phases: E.phasesFromLtbi('3HP') });
+    ok(!/mg|isoniazid|rifapentine/i.test(ics), `${tag}: discreet .ics contains no drug or dose text`);
+    const expectSched = E.buildSchedule({ startDate: '2026-12-01', phases: E.phasesFromLtbi('3HP'), ltbiManual: true });
     const occ = Array.isArray(evs) && evs[0] ? E.expandEventDates(evs[0]) : [];
     eq(Array.isArray(occ) ? occ.length : (occ.dates || []).length, expectSched.phases[0].doseDates.length, `${tag}: .ics has one reminder per dose`);
 
+    /* 非隱私模式：劑量文字與引擎相同 */
+    await sw(page, '隱私標題');
+    const [dl2] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下載 .ics 行事曆檔' }).click()]);
+    const ics2 = await readFile(await dl2.path(), 'utf8');
+    const gK = E.phasesFromLtbiRecommendation(recK, '3HP', {});
+    const engEv = E.scheduleToEvents(E.buildSchedule({ startDate: '2026-12-01', phases: [...gK] }), { time: '08:00', discreet: false, title: 'LTBI 用藥提醒' }).events[0];
+    const got = (E.parseIcs(ics2).events || E.parseIcs(ics2))[0];
+    ok(gK.ok && !!engEv.description && got && got.description === engEv.description && /isoniazid 每次 900 mg/.test(got.description), `${tag}: non-discreet .ics dose text equals engine (“${(got?.description || '').slice(0, 40)}”)`);
+    await sw(page, '隱私標題');
     /* 排入行事曆 → appState + #/schedule */
     await page.getByRole('button', { name: '排入行事曆' }).click();
     await page.waitForFunction(() => location.hash.startsWith('#/schedule'));
     const st = await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'));
-    ok(st.schedule && st.schedule.regimenId === '3HP' && st.schedule.startDate === '2026-12-01' && st.schedule.phases?.[0]?.doses === 12, `${tag}: schedule hand-off stored in appState`);
+    ok(st.schedule && st.schedule.source === 'ltbi' && st.schedule.regimenId === '3HP' && st.schedule.startDate === '2026-12-01' && st.schedule.ltbiStartDate === '2026-12-01' && st.schedule.phases?.[0]?.doses === 12 && st.schedule.phases[0].gate && st.schedule.patient?.weightKg === 62 && st.schedule.ctx?.activeTbExcluded === true && Array.isArray(st.schedule.selection?.acknowledgedAlerts), `${tag}: gated schedule hand-off (patient, ctx, selection) stored in appState`);
+    const reGate = E.phasesFromLtbiRecommendation(E.recommendLtbi(st.schedule.patient, st.schedule.ctx), st.schedule.regimenId, st.schedule.selection);
+    ok(reGate.ok && reGate[0].doses === 12, `${tag}: #/schedule can re-run the gate from the hand-off`);
     ok(!JSON.stringify(st).match(/姓名|身分證|name":"[^"]*[A-Z]\d{9}/), `${tag}: no personal identifiers stored`);
     errors.length = 0;
 
@@ -326,7 +353,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     /* 由中斷開始日推算 */
     await seg(page, '由中斷開始日推算');
     await fill(page, '中斷開始日', '2026-09-08'); await settled(page);
-    const sch = E.buildSchedule({ startDate: '2026-08-01', phases: E.phasesFromLtbi('3HP') }).phases[0].doseDates.filter((d) => d < '2026-09-08');
+    const sch = E.buildSchedule({ startDate: '2026-08-01', phases: E.phasesFromLtbi('3HP'), ltbiManual: true }).phases[0].doseDates.filter((d) => d < '2026-09-08');
     ok((await panel(page).locator('.lt-derived').innerText()).includes(`${sch.length} 劑`), `${tag}: derived doses from interruption date (${sch.length})`);
     await common(`${tag} resume (gap mode)`);
 

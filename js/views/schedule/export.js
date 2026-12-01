@@ -103,6 +103,7 @@ export function createExporter({ store, announce }) {
     countLine.textContent = `共 ${events.length} 個事件、${occ} 次提醒`;
     const meds = events.filter((e) => e.kind === 'medication'); const fus = events.filter((e) => e.kind !== 'medication');
     mount(preview,
+      ctx.manual ? h('p.sc-export-pending.sc-export-manual', icon('warning'), h('span', h('strong', '手動模式（未經處方檢核）'), ctx.manual === 'ltbi' ? '：提醒只有服藥日期，不含藥名與劑量，且未檢核此處方是否適用於病人。' : '：階段長度與藥物為常見預設，未依病人條件檢核。', '正式排程請先在「', h('a', { href: ctx.manual === 'ltbi' ? '#/ltbi' : '#/treatment' }, ctx.manual === 'ltbi' ? '潛伏結核感染' : '結核病處方'), '」完成評估後再帶入。')) : null,
       ctx.pendingDrugs?.length ? h('p.sc-export-pending', icon('lock'), h('span', h('strong', `尚未排入：${ctx.pendingDrugs.join('、')}`), '。此檔不含這些藥物的提醒；前提確認後請更新排程並重新匯出。')) : null,
       ctx.acknowledged?.length ? h('p.sc-export-acks', h('strong', '已確認之危險警示：'), ctx.acknowledged.join('；'), '。這些提醒僅依已確認之處方產生。') : null,
       ctx.pending ? RuleAlert({ level: 'warning', title: '只匯出已定處方的階段', detail: '其後階段之處方與長度未定（依藥敏結果與專家建議），不產生提醒；處方確定後請更新排程並重新匯出。' }) : null,

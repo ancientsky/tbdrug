@@ -10,14 +10,14 @@
 //   - 重新開始／失落再治：以恢復服藥日為 startDate 重新帶入一份處方（source:'中斷與例外'）
 import {
   h, icon, mount, Card, Alert, AlertList, Badge, Button, CiteChip, DecisionTrace, KeyValue, toast, createStore,
-  numberField, dateField, radioGroup, segmented, formGrid, formSection,
+  numberField, dateField, radioGroup, checkboxGroup, segmented, formGrid, formSection,
 } from '../ui/index.js';
 import * as E from '../engine/index.js';
 import { debounce, todayIso, zhDate, shortDate, RuleAlert, RuleAlertList } from './schedule/common.js';
 
 const DEFAULTS = {
   phase: 'intensive', mode: 'dates', from: '', resume: '', days: null, cum: null, taken: null, planned: 60,
-  phaseStart: '', before: null, smear: 'unknown', rpoB: 'not_done',
+  phaseStart: '', before: null, smear: 'unknown', rpoB: 'not_done', flags: [],
 };
 const S = createStore(DEFAULTS, { persistKey: 'interruption-view:v1' });
 
@@ -28,6 +28,7 @@ const SUPP_LABEL = { continue: '接續', restart: '重新開始', may_stop: '可
 
 const d = (iso, n) => E.addDays(iso, n);
 const EXAMPLES = [
+  { id: 'short5', label: '加強期中斷 5 天（rpoB 未驗）', v: { phase: 'intensive', mode: 'days', days: 5, cum: 5, taken: 20, planned: 60, phaseStart: '', before: 20, smear: 'pos', rpoB: 'not_done', from: '', resume: '', flags: [] } },
   { id: 'int10', label: '加強期中斷 10 天（rpoB 敏感）', v: { phase: 'intensive', mode: 'dates', from: '2026-10-20', resume: '2026-10-30', cum: null, taken: 25, planned: 60, phaseStart: '2026-09-25', before: 25, smear: 'pos', rpoB: 'sensitive' } },
   { id: 'cont6w', label: '持續期中斷 6 週（rpoB 未驗）', v: { phase: 'continuation', mode: 'days', days: 42, cum: 42, taken: 50, planned: 120, phaseStart: '', before: 110, smear: 'pos', rpoB: 'not_done', from: '', resume: '' } },
   { id: 'ltfu', label: '中斷 ≥ 2 個月（失落再治）', v: { phase: 'intensive', mode: 'dates', from: '2026-08-01', resume: '2026-10-15', cum: null, taken: 40, planned: 60, phaseStart: '2026-06-22', before: 40, smear: 'pos', rpoB: 'not_done' } },
@@ -48,6 +49,8 @@ function fromQuery(q) {
   if (E.isIsoDate(q.get('phaseStart'))) out.phaseStart = q.get('phaseStart');
   if (['pos', 'neg', 'unknown'].includes(q.get('smear'))) out.smear = q.get('smear');
   if (['sensitive', 'resistant', 'not_done'].includes(q.get('rpoB'))) out.rpoB = q.get('rpoB');
+  const fl = (q.get('flags') || '').split(',').filter((x) => ['retreatment', 'poorResponse', 'suspectedResistance'].includes(x));
+  if (fl.length) out.flags = fl;
   if (Object.keys(out).length && out.before == null && out.phaseStart && out.from) out.before = Math.max(0, E.diffDays(out.phaseStart, out.from));
   if (Object.keys(out).length && out.cum == null) out.cum = null;
   return out;
@@ -86,13 +89,17 @@ export default {
       F.phaseStart = dateField({ label: '本階段開始日（選填）', name: 'phaseStart', value: m.phaseStart, hint: '用於推算能否在建議時限內補完（補充參考）' });
       F.before = numberField({ label: '中斷前已接受治療天數（選填）', name: 'before', unit: '天', integer: true, min: 0, max: 3650, value: m.before, hint: '中斷 ≥ 2 個月時判斷是否仍屬新病人（未滿 4 週）' });
       F.smear = radioGroup({ label: '治療前痰塗片', name: 'smear', value: m.smear, options: [{ value: 'pos', label: '陽性' }, { value: 'neg', label: '陰性' }, { value: 'unknown', label: '不明' }] });
+      F.flags = checkboxGroup({ label: '其他情況（影響是否須先驗 rpoB）', name: 'flags', value: m.flags || [], vertical: true, options: [
+        { value: 'retreatment', label: '再治病人', description: '復發、失落後再治、失敗後再治等' },
+        { value: 'poorResponse', label: '治療反應不佳' },
+        { value: 'suspectedResistance', label: '懷疑抗藥' }] });
       F.rpoB = radioGroup({ label: 'RMP（rpoB）抗藥基因檢測', name: 'rpoB', value: m.rpoB, vertical: true, options: [
         { value: 'not_done', label: '尚未檢測／結果未出' }, { value: 'sensitive', label: '敏感' }, { value: 'resistant', label: '抗藥', description: '依第十二章處理並轉介' }] });
       Object.values(F).forEach((f) => { if (f !== F.mode && f !== F.phase) f.on(() => recompute.run()); });
       mount(formHost,
         formSection('中斷情形', F.phase, F.mode, formGrid(...period, F.cum)),
         formSection('本階段服藥進度', formGrid(F.taken, F.planned, F.phaseStart, F.before)),
-        formSection('檢驗結果', F.smear, F.rpoB));
+        formSection('檢驗結果與病人情況', F.smear, F.rpoB, F.flags));
       if (focusName) formHost.querySelector(`[name="${focusName}"]:checked, [name="${focusName}"]`)?.focus();
     }
 
@@ -134,6 +141,7 @@ export default {
         ...(m.smear !== 'unknown' ? { initialSmearPositive: m.smear === 'pos' } : {}),
         ...(E.isIsoDate(m.phaseStart) ? { phaseStartDate: m.phaseStart } : {}),
         ...(m.mode === 'dates' ? { resumeDate: m.resume } : {}),
+        retreatment: (m.flags || []).includes('retreatment'), poorResponse: (m.flags || []).includes('poorResponse'), suspectedResistance: (m.flags || []).includes('suspectedResistance'),
       };
       const r = E.assessInterruption(input);
       if (!r.ok) { mount(resultHost, RuleAlertList(r.alerts)); say('無法判定，請檢查輸入'); return; }
@@ -152,7 +160,7 @@ export default {
       const verdict = h('section.ir-verdict', { class: `tone-${tone}`, 'aria-labelledby': 'ir-verdict-h' },
         h('span.ir-verdict-ico', { 'aria-hidden': 'true' }, icon(ACTION_ICON[tone])),
         h('div.ir-verdict-body',
-          h('p.ir-kicker', Badge('台灣指引', 'primary', 'book'), Badge(CLASS_LABEL[r.classification] || r.classification, r.classification === 'loss_to_follow_up' ? 'danger' : 'info', 'pause')),
+          h('p.ir-kicker', r.shortGap ? Badge('本工具慣例（非指引條文）：短暫中斷 < 14 天', 'accent', 'info') : null, Badge('台灣指引', 'primary', 'book'), Badge(CLASS_LABEL[r.classification] || r.classification, r.classification === 'loss_to_follow_up' ? 'danger' : 'info', 'pause')),
           h('h3#ir-verdict-h.ir-verdict-label', r.taiwan.label),
           h('p.ir-verdict-detail', r.taiwan.detail),
           h('div.ir-cites', CiteChip(r.taiwan.cite, 'TW'))));

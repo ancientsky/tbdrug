@@ -69,6 +69,8 @@ const SCENARIOS = [
   { id: 'hiv-rpv', name: '成人 HIV 使用 rilpivirine', patient: { ageYears: 38, weightKg: 64, sex: 'M', hiv: { positive: true, art: 'rpv', cd4: 300 } }, disease: {} },
   { id: 'child-3y-cns', name: '3 歲腦膜炎（選 LFX：每日 2 次）', patient: { ageYears: 3, weightKg: 14 }, disease: { site: 'cns' }, expect: { twice: 'LFX', mustChoose: 'fourth_drug' } },
   { id: 'relapse', name: '復發肺結核（須確認危險警示才可排程）', patient: { ageYears: 40, weightKg: 60 }, disease: { history: 'relapse' }, expect: { ackRequired: true } },
+  { id: 'hr-late-high', name: '治療中才得知 Hr-TB、高風險（LFX 待最新分子檢測）', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R', rmp: 'S' }, hrIdentifiedAfterStart: true, hrHighRisk: true }, expect: { lateHigh: 'LFX' } },
+  { id: 'hr-late-high-recent-s', name: '同上，最新檢體 rpoB 敏感', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R', rmp: 'S' }, hrIdentifiedAfterStart: true, hrHighRisk: true, rmpMolecularRecent: 'sensitive' } },
   { id: 'retreat-cavity', name: '復發、開洞（SM 選用）', patient: { ageYears: 45, weightKg: 70 }, disease: { history: 'relapse', cavitaryOrExtensive: true } },
 ];
 
@@ -93,6 +95,9 @@ async function setForm(page, s) {
   if (d.cavitaryOrExtensive) await page.locator('label.toggle:has(input[name="cavitaryOrExtensive"])').click();
   if (d.rmpMolecular) await page.selectOption('select[name="rmpMolecular"]', d.rmpMolecular);
   for (const [k, v] of Object.entries(d.dst || {})) await page.locator(`input[name="tx-dst-${k}"][value="${v}"]`).check({ force: true });
+  if (d.hrIdentifiedAfterStart) { await page.waitForTimeout(100); await page.locator('label.toggle:has(input[name="hrIdentifiedAfterStart"])').click(); }
+  if (d.hrHighRisk) { await page.waitForTimeout(100); await page.locator('label.toggle:has(input[name="hrHighRisk"])').click(); }
+  if (d.rmpMolecularRecent) await page.selectOption('select[name="rmpMolecularRecent"]', d.rmpMolecularRecent);
   for (const L of d.intolerant || []) await page.locator(`input[name="tx-intolerant-${L}"]`).check({ force: true });
   await page.fill('input[name="weightKg"]', String(p.weightKg)); // last: triggers recompute
 }
@@ -236,6 +241,14 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       if (s.expect?.ackRequired) ok((rec.scheduling?.requiresAcknowledgement || []).length > 0 && E.phasesFromRegimen(rec, 'min', {}).ok === false && await page.locator('input[name^="tx-ack-"]').count() === rec.scheduling.requiresAcknowledgement.length, `${L}: per-alert acknowledgement not required/offered`);
       if (rec.ok && rec.alerts.some((a) => a.level === 'danger')) ok(await page.locator('.tx-print-danger li').count() === rec.alerts.filter((a) => a.level === 'danger').length, `${L}: print summary does not list danger alerts first`);
       for (const a of rec.alerts.filter((x) => x.ruleId)) ok(await page.locator(`.tx-out li[data-alert="${a.code}"] a.rule-link[href="#/rules?id=${encodeURIComponent(a.ruleId)}"]`).count() >= 1, `${L}: alert ${a.code} lacks rule link`);
+      if (s.expect?.lateHigh) {
+        const pend = (rec.pendingDrugs || []).map((p) => p.drug);
+        ok(pend.includes(s.expect.lateHigh), `${L}: engine no longer marks ${s.expect.lateHigh} pending`);
+        ok((await page.locator(`li.tx-drug[data-drug="${s.expect.lateHigh}"] .tx-drug-meta`).first().textContent()).includes('待排除 RMP 抗藥後加入'), `${L}: pending drug not flagged on its dose line`);
+        ok(await page.locator('.tx-precondition').count() === 1 && await page.locator('select[name="rmpMolecularRecent"]').isVisible(), `${L}: precondition notice / recent-molecular field missing`);
+        if (rec.alerts.some((a) => a.code === 'HR_LFX_CLOCK')) ok(await page.locator('.tx-verdict .tx-clock').count() === 1, `${L}: LFX clock note not next to duration`);
+      }
+      if (rec.prescriptionText && !rec.referral) ok((await page.locator('.tx-rxtext').textContent()).includes(rec.prescriptionText), `${L}: prescriptionText not shown`);
       if (s.expect?.mustChoose) {
         const btn = page.locator('.tx-actions button', { hasText: '排入療程行事曆' });
         ok(await btn.isDisabled(), `${L}: schedule enabled before mandatory choice`);

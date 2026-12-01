@@ -57,7 +57,7 @@ export function selectionPanel(rec, sel, onChange, { focusField } = {}) {
       h('p.tx-gate-k', icon('lock'), `待排除 RMP 抗藥後加入：${pending.map((p) => p.drug).join('、')}`),
       h('ul', pending.map((p) => h('li', p.message || `${p.drug} 須先滿足前提（${p.precondition}）`))),
       h('p.small', '此處方在加入前為不完整處方；確認警示或專家確認皆無法解除此限制。'),
-      focusField ? h('button.btn.btn-sm', { type: 'button', onclick: () => focusField('rmpMolecular') }, icon('arrow'), '前往 RMP 檢測欄位') : null));
+      focusField ? h('button.btn.btn-sm', { type: 'button', onclick: () => focusField(pending.some((p) => /recent/.test(p.precondition || '')) ? 'rmpMolecularRecent' : 'rmpMolecular') }, icon('arrow'), '前往 RMP 檢測欄位') : null));
   }
 
   // 1) 逐項確認（每項各自一個、預設未勾選）

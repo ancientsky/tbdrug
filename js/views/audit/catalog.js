@@ -161,8 +161,8 @@ export const EXAMPLES = [
   },
   {
     id: 'dtg', label: 'HIV（DTG）＋標準處方：需注意', tone: 'warning',
-    desc: '60 kg HIV 感染者使用 dolutegravir，AKuriT-4 4 錠；RMP 需調整 DTG 劑量，本工具無法得知實際 ART 處方。',
-    state: { mode: 'tb', patient: adult({ hiv: 'pos', art: 'dtg' }), disease: {}, tbRx: { rows: [row('AKT-4', 4)], phaseId: '__month', month: 1, planned: 6 } },
+    desc: '60 kg HIV 感染者使用 dolutegravir，AKuriT-4 4 錠，預計 9 個月；RMP 需調整 DTG 劑量，本工具無法得知實際 ART 處方。',
+    state: { mode: 'tb', patient: adult({ hiv: 'pos', art: 'dtg' }), disease: {}, tbRx: { rows: [row('AKT-4', 4)], phaseId: '__month', month: 1, planned: 9 } },
   },
   {
     id: 'ltbi', label: 'LTBI 處方不適用（1 歲用 3HP）', tone: 'danger',

@@ -1,6 +1,18 @@
 // 潛伏結核感染處方（#/ltbi）：病人條件 → 8 種指引處方比較 → 選定處方之完整內容、決策邏輯與輸出；
 // 另有「中斷與接續」「轉換處方」兩個工具分頁（見 ./ltbi/tools.js）。
 // 臨床判斷全部來自 js/engine（recommendLtbi 等）；本檔只負責輸入、驗證與呈現，不自行推論。
+//
+// 排程／行事曆一律經引擎守門 E.phasesFromLtbiRecommendation(recommendation, regimenId, selection)：
+//   未排除活動性結核病（含 1 個月內胸部 X 光）→ 不提供排程與匯出（無法以確認略過）；
+//   其他危險警示與 EXPERT_CONSULT_REQUIRED → 每項一個未預先勾選的核取方塊，代碼放入 selection.acknowledgedAlerts；條件變更即重設。
+//
+// 交接給 #/schedule 的 appState.schedule（「排入行事曆」寫入）：
+//   { source:'ltbi', kind:'ltbi', regimenId:'3HP', regimenName, startDate:'YYYY-MM-DD', ltbiStartDate:'YYYY-MM-DD',
+//     dosesAlreadyTaken:0,
+//     patient:{…recommendLtbi 的 patient 輸入…}, ctx:{…recommendLtbi 的 ctx 輸入…},
+//     selection:{ acknowledgedAlerts:[code…], dosesAlreadyTaken:0 },
+//     phases:[…phasesFromLtbiRecommendation 的結果（已通過守門，含 gate 與 drugs）…], updatedAt }
+//   #/schedule 可用 E.phasesFromLtbiRecommendation(E.recommendLtbi(patient, ctx), regimenId, selection) 自行重算。
 import {
   h, icon, mount, fmt, uid, appState, Card, Alert, AlertList, Badge, CiteChip, Tabs, DecisionTrace, DosePill, Button,
   CopyButton, KeyValue, DataTable, Disclosure, downloadFile, toast, numberField, selectField, radioGroup, checkboxGroup, segmented, toggle,
@@ -8,6 +20,7 @@ import {
 } from '../ui/index.js';
 import * as E from '../engine/index.js';
 import {
+  gateTitleOf, ackPanel, gateBlocked,
   FREQ, todayIso, isIso, doseText, fdcText, fdcName, fdcComponents, tabletFallback, tabletShort, lineNeedsIndividual, artTable,
   facts, verdict, disclaimer, waiting, windowBar, fieldLabel, invalidNumbers, announcer, watch,
 } from './ltbi/common.js';
@@ -179,6 +192,7 @@ export default {
         return;
       }
       rec = E.recommendLtbi(inputs.patient, inputs.ctx);
+      acks = new Set(); // 條件變更：確認須重新進行
       lastInputs = inputs;
       if (!rec.ok) {
         shared.rec = null; shared.inputs = null; shared.listeners.forEach((fn) => fn(null));
@@ -311,9 +325,11 @@ export default {
       const r = rec && selected ? rec.regimens.find((x) => x.id === selected && x.eligible) : null;
       if (!r) { mount(rxHost, rec && rec.regimens.some((x) => x.eligible) ? waiting('請在上方「適用的處方」選擇一種處方。') : null); return; }
       const start = isIso(startField.value) ? startField.value : null;
-      const sched = start ? E.buildSchedule({ startDate: start, phases: E.phasesFromLtbi(r.id) }) : null;
+      // 僅供顯示日期：手動模式（不含藥物／劑量）。實際排程與匯出一律經守門（見 evalGate）。
+      const sched = start ? E.buildSchedule({ startDate: start, phases: E.phasesFromLtbi(r.id), ltbiManual: true }) : null;
+      acks = new Set();
       const deadline = sched && sched.ok ? (sched.ltbi ? sched.ltbi.deadlineDate : E.addDays(start, r.deadlineDays - 1)) : null;
-      const gated = r.individualize || r.needsArtSpecification; // 不可呈現為可直接開立之處方
+      const gated = r.individualize || r.needsArtSpecification; // 需專家確認：守門要求逐項確認後才可排程
       const excluded = lastInputs.ctx.activeTbExcluded && lastInputs.ctx.cxrWithinMonth;
       const headId = uid('rx');
       const pill = (d, badge) => h('div.lt-dose', { dataset: { drug: d.drug, doseMg: String(d.doseMg) } }, DosePill({
@@ -345,7 +361,7 @@ export default {
       const gate = gated ? verdict({ tone: r.individualize ? 'danger' : 'warning', headingLevel: 3,
         kicker: r.individualize ? '劑量需個別化' : '需指定 ART 藥物',
         label: r.individualize ? '以下為參考劑量，不可直接開立' : '請先在條件中指定病人使用的 ART 藥物',
-        sub: r.individualize ? '請由 TMTC／專家依病人狀況確認劑量後再開立；本處方不提供排程與行事曆匯出。' : '未指定藥物前無法依表 9-1 判定此處方與 ART 的交互作用；本處方暫不提供排程與行事曆匯出。' }) : null;
+        sub: r.individualize ? '請由 TMTC／專家依病人狀況確認劑量後再開立；經專家確認並於下方逐項勾選後，才可排程與匯出。' : '未指定藥物前無法依表 9-1 判定此處方與 ART 的交互作用；請指定藥物，或經專家確認並逐項勾選後才可排程。' }) : null;
       const lft = !!(lastInputs.patient.conditions.chronicLiverDisease || lastInputs.patient.conditions.alcoholism || lastInputs.patient.hiv.positive || lastInputs.patient.pregnant);
       const fu = start && sched && sched.ok ? E.buildFollowUps({ startDate: start, endDate: sched.endDate, ltbiRegimenId: r.id, lftMonthly: lft }) : null;
       const fuTable = fu && fu.ok && fu.events.length ? Disclosure({ summary: `回診與追蹤檢查（${fu.events.length} 項，將一併匯出至行事曆）`, icon: 'calendar' }, h('div.lt-fu', DataTable({
@@ -398,7 +414,7 @@ export default {
         fuTable,
         r.cautions.length ? [h('h3.lt-sub', '注意事項'), h('ul.lt-cautions', r.cautions.map((c) => h('li', icon('warning'), h('span', c))))] : null,
         disclaimer(),
-        actions(r, start, sched, fu, gated),
+        actions(r, start, sched, fu),
         DecisionTrace(rec.trace, { title: '決策邏輯（本次評估觸發的規則）', headingLevel: 4 }));
       mount(rxHost, section);
     }
@@ -411,22 +427,47 @@ export default {
     watch(icsTime.input, () => appState.update('ltbi', { icsTime: icsTime.value }));
     discreet.on((v) => appState.update('ltbi', { discreet: v }));
 
-    function actions(r, start, sched, fu, gated) {
+    let acks = new Set();
+    const evalGate = (r) => E.phasesFromLtbiRecommendation(rec, r.id, { acknowledgedAlerts: [...acks] });
+
+    function actions(r, start, sched, fu) {
       const id = uid('act');
       const msg = h('div.lt-ics-msg', { role: 'status' });
-      return h('section.lt-actions.no-print', { 'aria-labelledby': id },
-        h('h3.lt-sub', { id }, '輸出與排程'),
-        h('div.row',
-          Button(gated ? '列印參考摘要' : '列印處方摘要', { icon: 'print', onClick: () => printRx() }),
-          CopyButton(() => rxText(r, start, sched), { label: '複製為文字', small: false }),
-          gated ? null : Button('排入行事曆', { icon: 'calendar', variant: 'primary', onClick: () => toSchedule(r, start) })),
-        gated ? h('p.lt-gated.small', icon('lock'), h('span', r.individualize ? '劑量需個別化之處方不提供排程與 .ics 匯出；請由 TMTC／專家確認劑量後再排程。' : '請先指定 ART 藥物，才提供排程與 .ics 匯出。'))
-          : h('div.lt-ics',
+      const exportHost = h('div.lt-export');
+      const gate0 = evalGate(r);
+      const codes = gate0.ok ? [] : (gate0.requiresAcknowledgement || []);
+      const activeTb = (gate0.errors || []).some((e) => e.code === 'ACTIVE_TB_NOT_EXCLUDED');
+      const titleOf = gateTitleOf(rec, r, gate0);
+      const drawExport = () => {
+        const gate = evalGate(r);
+        if (!gate.ok) {
+          const e0 = (gate.errors || [])[0] || {};
+          mount(exportHost, gateBlocked(gate, e0.code === 'ACTIVE_TB_NOT_EXCLUDED'
+            ? Button('前往「排除活動性結核病」', { small: true, icon: 'arrow', onClick: () => { tabs.select('rx'); fields.excl.focus(); } }) : null));
+          return gate;
+        }
+        mount(exportHost,
+          h('div.row', Button('排入行事曆', { icon: 'calendar', variant: 'primary', onClick: () => toSchedule(r, start) })),
+          h('div.lt-ics',
             h('p.lt-ics-title', icon('download'), ' 直接下載 .ics（可匯入 Google／Apple／Outlook 行事曆）'),
             formGrid(icsTime, discreet, includeFu),
             Button('下載 .ics 行事曆檔', { icon: 'download', onClick: () => downloadIcs(r, start, sched, fu, msg) }),
             msg));
+        return gate;
+      };
+      drawExport();
+      return h('section.lt-actions.no-print', { 'aria-labelledby': id },
+        h('h3.lt-sub', { id }, '輸出與排程'),
+        h('div.row',
+          Button(gated(r) ? '列印參考摘要' : '列印處方摘要', { icon: 'print', onClick: () => printRx() }),
+          CopyButton(() => rxText(r, start, sched), { label: '複製為文字', small: false })),
+        !activeTb && codes.length ? ackPanel({ codes, titleOf, acked: acks, onChange: () => {
+          const g = drawExport();
+          ctx.announce(g.ok ? '已完成逐項確認，可排入行事曆或匯出提醒。' : `尚有 ${(g.errors?.[0]?.alertCodes || []).length} 項需確認。`);
+        } }) : null,
+        exportHost);
     }
+    const gated = (r) => r.individualize || r.needsArtSpecification;
 
     function printRx() {
       root.dataset.print = 'rx';
@@ -438,10 +479,13 @@ export default {
 
     function toSchedule(r, start) {
       if (!start) { startField.validate(); startField.focus(); toast('請先輸入預計開始治療日', { tone: 'danger' }); return; }
-      const phases = E.phasesFromLtbi(r.id);
+      const gate = evalGate(r);
+      if (!gate.ok) { toast(gate.errors?.[0]?.message || '無法排程', { tone: 'danger' }); return; }
+      const selection = { acknowledgedAlerts: [...(gate.acknowledgedAlerts || [])], dosesAlreadyTaken: 0 };
       appState.set({
         ltbi: { ...(appState.get('ltbi') || {}), regimenId: r.id, startDate: start },
-        schedule: { ...(appState.get('schedule') || {}), source: 'ltbi', kind: 'ltbi', regimenId: r.id, regimenName: r.name, startDate: start, ltbiStartDate: start, phases, dosesAlreadyTaken: 0, updatedAt: todayIso() },
+        schedule: { ...(appState.get('schedule') || {}), source: 'ltbi', kind: 'ltbi', regimenId: r.id, regimenName: r.name, startDate: start, ltbiStartDate: start,
+          dosesAlreadyTaken: 0, patient: lastInputs.patient, ctx: lastInputs.ctx, selection, phases: [...gate], updatedAt: todayIso() },
       });
       toast(`已將 ${r.id} 排入療程與行事曆`);
       ctx.navigate('/schedule');
@@ -454,8 +498,10 @@ export default {
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) { icsTime.setError('時間格式需為 HH:MM'); icsTime.focus(); return; }
       icsTime.setError(null);
       const isDiscreet = !!discreet.value;
-      const detail = [r.name, ...r.drugs.map(doseText), r.fdc && r.fdc.tablets ? `或 ${fdcText(r.fdc)}` : null].filter(Boolean).join('\n');
-      const ev = E.scheduleToEvents(sched, { time: t, discreet: isDiscreet, title: 'LTBI 用藥提醒', phaseDetails: { [r.id]: detail } });
+      const gate = evalGate(r);
+      if (!gate.ok) { mount(msg, Alert({ level: 'danger', code: gate.errors?.[0]?.code, title: '未匯出服藥提醒', detail: (gate.errors || []).map((e) => e.message) })); return; }
+      const gsched = E.buildSchedule({ startDate: start, phases: [...gate] }); // 經守門：事件含劑量文字（隱私模式則無）
+      const ev = gsched.ok ? E.scheduleToEvents(gsched, { time: t, discreet: isDiscreet, title: 'LTBI 用藥提醒' }) : gsched;
       if (!ev.ok) { // 例：LTBI_SCHEDULE_INVALID（無法於完治期限內完成）→ 不匯出提醒並說明原因
         mount(msg, Alert({ level: 'danger', code: ev.errors?.[0]?.code, title: '未匯出服藥提醒', detail: (ev.errors || []).map((e) => e.message) }));
         ctx.announce(`未匯出服藥提醒：${(ev.errors || []).map((e) => e.message).join('；')}`, { assertive: true });
@@ -467,7 +513,7 @@ export default {
       if (!ics.ok) { mount(msg, Alert({ level: 'danger', title: '無法產生 .ics 檔', detail: (ics.errors || []).map((e) => e.message) })); return; }
       downloadFile(isDiscreet ? ics.filename : `ltbi-${r.id}.ics`, ics.ics, 'text/calendar');
       const n = fuEv && fuEv.ok ? fuEv.events.length : 0;
-      mount(msg, Alert({ level: 'success', title: `已下載 .ics：${sched.totalPlannedDoses} 次服藥提醒${n ? `、${n} 項回診／檢查` : ''}`, detail: isDiscreet ? '已使用隱私標題，事件不含疾病與藥名。' : '' }));
+      mount(msg, Alert({ level: 'success', title: `已下載 .ics：${gsched.totalPlannedDoses} 次服藥提醒${n ? `、${n} 項回診／檢查` : ''}`, detail: isDiscreet ? '已使用隱私標題，事件不含疾病與藥名。' : '' }));
     }
 
     function patientSummary() {

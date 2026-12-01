@@ -87,7 +87,9 @@ async function downloadIcs(page) {
   return readFile(await dl.path(), 'utf8');
 }
 function engineSchedule(startDate, phases, interruptions = []) {
-  return E.buildSchedule({ startDate, phases, interruptions });
+  // LTBI phases from phasesFromLtbi() are ungated: the view's standalone LTBI picker is the engine's manual mode
+  const manual = phases.some((p) => p.ltbiRegimenId && !p.gate);
+  return E.buildSchedule({ startDate, phases, interruptions, ...(manual ? { ltbiManual: true } : {}) });
 }
 const allDoses = (s) => s.phases.flatMap((p) => p.doseDates);
 
@@ -303,7 +305,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     const sp = E.buildSchedule({ startDate: start, regimen: reg, durationChoice: { full: 6 }, selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement } });
     ok(sp.ok && sp.endUndefined && sp.partial, 'engine: relapse + CNS schedule should be partial/endUndefined');
     await waitHero(page, sp.endDate, 'pending phase: last dose of the defined part');
-    ok((await page.textContent('.sc-hero')).includes('非完治日'), 'pending phase: hero must not call it the completion date');
+    ok((await page.textContent('.sc-hero')).includes('非最終完治日'), 'pending phase: hero must not call it the completion date');
     ok(await page.locator('.sc-result [data-code="SCHEDULE_END_UNDEFINED"]').count() === 1, 'pending phase: engine SCHEDULE_END_UNDEFINED alert not shown');
     ok(await page.locator('.sc-result [data-code="FOLLOWUP_END_UNDEFINED"]').count() === 1, 'pending phase: engine FOLLOWUP_END_UNDEFINED alert not shown');
     ok((await page.textContent('.sc-excluded')).includes('階段處方未定'), 'pending phase: excluded phase not listed');
@@ -356,8 +358,8 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     await page.waitForSelector('.sc-blocked');
     const codes = reg.scheduling.requiresAcknowledgement;
     ok(codes.includes('EXPERT_CONSULT_REQUIRED'), 'engine: table 5-3 regimen requires EXPERT_CONSULT_REQUIRED');
-    ok((await page.textContent('.sc-acks')).includes('levofloxacin 仍不會排入'), 'Hr-TB: the HR_RMP_UNKNOWN checkbox must say it does not add the FQ');
-    ok(await page.locator('.sc-acks a[href="#/treatment"]').count() >= 1, 'Hr-TB: no pointer to record the RMP result in #/treatment');
+    ok((await page.textContent('.sc-blocked .sc-precond')).includes('levofloxacin 仍不會排入'), 'Hr-TB: the HR_RMP_UNKNOWN checkbox must say it does not add the FQ');
+    ok(await page.locator('.sc-blocked .sc-precond a[href="#/treatment"]').count() >= 1, 'Hr-TB: no pointer to record the RMP result in #/treatment');
     for (const c of codes) await page.check(`.sc-acks input[value="${c}"]`);
     await page.click('.sc-blocked button:has-text("確認以上警示並排程")');
     await page.waitForSelector('.sc-hero-date');
@@ -546,10 +548,85 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     await page.reload(); await page.waitForSelector('input[name="ltbi-start"]');
     ok((await page.textContent('.sc-result')).includes('原始第一次服藥日'), 'resumed LTBI: missing original start date not requested');
     await page.fill('input[name="ltbi-start"]', '2026-10-02');
-    const sr = E.buildSchedule({ startDate: '2026-12-04', phases: E.phasesFromLtbi('3HP', 4), ltbiStartDate: '2026-10-02' });
+    const sr = E.buildSchedule({ startDate: '2026-12-04', phases: E.phasesFromLtbi('3HP', 4), ltbiStartDate: '2026-10-02', ltbiManual: true });
     await waitHero(page, sr.endDate, 'resumed LTBI: completion date');
     eq(await page.getAttribute('.sc-deadline-v', 'data-iso'), sr.ltbi.deadlineDate, 'resumed LTBI: deadline from the original first dose');
-    ok(E.buildSchedule({ startDate: '2026-12-04', phases: E.phasesFromLtbi('3HP', 4) }).errors?.[0]?.code === 'NEEDS_INPUT', 'engine: resumed LTBI without ltbiStartDate should need input');
+    ok(E.buildSchedule({ startDate: '2026-12-04', phases: E.phasesFromLtbi('3HP', 4), ltbiManual: true }).errors?.[0]?.code === 'NEEDS_INPUT', 'engine: resumed LTBI without ltbiStartDate should need input');
+  }
+
+  // 9l. LTBI hand-off with active TB not excluded → refused by the engine gate (no acknowledgement can lift it)
+  {
+    await fresh(page);
+    const patient = { ageYears: 40, weightKg: 62 }; const lctx = { indexDst: 'susceptible', activeTbExcluded: false, cxrWithinMonth: false };
+    const rec = E.recommendLtbi(patient, lctx);
+    const g = E.phasesFromLtbiRecommendation(rec, '3HP', { confirmedByExpert: true });
+    ok(!g.ok && g.errors[0].code === 'ACTIVE_TB_NOT_EXCLUDED', 'engine: LTBI without active-TB exclusion must be refused');
+    await page.evaluate(([p, c]) => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'ltbi', kind: 'ltbi', regimenId: '3HP', startDate: '2027-01-05', patient: p, ctx: c }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); }, [patient, lctx]);
+    await page.reload(); await page.waitForSelector('.sc-blocked');
+    ok((await page.textContent('.sc-blocked')).includes(g.errors[0].message), 'LTBI refusal: engine reason not shown');
+    ok(await page.locator('.sc-blocked input[type="checkbox"]').count() === 0, 'LTBI refusal: must not offer an acknowledgement');
+    ok(await page.locator('.sc-blocked a[href="#/ltbi"]').count() === 1 && await page.locator('.sc-calcard').isHidden(), 'LTBI refusal: link to #/ltbi missing or calendar shown');
+    await axe(page, 'LTBI refused');
+  }
+
+  // 9m. standalone LTBI picker = manual mode: no drug/dose text, visible disclaimer on screen and in the export preview
+  {
+    await fresh(page); await setStart(page, '2026-12-01');
+    await page.click('label.seg:has-text("潛伏結核感染")');
+    await page.waitForSelector('.sc-form .sc-mode.is-manual');
+    const sm = engineSchedule('2026-12-01', E.phasesFromLtbi('3HP'));
+    ok(sm.ok && sm.ungated && sm.phases.every((p) => !p.drugSchedules.length), 'engine: manual LTBI schedule is ungated without drugs');
+    await waitHero(page, sm.endDate, 'manual LTBI');
+    ok((await page.textContent('.sc-summary')).includes('手動模式（未經處方檢核）'), 'manual LTBI: disclaimer missing on the summary');
+    ok((await page.textContent('.sc-export-manual')).includes('不含藥名與劑量'), 'manual LTBI: disclaimer missing in the export preview');
+    await page.click('.sc-calnav-jump button:has-text("療程開始")');
+    await page.click(`.sc-grid td[data-date="${sm.phases[0].startDate}"]`);
+    ok(!/mg|INH|RPT|isoniazid|rifapentine/i.test(await page.textContent('.sc-detail')), 'manual LTBI: dose/drug text in the day detail');
+    await page.click('label.toggle:has-text("隱私模式")');
+    const ics = await downloadIcs(page);
+    ok(!/\d+ mg/.test(ics), 'manual LTBI: dose text in the .ics');
+    await page.click('label.toggle:has-text("隱私模式")');
+  }
+
+  // 9n. child EMB dose change on treatment day 61 (dose periods) in UI and .ics
+  {
+    const reg = E.recommendTbRegimen({ ageYears: 10, weightKg: 30 }, { history: 'relapse' });
+    await handoff(reg, { selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement } });
+    await page.waitForSelector('.sc-hero-date');
+    await setStart(page, '2026-12-01');
+    const se = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
+    const emb = se.phases.flatMap((p) => p.drugSchedules).find((d) => d.drug === 'EMB' && d.dosePeriods?.length > 1);
+    ok(!!emb && emb.dosePeriods[1].fromDay === 61, 'engine: child EMB should change dose on treatment day 61');
+    await waitHero(page, se.endDate, 'child EMB dose periods');
+    const chg = emb.dosePeriods[1].startDate || emb.dosePeriods[1].dates[0];
+    while (!(await page.locator(`.sc-grid td[data-date="${chg}"]`).count())) await page.click('.sc-calnav button[aria-label="下個月"]');
+    ok(await page.locator(`.sc-grid td[data-date="${chg}"] .m-chg`).count() === 1, 'EMB: no dose-change marker on day 61');
+    ok(await page.locator(`.sc-grid td[data-date="${E.addDays(chg, -1)}"] .m-chg`).count() === 0, 'EMB: dose-change marker on the wrong day');
+    await page.click(`.sc-grid td[data-date="${chg}"]`);
+    const det = await page.textContent('.sc-detail');
+    ok(det.includes(`劑量變更：EMB`) && det.includes(emb.dosePeriods[1].doseText) && det.includes(emb.dosePeriods[0].doseText), 'EMB: day-61 detail lacks the old/new dose');
+    await page.click('.sc-cal [role="tab"]:has-text("清單")');
+    ok((await page.textContent('.sc-listhost')).includes(`劑量變更：EMB 改為 ${emb.dosePeriods[1].doseText}`), 'EMB: list view lacks the dose change');
+    await page.click('.sc-cal [role="tab"]:has-text("月曆")');
+    await page.click('label.toggle:has-text("隱私模式")');
+    await page.waitForFunction(() => document.querySelector('.sc-preview')?.textContent.includes('ethambutol'));
+    const evs = E.parseIcs(await downloadIcs(page));
+    for (const pr of emb.dosePeriods) {
+      const ev = evs.find((e) => (e.description || '').includes(`ethambutol ${pr.doseText}`) && E.expandEventDates(e)[0] === pr.dates[0]);
+      ok(!!ev && JSON.stringify(E.expandEventDates(ev)) === JSON.stringify(pr.dates), `EMB: .ics event for ${pr.doseText} does not cover exactly its period`);
+    }
+    await page.click('label.toggle:has-text("隱私模式")');
+  }
+
+  // 9o. INH resistance found after start (low risk): LFX pending until a recent molecular test; the clock alert is prominent
+  {
+    const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'new', dst: { inh: 'R' }, hrIdentifiedAfterStart: true });
+    ok(reg.alerts.some((a) => a.code === 'HR_LFX_CLOCK'), 'engine: HR_LFX_CLOCK expected');
+    await handoff(reg, { selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement, optional: ['LFX'] } });
+    await page.waitForSelector('.sc-hero-date');
+    ok(await page.locator('.sc-clock [data-code="HR_LFX_CLOCK"] h2').count() === 1, 'HR late: HR_LFX_CLOCK not shown prominently');
+    ok((await page.textContent('.sc-hero')).includes('非最終完治日'), 'HR late: completion date presented as final');
+    ok((await page.textContent('.sc-pending-drugs')).includes('levofloxacin'), 'HR late: LFX not listed as pending');
   }
 
   // 10. end-to-end: #/ltbi 「排入行事曆」 → #/schedule (shape written by js/views/ltbi.js)
@@ -572,6 +649,10 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     ok((await page.inputValue('select[name="ltbi"]')) === '3HP' && (await page.inputValue('input[name="start"]')) === '2027-01-05', 'LTBI → schedule: form not filled from hand-off');
     eq(await page.getAttribute('.sc-deadline-v', 'data-iso'), E.addDays(exp.phases[0].startDate, 119), 'LTBI → schedule: deadline');
     ok((await page.textContent('.sc-banner')).includes('潛伏結核感染'), 'LTBI → schedule: banner should name the source view');
+    ok(await page.locator('.sc-form .sc-mode.is-checked').count() === 1, 'LTBI → schedule: hand-off should be checked against the recommendation (not manual)');
+    await page.click('.sc-calnav-jump button:has-text("療程開始")');
+    await page.click(`.sc-grid td[data-date="${exp.phases[0].startDate}"]`);
+    ok(/mg/.test(await page.textContent('.sc-detail')), 'LTBI → schedule: checked schedule should carry dose text');
 
     // then #/treatment 「排入療程行事曆」 (spreads over the LTBI hand-off: stale kind/phases/startDate must be ignored)
     await page.goto(`${origin}/index.html#/treatment`); await page.waitForSelector('input[name="weightKg"]');

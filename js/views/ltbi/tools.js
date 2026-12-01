@@ -6,7 +6,7 @@ import {
 import * as E from '../../engine/index.js';
 import {
   FREQ, regimenOptions, todayIso, isIso, facts, verdict, disclaimer, waiting, doseStrip, windowBar, fieldLabel, invalidNumbers,
-  announcer, watch, tabletFallback, lineNeedsIndividual,
+  announcer, watch, tabletFallback, lineNeedsIndividual, gateTitleOf, ackPanel, gateBlocked,
 } from './common.js';
 
 const RESISTANT_DST = ['inh_r', 'rmp_r', 'mdr', 'mdr_fq_r'];
@@ -63,7 +63,7 @@ export function resumeTool({ ctx, shared, cleanups }) {
       if (!isIso(gapFrom.value)) { mount(out, waiting('請輸入中斷開始日（第一個未服藥日）。')); derived.hidden = true; return; }
       if (gapFrom.value < start.value) { gapFrom.setError('中斷開始日不可早於開始治療日'); mount(out, waiting('中斷開始日不可早於開始治療日。')); derived.hidden = true; return; }
       gapFrom.setError(null);
-      const sch = E.buildSchedule({ startDate: start.value, phases: E.phasesFromLtbi(info.id) });
+      const sch = E.buildSchedule({ startDate: start.value, phases: E.phasesFromLtbi(info.id), ltbiManual: true }) // 僅推算日期（不含劑量）;
       const before = sch.ok ? sch.phases[0].doseDates.filter((d) => d < gapFrom.value) : [];
       dosesTaken = before.length; lastDoseDate = before[before.length - 1];
       derived.hidden = false;
@@ -79,7 +79,7 @@ export function resumeTool({ ctx, shared, cleanups }) {
       say(`無法評估：${res.errors.map((e) => e.message).join('；')}`);
       return;
     }
-    mount(out, renderResume(res, { start: start.value, resumeDate: resume.value, info, ctx }));
+    mount(out, renderResume(res, { start: start.value, resumeDate: resume.value, info, ctx, shared }));
     say(`中斷評估：${res.actionLabel}。剩餘 ${res.remainingDoses} 劑，完治期限 ${res.deadlineDate}${res.needCxr ? '；中斷超過 1 個月，接續前須再做胸部 X 光與臨床評估' : ''}。`);
   }
 
@@ -99,7 +99,7 @@ export function resumeTool({ ctx, shared, cleanups }) {
     Card({ title: '評估結果', icon: 'calendar', class: 'lt-result-card' }, disclaimer(), out));
 }
 
-function renderResume(res, { start, resumeDate, info, ctx }) {
+function renderResume(res, { start, resumeDate, info, ctx, shared }) {
   const daysLeft = E.diffDays(resumeDate, res.deadlineDate) + 1; // 含期限當日
   const late = res.action === 'completed' && res.withinDeadline === false;
   const tone = res.action === 'restart' || late ? 'danger' : res.action === 'completed' && res.withinDeadline == null ? 'info' : 'success';
@@ -153,17 +153,33 @@ function renderResume(res, { start, resumeDate, info, ctx }) {
       ]),
       h('p.small.muted', '亦可與醫師討論改用其他處方（見「轉換處方」分頁）。')));
   }
-  if (res.action !== 'completed') blocks.push(resumeIcs(res, { start, resumeDate, info, ctx }));
+  if (res.action !== 'completed') blocks.push(resumeIcs(res, { start, resumeDate, info, ctx, shared }));
   blocks.push(h('h3.lt-sub', '提醒事項'), AlertList(res.alerts, { empty: '沒有額外提醒。' }), DecisionTrace(res.trace, { title: '決策邏輯', headingLevel: 4 }));
   return h('div.stack', blocks);
 }
 
-/** 接續後剩餘劑次之提醒（LTBI 排程模式：完治期限自原始首次服藥日起算；無效療程引擎拒絕匯出） */
-function resumeIcs(res, { start, resumeDate, info, ctx }) {
+/** 接續後剩餘劑次之提醒：一律經引擎守門（phasesFromLtbiRecommendation）；完治期限自原始首次服藥日起算；無效療程引擎拒絕匯出 */
+function resumeIcs(res, { start, resumeDate, info, ctx, shared }) {
   const msg = h('div.lt-ics-msg', { role: 'status' });
+  const head = [h('p.lt-ics-title', '接續後的服藥提醒'),
+    h('p.small.muted', '以隱私標題匯出剩餘劑次（每日 08:00）；無法於完治期限內完成的療程不會產生提醒。')];
+  const rec = shared.rec;
+  if (!rec) {
+    return h('section.lt-actions.no-print', head, h('div.lt-gated', icon('lock'), h('div', h('p', h('strong', '無法匯出提醒')),
+      h('p.small', '匯出前需依病人條件檢核處方（含是否已排除活動性結核病）：請先在「處方建議」分頁輸入病人條件。'))));
+  }
+  const acks = new Set();
+  const sel = () => ({ dosesAlreadyTaken: res.dosesTaken, acknowledgedAlerts: [...acks] });
+  const gate0 = E.phasesFromLtbiRecommendation(rec, info.id, sel());
+  const reg = rec.regimens.find((x) => x.id === info.id);
+  const activeTb = (gate0.errors || []).some((e) => e.code === 'ACTIVE_TB_NOT_EXCLUDED');
+  const codes = gate0.ok ? [] : (gate0.requiresAcknowledgement || []);
+  const host = h('div.lt-export');
   const run = () => {
     mount(msg);
-    const sch = E.buildSchedule({ startDate: resumeDate, phases: E.phasesFromLtbi(info.id, res.dosesTaken), ltbiStartDate: start });
+    const gate = E.phasesFromLtbiRecommendation(rec, info.id, sel());
+    if (!gate.ok) { mount(msg, Alert({ level: 'danger', code: gate.errors?.[0]?.code, title: '未匯出服藥提醒', detail: (gate.errors || []).map((e) => e.message) })); return; }
+    const sch = E.buildSchedule({ startDate: resumeDate, phases: [...gate], ltbiStartDate: start });
     const ev = sch.ok ? E.scheduleToEvents(sch, { discreet: true }) : sch;
     if (!ev.ok) {
       mount(msg, Alert({ level: 'danger', code: ev.errors?.[0]?.code, title: '未匯出服藥提醒', detail: [...(ev.errors || []).map((e) => e.message), ...(sch.alerts || []).filter((a) => a.code === 'LTBI_SCHEDULE_INVALID').map((a) => a.detail)] }));
@@ -175,10 +191,16 @@ function resumeIcs(res, { start, resumeDate, info, ctx }) {
     downloadFile(ics.filename, ics.ics, 'text/calendar');
     mount(msg, Alert({ level: 'success', title: `已下載 .ics：剩餘 ${sch.totalPlannedDoses} 次服藥提醒`, detail: `隱私標題；完治期限 ${sch.ltbi ? sch.ltbi.deadlineDate : res.deadlineDate}。` }));
   };
-  return h('section.lt-actions.no-print',
-    h('p.lt-ics-title', '接續後的服藥提醒'),
-    h('p.small.muted', '以隱私標題匯出剩餘劑次（每日 08:00）；無法於完治期限內完成的療程不會產生提醒。'),
-    Button('匯出接續提醒（.ics）', { icon: 'download', onClick: run }), msg);
+  const draw = () => {
+    const gate = E.phasesFromLtbiRecommendation(rec, info.id, sel());
+    if (!gate.ok) mount(host, gateBlocked(gate));
+    else mount(host, Button('匯出接續提醒（.ics）', { icon: 'download', onClick: run }), msg);
+    return gate;
+  };
+  draw();
+  return h('section.lt-actions.no-print', head,
+    !activeTb && codes.length ? ackPanel({ codes, titleOf: gateTitleOf(rec, reg || {}, gate0), acked: acks, onChange: () => { const g = draw(); ctx.announce(g.ok ? '已完成逐項確認，可匯出提醒。' : '尚有未確認的項目。'); } }) : null,
+    host);
 }
 
 /* ═════════ 轉換處方 ═════════ */

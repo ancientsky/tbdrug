@@ -246,3 +246,7 @@
 .au-qa p { margin: 0; font-size: var(--fs-sm); flex: 1 1 14em; }
 .au-gcite { font-size: var(--fs-xs); color: var(--muted); align-self: center; }
 .au-finding-meta { align-items: center; }
+.au-hr { padding: var(--sp-3); border-radius: var(--r-sm); border: 1px dashed var(--line-strong); background: var(--surface); gap: var(--sp-2); }
+.au-hr-title { margin: 0; font-weight: 700; display: flex; gap: var(--sp-2); align-items: center; }
+.au-hr-title svg { width: 18px; height: 18px; color: var(--info); }
+.au-bg { font-size: var(--fs-sm); color: var(--ink-2); }

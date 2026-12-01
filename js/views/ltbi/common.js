@@ -1,6 +1,6 @@
 // 潛伏結核感染（#/ltbi）共用：標籤、日期、文字輸出、小型視覺元件。
 // 本檔只負責呈現；所有臨床判斷一律來自 js/engine（recommendLtbi / ltbiResume / ltbiSwitch …）。
-import { h, icon, fmt, Badge, CiteChip, DataTable } from '../../ui/index.js';
+import { h, icon, fmt, uid, Badge, CiteChip, DataTable } from '../../ui/index.js';
 import * as E from '../../engine/index.js';
 
 export const REGIMEN_IDS = Object.keys(E.LTBI_REGIMENS);
@@ -189,3 +189,37 @@ export function announcer(ctx, delay = 450) {
 }
 
 export function watch(el, fn) { el.addEventListener('input', fn); el.addEventListener('change', fn); }
+
+/* ───────── LTBI 排程守門（engine phasesFromLtbiRecommendation） ───────── */
+export const EXPERT_ACK_TITLE = '此處方需經專家（TMTC）討論，或含需個別化之劑量';
+/** 守門要求確認之代碼 → 標題（取自引擎的 alerts；EXPERT_CONSULT_REQUIRED 為固定文字） */
+export function gateTitleOf(rec, reg, gate) {
+  const pool = [...(rec.alerts || []), ...(reg.alerts || []), ...[...(reg.drugs || []), ...(reg.altDrug ? [reg.altDrug] : [])].flatMap((d) => d.alerts || [])];
+  const fromErr = {};
+  for (const e of (gate && gate.errors) || []) (e.alertCodes || []).forEach((c, i) => { if (e.alertTitles && e.alertTitles[i]) fromErr[c] = e.alertTitles[i]; });
+  return (code) => (code === 'EXPERT_CONSULT_REQUIRED' ? EXPERT_ACK_TITLE : (pool.find((a) => a.code === code) || {}).title || fromErr[code] || code);
+}
+/**
+ * 逐項確認（每則危險警示一個核取方塊；預設不勾選，不提供「全部確認」）。
+ * acked：Set（由呼叫端持有並於輸入變更時重設）；onChange() 於任一勾選變更時呼叫。
+ */
+export function ackPanel({ codes, titleOf, acked, onChange }) {
+  const id = uid('ack');
+  return h('fieldset.lt-ack', { 'aria-describedby': `${id}-hint` },
+    h('legend', icon('warning'), ` 排程前須逐項確認（${codes.length} 項）`),
+    h('p.small.lt-ack-hint', { id: `${id}-hint` }, '這些是處方建議中的重要警示。請逐項確認已閱讀並已處理（或已與專家討論），才可排入行事曆或匯出提醒。條件變更後需重新確認。'),
+    h('ul.lt-ack-list', codes.map((c, i) => {
+      const iid = `${id}-${i}`;
+      const input = h('input', { type: 'checkbox', id: iid, value: c, dataset: { code: c } });
+      input.checked = false;
+      input.addEventListener('change', () => { if (input.checked) acked.add(c); else acked.delete(c); onChange(); });
+      return h('li', h('label.choice', { for: iid }, input, h('span', '我已閱讀並處理：', h('strong', titleOf(c)))));
+    })));
+}
+/** 守門未通過時的說明（引擎訊息原文） */
+export function gateBlocked(gate, extra) {
+  const e = (gate.errors || [])[0] || {};
+  return h('div.lt-gated', { dataset: { code: e.code || '' } }, icon('lock'),
+    h('div', h('p', h('strong', e.code === 'ACTIVE_TB_NOT_EXCLUDED' ? '無法排程或匯出：尚未排除活動性結核病' : e.code === 'DANGER_ALERT_UNACKNOWLEDGED' ? '需先逐項確認才可排程或匯出' : '無法排程或匯出')),
+      h('p.small', e.message || ''), extra || null));
+}
