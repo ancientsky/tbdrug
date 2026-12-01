@@ -211,6 +211,7 @@ export function buildForm(prefs) {
     F.ageYears.value = null; F.ageMonths.value = null; F.weightKg.value = null; F.ageMode.value = 'years'; F.sex.value = '';
     F.cd4.value = null; F.art.value = 'none'; F.renal.value = 'normal'; F.history.value = 'new'; F.site.value = 'pulmonary';
     F.rmpMolecular.value = 'not_done'; F.intolerant.value = [];
+    Object.values(dst).forEach((f) => { f.value = 'U'; });
     fields.forEach((f) => f.setError(null));
     sync();
   }

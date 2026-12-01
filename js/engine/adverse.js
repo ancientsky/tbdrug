@@ -40,6 +40,11 @@ export function assessHepatitis(input) {
     }
   }
   const out = { ok: true, context: ctx, hepatitis, basis, alerts, trace, steps, errors: [] };
+  if (ctx === 'ltbi' && !hepatitis && isNum(i.astXuln) && (i.astXuln > 5 || (sym && i.astXuln > 3))) {
+    fire(trace, 'ADR-LTBI-AST', { astXuln: i.astXuln, altXuln: i.altXuln, symptomatic: sym }, 'AST 明顯升高：警示並建議複驗');
+    out.astWarning = true;
+    alerts.push(alert('warning', 'LTBI_AST_ELEVATED', `AST 為正常上限 ${i.astXuln} 倍，但 ALT 未達圖 10-2 之肝炎定義`, '圖 10-2 以 ALT（GPT）與 total bilirubin 定義 LTBI 治療中之肝炎，故本工具未判定為肝炎；惟 AST 明顯升高仍不可忽略，請儘速複驗肝功能、評估肝炎症狀與其他原因（飲酒、病毒性肝炎、肌肉來源等），並由醫師判斷是否暫停用藥。', C10('圖 10-2、10.2.6')));
+  }
   if (ctx === 'ltbi') {
     if (hepatitis) {
       fire(trace, 'ADR-LTBI-HEP', inputs, '建議停藥，支持療法，追蹤至 ≤ 正常值上限 2 倍');
@@ -111,7 +116,8 @@ export function assessAdr(input) {
         fire(trace, 'ADR-URIC-STOP', { uricAcid: i.uricAcid, arthritis: arth, aki: !!i.aki }, '停用 PZA；NSAID 緩解；不用 allopurinol');
         set('stop_drug', '停止使用 PZA'); out.stopDrugs = ['PZA'];
         steps.push('已攝取足夠水分並接受低普林飲食後，仍症狀嚴重、尿酸 >13 mg/dL，或高尿酸血症併急性腎功能惡化：停止使用 PZA。');
-        steps.push('可給予一般非類固醇止痛藥緩解症狀；因與 PZA 有交互作用，不建議使用 allopurinol（需長期使用 PZA 時可考慮 benzbromarone）。');
+        steps.push('可給予一般非類固醇止痛藥緩解症狀；因與 PZA 有交互作用，不建議使用 allopurinol（第五章 5.2.2-6）。');
+        steps.push('若需長期使用 PZA，可考慮採用 benzbromarone 類降尿酸藥治療高尿酸血症（出處：第六章 6.1.3 4-2）。');
         steps.push('停用 PZA 後療程需調整（參考表 5-3：無法使用 Z → 9HRE / 9HR(E)）。');
         alerts.push(alert('warning', 'URIC_STOP', '停止使用 PZA', '嚴重無法緩解之痛風、尿酸仍高於 13 mg/dL、或高尿酸血症併急性腎功能惡化。', C5('5.2.1-2-4、5.2.2-6')));
       } else {
@@ -241,7 +247,7 @@ export function rechallengeSchedule(input) {
   if (errors.length) return failure(errors, { steps: [] });
   const p = n.patient, trace = [], alerts = [];
   const full = {};
-  for (const d of ['INH', 'RMP', 'EMB', 'PZA']) full[d] = calcDose(d, p);
+  for (const d of ['INH', 'RMP', 'EMB', 'PZA']) { full[d] = calcDose(d, p); for (const a of full[d].alerts) if (!alerts.some((x) => x.code === a.code && x.title === a.title)) alerts.push(a); }
   const table = i.type === 'hepatitis' ? T51 : T52;
   const includePza = i.includePza !== false;
   const steps = [];

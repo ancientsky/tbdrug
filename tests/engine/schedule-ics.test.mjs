@@ -63,7 +63,8 @@ test('每週 3 次與每週 1 次', () => {
   assert.ok(hp.phases[0].doseDates.every((d) => weekday(d) === 4));
   const hpMiss = buildSchedule({ startDate: '2026-01-01', phases: phasesFromLtbi('3HP'), interruptions: [{ from: '2026-01-08', to: '2026-01-08' }] });
   assert.equal(hpMiss.endDate, addDays('2026-01-01', 84)); assert.equal(hpMiss.totalMissedDoses, 1);
-  assert.deepEqual(phasesFromLtbi('4R', 100), [{ id: '4R', label: '4R（每日 1 次 RMP，共 120 次）', doses: 20, frequency: 'daily' }]);
+  assert.deepEqual(phasesFromLtbi('4R', 100), [{ id: '4R', label: '4R（每日 1 次 RMP，共 120 次）', doses: 20, frequency: 'daily', ltbiRegimenId: '4R', deadlineDays: 160, totalDoses: 120, dosesAlreadyTaken: 100 }]);
+  assert.deepEqual(phasesFromLtbi('3HP', 12), []); assert.deepEqual(phasesFromLtbi('3HP', 13), []);
   assert.deepEqual(filterByWeekdays(['2026-01-01', '2026-01-02', '2026-01-03', '2026-01-05']), ['2026-01-02', '2026-01-05']);
 });
 
@@ -85,7 +86,7 @@ test('追蹤檢查事件', () => {
   assert.ok(by('sputum').includes('2026-01-31')); assert.ok(!by('sputum').includes('2026-04-01'));
   assert.deepEqual(by('cxr'), ['2026-03-02', '2026-06-29']);
   assert.deepEqual(by('vision'), ['2026-01-31']);
-  assert.deepEqual(by('post'), [addDays('2026-06-29', 180), addDays('2026-06-29', 360), addDays('2026-06-29', 720), addDays('2026-06-29', 1080)]);
+  assert.deepEqual(by('post'), ['2026-12-29', '2027-06-29', '2028-06-29', '2029-06-29']); // 曆月/曆年
   assert.ok(f.events.every((e, i, a) => i === 0 || a[i - 1].date <= e.date));
   assertClean(f); assertTrace(f);
   assert.equal(buildFollowUps({ startDate: '2026-01-01', endDate: '2025-01-01' }).ok, false);

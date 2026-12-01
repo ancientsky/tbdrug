@@ -366,6 +366,7 @@ export function recommendLtbi(patientInput, ctxInput) {
     fire(trace, 'LTBI-WINDOW-LT5', { ageYears: round1(age), isContact }, '未滿 5 歲接觸者先給予預防性治療');
     alerts.push(alert('warning', 'WINDOW_PROPHYLAXIS', '未滿 5 歲接觸者', '應儘速執行 LTBI 檢驗並先給予預防性治療；檢驗陰性者俟終止有效暴露滿 8 週後再次檢驗，陰性則停止治療。未滿 2 歲不使用 3HP，未滿 13 歲不使用 1HP，其餘優先使用短程處方。', C10('10.2.4')));
   }
+  if (p.renalUnknown && defs.some((d) => d.eligible && LTBI_REGIMENS[d.id].tmtcOnly)) alerts.push(alert('warning', 'RENAL_UNKNOWN', '腎功能不明', '6FQ/9FQ 治療前應確認肝、腎功能；levofloxacin 於腎功能不全時第十章未提供調整方式，需由 TMTC 個別化。', C10('10.2.6')));
   const b6 = [];
   if (p.pregnant) b6.push('懷孕');
   if (p.breastfeeding) b6.push('哺乳');

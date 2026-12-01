@@ -42,7 +42,7 @@ export function fdcDose(productCode, patientInput) {
 
   const whoNote = () => {
     fire(r.trace, 'FDC-WHO-25KG', { ageYears: round1(p.ageYears), weightKg: w }, '（補充）WHO：體重 ≥25 kg 之兒童可採成人劑量與成人複方，需醫師個別判斷');
-    r.alerts.push(alert('info', 'FDC_WHO_25KG', '補充參考（WHO）：體重 ≥25 kg 之兒童', 'WHO 建議體重 ≥25 kg 之兒童可採成人劑量與成人複方；此非臺灣指引內容，臺灣指引兒童劑量見表 8-2，請由醫師個別判斷。', { chapter: 'WHO', ref: 'WHO consolidated guidelines on tuberculosis, Module 5 (children and adolescents), 2022' }, 'WHO'));
+    r.alerts.push(alert('info', 'FDC_WHO_25KG', '補充參考（WHO）：體重 ≥25 kg 之兒童', 'WHO 建議體重 ≥25 kg 之兒童可採成人劑量與成人複方；此非臺灣指引內容，臺灣指引兒童劑量見表 8-2，請由醫師個別判斷。', { chapter: 'WHO', ref: 'WHO consolidated guidelines on tuberculosis, Module 5 (children and adolescents), 2022', external: true, label: 'WHO（非臺灣指引）' }, 'WHO'));
   };
   if (prod.population === 'child') {
     if (!p.isChild) unsuit('FDC-PEDS-DT-OUT', { ageYears: Math.floor(p.ageYears) }, '兒童複方可溶錠僅列於兒童結核病章節（表 8-3）。');

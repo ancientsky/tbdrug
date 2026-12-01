@@ -455,6 +455,8 @@ export function calcDose(drugCode, patientInput, ctx) {
 
 /** 本工具自訂之過量分級門檻：高於 mg/kg 上限 25% 以上視為「明顯過量」（非指引文字）。 */
 export const OVERDOSE_MARGIN = 1.25;
+/** 本工具自訂之劑量不足分級門檻：低於 mg/kg 下限 5% 以上視為「劑量不足」；5% 以內為「略低」（非指引文字）。不足較過量採更嚴門檻，因劑量不足直接增加治療失敗與抗藥風險（4.1）。 */
+export const UNDERDOSE_MARGIN = 0.95;
 
 /**
  * 檢查一個實際開立劑量是否落在指引容許範圍。
@@ -463,7 +465,7 @@ export const OVERDOSE_MARGIN = 1.25;
  * @param {object} patient normalizePatient().patient（或原始輸入）
  * @param {object} [ctx]
  * @param {string} [frequency] 開立頻率；'bid' 時以每日總量（×2）比對
- * @returns {{status:'ok'|'low'|'high'|'very_high'|'over_max'|'contraindicated'|'error', mgPerKg, range, maxMg, recommendedMg, recommendedDailyMg, dailyTotalMg, tableConformant?, note?, ref}}
+ * @returns {{status:'ok'|'slightly_low'|'low'|'high'|'very_high'|'over_max'|'contraindicated'|'error', mgPerKg, range, maxMg, recommendedMg, recommendedDailyMg, dailyTotalMg, tableConformant?, note?, ref}}
  */
 export function checkDoseAgainstRange(drugCode, doseMg, patient, ctx, frequency) {
   ctx = ctx && typeof ctx === 'object' ? ctx : {};
@@ -506,7 +508,7 @@ export function checkDoseAgainstRange(drugCode, doseMg, patient, ctx, frequency)
   if (range) {
     if (v > range[1] * OVERDOSE_MARGIN + 1e-9) out.status = 'very_high';
     else if (v > range[1] + 0.05) out.status = 'high';
-    else if (v < range[0] - 0.05 && !(max != null && rxDaily >= max)) out.status = 'low';
+    else if (v < range[0] - 0.05 && !(max != null && rxDaily >= max)) out.status = v < range[0] * UNDERDOSE_MARGIN - 1e-9 ? 'low' : 'slightly_low';
   } else if (refDaily != null) {
     if (rxDaily > refDaily) out.status = 'high';
     else if (rxDaily < refDaily) out.status = 'low';

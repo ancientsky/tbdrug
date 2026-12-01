@@ -20,8 +20,8 @@ function randomPatient() {
   const pregnant = sex === 'F' && age >= 12 && age <= 50 && chance(0.25);
   const cond = {};
   for (const k of ['diabetes', 'malnutrition', 'alcoholism', 'chronicLiverDisease', 'peripheralNeuropathy', 'gout', 'visualImpairment', 'anticoagulant', 'transplant', 'epilepsy', 'psychiatric', 'hearingImpairment', 'myastheniaGravis']) if (chance(0.1)) cond[k] = true;
-  const hiv = chance(0.2) ? { positive: true, art: pick(['none', 'insti', 'pi_or_cobi', 'pi_ritonavir', 'drv_cobi', 'evg_cobi', 'nnrti', 'other']), cd4: chance(0.7) ? Math.floor(rnd() * 600) : undefined } : undefined;
-  return { ageYears: age, weightKg: w, sex, pregnant, breastfeeding: sex === 'F' && !pregnant && age >= 15 && chance(0.1), renal: pick(['normal', 'normal', 'normal', 'ccr_lt30', 'hemodialysis']), hiv, conditions: cond };
+  const hiv = chance(0.2) ? { positive: true, art: pick(E.ART_VALUES), cd4: chance(0.7) ? Math.floor(rnd() * 600) : undefined } : undefined;
+  return { ageYears: age, weightKg: w, sex, pregnant, breastfeeding: sex === 'F' && !pregnant && age >= 15 && chance(0.1), renal: pick(['normal', 'normal', 'normal', 'ccr_lt30', 'hemodialysis', 'unknown']), hiv, conditions: cond };
 }
 function randomDisease() {
   const R = () => pick(['U', 'U', 'S', 'S', 'S', 'R']);
@@ -89,7 +89,7 @@ test('fuzz：活動性結核病處方不變量（6000 例）', () => {
       } else assert.equal(x.contraindicated, true, `${x.drug} 無劑量但未標示禁忌: ${tag}`);
       if (p.pregnant && ['SM', 'KM', 'AMK', 'TBN'].includes(x.drug)) { assert.equal(x.contraindicated, true, `孕婦 ${x.drug}: ${tag}`); assert.equal(x.doseMg, null); }
       if (p.ageYears < 4 && x.drug === 'EMB') assert.equal(x.role, 'omitted', `<4 歲 EMB: ${tag}`);
-      const renal = p.renal !== 'normal';
+      const renal = p.renal === 'ccr_lt30' || p.renal === 'hemodialysis';
       if (renal && ['EMB', 'PZA'].includes(x.drug)) assert.equal(x.frequency, 'tiw', `腎功能 ${x.drug}: ${tag}`);
       if (['INH', 'RMP'].includes(x.drug)) assert.equal(x.frequency, 'daily', tag);
       if (!renal && ['EMB', 'PZA', 'INH', 'RMP', 'RFB'].includes(x.drug)) assert.equal(x.frequency, 'daily', tag);
@@ -97,15 +97,15 @@ test('fuzz：活動性結核病處方不變量（6000 例）', () => {
     for (const ph of r.phases) {
       assert.equal(ph.doses.min, ph.months.min * 30); assert.equal(ph.doses.max, ph.months.max * 30);
       for (const o of ph.fdcOptions) {
-        if (p.renal !== 'normal' && o.components.length && ['AKT-4', 'RFT', 'RHZ-DT', 'AKT-3'].includes(o.product)) assert.equal(o.suitable, false, `腎功能不全複方 ${o.product}: ${tag}`);
-        if (p.renal !== 'normal' && ['AKT-4', 'RFT', 'RHZ-DT', 'AKT-3'].includes(o.product)) assert.equal(o.suitable, false, tag);
+        if (['ccr_lt30', 'hemodialysis'].includes(p.renal) && o.components.length && ['AKT-4', 'RFT', 'RHZ-DT', 'AKT-3'].includes(o.product)) assert.equal(o.suitable, false, `腎功能不全複方 ${o.product}: ${tag}`);
+        if (['ccr_lt30', 'hemodialysis'].includes(p.renal) && ['AKT-4', 'RFT', 'RHZ-DT', 'AKT-3'].includes(o.product)) assert.equal(o.suitable, false, tag);
         if (o.suitable) { assert.ok(Number.isFinite(o.tablets) && o.tablets >= 1 && o.tablets <= 5, tag); assert.ok(o.components.every((c) => c.mg > 0)); }
         else assert.ok(o.reasons.length > 0, tag);
       }
     }
     if (p.hiv && p.hiv.positive && p.hiv.art === 'pi_or_cobi' && r.category !== 'intolerance' && r.category !== 'hr_tb' && p.ageYears >= 18) assert.ok(!allDrugLines(r).some((x) => x.drug === 'RMP'), 'PI 不可併 RMP: ' + tag);
     if (p.hiv && p.hiv.positive && p.hiv.art === 'pi_or_cobi' && allDrugLines(r).some((x) => x.drug === 'RMP' && x.role !== 'omitted')) assert.ok(r.alerts.some((a) => a.code === 'HIV_PI_RMP' && a.level === 'danger'), tag);
-    if (p.pregnant || p.renal !== 'normal') { if (allDrugLines(r).some((x) => x.drug === 'INH' && !x.contraindicated && x.role !== 'omitted')) assert.ok(r.adjuncts.some((a) => a.id === 'pyridoxine' && a.strength === 'should'), 'B6: ' + tag); }
+    if (p.pregnant || ['ccr_lt30', 'hemodialysis'].includes(p.renal)) { if (allDrugLines(r).some((x) => x.drug === 'INH' && !x.contraindicated && x.role !== 'omitted')) assert.ok(r.adjuncts.some((a) => a.id === 'pyridoxine' && a.strength === 'should'), 'B6: ' + tag); }
     if (r.category === 'standard' && d.site === 'cns') assert.ok(r.totalMonths.min >= 12, tag);
     if (r.category === 'standard' && d.site === 'bone_joint') assert.ok(r.totalMonths.min >= 9, tag);
     if (r.category === 'standard' && p.hiv && p.hiv.positive) assert.ok(r.totalMonths.min >= 9, tag);
@@ -178,7 +178,7 @@ test('fuzz：單方劑量與複方（所有藥物×4000 例）', () => {
       const f = E.fdcDose(code, p);
       assert.equal(f.ok, true); assertClean(f); assertTrace(f);
       if (f.suitable) { assert.ok(f.tablets >= 1); for (const c of f.components) assert.ok(c.mg > 0 && Number.isFinite(c.mgPerKg)); }
-      if (p.renal !== 'normal' && E.FDC_PRODUCTS[code].components.PZA) assert.equal(f.suitable, false, `PZA 複方於腎功能不全 ${code}`);
+      if (['ccr_lt30', 'hemodialysis'].includes(p.renal) && E.FDC_PRODUCTS[code].components.PZA) assert.equal(f.suitable, false, `PZA 複方於腎功能不全 ${code}`);
     }
   }
 });
@@ -200,6 +200,20 @@ test('fuzz：LTBI 不變量（4000 例）', () => {
     if (!(ctx.activeTbExcluded && ctx.cxrWithinMonth)) assert.equal(r.alerts[0].code, 'EXCLUDE_ACTIVE_TB', tag);
     for (const reg of r.regimens) {
       if (!reg.eligible) { assert.ok(reg.reasons.length > 0, tag); assert.equal(reg.drugs.length, 0); assert.equal(reg.preferred, false); continue; }
+      for (const d of [...reg.drugs, ...(reg.altDrug ? [reg.altDrug] : [])]) {
+        // L1：劑量不得在 mg/kg 範圍外或超過最大劑量，除非標示需個別化並附警示
+        if (d.rangeMgPerKg && d.rangeMgPerKg[0] != null && d.doseMg < d.maxMg) {
+          const v = d.doseMg / p.weightKg;
+          const adultTable = p.ageYears >= 18 && p.weightKg < 50; // 成人 <50 kg 之表 6-1 劑量由 calcDose 之 inRange 決定
+          if ((v < d.rangeMgPerKg[0] - 0.05 || v > d.rangeMgPerKg[1] + 0.05) && !adultTable) { assert.ok(d.individualize || d.inRange === false, `${reg.id} ${d.drug} ${d.doseMg} mg (${v.toFixed(1)} mg/kg) 超出範圍卻未標示: ${tag}`); assert.ok(d.alerts.length > 0, tag); }
+        }
+        // calcDose 之警示不得被呼叫端遺失
+        if (['RMP', 'LFX', 'MFX'].includes(d.drug)) {
+          const ref = E.calcDose(d.drug, p, reg.tmtcOnly ? { indication: 'ltbi' } : {});
+          for (const a of ref.alerts) assert.ok(d.alerts.some((x) => x.code === a.code), `${reg.id} ${d.drug} 遺失警示 ${a.code}: ${tag}`);
+        }
+        for (const a of (reg.drugs.includes(d) ? d.alerts : [])) assert.ok(r.alerts.some((x) => x.code === a.code), `結果層遺失警示 ${a.code}: ${tag}`);
+      }
       for (const d of reg.drugs) {
         assert.ok(d.doseMg > 0 && Number.isFinite(d.mgPerKg), tag);
         const max = { INH: reg.id === '3HP' ? 900 : 300, RMP: 600, RPT: reg.id === '3HP' ? 900 : 600, LFX: 750, MFX: 400 }[d.drug];
@@ -211,7 +225,9 @@ test('fuzz：LTBI 不變量（4000 例）', () => {
         const items = reg.drugs.map((d) => ({ code: d.drug, doseMg: d.doseMg, frequency: d.frequency }));
         const a = E.auditLtbiPrescription(p, ctx, { regimenId: reg.id, plannedDoses: reg.doses, dot: true, items });
         assert.equal(a.ok, true, tag); assertClean(a); assertTrace(a);
-        assert.notEqual(a.verdict, 'fail', `LTBI 自我審核不符合 ${reg.id}: ${JSON.stringify(a.findings.filter((f) => f.level === 'danger'))} ${tag}`);
+        if (ctx.activeTbExcluded && ctx.cxrWithinMonth) assert.notEqual(a.verdict, 'fail', `LTBI 自我審核不符合 ${reg.id}: ${JSON.stringify(a.findings.filter((f) => f.level === 'danger'))} ${tag}`);
+        else assert.equal(a.verdict, 'fail', '未排除活動性結核病必為不符合');
+        for (const f of a.findings) assert.ok('drug' in f && 'product' in f);
       }
     }
     assert.deepEqual(r.recommendedIds, r.regimens.filter((x) => x.preferred).map((x) => x.id));

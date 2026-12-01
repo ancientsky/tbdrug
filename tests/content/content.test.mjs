@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CASES, validateCase, scoreCasePath, getCase } from '../../js/content/cases.js';
+import { CASES, validateCase, scoreCasePath, getCase, enumerateCasePaths, OUTCOME_LABELS } from '../../js/content/cases.js';
 import { QUIZ, gradeAnswer, gradeQuiz, filterQuiz, pickQuiz, QUIZ_TOPICS } from '../../js/content/quiz.js';
 import { FLOWS, TREATMENT_TIMELINE, walkFlow, getFlow } from '../../js/content/flows.js';
 import { DRUG_CARDS, FDC_CARDS, getDrugCard, searchDrugCards } from '../../js/content/drugs.js';
@@ -17,30 +17,76 @@ test('cases: ≥12, unique ids, required topics covered', () => {
   for (const id of need) assert.ok(getCase(id), id);
 });
 for (const k of CASES) {
-  test(`case ${k.id}: graph reachable, acyclic, terminating, cited`, () => {
+  test(`case ${k.id}: real branching graph, reachable, acyclic, terminating, cited`, () => {
     const v = validateCase(k);
     assert.deepEqual(v.errors, []);
-    assert.ok(v.decisionCount >= 3, 'at least 3 decisions');
+    assert.equal(v.branching, true);
+    assert.ok(v.decisionCount >= 3, 'at least 3 decisions on the best path');
+    assert.ok(v.totalDecisions > v.decisionCount, 'has consequence scenes off the best path');
     assert.ok(k.title && k.patient && k.audience.length && k.audience.every((a) => AUD.includes(a)) && k.topics.length);
+    // 結局：至少 3 個，涵蓋 good／acceptable／adverse，且全部可抵達
     const ends = Object.values(k.steps).filter((s) => s.type === 'end');
-    assert.ok(ends.length >= 1);
-    for (const e of ends) assert.ok(e.text && e.takeaways.length && hasCite(e.cite));
-    // 全選最佳 → 滿分且完成；全選最後一個選項 → 仍會完成
-    let cur = k.steps[k.start]; const best = []; const last = [];
-    while (cur.type === 'decision') { const b = cur.choices.find((x) => x.score === 2); best.push(b.id); cur = k.steps[b.next]; }
-    const r = scoreCasePath(k.id, best);
-    assert.equal(r.complete, true); assert.equal(r.score, r.maxScore); assert.equal(r.percent, 100); assert.equal(r.maxScore, v.maxScore);
-    cur = k.steps[k.start];
-    while (cur.type === 'decision') { const b = cur.choices[cur.choices.length - 1]; last.push(b.id); cur = k.steps[b.next]; }
-    const w = scoreCasePath(k.id, last);
-    assert.equal(w.complete, true); assert.ok(w.score < w.maxScore);
-    for (const p of w.path) assert.ok(p.feedback && hasCite(p.cite));
+    assert.ok(ends.length >= 3, 'at least 3 endings');
+    assert.deepEqual([...new Set(ends.map((e) => e.outcome))].sort(), ['acceptable', 'adverse', 'good']);
+    for (const e of ends) {
+      assert.ok(e.text.startsWith(`【${OUTCOME_LABELS[e.outcome]}】`) && e.outcomeLabel === OUTCOME_LABELS[e.outcome]);
+      assert.ok(e.takeaways.length >= 2 && hasCite(e.cite) && e.source === 'TW', `${k.id}/${e.id}`);
+    }
+    // 後果場景：至少一個，且只能經由非最佳選項進入
+    const cons = Object.values(k.steps).filter((s) => s.consequence);
+    assert.ok(cons.length >= 1, 'at least one consequence scene');
+    for (const s of Object.values(k.steps)) if (s.type === 'decision') for (const x of s.choices) {
+      if (k.steps[x.next].consequence && !s.consequence) assert.ok(x.score < 2, `${k.id}/${s.id}/${x.id}: best choice must not lead into a consequence scene`);
+      assert.equal(x.source, 'TW');
+    }
+    // 窮舉所有完整路徑
+    const paths = enumerateCasePaths(k);
+    assert.equal(paths.length, v.pathCount);
+    const reached = new Set(paths.map((p) => p.endingId));
+    for (const e of ends) assert.ok(reached.has(e.id), `${k.id}: ending ${e.id} unreachable`);
+    const best = paths.filter((p) => p.allBest);
+    assert.equal(best.length, 1, 'exactly one all-best path');
+    assert.equal(best[0].score, v.maxScore); assert.equal(best[0].outcome, 'good'); assert.deepEqual(best[0].choiceIds, v.bestPath);
+    for (const p of paths) {
+      const r = scoreCasePath(k.id, p.choiceIds);
+      assert.equal(r.complete, true); assert.equal(r.score, p.score); assert.equal(r.outcome, p.outcome);
+      assert.equal(r.caseMaxScore, v.maxScore); assert.equal(r.optimal, p.allBest);
+      assert.ok(p.decisions <= v.decisionCount + 0 || p.score < v.maxScore);
+      if (!p.allBest) { assert.ok(p.score < v.maxScore, `${k.id} [${p.choiceIds}] ties max score`); assert.ok(r.percent < 100); }
+      else assert.equal(r.percent, 100);
+      if (p.outcome === 'adverse') assert.ok(!p.allBest);
+      for (const q of r.path) assert.ok(q.feedback && hasCite(q.cite));
+    }
+    // 不安全選擇（0 分）不會抵達理想結局以外……至少：存在一條含 0 分選擇而抵達不良結局的路徑
+    assert.ok(paths.some((p) => p.outcome === 'adverse'));
+    assert.ok(paths.some((p) => p.outcome === 'acceptable'));
+    // 補救：至少一個後果場景的最佳選項不直接通往不良結局
+    assert.ok(cons.some((s) => { const b = s.choices.find((x) => x.score === 2); const n = k.steps[b.next]; return n.type !== 'end' || n.outcome !== 'adverse'; }), 'recovery possible');
+    for (const s of cons) { const b = s.choices.find((x) => x.score === 2); const n = k.steps[b.next]; assert.ok(!(n.type === 'end' && n.outcome === 'adverse'), `${k.id}/${s.id}: best recovery must not end adversely`); }
     assert.equal(scoreCasePath(k.id, []).complete, false);
+    assert.equal(scoreCasePath(k.id, []).outcome, null);
     assert.throws(() => scoreCasePath(k.id, ['zzz']));
   });
 }
+test('cases: branching facts recomputed independently', () => {
+  // LTBI 處方轉換比例（10.4.4-3）
+  const sw = getCase('ltbi-interruption-switch');
+  const pick = (stepId) => sw.steps[stepId].choices.find((x) => x.score === 2).label;
+  assert.equal(pick('s3'), `${Math.round((1 - 7 / 12) * 120)} 次`);
+  assert.equal(pick('s4x'), `${Math.round((1 - 5 / 12) * 120)} 次`);
+  // 3HP 兒童劑量（10.4.3-1）
+  const cc = getCase('child-contact');
+  assert.match(cc.steps.s4.choices.find((x) => x.score === 2).label, new RegExp(`INH ${Math.min(900, Math.round((14 * 25) / 50) * 50)} mg \\+ RPT 300 mg`));
+  // 第 12 劑落在第 112 天（≤ 120 天）
+  assert.ok(70 + 6 * 7 === 112 && 112 <= 120);
+  // 審核情境 mg/kg
+  assert.equal(Math.round((600 / 48) * 10) / 10, 12.5); assert.equal(Math.round((1500 / 48) * 10) / 10, 31.3); assert.equal(Math.round((400 / 48) * 10) / 10, 8.3);
+  // AKT-4 四錠成分
+  assert.deepEqual([75, 150, 400, 275].map((x) => x * 4), [300, 600, 1600, 1100]);
+  assert.equal(Math.round((600 / 14) * 10) / 10, 42.9); assert.equal(Math.round((300 / 14) * 10) / 10, 21.4); assert.equal(Math.round((450 / 62) * 10) / 10, 7.3);
+});
 test('validateCase detects broken graphs', () => {
-  const bad = { start: 'a', steps: { a: { id: 'a', type: 'decision', choices: [{ id: 'x', score: 2, correct: true, feedback: 'f', cite: { chapter: 'c', ref: 'r' }, next: 'a' }, { id: 'y', score: 0, correct: false, feedback: 'f', cite: { chapter: 'c', ref: 'r' }, next: 'missing' }] }, orphan: { id: 'orphan', type: 'end' } } };
+  const bad = { start: 'a', steps: { a: { id: 'a', type: 'decision', choices: [{ id: 'x', score: 2, correct: true, feedback: 'f', cite: { chapter: 'c', ref: 'r' }, next: 'a' }, { id: 'y', score: 0, correct: false, feedback: 'f', cite: { chapter: 'c', ref: 'r' }, next: 'missing' }] }, orphan: { id: 'orphan', type: 'end', outcome: 'good' } } };
   const v = validateCase(bad);
   assert.equal(v.ok, false);
   assert.ok(v.errors.some((e) => /cycle/.test(e)) && v.errors.some((e) => /missing step/.test(e)) && v.errors.some((e) => /unreachable/.test(e)));
@@ -122,6 +168,46 @@ test('quiz: independently verified key facts', () => {
   q = byPrompt(/1HP 處方建議使用的最低年齡/); assert.equal(q.options[q.answer], '13 歲');
   q = byPrompt(/每週 3 次（每次劑量不變）/); assert.equal(q.options[q.answer], 'EMB 與 PZA');
 });
+test('quiz: ≥8 ordering and ≥8 matching questions, keyed answers verified by label', () => {
+  assert.ok(QUIZ.filter((q) => q.type === 'order').length >= 8);
+  assert.ok(QUIZ.filter((q) => q.type === 'match').length >= 8);
+  const byPrompt = (re) => { const q = QUIZ.find((x) => (x.type === 'order' || x.type === 'match' || x.type === 'numeric') && re.test(x.prompt)); assert.ok(q, String(re)); return q; };
+  const seq = (q) => q.answer.map((i) => q.items[i]);
+  const pairs = (q) => Object.fromEntries(q.left.map((l, i) => [l, q.right[q.answer[i]]]));
+  assert.deepEqual(seq(byPrompt(/血球細胞減少恢復後.*順序/)), ['INH', 'EMB', 'PZA']);
+  assert.deepEqual(seq(byPrompt(/表 5-1.*INH 第 1 天、第 2 天/)), ['100 mg/day', '200 mg/day', 'full dose']);
+  assert.deepEqual(seq(byPrompt(/表 5-2.*INH 第 1、2、3 天/)), ['50 mg/day', '100 mg/day', '300 mg/day']);
+  assert.deepEqual(seq(byPrompt(/總劑次.*由少到多/)), ['3HP', '1HP', '3HR', '4R', '9H']);
+  assert.deepEqual(seq(byPrompt(/最適完治期限.*由短到長/)), ['1HP', '3HP', '4R', '6H', '9H']);
+  assert.match(seq(byPrompt(/替代藥物.*選擇順序/))[0], /^fluoroquinolone/);
+  assert.match(seq(byPrompt(/圖 3-1 的處置順序/)).join('>'), /^胸部 X 光檢查>痰塗片、培養及 NAAT>抗生素治療 1 星期.*>複查胸部 X 光並比較$/);
+  const doses = { '3HP': 12, '1HP': 28, '3HR': 90, '4R': 120, '9H': 270 };
+  for (const [k2, v] of Object.entries(pairs(byPrompt(/LTBI 處方與其總劑次配對/)))) assert.equal(v, `${doses[k2]} 次`);
+  const dl = { '1HP': 40, '4R': 160, '6H': 240, '9H': 365 };
+  for (const [k2, v] of Object.entries(pairs(byPrompt(/LTBI 處方與其最適完治期限配對/)))) assert.equal(v, `${dl[k2]} 天`);
+  const comp = pairs(byPrompt(/複方製劑與其每錠成分配對/));
+  assert.equal(comp['AKuriT-4／Trac 4'], 'INH 75 mg + RMP 150 mg + PZA 400 mg + EMB 275 mg');
+  assert.equal(comp.Rifater, 'INH 80 mg + RMP 120 mg + PZA 250 mg');
+  assert.equal(comp['Rifinah 300'], 'INH 150 mg + RMP 300 mg'); assert.equal(comp['Rifinah 150'], 'INH 100 mg + RMP 150 mg');
+  assert.equal(comp['AKuriT-3／Trac 3'], 'INH 75 mg + RMP 150 mg + EMB 275 mg');
+  const idx = pairs(byPrompt(/指標個案藥敏情形與建議的 LTBI 處方配對/));
+  assert.equal(idx['單一 INH 抗藥'], '4R'); assert.equal(idx['單一 RMP 抗藥'], '6H／9H'); assert.match(idx['MDR-TB'], /^6FQ／9FQ/);
+  const dur = pairs(byPrompt(/臨床情境與臺灣指引建議的療程配對/));
+  assert.equal(dur['結核性腦膜炎（非 HIV 成人）'], '12–18 個月'); assert.equal(dur['骨結核'], '9–12 個月'); assert.equal(dur['愛滋感染者之肺結核（非多重抗藥）'], '9 個月');
+  const t31 = pairs(byPrompt(/表 3-1 的判讀配對/));
+  assert.equal(t31['AFB(＋)且 NAAT(＋)'], '結核分枝桿菌'); assert.equal(t31['AFB(−)但 NAAT(＋)'], '高度懷疑為結核分枝桿菌');
+  const ad = pairs(byPrompt(/成人每日建議劑量/));
+  assert.deepEqual(ad, { isoniazid: '5（4–6）', rifampin: '10（8–12）', pyrazinamide: '25（15–30）', ethambutol: '15（15–20）' });
+  const pd = pairs(byPrompt(/兒童每日建議劑量/));
+  assert.deepEqual(Object.values(pd), ['10（7–15）', '15（10–20）', '35（30–40）', '20（15–25）']);
+  const rn = pairs(byPrompt(/廓清率 < 30 mL\/min 時，請將藥物與調整方式配對/));
+  assert.equal(rn['isoniazid、rifampin'], '不須改變劑量和頻率'); assert.equal(rn['ethambutol、pyrazinamide'], '每次劑量不變，頻率改每週 3 次'); assert.equal(rn.rifabutin, '劑量須減半');
+  const df = pairs(byPrompt(/抗藥性結核病分類與定義配對/));
+  assert.match(df['XDR-TB'], /linezolid 或 bedaquiline/); assert.match(df['pre-XDR-TB'], /fluoroquinolone/);
+  // AKT-4 題目不落在 50–54 kg 的模糊區間
+  const akt = byPrompt(/使用 AKuriT-4／Trac 4，依體重分級每日幾錠/);
+  assert.ok(akt.compute.weightKg < 50 || akt.compute.weightKg >= 55);
+});
 test('quiz: grading, filtering, deterministic picking', () => {
   const qs = QUIZ.slice(0, 5);
   const all = Object.fromEntries(qs.map((q) => [q.id, q.answer]));
@@ -168,6 +254,9 @@ test('flows: walkFlow reproduces figure 3-1 and 5-1 outcomes', () => {
   assert.deepEqual(walkFlow('hepatotoxicity', [0, 0, 1]).path, ['start', 'baseline', 'def_normal', 'hepatitis', 'urgent', 'bridge', 'follow', 'rechallenge']);
   assert.equal(walkFlow('ltbi-pathway', [2, 3, 1]).end.id, 'observe');
   assert.equal(walkFlow('ltbi-pathway', [2, 1, 1]).end.id, 'window');
+  assert.equal(walkFlow('ltbi-pathway', [2, 2, 0]).end.id, 'treat');
+  assert.equal(walkFlow('ltbi-pathway', [2, 2, 1]).end.id, 'treat_pending_igra');
+  assert.equal(walkFlow('ltbi-pathway', [2, 2, 2]).end.id, 'window');
   assert.equal(walkFlow('ltbi-lft', [1, 0, 0]).end.id, 'risk');
   assert.throws(() => walkFlow('nope'));
   assert.throws(() => walkFlow('tb-diagnosis', [9]));
@@ -203,6 +292,18 @@ test('drug cards: complete, cited, key doses match guideline tables', () => {
   assert.ok(searchDrugCards('視神經').some((d) => d.id === 'EMB'));
   assert.equal(searchDrugCards('').length, DRUG_CARDS.length);
 });
+test('content data fixes: 1HP band ambiguity, band-gap notes, pyridoxine wording, FDC line', () => {
+  const rpt = getDrugCard('RPT');
+  assert.match(rpt.dose.adult, /35-45 kg 450 mg；≥ 45 kg 600 mg/);
+  assert.ok(rpt.dose.notes.some((n) => /45 kg 重疊/.test(n) && /600 mg/.test(n)));
+  for (const id of ['PZA', 'EMB']) assert.ok(getDrugCard(id).dose.notes.some((n) => /未定義介於兩級之間/.test(n) && /沿用較低級距/.test(n)), id);
+  for (const id of ['AKT4', 'AKT3']) assert.ok(FDC_CARDS.find((f) => f.id === id).notes.some((n) => /未定義介於兩級之間/.test(n)), id);
+  const inh = getDrugCard('INH');
+  assert.match(inh.pregnancy, /應同時開給她 pyridoxine」（4\.6\.2-1）/); assert.match(inh.pregnancy, /可同時補充 pyridoxine」（10\.2\.4）/);
+  assert.ok(inh.pearls.some((p) => /可以考慮/.test(p) && /4\.2-4/.test(p)) && inh.pearls.some((p) => /一般不建議常規使用/.test(p) && /最好同時投予/.test(p)));
+  assert.ok(FDC_CARDS.every((f) => f.line === 'fdc' && f.source === 'TW'));
+  assert.ok(DRUG_CARDS.every((d) => ['first', 'second', 'ltbi'].includes(d.line)));
+});
 test('FDC cards: component strengths and weight bands', () => {
   const by = Object.fromEntries(FDC_CARDS.map((f) => [f.id, f]));
   assert.deepEqual(by.AKT4.components, { INH: 75, RMP: 150, PZA: 400, EMB: 275 });
@@ -222,6 +323,8 @@ test('glossary: entries complete and searchable', () => {
   for (const g of [...GLOSSARY, ...DRUG_ABBREVIATIONS]) assert.ok(g.abbr && g.en && hasCite(g.cite) && g.source, g.abbr);
   assert.equal(new Set(GLOSSARY.map((g) => g.abbr)).size, GLOSSARY.length);
   assert.equal(new Set(DRUG_ABBREVIATIONS.map((g) => g.abbr)).size, DRUG_ABBREVIATIONS.length);
+  for (const g of [...GLOSSARY, ...DRUG_ABBREVIATIONS]) { assert.equal(g.zhMissing, !g.zh, g.abbr); assert.ok(g.zh || g.note, `${g.abbr}: empty zh must be explained`); }
+  assert.ok(DRUG_ABBREVIATIONS.find((g) => g.abbr === 'RMP (R)').zhMissing);
   assert.ok(lookupGlossary('igra').some((g) => g.abbr === 'IGRA'));
   assert.ok(lookupGlossary('都治').length >= 1);
   assert.ok(lookupGlossary('rifater').some((g) => g.abbr === 'RFT'));

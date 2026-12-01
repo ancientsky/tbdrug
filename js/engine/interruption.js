@@ -3,7 +3,9 @@
 // 另以 ATS/CDC/IDSA 2016（Clin Infect Dis 2016;63:e147, Table 6）作為「補充參考」，並明確標示 source:'ATS'。
 import { failure, fire, alert, cite, isNum, isIsoDate, addDays, diffDays, round1 } from './util.js';
 
-const ATS_CITE = cite('ATS/CDC/IDSA 2016', 'Treatment of Drug-Susceptible TB, Table 6（治療中斷之處理）');
+const ATS_CITE = { ...cite('ATS/CDC/IDSA 2016', 'Treatment of Drug-Susceptible TB, Table 6（治療中斷之處理）'), external: true, label: 'ATS/CDC/IDSA 2016（非臺灣指引）', verification: 'unverified_against_source' };
+export const ATS_REFERENCE = Object.freeze({ citation: 'Nahid P, et al. Official ATS/CDC/IDSA Clinical Practice Guidelines: Treatment of Drug-Susceptible Tuberculosis. Clin Infect Dis 2016;63:e147–e195.', doi: '10.1093/cid/ciw376', table: 'Table 6' });
+export const ATS_NOTICE = '以下為 ATS/CDC/IDSA 2016 指引表 6 之摘要，非台灣指引內容；本工具未能逐字對照原文，使用前請查閱原文（Clin Infect Dis 2016;63:e147，doi:10.1093/cid/ciw376）。';
 
 /**
  * @param {{phase:'intensive'|'continuation', consecutiveDays:number, cumulativeMissedDays?:number,
@@ -40,6 +42,8 @@ export function assessInterruption(input) {
     if (treatedBefore != null && treatedBefore < 28) {
       fire(trace, 'INT-TW-NEW-LT4W', { consecutiveDays: days, daysTreatedBefore: treatedBefore }, '曾接受治療少於 4 週：仍歸類新病人，重新開始完整療程');
       tw = { action: 'restart', label: '重新開始完整療程（仍屬新病人）', detail: '連續中斷治療 ≥2 個月（失落）。因先前接受抗結核藥治療少於 4 週，依定義仍屬「新病人」；重新評估（驗痰、胸部 X 光、分子抗藥性檢測）後，重新開始完整療程。' };
+      fire(trace, 'INT-TW-LTFU-EARLY-ALERT', { consecutiveDays: days, daysTreatedBefore: treatedBefore }, '警示：失落，重新評估後重新開始完整療程');
+      alerts.push(alert('danger', 'INT_LTFU_EARLY', '連續中斷 ≥2 個月（先前治療未滿 4 週）：重新評估後重新開始完整療程', tw.detail + ' 務必協助解決中斷原因並鼓勵加入都治。', cite('第二章', '2.3-1、2.6')));
     } else {
       fire(trace, 'INT-TW-LTFU', { consecutiveDays: days, daysTreatedBefore: treatedBefore }, '失落再治：依再治原則重新評估與治療');
       tw = { action: 'reevaluate_retreatment', label: '失落再治：依再治處方原則重新評估', detail: '連續中斷治療兩個月以上屬「失落」，再回來治療為「失落再治」。重點在解決中斷吃藥的原因；應儘早將痰送驗 INH 及 RMP 抗藥基因，DST 未知前依 4.3 再治處方（全程 HRZE 6–9 個月，療程重新計算），取得 DST 後依 4.5 調整。' };
@@ -61,7 +65,6 @@ export function assessInterruption(input) {
       alerts.push(alert('warning', 'INT_RPOB', '尚未確認 RMP 基因檢測', tw.detail, cite('第四章', '4.3-4')));
       tests.push('RMP（rpoB）抗藥基因快速分子檢測');
     }
-    if (days >= 14) tests.push('痰塗片及培養（評估是否再度陽轉）');
   }
   out.taiwan = { ...tw, source: 'TW', cite: cite('第四章', '4.3-4；第二章 2.3、2.6') };
   out.action = tw.action; out.actionLabel = tw.label;
@@ -112,9 +115,10 @@ export function assessInterruption(input) {
       fire(trace, 'INT-ATS-CONT-LT80-GE3M', { percent: pct, cumulativeMissedDays: cum }, '從頭重新開始（新的加強期與持續期）');
       s = { action: 'restart', label: '從頭重新開始（新的加強期＋持續期）', detail: `持續期已完成 ${pct}%（<80%）且累計中斷 ≥3 個月：建議從頭重新開始治療。` };
     }
-    out.supplementary = { ...s, source: 'ATS', cite: ATS_CITE, note: '補充參考（非臺灣指引內容）：臺灣指引未訂逐劑補服細則，以下取自 ATS/CDC/IDSA 2016，僅供臨床判斷參考。' };
+    const supTests = days >= 14 ? ['痰塗片及培養（中斷 ≥14 天：評估是否再度陽轉；14 天為 ATS 表 6 之分界，非臺灣指引數值）'] : [];
+    out.supplementary = { ...s, source: 'ATS', cite: ATS_CITE, requiredTests: supTests, verification: 'unverified_against_source', notice: ATS_NOTICE, reference: ATS_REFERENCE, note: '補充參考（非臺灣指引內容）：臺灣指引未訂逐劑補服細則。' + ATS_NOTICE };
     const conflict = s.action === 'restart' && tw.action !== 'reevaluate_retreatment';
-    alerts.push(alert(conflict ? 'warning' : 'info', 'INT_ATS', `補充參考（ATS/CDC/IDSA 2016）：${s.label}`, s.detail + (conflict ? ' 此建議較臺灣指引「可繼續原處方」保守，請由診治醫師綜合判斷，必要時提出病例審查。' : ''), ATS_CITE, 'ATS'));
+    alerts.push(alert(conflict ? 'warning' : 'info', 'INT_ATS', `補充參考（ATS/CDC/IDSA 2016）：${s.label}`, ATS_NOTICE + ' ' + s.detail + (conflict ? ' 此建議較臺灣指引「可繼續原處方」保守，請由診治醫師綜合判斷，必要時提出病例審查。' : ''), ATS_CITE, 'ATS'));
   } else out.supplementary = null;
 
   if (days >= 14 || i.phase === 'intensive') {

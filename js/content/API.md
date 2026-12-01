@@ -12,35 +12,48 @@ DrugCard = { id, abbr, name, zh, line:'first'|'second'|'ltbi',
   renal:string, pregnancy:string,
   adverse:{ common:string[], rare:string[] },
   monitoring:string[], interactions:string[], pearls:string[], food:string, cite, source }
-FdcCard  = { id, names:string[], components:{[drug]:mg}, dosing:{range:string, tablets:number, note?:string}[], notes:string[], cite }
+FdcCard  = { id, line:'fdc', source:'TW', names:string[], components:{[drug]:mg}, dosing:{range:string, tablets:number, note?:string}[], notes:string[], cite }
 ```
 
 | export | 說明 |
 |---|---|
 | `DRUG_CARDS: DrugCard[]` | 13 張：`INH, RMP, PZA, EMB, SM, RFB, RPT, FQ, KM_AMK, TBN, PAS, CS, LZD` |
-| `FDC_CARDS: FdcCard[]` | `AKT4, AKT3, RFT, RFN300, RFN150, RHZ_PEDS, RH_PEDS, HP_FDC` |
+| `FDC_CARDS: FdcCard[]` | `AKT4, AKT3, RFT, RFN300, RFN150, RHZ_PEDS, RH_PEDS, HP_FDC`；每張 `line:'fdc'`（`DrugCard.line` 僅 `first`｜`second`｜`ltbi`；UI 的「複方」分類對應 `FDC_CARDS`） |
 | `getDrugCard(id)`, `getFdcCard(id)` | 找不到回傳 `null` |
 | `searchDrugCards(text)` | 全文關鍵字搜尋 |
 
 藥物卡為教學摘要文字；實際劑量計算請用 `js/engine`。
 
-## cases.js — 分支式情境模擬（16 則）
+資料註記（如實呈現指引原文的模糊處，並說明引擎的處理方式）：
+- 1HP rifapentine：指引原文「< 35 kg 300 mg；35-45 kg 450 mg；≥ 45 kg 600 mg」在 45 kg 重疊；卡片照原文引用並註明引擎於剛好 45 kg 採 600 mg。
+- PZA／EMB（40–55、56–75、≥ 76 kg）與 AKT-4／AKT-3（30–37、38–54、55–70、≥ 71 kg）級距之間的體重指引未定義；卡片註明引擎在達到下一級距下限前沿用較低級距。
+- INH 與 pyridoxine：依情境分別引用 4.6.2-1（結核病治療中的孕婦「應同時開給」）、10.2.4（LTBI 孕婦及哺乳婦女「可同時補充」）、4.2-4（「可以考慮」之情形）、6.1.1（「一般不建議常規使用」但孕婦等「最好同時投予」）、4.7（CCr < 30「應加開」）。
+
+## cases.js — 分支式情境模擬（16 則，真正的決策圖）
 
 ```ts
 Case   = { id, title, audience:('clinician'|'public_health'|'student')[], topics:string[], patient:string, start:string, steps:{[id]:Step} }
-Step   = { id, type:'decision', text, choices:Choice[] } | { id, type:'end', text, takeaways:string[], cite, source }
+Step   = { id, type:'decision', text, choices:Choice[], consequence?:true /* 後果場景：因先前非最佳選擇而進入，text 以「【後果】」開頭或承接後果情節 */ }
+       | { id, type:'end', outcome:'good'|'acceptable'|'adverse', outcomeLabel:'理想結局'|'可接受結局'|'不良結局',
+           text /* 以「【理想結局】」等字樣開頭 */, takeaways:string[], cite, source }
 Choice = { id, label, score:0|1|2, correct:boolean /* score===2 */, feedback, next:string, cite, source }
 ```
 
-每個決策恰有一個 2 分選項；圖為 DAG，任何路徑必達 `end`。
+圖的性質（`validateCase` 與測試強制）：
+- DAG；每個決策恰有一個 2 分選項；同一幕的不同選項會通往不同的下一幕（後果場景、主線或結局）。
+- 每則至少 3 個結局，涵蓋 good／acceptable／adverse，且全部可抵達；每則至少 1 個後果場景，且後果場景的最佳選項（補救）不會通往不良結局。
+- 「全選最佳」的路徑唯一、結局為 good，其總分即 `validateCase().maxScore`；任何其他完整路徑的總分都較低。
+- 後果場景中的病程為教學用假設情節；處置依據與所有數值仍引自指引。
 
 | export | 說明 |
 |---|---|
 | `CASES`, `getCase(id)` | id：`new-smear-positive, cavitary-month2-positive, retreatment-ltfu, drug-induced-hepatitis, emb-optic-neuritis, renal-hemodialysis, pregnancy, child-contact, hiv-coinfection, tb-meningitis, hr-tb, rr-mdr-referral, ltbi-regimen-choice, ltbi-interruption-switch, public-health-audit, pza-hyperuricemia` |
-| `validateCase(case)` | `{ok, errors[], maxScore, decisionCount}` |
-| `scoreCasePath(caseId, choiceIds[])` | `{caseId, complete, score, maxScore, percent, path:{stepId,choiceId,score,correct,feedback,cite}[], currentStep, ending}`；可傳入部分路徑以取得 `currentStep`（逐步互動用） |
+| `OUTCOME_LABELS` | `{good:'理想結局', acceptable:'可接受結局', adverse:'不良結局'}` |
+| `validateCase(case)` | `{ok, errors[], maxScore /* 最佳路徑滿分 */, decisionCount /* 最佳路徑決策數 */, totalDecisions /* 圖中所有決策場景數 */, bestPath:string[], endings:{id,outcome,reachable}[], pathCount, branching}` |
+| `enumerateCasePaths(case)` | 所有完整路徑：`{choiceIds[], score, decisions, allBest, endingId, outcome}[]` |
+| `scoreCasePath(caseId, choiceIds[])` | `{caseId, complete, score, maxScore /* 已走決策數×2 */, percent, caseMaxScore /* 最佳路徑滿分 */, optimal, outcome, outcomeLabel, tookDetour, path:{stepId,choiceId,score,correct,feedback,cite,consequence}[], currentStep, ending}`；可傳入部分路徑以取得 `currentStep`（逐步互動用） |
 
-## quiz.js — 題庫（90 題）
+## quiz.js — 題庫（109 題：單選 59、複選 8、數值 19、排序 11、配對 12）
 
 ```ts
 Base    = { id:'q001'…, type, topic, audience[], level:1|2|3, prompt, explanation, cite, source }
@@ -72,7 +85,7 @@ Node = { id, type:'start'|'action', text, detail?, next, cite }
 
 | export | 說明 |
 |---|---|
-| `FLOWS`, `getFlow(id)` | `tb-diagnosis`（圖 3-1）、`hepatotoxicity`（圖 5-1＋表 5-1）、`ltbi-pathway`（圖 10-1）、`ltbi-lft`（圖 10-2） |
+| `FLOWS`, `getFlow(id)` | `tb-diagnosis`（圖 3-1）、`hepatotoxicity`（圖 5-1＋表 5-1）、`ltbi-pathway`（圖 10-1；2 歲至未滿 5 歲節點 `u5` 有三個選項：IGRA 陽性 → `treat`、TST 陽性 → `treat_pending_igra`、陰性 → `window`）、`ltbi-lft`（圖 10-2） |
 | `walkFlow(flowId, choiceIndexes[])` | `{path:string[], end:Node, complete:boolean}` |
 | `TREATMENT_TIMELINE` | `{phases:{id,label,startDay,endDay,drugs[],note,cite}[], milestones:{day,kind,label,detail,cite}[], recurring:{everyDays,kind,label,cite}[]}`；1 個月 = 30 天；`kind`：`baseline|lab|sputum|completion|followup|vision` |
 
@@ -80,8 +93,8 @@ Node = { id, type:'start'|'action', text, detail?, next, cite }
 
 | export | 說明 |
 |---|---|
-| `GLOSSARY` | `{abbr, en, zh, kind:'term', cite, source}[]`（英文簡寫與中英文對照表） |
-| `DRUG_ABBREVIATIONS` | `{abbr, en, zh, kind:'drug', …}[]`（藥品縮寫對照表，含複方成分） |
+| `GLOSSARY` | `{abbr, en, zh, zhMissing:boolean, note, kind:'term', cite, source}[]`（英文簡寫與中英文對照表） |
+| `DRUG_ABBREVIATIONS` | `{abbr, en, zh, zhMissing, note, kind:'drug', …}[]`（藥品縮寫對照表，含複方成分）。指引對單方藥品只列英文全名：這些項目 `zh` 為空字串、`zhMissing:true`、`note` 為 `NO_ZH_NAME_NOTE`（不自行翻譯） |
 | `REGIMEN_LETTERS` | 處方代碼單字母（H、R、E、Z、B、S、Q、T、K、P） |
 | `lookupGlossary(text)` | 不分大小寫搜尋 |
 

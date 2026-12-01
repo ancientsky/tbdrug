@@ -2,7 +2,7 @@
 import { LETTER_TO_DRUG, DRUGS } from './drugs.js';
 import { calcDose } from './dosing.js';
 import { fdcOptions } from './fdc.js';
-import { normalizePatient, failure, fire, alert, cite, DAYS_PER_MONTH, round1, isBoostedArt } from './util.js';
+import { normalizePatient, failure, fire, alert, cite, DAYS_PER_MONTH, round1, isBoostedArt, artRifamycin, ART_LABEL } from './util.js';
 
 export const SITES = Object.freeze({
   pulmonary: '肺結核', lymph: '結核性淋巴腺炎', pleural: '結核性肋膜炎', genitourinary: '生殖泌尿道結核',
@@ -156,6 +156,10 @@ function commonContext(result, p, d, opts = {}) {
     fire(T, 'TB-OCP', { sex: p.sex, ageYears: Math.floor(p.ageYears) }, '提醒避孕藥失效，改採其他避孕方式');
     A.push(alert('info', 'OCP', '生育年齡婦女', '開立 RMP 時提醒：口服避孕藥容易失敗，建議改採其他方法避孕；安排胸部 X 光前先確認是否懷孕。', C4('4.6.1')));
   }
+  if (p.renalUnknown) {
+    fire(T, 'TB-RENAL-UNKNOWN', { renal: p.renal }, '以腎功能正常之劑量輸出；須先確認 CCr');
+    A.push(alert('warning', 'RENAL_UNKNOWN', '腎功能不明：以下劑量以腎功能正常計算，請先確認 CCr', 'CCr <30 mL/min 或透析時，EMB、PZA、levofloxacin 須改為每週 3 次，針劑改每週 2–3 次，rifabutin 減半，cycloserine 減量，且不可使用含 PZA/EMB 之複方；INH 應加開 pyridoxine。治療前應檢查 BUN、creatinine（無法取得 CCr 時可用 eGFR 公式估算）。', C4('4.7；第五章 5.1.2-5')));
+  }
   if (p.renalImpaired) {
     fire(T, 'TB-RENAL', { renal: p.renal }, 'INH、RMP 不變並加開 pyridoxine；EMB、PZA 劑量不變、每週 3 次；不開立含 PZA 複方');
     A.push(alert('warning', 'RENAL', '腎功能異常（CCr <30 mL/min 或透析）', 'INH 及 RMP 不須改變劑量和頻率，但應加開 pyridoxine；EMB 及 PZA 不須改變劑量，但頻率改每週 3 次。透析當天的藥於透析後吃。不應開立含 PZA 之複方（AKT-4、Rifater）。', C4('4.7')));
@@ -186,9 +190,16 @@ function commonContext(result, p, d, opts = {}) {
 function hivContext(result, p, d) {
   if (!p.hiv.positive) return;
   const A = result.alerts, T = result.trace, cd4 = p.hiv.cd4, art = p.hiv.art;
-  if (art === 'insti') {
+  const hasRmp = result.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RMP' && x.role !== 'omitted'));
+  if (['rpv', 'dor', 'etr', 'bic', 'efv'].includes(art)) {
+    const rm = artRifamycin(art, 'rmp'), rb = artRifamycin(art, 'rfb');
+    const bad = rm.status === 'no';
+    if (bad && hasRmp) result.expertConsult = true;
+    fire(T, 'TB-HIV-ART-AGENT', { art, rifampin: rm.status, rifabutin: rb.status }, bad ? '不能/不建議與 rifampin 併用：需與愛滋病專科討論更換 ART 或改用 rifabutin' : '表 9-1 未列：請與愛滋病專科確認');
+    A.push(alert(bad && hasRmp ? 'danger' : 'warning', 'HIV_ART_AGENT', `${ART_LABEL[art]} 與 rifamycin 之交互作用`, `表 9-1——與 rifampin：${rm.note}。與 rifabutin：${rb.note}。${bad ? '本工具未自動更換處方；下列含 rifampin 之處方不可直接與此 ART 併用，請與愛滋病專科醫師共同決定更換 ART（如 DTG 50 mg BID、RAL 800 mg BID）或改用 rifabutin。' : ''}`, cite('第九章', '表 9-1、表 9-2')));
+  } else if (art === 'insti' || art === 'dtg' || art === 'ral') {
     fire(T, 'TB-HIV-INSTI-DOUBLE', { art }, '併用 RMP：DTG 50 mg BID、RAL 800 mg BID');
-    A.push(alert('warning', 'HIV_INSTI', '嵌入酶抑制劑與 RMP 併用需加倍劑量', '併用 rifampin 時 DTG 由 50 mg QD 改為 50 mg BID、RAL 由 400 mg BID 改為 800 mg BID；若改用 rifabutin 300 mg QD 則 DTG/RAL 不需調整。BIC、EVG/c 等其他藥物請查表 9-1。', cite('第九章', '表 9-2')));
+    A.push(alert('warning', 'HIV_INSTI', '嵌入酶抑制劑與 RMP 併用需加倍劑量', '併用 rifampin 時 DTG 由 50 mg QD 改為 50 mg BID、RAL 由 400 mg BID 改為 800 mg BID；若改用 rifabutin 300 mg QD 則 DTG/RAL 不需調整。注意：bictegravir（BIC）不建議、EVG/c 不能與 rifampin 併用（表 9-1）——若僅輸入「嵌入酶抑制劑」類別，請確認實際藥物。', cite('第九章', '表 9-2')));
   } else if (art === 'nnrti' || art === 'other') {
     fire(T, 'TB-HIV-ART-OTHER', { art }, '請查表 9-1 交互作用並與愛滋病專科醫師討論');
     A.push(alert('warning', 'HIV_ART_OTHER', '抗愛滋病毒藥物與 rifamycin 交互作用', '本工具無法逐一判定此類 ART 與 rifampin/rifabutin 之交互作用，請參閱指引表 9-1，並與愛滋病專科醫師共同決定處方。', cite('第九章', '表 9-1')));

@@ -100,6 +100,8 @@ const R = [
   ['TB-HIV-ART-PI-RFB', 'tb', '蛋白酶抑制劑：改用 rifabutin', 'HIV 病人使用蛋白酶抑制劑/cobicistat 為主之 ART', '依 9.3.1 內文以 rifabutin 150 mg qd 取代 rifampin；惟表 9-1、表 9-2 註二不建議 DRV/c、EVG/c 與 rifabutin 併用（指引內部不一致）→ 標示需專家討論，不視為標準處方', '第九章', '9.3.1、表 9-1、表 9-2 註二', 'TW', '如果因為愛滋病毒抗藥，必須使用以蛋白酶抑制劑為主的藥物組合時，此時 rifampin 必須隨同更換為 rifabutin'],
   ['TB-HIV-INSTI-DOUBLE', 'tb', '嵌入酶抑制劑併用 RMP 加倍', 'HIV 病人使用 DTG 或 RAL 並併用 rifampin', 'DTG 50 mg BID；RAL 800 mg BID（併用 rifabutin 則不需調整）', '第九章', '9.3.1、表 9-2'],
   ['TB-HIV-ART-OTHER', 'tb', '其他 ART 交互作用', '使用 NNRTI 或其他 ART；或處方含 RMP 但病人使用蛋白酶抑制劑', '查表 9-1 並與愛滋病專科醫師討論', '第九章', '表 9-1、9-2'],
+  ['TB-HIV-ART-AGENT', 'tb', 'ART 個別藥物與 rifampin/rifabutin', 'HIV 感染者指定使用 RPV、DOR、ETR、BIC 或 EFV', 'RPV、DOR、ETR、BIC 不能/不建議與 rifampin 併用：不自動更換，標示需專家並列出表 9-1 之 rifabutin 併用規則（RPV 50 mg QD；DOR 100 mg BID；ETR 可併用；BIC 不建議）', '第九章', '表 9-1'],
+  ['TB-RENAL-UNKNOWN', 'tb', '腎功能不明', '腎功能輸入為 unknown', '以腎功能正常之劑量輸出並警示：EMB、PZA、LFX、針劑、rifabutin、cycloserine 之劑量/頻率取決於 CCr，須先確認', '第四章', '4.7'],
   ['TB-HIV-ART-TIMING', 'tb', 'ART 開始時機', 'HIV 感染合併結核病', 'CD4 <50：2 週內；CD4 ≥50：2–4 週（不超過 8–12 週）；結核性腦膜炎：2–8 週；已用 ART 者同時治療', '第九章', '9.4'],
   ['TB-PREG', 'tb', '懷孕', '孕婦', '可用 PZA；INH 併用 pyridoxine；避免 aminoglycosides、prothionamide', '第四章', '4.6.2', 'TW', '孕婦可以吃 PZA。服用 INH 時，應同時開給她 pyridoxine。'],
   ['TB-BREASTFEED', 'tb', '哺乳', '哺乳婦女', '服用一線藥可以哺乳', '第四章', '4.6.2-4'],
@@ -168,7 +170,21 @@ const R = [
   ['LTBI-INFANT-NEWBORN', 'ltbi', '新生兒接觸者', '新生兒時期（胎兒期至出生 30 日內）暴露', '無須 TST；排除結核病後完成預防性治療；依表 8-4 決定 BCG', '第八章', '表 8-4、8.5'],
   ['LTBI-INFANT-TST', 'ltbi', '嬰兒接觸者（30 日–2 歲）', '出生 30 日至 2 歲暴露', '1 個月內 TST（未接種 BCG ≥5 mm、已接種 ≥10 mm）；陽性完成 LTBI 治療；陰性先預防性治療，8 週後第 2 次 TST 決定', '第八章', '表 8-4'],
 
+  ['LTBI-IGRA-NEG-INPUT', 'ltbi', 'IGRA 陰性：資料不足', 'IGRA 陰性但未提供年齡或距終止有效暴露之週數', '不下「不需治療」之結論，回報缺少之資料', '第十章', '10.2.2、10.2.4、圖 10-1'],
+  ['LTBI-IGRA-NEG-WINDOW', 'ltbi', 'IGRA 陰性：未滿 5 歲、未滿 8 週', '未滿 5 歲接觸者，終止有效暴露未滿 8 週之陰性結果', '先給予預防性治療，滿 8 週再驗', '第十章', '10.2.4', 'TW', '檢驗陰性者俟與指標個案終止有效暴露滿 8 週後須再次進行 LTBI 檢驗'],
+  ['LTBI-IGRA-NEG-EARLY', 'ltbi', 'IGRA 陰性：5 歲以上、未滿 8 週', '5 歲以上接觸者於終止有效暴露未滿 8 週檢驗為陰性', '尚非最終結果，滿 8 週後再驗', '第十章', '10.2.2', 'TW', '5 歲以上接觸者與指標個案終止有效暴露滿 8 週後，再進行 LTBI 診斷及治療評估'],
+  ['LTBI-HIV-ART', 'ltbi', 'ART 與 rifamycin 逐藥判定', 'HIV 感染者使用 ART（非增強型蛋白酶抑制劑）', '依表 9-1/9.6 逐一判定 3HP、1HP、3HR、4R 可否併用；僅輸入類別而類別內藥物差異大時，含 rifamycin 處方不列為優先並要求指定藥物', '第九章', '表 9-1、9.6'],
+  ['LTBI-FQ-PREG', 'ltbi', '懷孕/哺乳與 6FQ/9FQ', '懷孕或哺乳婦女且 6FQ/9FQ 適用（MDR 指標）', '標示需 TMTC 個別評估：第十章孕婦處方未列 FQ；6.2.1 對哺乳婦女除非必要不建議 FQ；指引未列為禁忌', '第十章', '10.2.4；第六章 6.2.1 3-3'],
+  ['LTBI-FQ-RENAL', 'ltbi', 'LTBI 之 LFX 與腎功能不全', '腎功能不全（CCr <30 或透析）使用 6FQ/9FQ 之 LFX', '第十章未提供調整：不改頻率，標示需個別化（TMTC）', '第十章', '10.4.3-6；第六章 6.2.1 3-4'],
+  ['LTBI-RESUME-COMPLETED', 'ltbi', 'LTBI 已服滿劑次', '已服劑次等於療程總劑次', '判定已完成；並檢查最後服藥日是否在完治期限內', '第十章', '表 10-5、10.4.4-5'],
+  ['LTBI-RESUME-LATE', 'ltbi', 'LTBI 服滿但逾期', '已服滿劑次但最後服藥日超過完治期限', '不可逕視為完治：與醫師/衛生單位確認是否需重啟', '第十章', '10.4.4-5、表 10-5'],
+  ['LTBI-SWITCH-INELIGIBLE', 'ltbi', 'LTBI 轉換目標不適用', '提供病人資料時，欲轉換之新處方對此病人不適用（年齡、懷孕、指標藥敏、ART）', '拒絕轉換並列出原因與可用處方', '第十章', '10.4.3、表 10-3'],
+
   /* ---------------- 時程 ---------------- */
+  ['SCHED-LTBI-DEADLINE', 'schedule', 'LTBI 排程之完治期限', '排程階段為 LTBI 處方', '以第一個實際服藥日起算表 10-5 完治期限；順延後超過期限則排程無效（需重啟）；任兩次服藥間隔 >30 天需胸部 X 光', '第十章', '10.4.4-5、表 10-5'],
+  ['SCHED-FU-LTBI', 'schedule', 'LTBI 追蹤', 'LTBI 療程之追蹤排程', '每月回診；6FQ/9FQ 治療前、1 個月及完成前心電圖；肝炎風險者前 2 個月每月肝功能；未完成者第 12 個月胸部 X 光', '第十章', '10.2.6、10.3.2-4、圖 10-2、表 10-2'],
+  ['SCHED-DRUG-DAYS', 'schedule', '各藥服藥日', '階段內有每週 3 次之藥物（如 CCr <30 之 EMB、PZA）', '階段長度仍為 月數×30 個治療日；每週 3 次之藥物僅於選定之 3 個星期服用，不另設劑次目標', '第四章', '4.2、4.7'],
+  ['SCHED-FU-RESUME-LAB', 'schedule', '中斷後恢復服藥之抽血（工具慣例）', '中斷 ≥14 天後恢復服藥', '恢復後第 2 週安排血液生化檢查（指引未規定，為本工具慣例）', '第五章', '5.1.2-5（延伸）'],
   ['SCHED-PHASE', 'schedule', '階段劑次計算', '建立排程', '1 個月以 30 天（30 劑）計；逐日計算服藥日直到服滿該階段劑次', '第四章', '4.2'],
   ['SCHED-INTERRUPTION', 'schedule', '中斷日順延', '排程中有未服藥日', '漏服劑次順延補足；≥2 個月屬失落，須另行評估', '第四章', '4.3-4；第二章 2.6'],
   ['SCHED-FU-LAB', 'schedule', '血液生化追蹤', '開始治療', '治療前及第 2、4、8 週檢查 CBC、AST、ALT、bilirubin、uric acid、BUN、creatinine', '第五章', '5.1.2-5'],
@@ -182,14 +198,15 @@ const R = [
   ['INT-TW-NEW-LT4W', 'interruption', '失落但治療未滿 4 週', '連續中斷 ≥2 個月且先前治療 <4 週', '仍屬新病人：重新評估後重新開始完整療程', '第二章', '2.3-1', 'TW', '新病人：不曾接受抗結核藥治療、或曾接受少於四週抗結核藥治療之病人。'],
   ['INT-TW-CONTINUE', 'interruption', '中斷 <2 個月且 RMP 敏感', '中斷治療少於 2 個月且 RMP 基因檢測為敏感', '可以繼續原處方，待 DST 結果後依 4.5 調整', '第四章', '4.3-4', 'TW', '中斷治療少於二個月的病人，若 RMP 的基因檢測為敏感，可以繼續原處方，待取得 DST 結果後，參考 4.5 調整治療處方。'],
   ['INT-TW-RPOB-NEEDED', 'interruption', '中斷 <2 個月但未驗 rpoB', '中斷少於 2 個月且尚無 RMP 基因檢測', '先送驗；敏感才可繼續原處方', '第四章', '4.3-4'],
+  ['INT-TW-LTFU-EARLY-ALERT', 'interruption', '失落但先前治療未滿 4 週之警示', '連續中斷 ≥2 個月且先前治療 <4 週', '提出警示：重新評估（驗痰、胸部 X 光、分子抗藥性檢測）後重新開始完整療程', '第二章', '2.3-1、2.6'],
   ['INT-TW-RPOB-R', 'interruption', '中斷後 RMP 抗藥', 'RMP 基因檢測抗藥', '依第十二章處理，轉介 TMTC', '第十二章', '12.3.2'],
-  ['INT-ATS-INT-LT14', 'interruption', '（補充）加強期中斷 <14 天', '加強期、連續中斷 <14 天', '接續治療補足所有劑次（須於 3 個月內完成）', 'ATS/CDC/IDSA 2016', 'Table 6', 'ATS'],
-  ['INT-ATS-INT-GE14', 'interruption', '（補充）加強期中斷 ≥14 天', '加強期、連續中斷 ≥14 天（<2 個月）', '從頭重新開始治療', 'ATS/CDC/IDSA 2016', 'Table 6', 'ATS'],
-  ['INT-ATS-CONT-80-NEG', 'interruption', '（補充）持續期已服 ≥80%、初始塗片陰性', '持續期已完成 ≥80% 劑次且初始痰塗片陰性', '進一步治療可能不必要（本工具仍建議補足劑次，或經專家認可）', 'ATS/CDC/IDSA 2016', 'Table 6', 'ATS'],
-  ['INT-ATS-CONT-80-POS', 'interruption', '（補充）持續期已服 ≥80%、初始塗片陽性', '持續期已完成 ≥80% 劑次且初始痰塗片陽性', '繼續治療至服滿所有劑次', 'ATS/CDC/IDSA 2016', 'Table 6', 'ATS'],
-  ['INT-ATS-CONT-LT80-LT3M', 'interruption', '（補充）持續期 <80%、累計中斷 <3 個月', '持續期已完成 <80% 劑次且累計中斷 <3 個月', '繼續治療至服滿所有劑次；無法於時限內完成則重新開始', 'ATS/CDC/IDSA 2016', 'Table 6', 'ATS'],
-  ['INT-ATS-CONT-LT80-GE3M', 'interruption', '（補充）持續期 <80%、累計中斷 ≥3 個月', '持續期已完成 <80% 劑次且累計中斷 ≥3 個月', '從頭重新開始（新的加強期與持續期）', 'ATS/CDC/IDSA 2016', 'Table 6', 'ATS'],
-  ['INT-ATS-TIMEFRAME', 'interruption', '（補充）無法於建議時限內完成', '依日期推算，加強期無法於 3 個月內或持續期（4 個月劑次）無法於 6 個月內服滿', '從頭重新開始治療', 'ATS/CDC/IDSA 2016', 'Table 6', 'ATS'],
+  ['INT-ATS-INT-LT14', 'interruption', '（補充）加強期中斷 <14 天', '加強期、連續中斷 <14 天', '接續治療補足所有劑次（須於 3 個月內完成）', 'ATS/CDC/IDSA 2016', 'Table 6（本工具未能逐字對照原文；Clin Infect Dis 2016;63:e147，doi:10.1093/cid/ciw376）', 'ATS'],
+  ['INT-ATS-INT-GE14', 'interruption', '（補充）加強期中斷 ≥14 天', '加強期、連續中斷 ≥14 天（<2 個月）', '從頭重新開始治療', 'ATS/CDC/IDSA 2016', 'Table 6（本工具未能逐字對照原文；Clin Infect Dis 2016;63:e147，doi:10.1093/cid/ciw376）', 'ATS'],
+  ['INT-ATS-CONT-80-NEG', 'interruption', '（補充）持續期已服 ≥80%、初始塗片陰性', '持續期已完成 ≥80% 劑次且初始痰塗片陰性', '進一步治療可能不必要（本工具仍建議補足劑次，或經專家認可）', 'ATS/CDC/IDSA 2016', 'Table 6（本工具未能逐字對照原文；Clin Infect Dis 2016;63:e147，doi:10.1093/cid/ciw376）', 'ATS'],
+  ['INT-ATS-CONT-80-POS', 'interruption', '（補充）持續期已服 ≥80%、初始塗片陽性', '持續期已完成 ≥80% 劑次且初始痰塗片陽性', '繼續治療至服滿所有劑次', 'ATS/CDC/IDSA 2016', 'Table 6（本工具未能逐字對照原文；Clin Infect Dis 2016;63:e147，doi:10.1093/cid/ciw376）', 'ATS'],
+  ['INT-ATS-CONT-LT80-LT3M', 'interruption', '（補充）持續期 <80%、累計中斷 <3 個月', '持續期已完成 <80% 劑次且累計中斷 <3 個月', '繼續治療至服滿所有劑次；無法於時限內完成則重新開始', 'ATS/CDC/IDSA 2016', 'Table 6（本工具未能逐字對照原文；Clin Infect Dis 2016;63:e147，doi:10.1093/cid/ciw376）', 'ATS'],
+  ['INT-ATS-CONT-LT80-GE3M', 'interruption', '（補充）持續期 <80%、累計中斷 ≥3 個月', '持續期已完成 <80% 劑次且累計中斷 ≥3 個月', '從頭重新開始（新的加強期與持續期）', 'ATS/CDC/IDSA 2016', 'Table 6（本工具未能逐字對照原文；Clin Infect Dis 2016;63:e147，doi:10.1093/cid/ciw376）', 'ATS'],
+  ['INT-ATS-TIMEFRAME', 'interruption', '（補充）無法於建議時限內完成', '依日期推算，加強期無法於 3 個月內或持續期（4 個月劑次）無法於 6 個月內服滿', '從頭重新開始治療', 'ATS/CDC/IDSA 2016', 'Table 6（本工具未能逐字對照原文；Clin Infect Dis 2016;63:e147，doi:10.1093/cid/ciw376）', 'ATS'],
 
   /* ---------------- 不良反應 ---------------- */
   ['ADR-HEP-ASYM5', 'adr', '肝炎：無症狀 >5 倍', '治療前肝功能 ≤ 正常 2 倍；無症狀且肝功能 > 正常值 5 倍', '符合肝炎定義', '第五章', '5.2.2-1-1、圖 5-1'],
@@ -223,6 +240,8 @@ const R = [
   ['RECH-HEP-51', 'adr', '肝炎小量漸進式給藥（表 5-1）', '藥物性肝炎恢復後重新給藥', '第 1–2 天 INH 100→200 mg，第 3–5 天足量；第 6–7 天 RMP 150→300 mg，第 8–10 天足量；第 11–12 天 PZA 250→500 mg，第 13 天足量；各階段檢測肝功能', '第五章', '表 5-1'],
   ['RECH-RASH-52', 'adr', '皮疹減敏流程（表 5-2）', '嚴重皮疹緩解後', 'INH 50→100→300；RMP 150→300→足量；EMB 200→400→足量；PZA 250→500→足量（每日一階）', '第五章', '表 5-2'],
 
+  ['ADR-LTBI-AST', 'adr', 'LTBI：AST 明顯升高但 ALT 未達標準', 'LTBI 治療中，圖 10-2 以 ALT 判定；AST 超過 5 倍（或有症狀且超過 3 倍）而 ALT 未達', '不列為圖 10-2 之肝炎，但提出警示並建議複驗與鑑別', '第十章', '圖 10-2'],
+
   /* ---------------- 審核 ---------------- */
   ['AUD-NORMALIZE', 'audit', '處方展開', '審核任一處方', '將複方顆數展開為各成分 mg 並與單方加總', '第六章', '6.1.7、表 6-2'],
   ['AUD-REFERRAL', 'audit', '需專家/TMTC 審核', '情境屬 RR/MDR-TB 或表 5-3 未列之組合', '處方組成無法自動判定，僅檢核劑量與禁忌', '第十二章', '12.3.2；第五章 5.3.1'],
@@ -241,6 +260,9 @@ const R = [
   ['AUD-DURATION-UNCHECKED', 'audit', '療程未檢核', '未提供預計總療程', '提示「療程長度未檢核」並列出應有療程', '第四章', '4.2、4.9.1'],
   ['AUD-AG-CUMULATIVE', 'audit', '針劑累積劑量', '處方含 streptomycin / kanamycin / amikacin', '估算累積劑量（月數未提供時以指引階段長度推定）；超過 120 g 為需注意，否則提示期間需限制', '第六章', '6.1.5 2-1；第五章 表 5-3 註'],
   ['AUD-REC-ALERT', 'audit', '呈現處方建議端之重大警示', '相同輸入下處方建議產生 danger 等級警示，或標示需專家討論', '逐一列為「需注意」之審核發現（已由專屬審核規則處理者除外），使審核結論不比處方建議寬鬆', '—', '本工具審核邏輯'],
+  ['AUD-DOSE-SLIGHTLY-LOW', 'audit', '劑量略低（本工具分級）', '每日劑量低於容許範圍下限但差距在 5% 以內', '需注意。分級為本工具自訂：低於下限 5% 以上為「劑量不足」（不符合），高於上限 25% 以上為「明顯過量」（不符合），其間為需注意；符合指引表列/分級者為符合並附說明', '第六章', '表 6-1、6-3；第八章 表 8-2'],
+  ['AUD-RENAL-UNKNOWN', 'audit', '腎功能不明', '腎功能輸入為 unknown', '以腎功能正常之劑量檢核，並列為需注意：EMB、PZA、LFX、針劑、rifabutin、cycloserine 之劑量/頻率取決於 CCr', '第四章', '4.7'],
+  ['AUD-LTBI-ACTIVE-TB', 'audit', 'LTBI 處方但未排除活動性結核病', 'LTBI 處方審核時未確認已排除活動性結核病（含 1 個月內胸部 X 光）', '不符合', '第十章', '10.2.2、10.4.4-1'],
   ['AUD-CONTRA', 'audit', '禁忌藥物', '開立對該病人為禁忌之藥物（如孕婦用 aminoglycoside/prothionamide；rifapentine 用於活動性結核）', '不符合', '第六章', '6.1.5 2-4、6.2.2 2-4、6.2.3 2-3、6.2.5 2-4'],
   ['AUD-EMB-LT4', 'audit', '未滿 4 歲使用 EMB', '未滿 4 歲兒童處方含 EMB', '需注意', '第八章', '表 8-1 註**'],
   ['AUD-FREQ', 'audit', '給藥頻率', '開立頻率與指引不符（腎功能不全未改每週 3 次、一線藥間歇或分次給藥；表 8-2 應每日 2 次者開成每日 1 次）', '不符合（應分 2 次而開成 1 次且每日總量正確者為需注意）；劑量一律以每日總量比對', '第四章', '4.2-2、4.7'],
@@ -271,6 +293,7 @@ for (const [id, domain, title, condition, action, chapter, ref, source = 'TW', q
   if (map[id]) throw new Error(`規則重複：${id}`);
   const cite = { chapter, ref };
   if (quote) cite.quote = quote;
+  if (source !== 'TW') { cite.external = true; cite.label = `${chapter}（非臺灣指引）`; if (source === 'ATS') cite.verification = 'unverified_against_source'; }
   map[id] = Object.freeze({ id, domain, domainLabel: RULE_DOMAINS[domain], title, condition, action, cite: Object.freeze(cite), source });
 }
 /** id → {id, domain, domainLabel, title, condition, action, cite:{chapter, ref, quote?}, source} */

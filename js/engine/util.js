@@ -87,7 +87,7 @@ const CONDITION_KEYS = [
   'gout', 'visualImpairment', 'anticoagulant', 'transplant', 'epilepsy', 'psychiatric',
   'hearingImpairment', 'myastheniaGravis',
 ];
-export const RENAL_VALUES = ['normal', 'ccr_lt30', 'hemodialysis'];
+export const RENAL_VALUES = ['normal', 'ccr_lt30', 'hemodialysis', 'unknown'];
 // 類別值（未指定個別藥物）：insti / nnrti / pi_or_cobi / other；個別藥物：dtg ral bic efv rpv dor etr、pi_ritonavir、drv_cobi、evg_cobi
 export const ART_VALUES = ['none', 'insti', 'pi_or_cobi', 'pi_ritonavir', 'drv_cobi', 'evg_cobi', 'nnrti', 'other', 'dtg', 'ral', 'bic', 'efv', 'rpv', 'dor', 'etr'];
 export const ART_LABEL = Object.freeze({
@@ -133,11 +133,13 @@ function err(field, message) { return { field, code: 'INVALID_INPUT', message };
 export function normalizePatient(input) {
   const errors = [];
   const p = input && typeof input === 'object' ? input : {};
+  // ageMonths＝「總月齡」。未提供 ageYears 時以 ageMonths/12 為年齡；兩者皆提供時，未滿 2 歲以 ageMonths 為準，且兩者必須一致（floor(ageMonths/12) === floor(ageYears)），否則拒絕。
   let age = p.ageYears;
-  if (isNum(p.ageMonths) && (!isNum(age) || age < 2)) {
-    if (p.ageMonths < 0 || p.ageMonths > 1440) errors.push(err('ageMonths', '月齡需介於 0–1440'));
+  if (p.ageMonths != null) {
+    if (!isNum(p.ageMonths) || p.ageMonths < 0 || p.ageMonths > 1440) errors.push(err('ageMonths', '月齡（總月數）需介於 0–1440'));
     else if (!isNum(age)) age = p.ageMonths / 12;
-    else age = Math.floor(age) + (p.ageMonths % 12) / 12;
+    else if (Math.floor(p.ageMonths / 12) !== Math.floor(age)) errors.push(err('ageMonths', `年齡（${age} 歲）與總月齡（${p.ageMonths} 個月）不一致；ageMonths 為出生至今之總月數`));
+    else if (age < 2) age = p.ageMonths / 12;
   }
   if (!isNum(age)) errors.push(err('ageYears', '請輸入年齡（歲）'));
   else if (age < 0 || age > 120) errors.push(err('ageYears', '年齡需介於 0–120 歲'));
@@ -170,6 +172,7 @@ export function normalizePatient(input) {
     conditions,
     isChild: isNum(age) ? age < 18 : false, // 指引 8.1：兒童指未滿 18 歲
     renalImpaired: renal === 'ccr_lt30' || renal === 'hemodialysis',
+    renalUnknown: renal === 'unknown',
   };
   return { ok: errors.length === 0, errors, patient };
 }

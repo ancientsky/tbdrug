@@ -66,17 +66,25 @@ export function buildIcs(input) {
   if (!events.length) errors.push({ field: 'events', code: 'INVALID_INPUT', message: '沒有可匯出的事件' });
   events.forEach((e, k) => errors.push(...validateEvent(e, k)));
   if (errors.length) return failure(errors);
-  const now = i.now ? new Date(i.now) : new Date();
+  let now = i.now ? new Date(i.now) : new Date();
+  if (Number.isNaN(now.getTime())) now = new Date();
   const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  // SEQUENCE：預設以匯出時間（自 2020-01-01 起之分鐘數）遞增，使重新匯入之檔案取代同 UID 之舊系列
+  const sequence = Number.isInteger(i.sequence) && i.sequence >= 0 ? i.sequence : Math.max(0, Math.floor((now.getTime() - Date.UTC(2020, 0, 1)) / 60000));
+  // 隱私模式：任一事件為 discreet（或明確指定）時，PRODID、UID 網域與預設名稱皆不含疾病/工具名稱
+  const discreet = i.discreet === true || (i.discreet !== false && events.some((e) => e && e.discreet));
+  const prodId = typeof i.prodId === 'string' && i.prodId ? i.prodId : discreet ? '-//Calendar//Reminders//ZH-TW' : '-//tbdrug//TB Guideline Assistant//ZH-TW';
+  const uidDomain = typeof i.uidDomain === 'string' && /^[\w.-]+$/.test(i.uidDomain) ? i.uidDomain : discreet ? 'reminders.local' : 'tbdrug';
   const L = [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//tbdrug//TB Guideline Assistant//ZH-TW', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
-    `X-WR-CALNAME:${escapeIcsText(i.calendarName || '用藥與回診提醒')}`, `X-WR-TIMEZONE:${TZID}`,
+    'BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:${prodId}`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    `X-WR-CALNAME:${escapeIcsText(i.calendarName || (discreet ? '提醒' : '用藥與回診提醒'))}`, `X-WR-TIMEZONE:${TZID}`,
     'BEGIN:VTIMEZONE', `TZID:${TZID}`, 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0800', 'TZOFFSETTO:+0800', 'TZNAME:CST', 'END:STANDARD', 'END:VTIMEZONE',
   ];
   events.forEach((e, k) => {
     const rr = rruleString(e.rrule);
-    const uid = e.uid || `${fnv1a([e.title, e.date, e.time || '', rr, (e.exdates || []).join(','), k].join('|'))}-${k}@tbdrug`;
-    L.push('BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp}`);
+    const local = typeof e.uidLocal === 'string' && /^[\w.-]+$/.test(e.uidLocal) ? e.uidLocal : null;
+    const uid = (typeof e.uid === 'string' && /^[\w.@-]+$/.test(e.uid) && !local ? e.uid : null) || `${local || `${fnv1a([e.kind || '', e.title, k].join('|'))}-${k}`}@${uidDomain}`;
+    L.push('BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp}`, `LAST-MODIFIED:${stamp}`, `SEQUENCE:${sequence}`);
     if (e.time) {
       const dur = Number.isInteger(e.durationMinutes) && e.durationMinutes > 0 ? e.durationMinutes : 15;
       L.push(`DTSTART;TZID=${TZID}:${ymd(e.date)}T${hms(e.time)}`, `DURATION:PT${dur}M`);
@@ -99,7 +107,7 @@ export function buildIcs(input) {
     L.push('END:VEVENT');
   });
   L.push('END:VCALENDAR');
-  return { ok: true, ics: L.map(foldIcsLine).join('\r\n') + '\r\n', filename: 'medication-reminders.ics', eventCount: events.length, errors: [] };
+  return { ok: true, ics: L.map(foldIcsLine).join('\r\n') + '\r\n', filename: discreet ? 'reminders.ics' : 'medication-reminders.ics', eventCount: events.length, sequence, discreet, prodId, uidDomain, errors: [] };
 }
 
 /**
@@ -112,6 +120,9 @@ export function scheduleToEvents(schedule, opts) {
   opts = opts && typeof opts === 'object' ? opts : {};
   if (!schedule || !schedule.ok || !Array.isArray(schedule.phases)) return failure([{ field: 'schedule', code: 'INVALID_INPUT', message: '需傳入有效的排程結果' }], { events: [] });
   if (opts.time != null && !validTime(opts.time)) return failure([{ field: 'time', code: 'INVALID_INPUT', message: '時間格式需為 HH:MM' }], { events: [] });
+  if (schedule.ltbi && schedule.ltbi.valid === false) return failure([{ field: 'schedule', code: 'LTBI_SCHEDULE_INVALID', message: `此 LTBI 排程無法於完治期限（${schedule.ltbi.deadlineDate}）內完成，應重啟治療；不匯出服藥提醒，請以新的開始日重新排程` }], { events: [] });
+  const series = typeof opts.seriesId === 'string' && /^[\w-]+$/.test(opts.seriesId) ? opts.seriesId : `s${ymd(schedule.startDate || '')}`;
+  let seq = 0;
   const trace = [], events = [];
   const discreet = !!opts.discreet;
   const time = opts.time === undefined ? '08:00' : opts.time;
@@ -126,6 +137,7 @@ export function scheduleToEvents(schedule, opts) {
     const ex = occ.filter((d) => !taken.has(d));
     const daily = weekdays.length === 7;
     events.push({
+      uidLocal: `a-${series}-p${schedule.phases.indexOf(ph)}-${seq++}`, discreet,
       title: discreet ? baseTitle : `${baseTitle}｜${label}`,
       description: discreet ? '請依醫囑服藥；如有不適請聯絡個案管理師。' : `${detail || ''}${detail ? '\n' : ''}共 ${occ.length - ex.length} 劑（${ph.startDate} 至 ${ph.endDate}）。服藥後如有不適（如黃疸、嘔吐、視力模糊、皮疹）請立即聯絡醫療團隊。`,
       date: occ[0], time: time || undefined, durationMinutes: opts.durationMinutes || 15,
@@ -153,7 +165,10 @@ export function followUpsToEvents(followUps, opts) {
   if (!Array.isArray(list) || list.some((f) => !f || typeof f !== 'object' || !isIsoDate(f.date))) return failure([{ field: 'followUps', code: 'INVALID_INPUT', message: '需傳入追蹤事件' }], { events: [] });
   const trace = [];
   const discreet = !!opts.discreet;
+  const series = typeof opts.seriesId === 'string' && /^[\w-]+$/.test(opts.seriesId) ? opts.seriesId : `s${ymd(list.length ? list.map((f) => f.date).sort()[0] : '')}`;
+  const ord = {};
   const events = list.map((f) => ({
+    uidLocal: `b-${series}-${['lab', 'sputum', 'cxr', 'vision', 'post', 'visit', 'ecg'].indexOf(f.type)}-${(ord[f.type] = (ord[f.type] || 0) + 1)}`, discreet,
     title: discreet ? '回診/檢查提醒' : f.label,
     description: discreet ? '請依約回診。' : f.detail || '',
     date: f.date, time: opts.time || undefined, durationMinutes: 30,
@@ -186,6 +201,8 @@ export function parseIcs(text) {
     else if (name === 'SUMMARY') cur.summary = val.replace(/\\n/g, '\n').replace(/\\([;,\\])/g, '$1');
     else if (name === 'DESCRIPTION') cur.description = val.replace(/\\n/g, '\n').replace(/\\([;,\\])/g, '$1');
     else if (name === 'UID') cur.uid = val;
+    else if (name === 'SEQUENCE') cur.sequence = +val;
+    else if (name === 'LAST-MODIFIED') cur.lastModified = val;
   }
   return events;
 }

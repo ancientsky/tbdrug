@@ -1,6 +1,6 @@
 // 用藥時程精算：逐劑排程、中斷順延、追蹤檢查事件（4.2、5.1.2、5.1.3、表 10-5）
 import { LTBI_REGIMENS } from './ltbi.js';
-import { failure, fire, alert, cite, isIsoDate, addDays, diffDays, weekday, toEpochDay, DAYS_PER_MONTH, round1 } from './util.js';
+import { failure, fire, alert, cite, isIsoDate, addDays, addMonths, diffDays, weekday, toEpochDay, DAYS_PER_MONTH, round1 } from './util.js';
 
 const MAX_DAYS = 365 * 8;
 const FREQS = ['daily', 'tiw', 'weekly'];
@@ -84,6 +84,23 @@ export function buildSchedule(input) {
   if (overflow) {
     return failure([{ field: 'interruptions', code: 'SCHEDULE_OVERFLOW', message: '排程超過 8 年仍無法完成，請檢查中斷區間或劑次設定' }], { phases: [] });
   }
+  // 各藥服藥日（S4）：階段長度不因間歇給藥而改變；每週 3 次之藥物僅於選定星期服用
+  const tiwDays = Array.isArray(i.tiwWeekdays) && i.tiwWeekdays.length === 3 && i.tiwWeekdays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) && new Set(i.tiwWeekdays).size === 3 ? [...i.tiwWeekdays].sort() : [1, 3, 5];
+  let anyIntermittent = false;
+  phases.forEach((out, k) => {
+    const src = i.phases[k];
+    out.drugSchedules = [];
+    if (!Array.isArray(src.drugs)) return;
+    for (const d of src.drugs) {
+      if (!d || typeof d.drug !== 'string') continue;
+      const inter = out.frequency === 'daily' && (d.frequency === 'tiw' || d.frequency === 'biw_tiw');
+      let dates = inter ? out.doseDates.filter((x) => tiwDays.includes(weekday(x))) : out.doseDates.slice();
+      if (Number.isFinite(d.onlyFirstMonths)) { const lim = Math.round(d.onlyFirstMonths * DAYS_PER_MONTH); const set = new Set(out.doseDates.slice(0, lim)); dates = dates.filter((x) => set.has(x)); }
+      if (inter) anyIntermittent = true;
+      out.drugSchedules.push({ drug: d.drug, name: d.name || d.drug, doseMg: d.doseMg ?? null, role: d.role || 'core', frequency: inter ? 'tiw' : out.frequency, weekdays: inter ? tiwDays : out.weekdays, dates, administrations: dates.length });
+    }
+  });
+  if (anyIntermittent) fire(trace, 'SCHED-DRUG-DAYS', { tiwWeekdays: tiwDays }, '每週 3 次之藥物於選定星期服用；階段治療日數不變');
   const endDate = phases[phases.length - 1].endDate;
   // 無中斷之預定完成日
   let ideal = null;
@@ -96,15 +113,36 @@ export function buildSchedule(input) {
   const totalPlanned = i.phases.reduce((s, p) => s + p.doses, 0);
   const longest = merged.reduce((m, [a, b]) => Math.max(m, Math.min(b, toEpochDay(endDate)) - Math.max(a, startE) + 1), 0);
   const totalOff = merged.reduce((s, [a, b]) => s + Math.max(0, Math.min(b, toEpochDay(endDate)) - Math.max(a, startE) + 1), 0);
+  const ltbiPhase = i.phases.find((ph) => ph && ph.ltbiRegimenId && LTBI_REGIMENS[ph.ltbiRegimenId]);
+  let ltbi = null;
+  if (ltbiPhase) {
+    const info = LTBI_REGIMENS[ltbiPhase.ltbiRegimenId];
+    // 表 10-5 完治期限「自開始治療日至完成治療日」：以第一個實際服藥日起算（已服過劑次者請以 ltbiStartDate 傳入原始首次服藥日）
+    const origStart = isIsoDate(i.ltbiStartDate) ? i.ltbiStartDate : (phases[0].startDate || i.startDate);
+    const deadlineDate = addDays(origStart, info.deadlineDays - 1);
+    let maxGap = 0, gapFrom = null, gapTo = null;
+    for (let k = 1; k < allDose.length; k++) { const g = diffDays(allDose[k - 1], allDose[k]); if (g > maxGap) { maxGap = g; gapFrom = allDose[k - 1]; gapTo = allDose[k]; } }
+    const valid = diffDays(endDate, deadlineDate) >= 0;
+    const needCxr = maxGap > 30;
+    ltbi = { regimenId: info.id, deadlineDays: info.deadlineDays, originalStartDate: origStart, deadlineDate, valid, action: valid ? 'continue' : 'restart', slackDays: diffDays(endDate, deadlineDate), longestGapDays: maxGap, needCxr, cxrBeforeResumeDate: needCxr ? gapTo : null };
+    fire(trace, 'SCHED-LTBI-DEADLINE', { regimenId: info.id, endDate, deadlineDate, longestGapDays: maxGap }, valid ? `可於完治期限 ${deadlineDate} 前完成` : `完成日 ${endDate} 超過完治期限 ${deadlineDate}：需重啟治療`);
+    if (!valid) {
+      alerts.push(alert('danger', 'LTBI_SCHEDULE_INVALID', '此排程無法於 LTBI 完治期限內完成：應重啟治療', `${info.id} 應於開始治療後 ${info.deadlineDays} 天內（${deadlineDate} 前）服滿 ${info.doses} 劑次；依目前中斷情形最快 ${endDate} 才能服滿。依 10.4.4-5 應重啟治療（自接續日重新計算完整療程），本排程不可作為服藥提醒匯出；請以接續日為新的開始日重新排程，或與醫師討論轉換處方。`, cite('第十章', '10.4.4-5、表 10-5')));
+    } else if (allMissed.length) {
+      alerts.push(alert('info', 'LTBI_SCHEDULE_OK', '中斷後仍可於完治期限內完成', `漏服 ${allMissed.length} 劑次，順延後預計 ${endDate} 完成，完治期限 ${deadlineDate}（餘裕 ${ltbi.slackDays} 天）。`, cite('第十章', '10.4.4-5、表 10-5')));
+    }
+    if (needCxr) alerts.push(alert('danger', 'LTBI_CXR', '中斷超過 1 個月：接續前須排除活動性結核病', `${gapFrom} 至 ${gapTo} 間中斷 ${maxGap} 天；接續（或重啟）前務必再做身體檢查、臨床評估與 1 個月內的胸部 X 光。`, cite('第十章', '10.4.4-1、10.4.4-5')));
+  }
   if (allMissed.length) {
     fire(trace, 'SCHED-INTERRUPTION', { missedDoses: allMissed.length, longestInterruptionDays: longest }, `漏服 ${allMissed.length} 劑，完成日順延 ${diffDays(ideal, endDate)} 天`);
-    alerts.push(alert(longest >= 60 ? 'danger' : longest >= 14 ? 'warning' : 'info', 'SCHED_INTERRUPTION', '療程中有中斷',
-      `共漏服 ${allMissed.length} 劑（最長連續中斷 ${longest} 天），以「補足所有應服劑次」計算，完成日由 ${ideal} 順延至 ${endDate}。${longest >= 60 ? '連續中斷 ≥2 個月屬「失落」，不可直接順延，請使用中斷評估功能並依再治原則處理。' : '是否可直接接續仍須經中斷評估（assessInterruption / ltbiResume）確認。'}`, cite('第四章', '4.3-4；第二章 2.6')));
+    if (!ltbiPhase) alerts.push(alert(longest >= 60 ? 'danger' : longest >= 14 ? 'warning' : 'info', 'SCHED_INTERRUPTION', '療程中有中斷',
+      `共漏服 ${allMissed.length} 劑（最長連續中斷 ${longest} 天），以「補足所有應服劑次」計算，完成日由 ${ideal} 順延至 ${endDate}。${longest >= 60 ? '連續中斷 ≥2 個月屬「失落」，不可直接順延，請使用中斷評估功能並依再治原則處理。' : '是否可直接接續仍須經「中斷與例外」評估確認。'}`, cite('第四章', '4.3-4；第二章 2.6')));
   }
   const res = {
     ok: true, startDate: i.startDate, endDate, plannedEndDateWithoutInterruption: ideal, delayDays: diffDays(ideal, endDate),
     totalPlannedDoses: totalPlanned, totalMissedDoses: allMissed.length, calendarDays: diffDays(i.startDate, endDate) + 1,
     longestInterruptionDays: longest, totalInterruptionDays: totalOff,
+    mode: ltbi ? 'ltbi' : 'tb', valid: ltbi ? ltbi.valid : !(longest >= 60), ltbi,
     phases, alerts, trace, errors: [],
   };
   if (i.asOf) {
@@ -130,15 +168,27 @@ export function phasesFromRegimen(regimen, durationChoice = 'min') {
     if (durationChoice && typeof durationChoice === 'object' && Number.isFinite(durationChoice[ph.id])) {
       months = Math.min(ph.months.max, Math.max(ph.months.min, durationChoice[ph.id]));
     }
-    return { id: ph.id, label: ph.label, doses: Math.round(months * DAYS_PER_MONTH), frequency: 'daily', months };
+    // 階段長度＝月數×30 個治療日（4.2）；部分藥物每週 3 次時（如 CCr <30 之 EMB、PZA）階段日數不變
+    const drugs = ph.drugs.filter((x) => (x.role === 'core' || x.role === 'optional') && !x.contraindicated && x.doseMg != null)
+      .map((x) => ({ drug: x.drug, name: x.name, doseMg: x.doseMg, frequency: x.frequency, frequencyLabel: x.frequencyLabel, role: x.role, ...(x.onlyFirstMonths ? { onlyFirstMonths: x.onlyFirstMonths } : {}) }));
+    return { id: ph.id, label: ph.label, doses: Math.round(months * DAYS_PER_MONTH), frequency: 'daily', months, drugs };
   });
+}
+/** 指定日期應服用之藥物（需排程階段帶有 drugs；見 phasesFromRegimen） */
+export function drugsDueOn(schedule, date) {
+  if (!schedule || !schedule.ok || !Array.isArray(schedule.phases) || !isIsoDate(date)) return [];
+  const out = [];
+  for (const ph of schedule.phases) for (const d of ph.drugSchedules || []) if (d.dates.includes(date)) out.push({ phaseId: ph.id, drug: d.drug, name: d.name, doseMg: d.doseMg, role: d.role, frequency: d.frequency });
+  return out;
 }
 /** 由 LTBI 處方代碼產生排程階段 */
 export function phasesFromLtbi(regimenId, dosesAlreadyTaken = 0) {
   const info = LTBI_REGIMENS[regimenId];
   if (!info) return [];
-  const doses = Math.max(1, info.doses - (Number.isInteger(dosesAlreadyTaken) ? dosesAlreadyTaken : 0));
-  return [{ id: regimenId, label: info.name, doses, frequency: info.frequency === 'weekly' ? 'weekly' : 'daily' }];
+  const taken = Number.isInteger(dosesAlreadyTaken) && dosesAlreadyTaken > 0 ? dosesAlreadyTaken : 0;
+  const doses = info.doses - taken;
+  if (doses <= 0) return []; // 已服滿：無剩餘階段
+  return [{ id: regimenId, label: info.name, doses, frequency: info.frequency === 'weekly' ? 'weekly' : 'daily', ltbiRegimenId: info.id, deadlineDays: info.deadlineDays, totalDoses: info.doses, dosesAlreadyTaken: taken }];
 }
 /** 篩出落在指定星期的日期（供每日療程中「每週 3 次」藥物使用，如腎功能不全之 EMB/PZA） */
 export function filterByWeekdays(dates, weekdays = [1, 3, 5]) {
@@ -151,25 +201,54 @@ export function filterByWeekdays(dates, weekdays = [1, 3, 5]) {
  * @param {{startDate, endDate, embEndDate?, positiveAtBaseline?, conversionDate?, hasInjectable?, postTreatmentYears?}} input
  */
 export function buildFollowUps(input) {
-  const i = input || {};
+  const i0 = input && typeof input === 'object' ? input : {};
+  const sched = i0.schedule && i0.schedule.ok && Array.isArray(i0.schedule.phases) ? i0.schedule : null;
+  const i = sched ? { ...i0, startDate: i0.startDate || sched.startDate, endDate: i0.endDate || sched.endDate } : i0;
+  const doseDates = sched ? sched.phases.flatMap((p) => p.doseDates) : null;
+  /** 第 n 個治療日（服滿 n 劑）之日期；無排程時以開始日 + n 天 */
+  const treatDay = (n) => (doseDates ? (doseDates[n - 1] || null) : addDays(i.startDate, n));
+  const anchorNote = doseDates ? '（依實際服藥日數計算，中斷期間不計）' : '';
   const errors = [];
-  if (!isIsoDate(i.startDate)) errors.push({ field: 'startDate', code: 'INVALID_INPUT', message: '開始日期格式需為 YYYY-MM-DD' });
-  if (!isIsoDate(i.endDate)) errors.push({ field: 'endDate', code: 'INVALID_INPUT', message: '完成日期格式需為 YYYY-MM-DD' });
-  if (!errors.length && diffDays(i.startDate, i.endDate) < 0) errors.push({ field: 'endDate', code: 'INVALID_INPUT', message: '完成日期不可早於開始日期' });
   for (const k of ['embEndDate', 'conversionDate']) if (i[k] != null && !isIsoDate(i[k])) errors.push({ field: k, code: 'INVALID_INPUT', message: `${k} 格式需為 YYYY-MM-DD` });
+  if (i.ltbiRegimenId != null && !LTBI_REGIMENS[i.ltbiRegimenId]) errors.push({ field: 'ltbiRegimenId', code: 'INVALID_INPUT', message: '未知的 LTBI 處方' });
   if (errors.length) return failure(errors, { events: [] });
   const trace = [], ev = [];
   const C5 = (r) => cite('第五章', r);
-  const push = (date, type, label, detail, c) => { if (!ev.some((e) => e.date === date && e.type === type)) ev.push({ date, type, label, detail, cite: c, source: 'TW' }); };
+  const push = (date, type, label, detail, c) => { if (date && !ev.some((e) => e.date === date && e.type === type)) ev.push({ date, type, label, detail, cite: c, source: 'TW' }); };
   const within = (d) => d <= i.endDate;
+  if (i.ltbiRegimenId) { // LTBI：每月回診；6FQ/9FQ 心電圖；未完成治療者第 12 個月胸部 X 光
+    const info = LTBI_REGIMENS[i.ltbiRegimenId];
+    const C10 = (r) => cite('第十章', r);
+    for (let n = 30; ; n += 30) { const d = addDays(i.startDate, n); if (d > i.endDate) break; push(d, 'visit', 'LTBI 治療每月回診', '評估服藥副作用與肝炎症狀、是否發病（症狀、必要時胸部 X 光/驗痰）；兒童每次回診測量體重並調整劑量', C10('10.2.6、10.3.2-4')); }
+    push(i.endDate, 'visit', 'LTBI 療程完成回診', '確認服滿劑次與完治期限', C10('表 10-5'));
+    if (i.lftMonthly) for (const n of [30, 60]) { const d = addDays(i.startDate, n); if (d <= i.endDate) push(d, 'lab', '肝功能檢驗（前 2 個月每月）', '肝硬化/慢性肝炎、酒癮、靜脈毒癮、HIV、孕婦及產後 3 個月內：前 2 個月每月檢驗 ALT、total bilirubin', C10('圖 10-2')); }
+    if (info.tmtcOnly) {
+      push(i.startDate, 'ecg', '治療前心電圖', '評估 QTc、長 QT 症候群或嚴重心律不整；確認無主動脈瘤病史', C10('10.2.6'));
+      const m1 = addDays(i.startDate, 30); if (m1 < i.endDate) push(m1, 'ecg', '治療 1 個月心電圖', 'QTc >500 msec 應立即停藥觀察', C10('10.2.6'));
+      push(i.endDate, 'ecg', '完成治療前心電圖', '常規執行', C10('10.2.6'));
+    }
+    if (i.notCompleted) push(addMonths(i.startDate, 12), 'cxr', '第 12 個月胸部 X 光', '應加入 LTBI 治療未加入或中斷治療者：第 12 個月追蹤胸部 X 光，並再次鼓勵完成治療', C10('表 10-2'));
+    fire(trace, 'SCHED-FU-LTBI', { regimenId: info.id, lftMonthly: !!i.lftMonthly, notCompleted: !!i.notCompleted }, '每月回診；6FQ/9FQ 於治療前、1 個月及完成前心電圖；未完成者第 12 個月胸部 X 光');
+    ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    for (const e of ev) e.anchor = 'calendar';
+    return { ok: true, mode: 'ltbi', anchoredToDoses: false, events: ev, alerts: [], trace, errors: [] };
+  }
   for (const [n, wk] of [[14, 2], [28, 4], [56, 8]]) {
     const d = addDays(i.startDate, n);
-    if (within(d)) push(d, 'lab', `第 ${wk} 週抽血`, 'CBC/DC、AST、ALT、bilirubin、uric acid、BUN、creatinine', C5('5.1.2-5'));
+    if (within(d)) push(d, 'lab', `第 ${wk} 週抽血`, 'CBC/DC、AST、ALT、bilirubin、uric acid、BUN、creatinine（依開始治療後之日曆週數）', C5('5.1.2-5'));
   }
   fire(trace, 'SCHED-FU-LAB', { startDate: i.startDate }, '治療後第 2、4、8 週血液及生化檢查');
+  if (doseDates) { // 中斷 ≥14 天後恢復服藥：恢復後第 2 週再抽血（指引未規定，本工具慣例）
+    let any = false;
+    for (let k = 1; k < doseDates.length; k++) if (diffDays(doseDates[k - 1], doseDates[k]) > 14) {
+      const d = addDays(doseDates[k], 14);
+      if (within(d)) { push(d, 'lab', '恢復服藥後第 2 週抽血', `${doseDates[k]} 恢復服藥；重新用藥後追蹤肝腎功能與血球（指引未規定此時點，為本工具之慣例）`, C5('5.1.2-5')); any = true; }
+    }
+    if (any) fire(trace, 'SCHED-FU-RESUME-LAB', {}, '中斷 ≥14 天後恢復服藥第 2 週抽血（工具慣例）');
+  }
   for (const [n, label, detail] of [[60, '治療滿 2 個月驗痰', '痰塗片及培養（2 個月培養仍陽性者失敗/復發風險較高）'], [120, '治療滿 4 個月驗痰', '確認是否有治療失敗的可能'], [150, '治療滿 5 個月驗痰', '痰塗片及培養']]) {
-    const d = addDays(i.startDate, n);
-    if (d < i.endDate) push(d, 'sputum', label, detail, C5('5.1.2-2'));
+    const d = treatDay(n);
+    if (d && d < i.endDate) push(d, 'sputum', label, detail + anchorNote, C5('5.1.2-2'));
   }
   push(i.endDate, 'sputum', '完治時驗痰', '痰塗片及培養', C5('5.1.2-2'));
   if (i.positiveAtBaseline) {
@@ -177,12 +256,12 @@ export function buildFollowUps(input) {
     for (let n = 30; ; n += 30) {
       const d = addDays(i.startDate, n);
       if (d > stop) break;
-      push(d, 'sputum', '每月驗痰（至陰轉）', '痰塗片或培養陽性者建議每月追蹤驗痰直至陰轉', C5('5.1.2-2'));
+      push(d, 'sputum', '每月驗痰（至陰轉）', '痰塗片或培養陽性者建議每月追蹤驗痰直至陰轉（依日曆月）', C5('5.1.2-2'));
     }
   }
-  fire(trace, 'SCHED-FU-SPUTUM', { positiveAtBaseline: !!i.positiveAtBaseline }, '約 2、5 個月及完治時驗痰；滿 4 個月確認是否失敗；陽性者每月至陰轉');
-  const cx = addDays(i.startDate, 60);
-  if (cx < i.endDate) push(cx, 'cxr', '治療後 1–2 個月胸部 X 光', '追蹤治療反應（最遲於滿 2 個月前完成）', C5('5.1.2-3'));
+  fire(trace, 'SCHED-FU-SPUTUM', { positiveAtBaseline: !!i.positiveAtBaseline, anchor: doseDates ? 'treatment_days' : 'calendar' }, '約 2、5 個月及完治時驗痰；滿 4 個月確認是否失敗；陽性者每月至陰轉');
+  const cx = treatDay(60);
+  if (cx && cx < i.endDate) push(cx, 'cxr', '治療後 1–2 個月胸部 X 光', '追蹤治療反應（最遲於治療滿 2 個月前完成）' + anchorNote, C5('5.1.2-3'));
   push(i.endDate, 'cxr', '完治時胸部 X 光', '避免只根據胸部 X 光就貿然決定停藥', C5('5.1.2-3'));
   fire(trace, 'SCHED-FU-CXR', {}, '治療前、治療後 1–2 個月及完治時');
   if (i.embEndDate) {
@@ -194,9 +273,11 @@ export function buildFollowUps(input) {
     fire(trace, 'SCHED-FU-VISION', { embEndDate: i.embEndDate }, '使用 EMB 期間每月檢查視力及辨色力');
   }
   const yrs = Number.isInteger(i.postTreatmentYears) && i.postTreatmentYears >= 1 && i.postTreatmentYears <= 10 ? i.postTreatmentYears : 3;
-  push(addDays(i.endDate, 180), 'post', '完治後 6 個月追蹤', '胸部 X 光；有呼吸道症狀應驗痰', C5('5.1.3'));
-  for (let y = 1; y <= yrs; y++) push(addDays(i.endDate, 360 * y), 'post', `完治後 ${y} 年追蹤`, '胸部 X 光；有呼吸道症狀應驗痰', C5('5.1.3'));
+  // 完治後追蹤採曆月/曆年（30 天為 1 個月僅用於療程計算）
+  push(addMonths(i.endDate, 6), 'post', '完治後 6 個月追蹤', '胸部 X 光；有呼吸道症狀應驗痰', C5('5.1.3'));
+  for (let y = 1; y <= yrs; y++) push(addMonths(i.endDate, 12 * y), 'post', `完治後 ${y} 年追蹤`, '胸部 X 光；有呼吸道症狀應驗痰', C5('5.1.3'));
   fire(trace, 'SCHED-FU-POST', { postTreatmentYears: yrs }, '完治後第一年每半年、此後每年追蹤');
   ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  return { ok: true, events: ev, alerts: [], trace, errors: [] };
+  for (const e of ev) e.anchor = doseDates && /治療滿|治療後 1–2/.test(e.label) ? 'treatment_days' : 'calendar';
+  return { ok: true, mode: 'tb', anchoredToDoses: !!doseDates, events: ev, alerts: [], trace, errors: [] };
 }

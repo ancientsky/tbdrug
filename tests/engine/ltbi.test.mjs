@@ -122,8 +122,16 @@ test('檢驗選擇與判讀', () => {
   assert.equal(tstInterpret({ indurationMm: 6, bcgVaccinated: true, hiv: true }).positive, true);
   assert.equal(tstInterpret({ indurationMm: 6, bcgVaccinated: true, immunosuppressed: true }).cutoffMm, 5);
   assert.equal(tstInterpret({}).ok, false);
+  const noBcg = tstInterpret({ indurationMm: 7 }); assert.equal(noBcg.ok, false); assert.deepEqual(noBcg.needsInput, ['bcgVaccinated']); assert.equal(noBcg.positive, undefined);
+  assert.equal(tstInterpret({ indurationMm: 7, hiv: true }).positive, true);
   assert.equal(igraInterpret({ result: 'positive' }).action, 'evaluate_treatment');
-  assert.equal(igraInterpret({ result: 'negative' }).action, 'no_treatment');
+  assert.equal(igraInterpret({ result: 'negative' }).action, 'needs_input');
+  assert.deepEqual(igraInterpret({ result: 'negative' }).missing, ['ageYears', 'weeksSinceExposureEnd']);
+  assert.equal(igraInterpret({ result: 'negative', ageYears: 30, weeksSinceExposureEnd: 9 }).action, 'no_treatment');
+  assert.equal(igraInterpret({ result: 'negative', ageYears: 30, weeksSinceExposureEnd: 7.9 }).action, 'retest_after_8_weeks');
+  assert.equal(igraInterpret({ result: 'negative', ageYears: 3, weeksSinceExposureEnd: 2 }).action, 'window_prophylaxis_retest');
+  assert.equal(igraInterpret({ result: 'negative', ageYears: 3, weeksSinceExposureEnd: 8 }).action, 'no_treatment');
+  assert.equal(igraInterpret({ result: 'negative', ageYears: 50, isContact: false }).action, 'no_treatment');
   assert.equal(igraInterpret({ result: 'indeterminate', nil: 9, mitogenMinusNil: 5 }).action, 'repeat');
   assert.equal(igraInterpret({ result: 'indeterminate', nil: 0.2, mitogenMinusNil: 0.3 }).action, 'treat_after_exclusion');
   assert.equal(igraInterpret({ result: 'indeterminate' }).action, 'repeat');

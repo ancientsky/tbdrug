@@ -147,6 +147,6 @@ test('LTBI 審核', () => {
   assert.equal(lt(adult(62), { ...okCtx, indexDst: 'mdr' }, { regimenId: '9FQ', items: [S('LFX', 750), S('MFX', 400)] }).verdict, 'fail');
   assert.equal(lt(child(6, 20), okCtx, { regimenId: '9H', items: [S('INH', 200)] }).verdict, 'pass');
   assert.equal(lt(child(6, 20), okCtx, { regimenId: '9H', items: [S('INH', 100)] }).verdict, 'fail');
-  assert.equal(lt(adult(62), {}, { regimenId: '4R', items: [S('RMP', 600)] }).verdict, 'caution'); // 未排除活動性結核
+  assert.equal(lt(adult(62), {}, { regimenId: '4R', items: [S('RMP', 600)] }).verdict, 'fail'); // 未排除活動性結核：不符合
   for (const bad of [[adult(62), okCtx, {}], [adult(62), okCtx, { regimenId: 'XX', items: [S('INH', 300)] }], [{}, okCtx, { regimenId: '9H', items: [S('INH', 300)] }], [adult(62), okCtx, { regimenId: '9H', items: [S('INH', 300)], plannedDoses: 0 }]]) assert.equal(auditLtbiPrescription(...bad).ok, false);
 });
