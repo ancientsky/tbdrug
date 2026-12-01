@@ -43,7 +43,7 @@ const body = (v) => (Array.isArray(v) ? h('ul', v.map((x) => h('li', asText(x)))
 function ruleCard(r, isTarget) {
   const link = `${location.origin}${location.pathname}#/rules?id=${encodeURIComponent(r.id)}`;
   return h('article.card.rule', { id: `rule-${r.id}`, class: isTarget ? 'is-target' : '', 'aria-labelledby': `rule-h-${r.id}` },
-    h('div.row', Badge(domainLabel(r.domain), 'primary'), r.source && r.source !== 'TW' ? Badge(`補充來源：${SOURCE_LABEL[r.source] || r.source}`, 'accent', 'external') : Badge('台灣指引', 'success', 'success'), h('span.rule-id', r.id)),
+    h('div.row', Badge(domainLabel(r.domain), 'primary'), r.source === 'TOOL' ? Badge('本工具慣例（非指引條文）', 'accent', 'info') : (r.source && r.source !== 'TW' ? Badge(`補充來源：${SOURCE_LABEL[r.source] || r.source}`, 'accent', 'external') : Badge('台灣指引', 'success', 'success')), h('span.rule-id', r.id)),
     h('h3', { id: `rule-h-${r.id}`, tabindex: '-1' }, r.title),
     h('dl.trace-dl',
       r.condition ? [h('dt', '條件'), h('dd', body(r.condition))] : null,
@@ -68,7 +68,7 @@ export default {
     const domains = [...new Set(rules.map((r) => r.domain))].sort((a, b) => domainLabel(a).localeCompare(domainLabel(b), 'zh-Hant'));
     const q = textField({ label: '搜尋規則', name: 'q', type: 'search', placeholder: '例如：腎功能、EMB、3HP、中斷', value: ctx.query.get('q') || '', hint: '可輸入藥名、情境、章節或規則代碼' });
     const dom = selectField({ label: '領域', name: 'domain', options: [{ value: '', label: '全部領域' }, ...domains.map((d) => ({ value: d, label: domainLabel(d) }))], value: '' });
-    const src = selectField({ label: '來源', name: 'source', options: [{ value: '', label: '全部來源' }, { value: 'TW', label: '台灣指引' }, { value: 'SUPP', label: '補充來源（WHO／ATS 等）' }], value: '' });
+    const src = selectField({ label: '來源', name: 'source', options: [{ value: '', label: '全部來源' }, { value: 'TW', label: '台灣指引' }, { value: 'SUPP', label: '補充來源（WHO／ATS 等）' }, { value: 'TOOL', label: '本工具慣例' }], value: '' });
     const count = h('p.muted', { role: 'status' });
     const list = h('div.stack');
     const haystack = new Map(rules.map((r) => [r.id, [r.id, r.title, domainLabel(r.domain), asText(r.condition), asText(r.action), asText(r.note), citeLabel(r.cite)].join(' ').toLowerCase()]));
@@ -77,7 +77,7 @@ export default {
     function draw(initial) {
       const terms = q.value.toLowerCase().split(/\s+/).filter(Boolean);
       const hits = rules.filter((r) => (!dom.value || r.domain === dom.value)
-        && (!src.value || (src.value === 'TW' ? r.source === 'TW' : r.source !== 'TW'))
+        && (!src.value || (src.value === 'TW' ? r.source === 'TW' : src.value === 'TOOL' ? r.source === 'TOOL' : (r.source !== 'TW' && r.source !== 'TOOL')))
         && terms.every((t) => haystack.get(r.id).includes(t)));
       count.textContent = `顯示 ${hits.length} 條規則（共 ${rules.length} 條）`;
       mount(list, hits.length ? hits.map((r) => ruleCard(r, r.id === targetId)) : EmptyState({ title: '沒有符合的規則', text: '請調整關鍵字或篩選條件。', icon: 'search', level: 3 }));

@@ -126,7 +126,7 @@ export function DecisionTrace(trace = [], { title = '決策邏輯', open = false
             inp ? [h('dt', '使用的資料'), h('dd', inp)] : null,
             s.outcome ? [h('dt', '結論'), h('dd.trace-outcome', s.outcome)] : null),
           h('div.trace-meta', CiteChip(s.cite, s.source),
-            s.source === 'TW' || !s.source ? null : h('span.sr-only', `非台灣指引內容，來源 ${SOURCE_LABEL[s.source] || s.source}`),
+            s.source === 'TW' || !s.source || s.source === 'TOOL' ? null : h('span.sr-only', `非台灣指引內容，來源 ${SOURCE_LABEL[s.source] || s.source}`),
             s.ruleId ? h('a.rule-link', { href: `#/rules?id=${encodeURIComponent(s.ruleId)}` }, `查看規則 ${s.ruleId}`) : null));
       })) : h('p.muted', '此結果沒有可顯示的決策步驟。'),
       h('p.small.muted', { style: { marginTop: 'var(--sp-3)' } }, '完整規則清單與出處請見「', h('a', { href: '#/rules' }, '決策邏輯'), '」。')));

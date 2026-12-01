@@ -14,7 +14,8 @@ export function CiteChip(cite, source) {
   const label = citeLabel(cite);
   const nodes = [];
   if (label) nodes.push(h('span.cite-chip', { title: typeof cite === 'object' && cite?.text ? cite.text : null }, icon('book'), h('span.sr-only', '出處：'), label));
-  if (source && source !== 'TW') nodes.push(Badge(`補充來源：${SOURCE_LABEL[source] || source}`, 'accent', 'external'));
+  if (source === 'TOOL') nodes.push(Badge('本工具慣例（非指引條文）', 'accent', 'info'));
+  else if (source && source !== 'TW') nodes.push(Badge(`補充來源：${SOURCE_LABEL[source] || source}`, 'accent', 'external'));
   return nodes;
 }
 

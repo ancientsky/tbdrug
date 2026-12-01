@@ -117,6 +117,8 @@ export function citeLabel(cite) {
   if (typeof cite === 'string') return /^(指引|WHO|ATS)/.test(cite) ? cite : `指引 ${cite}`;
   // 非台灣指引的出處（引擎以 cite.external 標示）不得冠上「指引」，以免誤認為台灣指引內容。
   if (cite.external) return cite.label || [cite.chapter, cite.ref].filter(Boolean).join(' ');
+  // 本工具自訂慣例（引擎以 cite.tool 標示）同樣不得冠上「指引」。
+  if (cite.tool) return cite.label || '本工具慣例';
   let ch = cite.chapter ?? cite.ch ?? '';
   if (typeof ch === 'number' || /^\d+$/.test(String(ch))) ch = ZH_NUM[Number(ch)] ? `第${ZH_NUM[Number(ch)]}章` : `第 ${ch} 章`;
   const ref = cite.ref ?? cite.section ?? cite.table ?? '';
@@ -124,7 +126,7 @@ export function citeLabel(cite) {
   return label ? `指引 ${label}` : (cite.text || '');
 }
 
-export const SOURCE_LABEL = { TW: '台灣指引', WHO: 'WHO', ATS: 'ATS/CDC/IDSA', US: 'ATS/CDC/IDSA', INFERENCE: '邏輯推論' };
+export const SOURCE_LABEL = { TW: '台灣指引', WHO: 'WHO', ATS: 'ATS/CDC/IDSA', US: 'ATS/CDC/IDSA', INFERENCE: '邏輯推論', TOOL: '本工具慣例' };
 
 /** Format helpers. */
 export const fmt = {
