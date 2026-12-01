@@ -145,7 +145,8 @@ function pendingBlock(ph) {
 /** 無理想錠數（如 AKT ≥~76 kg）：不呈現任何錠數為預設，列出各錠數之成分分級與需補之單方。 */
 function fdcNoCleanCard(f, phase, disease) {
   const opts = f.tabletOptions?.length ? f.tabletOptions : [{ tablets: f.tablets, components: f.components }, f.altTablets ? { tablets: f.altTablets, components: f.altComponents || [] } : null].filter(Boolean);
-  const gradeBadge = (c) => (c.grade && c.grade !== 'ok' ? Badge(c.grade, c.grade === 'over_max' || c.grade === 'very_high' ? 'danger' : 'warning', 'warning') : (c.inRange === false ? Badge(c.belowRange ? '低於單方範圍' : '高於單方範圍', 'warning', 'warning') : Badge('在範圍內', 'success', 'success')));
+  const GL = { slightly_low: '略低於單方範圍', low: '低於單方範圍', high: '高於單方範圍', very_high: '明顯高於單方範圍', over_max: '超過單方最大劑量' };
+  const gradeBadge = (c) => (c.grade && c.grade !== 'ok' ? Badge(GL[c.grade] || c.grade, c.grade === 'over_max' || c.grade === 'very_high' ? 'danger' : 'warning', 'warning') : (c.inRange === false ? Badge(c.belowRange ? '低於單方範圍' : '高於單方範圍', 'warning', 'warning') : Badge('在範圍內', 'success', 'success')));
   return h('li.tx-fdc.is-noclean', { dataset: { product: f.product, noClean: 'true' } },
     h('div.tx-fdc-head', h('h4.tx-fdc-title', f.label), Badge('無理想錠數：建議以單方開立', 'warning', 'warning')),
     h('p.small', '此體重沒有任何錠數能讓所有成分同時落在單方建議範圍；下列錠數僅供比較，不是建議的預設。'),

@@ -297,7 +297,7 @@ function rechallengeTool(env) {
       caption: `${r.type === 'hepatitis' ? '表 5-1 重新給藥' : '表 5-2 減敏'}逐日時程（起始日 ${fmt.date(F.startDate.value)}）`, rowHeader: 'date',
       columns: [
         { key: 'date', label: '日期（第幾天）', render: (s) => h('span', h('span.nowrap', fmt.date(s.dateFrom)), s.dateTo !== s.dateFrom ? h('span.ae-to', `至 ${fmt.date(s.dateTo)}`) : null, h('span.ae-to', s.dayFrom === s.dayTo ? `第 ${s.dayFrom} 天` : `第 ${s.dayFrom}–${s.dayTo} 天`)) },
-        { key: 'dose', label: '藥物與每日劑量', render: (s) => (s.drug ? h('span', h('strong', s.doseLabel), s.full ? [' ', Badge('足量', 'success', 'check')] : null, s.drug === 'RFB' ? [' ', Badge('本工具慣例（非指引條文）：以 rifabutin 取代', 'accent', 'info')] : null, s.frequencyNote ? h('span.ae-note', s.frequencyNote) : null) : h('span', s.note || '—')) },
+        { key: 'dose', label: '藥物與每日劑量', render: (s) => (s.drug ? h('span', h('strong', s.doseLabel), s.full ? [' ', Badge('足量', 'success', 'check')] : null, s.drug === 'RFB' ? [' ', Badge('本工具慣例', 'accent', 'info')] : null, s.frequencyNote ? h('span.ae-note', s.frequencyNote) : null) : h('span', s.note || '—')) },
         { key: 'lft', label: '肝功能', render: (s) => (s.lft ? Badge('檢驗', 'info', 'diagnosis') : '—') },
       ],
       rows: r.steps,
@@ -307,7 +307,7 @@ function rechallengeTool(env) {
       disclaimer(),
       r.rifamycin === 'RFB' ? Alert({ level: 'warning', title: '依 ART 以 rifabutin 取代 rifampicin（本工具調整，非表 5-1／5-2 原文）', detail: '表中標示 rifabutin 之步驟為本工具依表 9-1 之調整，請與愛滋病專科及結核病專家確認。', source: 'TOOL', cite: { tool: true, label: '本工具慣例' } }) : null,
       r.skippedDrugs?.length ? Alert({ level: 'info', title: '未列入此流程的藥物', detail: r.skippedDrugs.map((x) => `${x.drug}：${x.reason}`) }) : null,
-      sec('依體重計算之足量（full dose）', h('ul.ae-full', Object.entries(r.fullDose).filter(([k]) => (k !== 'PZA' || F.includePza.value) && F.drugs.value.includes(k) && !(r.skippedDrugs || []).some((x) => x.drug === k)).map(([k, v]) => h('li', h('span.ae-full-k', DRUG_LABEL(k)), h('span.ae-full-v', v == null ? '—' : `${v.toLocaleString('zh-TW')} mg`))))),
+      sec('依體重計算之足量（full dose）', h('ul.ae-full', Object.entries(r.fullDose).filter(([k]) => !(k === 'RMP' && r.rifamycin !== undefined && r.rifamycin !== 'RMP')).filter(([k]) => (k !== 'PZA' || F.includePza.value) && (F.drugs.value.includes(k) || (k === 'RFB' && r.rifamycin === 'RFB')) && (k !== 'RFB' || r.rifamycin === 'RFB') && !(r.skippedDrugs || []).some((x) => x.drug === k)).map(([k, v]) => h('li', h('span.ae-full-k', DRUG_LABEL(k)), h('span.ae-full-v', v == null ? '—' : `${v.toLocaleString('zh-TW')} mg`))))),
       h('div.ae-actions.no-print', { role: 'group', 'aria-label': '時程動作' },
         Button('下載行事曆（.ics）', { icon: 'download', small: true, onClick: exportIcs }), CopyButton(() => asText(r), { label: '複製時程' }), PrintButton({ label: '列印' })),
       table, alertsWithRules(r.alerts), sec('注意事項', h('ul.ae-notes', r.notes.map((n) => h('li', n)))), h('div.row', CiteChip(r.cite)), traceBlock(r.trace));

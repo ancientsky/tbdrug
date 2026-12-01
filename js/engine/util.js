@@ -100,11 +100,52 @@ const CONDITION_KEYS = [
  * 共用：依併用之 ART 決定可用之 rifamycin（表 9-1、表 9-2 註二、9.3.1）——處方建議（regimen.js）與重新給藥流程（adverse.js）皆以此為準。
  * @returns {{rmpAllowed:boolean, rfbAllowed:boolean}}
  */
+export const CLASS_ONLY_ART = ['insti', 'nnrti', 'other', 'pi_or_cobi'];
 export function rifamycinForArt(hiv) {
-  if (!hiv || !hiv.positive) return { rmpAllowed: true, rfbAllowed: true };
+  if (!hiv || !hiv.positive) return { rmpAllowed: true, rfbAllowed: true, classOnly: false };
   const rmpNo = isBoostedArt(hiv.art) || artRifamycin(hiv.art, 'rmp').status === 'no';
   const rfbNo = artRifamycin(hiv.art, 'rfb').status === 'no';
-  return { rmpAllowed: !rmpNo, rfbAllowed: !rfbNo };
+  return { rmpAllowed: !rmpNo, rfbAllowed: !rfbNo, classOnly: CLASS_ONLY_ART.includes(hiv.art) };
+}
+/**
+ * 共用：RMP 抗藥狀態（處方建議、審核、fqPrecondition 皆以此為準；不得另行比對 dst.rmp／rmpMolecular／rmpMolecularRecent）。
+ *  'resistant'：任一檢測顯示抗藥且無敏感結果；'discordant'：同時有敏感與抗藥結果（臨床上比照抗藥處理）；
+ *  'susceptible_confirmed'：傳統藥敏或分子檢測（含最新檢體）任一證實敏感且無抗藥結果；'unconfirmed'：皆無結果。
+ */
+export function rmpStatus(d) {
+  if (!d || typeof d !== 'object') return 'unconfirmed';
+  const v = [d.dst && d.dst.rmp === 'R' ? 'R' : d.dst && d.dst.rmp === 'S' ? 'S' : null, d.rmpMolecular === 'resistant' ? 'R' : d.rmpMolecular === 'sensitive' ? 'S' : null, d.rmpMolecularRecent === 'resistant' ? 'R' : d.rmpMolecularRecent === 'sensitive' ? 'S' : null];
+  const r = v.includes('R'), sv = v.includes('S');
+  return r && sv ? 'discordant' : r ? 'resistant' : sv ? 'susceptible_confirmed' : 'unconfirmed';
+}
+/** 共用：是否應比照 RMP 抗藥處理（抗藥或結果不一致） */
+export const rmpResistant = (d) => ['resistant', 'discordant'].includes(rmpStatus(d));
+/**
+ * 共用：HIV 感染者之 ART × rifamycin（rifampin／rifabutin）決定與警示（表 9-1、表 9-2、9.3.1）。
+ * 處方建議（regimen.js hivContext）、重新給藥（adverse.js）皆呼叫此函式；LTBI 之各處方判定（含 rifapentine）以同一張表 artRifamycin() 為準。
+ * @param hiv patient.hiv  @param has {RMP?:boolean, RFB?:boolean} 目前所列之 rifamycin  @param opts {subject?:string}
+ * @returns {{rmpAllowed, rfbAllowed, classOnly, items:Array<{ruleId, inputs, outcome, expertConsult, alert}>}}
+ */
+export function hivRifamycinAdvice(hiv, has = {}, opts = {}) {
+  const base = rifamycinForArt(hiv), items = [];
+  if (!hiv || !hiv.positive) return { ...base, items };
+  const art = hiv.art, hasRmp = !!has.RMP, hasRfb = !!has.RFB, subject = opts.subject || '下列處方';
+  if (['rpv', 'dor', 'etr', 'bic', 'efv'].includes(art)) {
+    const rm = artRifamycin(art, 'rmp'), rb = artRifamycin(art, 'rfb');
+    const bad = rm.status === 'no';
+    items.push({ ruleId: 'TB-HIV-ART-AGENT', inputs: { art, rifampin: rm.status, rifabutin: rb.status }, outcome: bad ? (hasRfb ? '不列 rifampin；依表 9-1 改為 rifabutin 為主之處方' : '不能/不建議與 rifampin 併用') : '表 9-1 未列：請與愛滋病專科確認', expertConsult: bad && hasRfb,
+      alert: alert('warning', 'HIV_ART_AGENT', `${ART_LABEL[art]} 與 rifamycin 之交互作用`, `表 9-1——與 rifampin：${rm.note}。與 rifabutin：${rb.note}。${bad ? (hasRfb ? `因此本工具不列 rifampin，改列以 rifabutin 為主之處方（rifabutin 依體重分級劑量，成人 ≥46 kg 為 300 mg 每日 1 次）；ART 之劑量調整（如上）須由愛滋病專科醫師執行並追蹤病毒量。${art === 'etr' ? '若 etravirine 合併 darunavir/ritonavir，不應選用 rifabutin 治療結核病（表 9-1），請改與愛滋病專科檢視 ART。' : ''}` : `${subject}不含 rifamycin；日後如需加入，rifampin 不可與此 ART 併用。`) : '請與愛滋病專科醫師確認併用方式並追蹤病毒量。'}`, cite('第九章', '表 9-1')) });
+  } else if (art === 'dtg' || art === 'ral') {
+    items.push({ ruleId: 'TB-HIV-INSTI-DOUBLE', inputs: { art }, outcome: '併用 RMP：DTG 50 mg BID、RAL 800 mg BID', expertConsult: false,
+      alert: alert('warning', 'HIV_INSTI', '嵌入酶抑制劑與 RMP 併用需加倍劑量', '表 9-2：併用 rifampin 時 DTG 建議劑量由 50 mg QD 改為 50 mg BID、RAL 由 400 mg BID 改為 800 mg BID；若改用 rifabutin 300 mg QD 則 DTG、RAL 皆不需調整劑量。ART 劑量之調整請由愛滋病專科醫師執行並追蹤病毒量。', cite('第九章', '9.3.1、表 9-2')) });
+  }
+  if (base.classOnly && (hasRmp || hasRfb || opts.always)) {
+    const note = { insti: '嵌入酶抑制劑中，DTG、RAL 可併用 rifampin（需加倍劑量）或 rifabutin（不需調整）；bictegravir 與 rifampin、rifabutin 皆不建議併用；EVG/c 不能併用 rifampin、亦不建議併用 rifabutin。', nnrti: '非核苷酸反轉錄酶抑制劑中，rilpivirine、doravirine、etravirine 皆不能／不建議與 rifampin 併用；併用 rifabutin 時 rilpivirine 需調整為 50 mg QD、doravirine 需調整為 100 mg 每日 2 次、etravirine 可維持 rifabutin 300 mg QD。', other: '本工具無法判定此 ART 與 rifampin、rifabutin 之交互作用。', pi_or_cobi: 'DRV/c、EVG/c 與 rifampin、rifabutin 皆不建議併用（表 9-1、表 9-2 註二）；需合併 ritonavir 之蛋白酶抑制劑依 9.3.1 改用 rifabutin 並減為 150 mg 每日 1 次（惟此類 ART 已不推薦，表 9-1 註一）。' }[art];
+    const tail = opts.tail || `${subject}${hasRmp ? '含 rifampin' : '含 rifabutin'}，是否可用取決於實際使用之藥物；請輸入確切之 ART 藥物後重新產生建議，並與愛滋病專科醫師共同決定處方。未指定前本工具不允許將此處方排入行事曆。`;
+    items.push({ ruleId: 'TB-HIV-ART-OTHER', inputs: { art }, outcome: '僅輸入 ART 類別：須指定藥物後才能確定 rifamycin 之選擇', expertConsult: true,
+      alert: alert('danger', 'HIV_ART_UNSPECIFIED', '請指定抗愛滋病毒藥物：各藥物與 rifamycin 之相容性不同', `${note}${tail}`, cite('第九章', '9.3.1、表 9-1、表 9-2')) });
+  }
+  return { ...base, items };
 }
 /**
  * 共用：病人「確有使用」而會與 rifamycin 交互作用之併用藥物（4.2-5、4.2-6、10.2.4）。

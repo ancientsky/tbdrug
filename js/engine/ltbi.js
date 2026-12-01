@@ -227,12 +227,11 @@ function regimenDoses(id, p, trace) {
     const lf = fromCalc(l, { maxMg: 750, choice: true }), mf = fromCalc(m, { maxMg: 400, choice: true });
     for (const x of [lf, mf]) if (x.needsCompounding && p.isChild) { x.individualize = true; x.notes.push('兒童 FQ 劑量需調劑：請由 TMTC 團隊個別化並以血中濃度監測調整（10.2.6）。'); }
     // 6.2.1 3-4：moxifloxacin 不需因腎功能調整 → LFX 因腎功能需個別化時，以 MFX 為主要選項
-    const renalLfx = p.renalImpaired && l.alerts.some((a) => a.code === 'LTBI_FQ_RENAL');
-    if (renalLfx && !mf.individualize) {
-      fire(trace, 'LTBI-FQ-RENAL-MFX', { renal: p.renal }, '以 moxifloxacin 為主要選項（不需因腎功能調整）；LFX 列為需個別化之替代');
-      mf.notes.push('腎功能不全：moxifloxacin 不需因腎功能調整給藥頻率及劑量（6.2.1 3-4），列為主要選項。');
-      // Maj10：每週 3 次之 LFX 為依 6.2.1 3-4 之推論，表 10-5 僅定義每日 180／270 劑次 → 僅供參考，不可排程
-      lf.schedulable = false; lf.referenceOnly = true; lf.notes.push('此劑量原則僅供參考（表 10-5 未定義腎功能不全之給藥方式）：本工具不提供此用法之排程，請由 TMTC 個別化；可排程之選項為 moxifloxacin。');
+    if (l.referenceOnly) { // M3：判定來自 calcDose()（共用之腎功能規則），不分年齡與體重
+      fire(trace, 'LTBI-FQ-RENAL-MFX', { renal: p.renal, child: p.isChild, weightKg: p.weightKg }, '以 moxifloxacin 為唯一可排程之選項（不需因腎功能調整）；LFX 僅供參考');
+      mf.notes.push(p.renalUnknown ? '腎功能不明：moxifloxacin 不需因腎功能調整給藥頻率及劑量（6.2.1 3-4），列為主要選項；請先確認腎功能。' : '腎功能不全：moxifloxacin 不需因腎功能調整給藥頻率及劑量（6.2.1 3-4），列為主要選項。');
+      // Maj10：LFX 之腎功能用法為依 6.2.1 3-4 之推論（兒童則無任何調整依據），表 10-5 僅定義每日 180／270 劑次 → 僅供參考，不可排程
+      lf.schedulable = false; lf.referenceOnly = true; lf.notes.push(`${l.referenceOnlyReason}：本工具不提供此用法之排程，請由 TMTC 個別化；可排程之選項為 moxifloxacin。`);
       out.drugs = [mf]; out.altDrug = lf; out.primaryFq = 'MFX';
       out.alternatives.push(`levofloxacin 於腎功能不全時第十章未提供調整方式，需由 TMTC 個別化（見替代藥物之警示）。`);
       out.alternatives.push('以 FQ 單方為主，可選擇性合併第二種藥物（EMB、prothionamide 或 cycloserine）；應進行 FQ 血中濃度檢驗以調整劑量。');

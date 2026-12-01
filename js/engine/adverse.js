@@ -1,6 +1,6 @@
 // 不良反應判斷與重新給藥流程（第五章 5.2、表 5-1、5-2、圖 5-1；第十章 10.2.6、圖 10-2）
 import { calcDose } from './dosing.js';
-import { normalizePatient, failure, fire, alert, cite, isNum, isIsoDate, addDays, rifamycinForArt } from './util.js';
+import { normalizePatient, failure, fire, alert, cite, isNum, isIsoDate, addDays, rifamycinForArt, hivRifamycinAdvice } from './util.js';
 export { intoleranceRegimen, TABLE_5_3 } from './regimen.js';
 
 const C5 = (r) => cite('第五章', r);
@@ -310,7 +310,12 @@ export function rechallengeSchedule(input) {
   const regimenHasRfb = !!inRegimen && inRegimen.includes('RFB') && !inRegimen.includes('RMP');
   let rif = regimenHasRfb || !artRif.rmpAllowed ? 'RFB' : 'RMP';
   let expertConsult = false;
-  if (rif === 'RFB' && !artRif.rfbAllowed) {
+  if (artRif.classOnly) {
+    // M5：僅輸入 ART 類別 → 與處方建議相同，未指定藥物前不列 rifamycin 之步驟（危險警示由共用函式產生）
+    rif = null; expertConsult = true;
+    skipped.push({ drug: 'RMP', reason: '僅輸入抗愛滋病毒藥物之類別：各藥物與 rifampin、rifabutin 之相容性不同，指定藥物前不列 rifamycin 之重新給藥步驟' });
+    for (const it of hivRifamycinAdvice(p.hiv, {}, { always: true, tail: '本重新給藥流程因此不列 rifampin／rifabutin 之步驟；請輸入確切之 ART 藥物後重新產生流程，並與愛滋病專科醫師共同決定。' }).items) { fire(trace, it.ruleId, it.inputs, it.outcome); alerts.push(it.alert); }
+  } else if (rif === 'RFB' && !artRif.rfbAllowed) {
     rif = null; expertConsult = true;
     skipped.push({ drug: 'RMP', reason: '併用之抗愛滋病毒藥物與 rifampin、rifabutin 皆不建議併用（表 9-1）' });
     alerts.push(alert('danger', 'RECH_ART_NO_RIFAMYCIN', '併用之 ART 與 rifampin、rifabutin 皆不建議併用：本流程不列 rifamycin', '請先與愛滋病專科醫師檢視並調整 ART（9.3.1、表 9-1、表 9-2 註二），再決定 rifamycin 之重新給藥。', cite('第九章', '9.3.1、表 9-1'), 'TW'));
@@ -319,6 +324,7 @@ export function rechallengeSchedule(input) {
     if (full.RFB.alerts) for (const q of full.RFB.alerts) if (!alerts.some((x) => x.code === q.code && x.title === q.title)) alerts.push(q);
     alerts.push(alert('warning', 'RECH_RFB', '以 rifabutin 重新給藥：表 5-1／5-2 僅列 rifampin 之步驟', `${!artRif.rmpAllowed ? '併用之抗愛滋病毒藥物不可使用 rifampin（表 9-1、9.3.1），' : ''}病人之 rifamycin 為 rifabutin。表 5-1、5-2 未列 rifabutin 之漸進劑量；本工具比照 rifampin 之步驟，以足量之 1/4、1/2 再至足量（${full.RFB.doseMg} mg）排列——此為本工具之調整，請與結核病專家討論後使用，並監測白血球。`, C5('表 5-1、5-2'), 'TOOL'));
   }
+  if (rif && !artRif.classOnly) for (const it of hivRifamycinAdvice(p.hiv, { RMP: rif === 'RMP', RFB: rif === 'RFB' }, { subject: '本重新給藥流程' }).items) { fire(trace, it.ruleId, it.inputs, it.outcome); alerts.push(it.alert); }
   const usable = (drug) => { if (inRegimen && !inRegimen.includes(drug) && !(drug === 'RFB' && inRegimen.includes('RMP'))) { if (!skipped.some((q) => q.drug === drug)) skipped.push({ drug, reason: '不在病人之處方內' }); return false; } if (drug === 'EMB' && p.ageYears < 4) { if (!skipped.some((q) => q.drug === drug)) skipped.push({ drug, reason: '未滿 4 歲不建議使用 EMB（表 8-1 註）' }); return false; } if (full[drug].contraindicated || full[drug].doseMg == null) { if (!skipped.some((q) => q.drug === drug)) skipped.push({ drug, reason: '對此病人為禁忌或無可用劑量' }); return false; } return true; };
   const includePza = i.includePza !== false;
   const steps = [];

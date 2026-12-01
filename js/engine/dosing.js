@@ -313,6 +313,8 @@ function levofloxacin(r, p, ctx) {
     r.notes.push(note);
     r.alerts.push(alert('info', 'LFX_DOSE_NOTE', 'levofloxacin 劑量：指引兩處敘述不完全一致', note, C6('6.2.1 3-1、表 6-3')));
   }
+  // M3（I4′）：LTBI 之 LFX 於任何腎功能不全（CCr <30、透析）或腎功能不明——不分年齡、體重——僅供參考、不可排程；可排程之 FQ 僅 moxifloxacin
+  if ((p.renalImpaired || p.renalUnknown) && ctx.indication === 'ltbi') { r.schedulable = false; r.referenceOnly = true; r.referenceOnlyReason = p.renalUnknown ? '腎功能不明：確認腎功能前 levofloxacin 不可排程（腎功能不全時第十章未提供調整方式）' : '腎功能不全：表 10-5 未定義 levofloxacin 之給藥方式，僅供參考、不可排程'; }
   if (p.renalImpaired && ctx.indication === 'ltbi') {
     r.individualize = true;
     if (!p.isChild) { // 第十章無腎功能規則：依第六章 6.2.1 3-4 之通則（每週 3 次、每次 750–1000 mg），並標示表 10-5 之每日劑次無法照表套用

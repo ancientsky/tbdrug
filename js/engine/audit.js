@@ -5,7 +5,7 @@ import { fdcDose } from './fdc.js';
 import { recommendTbRegimen, normalizeDisease, MIN_CORE_DRUGS, fqPrecondition } from './regimen.js';
 import { recommendLtbi, LTBI_REGIMENS } from './ltbi.js';
 import { RULES } from './rules.js';
-import { normalizePatient, failure, fire, cite, isNum, round1, echo, artRifamycin, ART_LABEL, comedications } from './util.js';
+import { normalizePatient, failure, fire, cite, isNum, round1, echo, artRifamycin, ART_LABEL, comedications, rmpResistant } from './util.js';
 
 const VERDICT_LABEL = { pass: '符合指引', caution: '需注意', fail: '不符合指引' };
 const FREQ_OK = ['daily', 'tiw', 'biw', 'biw_tiw', 'weekly', 'bid', 'bid_tid', 'bid_qid'];
@@ -313,8 +313,8 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
       fire(T, 'AUD-UNUSABLE-DRUG', { drug: x, reason: 'intolerant', intolerant: d.intolerant }, '開立病人無法使用之藥物');
       F.push(finding('danger', 'INTOLERANT_DRUG_PRESCRIBED', `開立了病人已註記無法使用的藥物：${DRUGS[x].name}（${x}）`, '此藥已註記為因不良反應無法使用；再次使用可能重現嚴重不良反應。如為計畫性重新給藥（rechallenge/減敏），請確認並更新紀錄。', `不含 ${x}`, x, cite('第五章', '5.2.1-2、5.3.2'), 'TW', { drug: x }));
     }
-    const res = { INH: d.dst.inh, RMP: d.dst.rmp === 'R' || d.rmpMolecular === 'resistant' ? 'R' : d.dst.rmp, EMB: d.dst.emb, PZA: d.dst.pza, LFX: d.dst.fq, MFX: d.dst.fq, LZD: d.dst.lzd }[x];
-    const inhHr = x === 'INH' && d.dst.inh === 'R' && !(d.dst.rmp === 'R' || d.rmpMolecular === 'resistant');
+    const res = { INH: d.dst.inh, RMP: rmpResistant(d) ? 'R' : d.dst.rmp, EMB: d.dst.emb, PZA: d.dst.pza, LFX: d.dst.fq, MFX: d.dst.fq, LZD: d.dst.lzd }[x];
+    const inhHr = x === 'INH' && d.dst.inh === 'R' && !rmpResistant(d);
     const inhCore = rec.phases.some((ph) => ph.drugs.some((q) => q.drug === 'INH' && q.role === 'core')); // 13.3.1：兒童 Hr-TB 之處方本即含 INH
     if (inhHr && !inhCore) { // 12.3.1：INH 抗藥（RMP 未抗藥）是否續用 INH 無定論——任何路徑皆為需注意（不是無條件符合，也不是不符合）
       fire(T, 'AUD-HR-INH', { category: rec.category, prescribedMg: drugsRx.INH.mg }, 'INH 抗藥仍開立 INH：需注意');
@@ -331,8 +331,6 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
 
   // ---- I3′：以下規則僅取決於「病人與處方之事實」，與處方建議走哪一條路徑無關 ----
   // (a) INH 抗藥而 RMP 敏感性未確認：任何情境下加入 FQ 皆不符合（12.3.1）
-  const rmpR = d.dst.rmp === 'R' || d.rmpMolecular === 'resistant';
-  const rmpConfirmedS = !rmpR && (d.dst.rmp === 'S' || d.rmpMolecular === 'sensitive');
   // C1：與處方建議共用同一判定函式 fqPrecondition()
   const fqPre = fqPrecondition(p, d);
   const fqPreconditionUnmet = fqPre.required && !fqPre.satisfied;
@@ -389,7 +387,8 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
       const laterPhase = r.phaseId === 'continuation' || (month != null && month > 2);
       const pedsCns = p.isChild && d.site === 'cns' && !laterPhase;
       const need = pedsCns && !rec.noChoiceAvailable ? 4 : laterPhase ? MIN_CORE_DRUGS.laterPhase : MIN_CORE_DRUGS.firstPhase;
-      const eff = antiTb.filter((x) => x !== 'RPT' && !flagged.has(x));
+      // M1：前提未滿足之 fluoroquinolone、INH 抗藥時之 INH 不計為有效藥物（與處方建議之 prescribableCoreCount() 同一門檻 MIN_CORE_DRUGS）
+      const eff = antiTb.filter((x) => x !== 'RPT' && !flagged.has(x) && !(fqPreconditionUnmet && ['LFX', 'MFX'].includes(x)) && !(x === 'INH' && d.dst.inh === 'R'));
       const effCount = eff.filter((x) => !(x === 'MFX' && eff.includes('LFX')) && !(x === 'RFB' && eff.includes('RMP'))).length;
       fire(T, 'AUD-REFERRAL-MIN-DRUGS', { drugs: antiTb, effective: eff, count: effCount, required: need, laterPhase, pedsCns }, effCount < need ? `有效藥物不足 ${need} 種` : '基本數量檢核通過（不代表處方適當）');
       if (effCount < need) F.push(finding('danger', 'INSUFFICIENT_REGIMEN', `處方之有效藥物僅 ${effCount} 種（此情境至少需 ${need} 種）`, `此情境指引處方無法直接套用，須由結核病專家${p.isChild ? '（兒童感染科）' : ''}或 TMTC 設計處方；所開處方扣除病人無法使用／抗藥之藥物後僅 ${effCount} 種有效藥物，低於${pedsCns && !rec.noChoiceAvailable ? '表 8-1 兒童結核性腦膜炎加強期之 4 種' : `本工具之最低藥物數（${laterPhase ? '後續階段 2 種' : '第一階段 3 種'}）`}，會增加治療失敗及抗藥性風險。`, `至少 ${need} 種有效藥物（由專家/TMTC 設計）`, eff.join('+') || '無', pedsCns ? cite('第八章', '表 8-1') : cite('第四章', '4.1；第五章 表 5-3')));
