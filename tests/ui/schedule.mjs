@@ -298,9 +298,9 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
   {
     const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'relapse', site: 'cns' });
     ok(reg.phases.some((p) => p.pending), 'engine: relapse + CNS should yield a pending phase');
-    await handoff(reg);
+    await handoff(reg, { selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement } });
     const start = await page.inputValue('input[name="start"]');
-    const sp = E.buildSchedule({ startDate: start, regimen: reg, durationChoice: { full: 6 } });
+    const sp = E.buildSchedule({ startDate: start, regimen: reg, durationChoice: { full: 6 }, selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement } });
     ok(sp.ok && sp.endUndefined && sp.partial, 'engine: relapse + CNS schedule should be partial/endUndefined');
     await waitHero(page, sp.endDate, 'pending phase: last dose of the defined part');
     ok((await page.textContent('.sc-hero')).includes('非完治日'), 'pending phase: hero must not call it the completion date');
@@ -314,8 +314,9 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     const evs = E.parseIcs(await downloadIcs(page));
     const fu = E.buildFollowUps({ schedule: sp, startDate: sp.phases[0].startDate, endDate: sp.endDate, embEndDate: sp.endDate, postTreatmentYears: 3 });
     ok(fu.endUndefined && !fu.events.some((e) => e.type === 'post'), 'engine: no post-treatment follow-ups when endUndefined');
-    eq(evs.filter((e) => e.summary === '回診/檢查提醒').map((e) => e.date).sort(), fu.events.filter((e) => !(e.type === 'visit' && e.date === sp.endDate)).map((e) => e.date).sort(), 'pending phase: follow-ups exported = engine (minus the duplicated end visit)');
-    ok(evs.filter((e) => e.date === sp.endDate && /回診/.test(e.summary || '') && !/檢查/.test(e.summary)).length === 1, 'pending phase: exactly one “decide next regimen” visit on the last day');
+    eq(evs.filter((e) => e.summary === '回診/檢查提醒').map((e) => e.date).sort(), fu.events.map((e) => e.date).sort(), 'pending phase: follow-ups exported = engine');
+    ok(evs.filter((e) => e.date === sp.endDate && /回診/.test(e.summary || '')).length === fu.events.filter((e) => e.date === sp.endDate).length, 'pending phase: no duplicated end-of-course visit');
+    ok((await page.textContent('.sc-acked')).includes('於結核病處方確認'), 'pending phase: acknowledged alerts (from treatment) not listed');
     eq([...new Set(evs.filter((e) => e.summary === '服藥提醒').flatMap((e) => E.expandEventDates(e)))].sort(), allDoses(sp), 'pending phase: exported doses = defined part only');
     await axe(page, 'pending phase');
   }
@@ -350,10 +351,10 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
   {
     const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'new', dst: { inh: 'R' } });
     ok(reg.scheduling.gatedDrugs.some((d) => d.drug === 'LFX'), 'engine: Hr-TB LFX should be gated');
-    await handoff(reg);
+    await handoff(reg, { selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement } }); // acknowledging the alert does NOT select the optional LFX
     await page.waitForSelector('.sc-hero-date');
     await setStart(page, '2026-12-01');
-    const sh = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
+    const sh = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
     await waitHero(page, sh.endDate, 'Hr-TB');
     ok(!sh.phases.some((p) => p.drugSchedules.some((d) => d.drug === 'LFX')), 'engine: LFX must not be scheduled without selection');
     ok((await page.textContent('.sc-excluded')).includes('levofloxacin'), 'Hr-TB: excluded LFX not explained');
@@ -374,6 +375,103 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     ok(true, 'Hr-TB: selection passed through to the engine');
   }
 
+  // 9h. retreatment: RETREAT_MOLECULAR must be acknowledged here, per alert, before scheduling
+  {
+    const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'relapse' });
+    const codes = reg.scheduling.requiresAcknowledgement;
+    ok(codes.includes('RETREAT_MOLECULAR'), 'engine: retreatment requires acknowledging RETREAT_MOLECULAR');
+    await handoff(reg);
+    await page.waitForSelector('.sc-blocked');
+    ok(E.buildSchedule({ startDate: '2026-12-01', regimen: reg }).errors[0].code === 'DANGER_ALERT_UNACKNOWLEDGED', 'engine: unacknowledged retreatment blocked');
+    const boxes = await page.$$eval('.sc-acks input[type="checkbox"]', (els) => els.map((e) => [e.value, e.checked]));
+    eq(boxes.map(([v]) => v), codes, 'retreatment: one checkbox per alert code');
+    ok(boxes.every(([, c]) => !c), 'retreatment: checkboxes must not be pre-ticked');
+    for (const c of codes) ok(await page.locator(`.sc-acks [data-code="${c}"]`).count() >= 1, `retreatment: alert ${c} not shown in full`);
+    ok(await page.locator('.sc-acks .rule-link').count() >= codes.length, 'retreatment: alerts not linked to their rules');
+    const go = page.locator('.sc-blocked button:has-text("確認以上警示並排程")');
+    ok(await go.isDisabled(), 'retreatment: schedule button must be disabled before acknowledging');
+    ok(await page.locator('.sc-calcard').isHidden(), 'retreatment: no calendar before acknowledging');
+    await axe(page, 'retreatment acknowledgement');
+    for (const c of codes) await page.check(`.sc-acks input[value="${c}"]`);
+    ok(!(await go.isDisabled()), 'retreatment: button should enable once every alert is ticked');
+    await go.click();
+    await page.waitForSelector('.sc-hero-date');
+    const start = await page.inputValue('input[name="start"]');
+    const sr = E.buildSchedule({ startDate: start, regimen: reg, selection: { acknowledgedAlerts: codes }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
+    await waitHero(page, sr.endDate, 'retreatment after acknowledgement');
+    ok((await page.textContent('.sc-acked')).includes('於本頁確認'), 'retreatment: acknowledged alerts not listed on the summary');
+    ok((await page.textContent('.sc-export-acks')).includes(reg.alerts.find((a) => a.code === 'RETREAT_MOLECULAR').title), 'retreatment: export summary must state the acknowledged alert');
+    // a fresh render (e.g. a new hand-off) does not keep the acknowledgement
+    await page.reload(); await page.waitForSelector('.sc-blocked');
+    ok(await page.locator('.sc-acks input[type="checkbox"]:checked').count() === 0, 'retreatment: acknowledgement must not persist');
+  }
+
+  // 9i. HIV on rilpivirine: not schedulable until HIV_ART_AGENT is acknowledged
+  {
+    const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60, hiv: { positive: true, art: 'rpv' } }, { history: 'new' });
+    const r0 = E.buildSchedule({ startDate: '2026-12-01', regimen: reg });
+    await handoff(reg);
+    await page.waitForSelector('.sc-blocked');
+    if (r0.blocked && r0.errors[0].code === 'DANGER_ALERT_UNACKNOWLEDGED') {
+      ok(r0.errors[0].alertCodes.includes('HIV_ART_AGENT'), 'engine: RPV requires acknowledging HIV_ART_AGENT');
+      ok(await page.locator('.sc-acks input[value="HIV_ART_AGENT"]').count() === 1, 'RPV: HIV_ART_AGENT acknowledgement missing');
+    } else ok(r0.blocked, 'engine: RPV should not be schedulable');
+    ok(await page.locator('.sc-calcard').isHidden() && await page.locator('.sc-export').isHidden(), 'RPV: nothing scheduled/exported');
+  }
+
+  // 9j. child < 5 y with LFX: twice-daily dosing visible in UI and .ics, same daily total as the recommendation
+  {
+    const reg = E.recommendTbRegimen({ ageYears: 3, weightKg: 14 }, { history: 'new', site: 'cns' });
+    const ch = reg.phases.flatMap((p) => p.choices || []).find((c) => c.mandatory);
+    const opt = ch.options.find((o) => o.drug === 'LFX');
+    ok(opt.frequency === 'bid', 'engine: LFX for a child < 5 y should be twice daily');
+    await handoff(reg);
+    await page.waitForSelector('.sc-blocked');
+    await page.click(`.sc-blocked input[name="choice-${ch.id}"][value="LFX"]`);
+    await page.waitForSelector('.sc-hero-date');
+    await setStart(page, '2026-12-01');
+    const sl = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { choices: { [ch.id]: 'LFX' } }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
+    await waitHero(page, sl.endDate, 'child LFX');
+    const ds = sl.phases[0].drugSchedules.find((d) => d.drug === 'LFX');
+    ok(ds.timesPerDay === 2 && ds.dailyTotalMg === opt.doseMg * 2, `engine: LFX daily total ${ds.dailyTotalMg} ≠ 2 × ${opt.doseMg}`);
+    await page.click('.sc-calnav-jump button:has-text("療程開始")');
+    ok(await page.locator('.sc-grid td[data-date="2026-12-01"] .m-multi').count() === 1, 'child LFX: calendar cell lacks the twice-daily marker');
+    await page.click('.sc-grid td[data-date="2026-12-01"]');
+    const det = await page.textContent('.sc-detail');
+    ok(det.includes(ds.doseText) && det.includes('一日 2 次'), `child LFX: detail lacks “${ds.doseText}”`);
+    await page.click('.sc-cal [role="tab"]:has-text("清單")');
+    ok((await page.textContent('.sc-listhost')).includes(ds.doseText), 'child LFX: list view lacks the dose text');
+    await page.click('.sc-cal [role="tab"]:has-text("月曆")');
+    await page.click('label.toggle:has-text("隱私模式")');
+    await page.waitForFunction((t) => document.querySelector('.sc-preview')?.textContent.includes(t), ds.doseText);
+    const evs = E.parseIcs(await downloadIcs(page));
+    ok(evs.some((e) => (e.description || '').includes(ds.doseText) && (e.description || '').includes(`每日共 ${opt.doseMg * 2} mg`)), 'child LFX: .ics lacks the twice-daily dose text / daily total');
+    await page.click('label.toggle:has-text("隱私模式")');
+    await axe(page, 'child LFX');
+  }
+
+  // 9k. haemodialysis: dialysis weekdays → engine adds 透析後服藥 reminders
+  {
+    const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60, renal: 'hemodialysis' }, { history: 'new' });
+    ok(reg.scheduling.hemodialysis, 'engine: hemodialysis flagged in scheduling');
+    await handoff(reg, { selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement } });
+    await page.waitForSelector('input[name="hd-days-1"]');
+    ok(await page.locator('input[name="hd"]').isChecked(), 'dialysis: toggle should default on for a dialysis regimen');
+    await setStart(page, '2026-12-01');
+    for (const d of [2, 4, 6]) await page.check(`input[name="hd-days-${d}"]`);
+    await page.waitForFunction(() => document.querySelector('.sc-grid td[data-date="2026-12-03"] .m-hd'));
+    ok(await page.locator('.sc-grid td[data-date="2026-12-02"] .m-hd').count() === 0, 'dialysis: marker on a non-dialysis day');
+    await page.click('.sc-grid td[data-date="2026-12-03"]');
+    ok((await page.textContent('.sc-detail')).includes('透析後'), 'dialysis: detail lacks the after-dialysis note');
+    ok(await page.locator('.sc-result [data-code="DIALYSIS_TIMING"]').count() === 1, 'dialysis: DIALYSIS_TIMING alert missing');
+    await page.click('label.toggle:has-text("隱私模式")');
+    await page.waitForFunction(() => document.querySelector('.sc-preview')?.textContent.includes('透析日'));
+    const evs = E.parseIcs(await downloadIcs(page));
+    const hd = evs.filter((e) => /透析日/.test(e.summary || ''));
+    ok(hd.length > 0 && hd.every((e) => e.rrule?.BYDAY === 'TU,TH,SA'), `dialysis: .ics dialysis reminders wrong (${hd.map((e) => e.rrule?.BYDAY)})`);
+    await page.click('label.toggle:has-text("隱私模式")');
+  }
+
   // 9g. referral regimen (RMP resistant) → nothing schedulable
   {
     const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'new', dst: { rmp: 'R' } });
@@ -389,10 +487,10 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
   {
     const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'new', intolerant: ['R', 'B', 'Z'] });
     await fresh(page);
-    await page.evaluate((r) => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'treatment', regimen: r, regimenCode: r.regimenCode }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); }, reg);
+    await page.evaluate((r) => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'treatment', regimen: r, regimenCode: r.regimenCode, selection: { acknowledgedAlerts: r.scheduling.requiresAcknowledgement } }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); }, reg);
     await page.reload(); await page.waitForSelector('.sc-hero-date');
     await setStart(page, '2026-12-01');
-    const sk = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
+    const sk = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
     await waitHero(page, sk.endDate, 'limited injectable: completion date');
     const km = sk.phases[0].drugSchedules.find((d) => d.drug === 'KM');
     ok(km && km.dates.length === 120, 'engine: KM limited to 120 treatment days');

@@ -41,7 +41,7 @@ test('C1 Hr-TB 另有一線藥不可使用：依表 5-3 多藥列，不輸出 6 
 });
 
 test('I1／C3／m2 不含 rifamycin 之處方僅限表 5-3 原列；必要擇一無選項即轉介', () => {
-  const kid = { ageYears: 10, weightKg: 30, hiv: { positive: true, art: 'drv_cobi' } };
+  const kid = { ageYears: 10, weightKg: 30, hiv: { positive: true, art: 'pi_ritonavir' } };
   const r = rec(kid, { intolerant: ['B'] });
   assert.equal(r.referral, true); assert.equal(r.phases.length, 0); assert.ok(hasA(r, 'REGIMEN_NOT_APPLICABLE')); assert.ok(!JSON.stringify(r.phases).includes('doseMg'));
   const s = E.buildSchedule({ startDate: '2026-01-05', phases: E.phasesFromRegimen(r, 'min') });
@@ -213,7 +213,7 @@ test('m1／m4／m5／m6／m8／m3／m10 次要項目', () => {
     for (const ph of r.phases) for (const o of ph.fdcOptions) for (const c of o.complements || []) { const line = ph.drugs.find((x) => x.drug === c.drug); assert.equal(c.doseMg, line.doseMg); assert.equal(c.frequency, line.frequency); }
   }
   // m9：Hr-TB 標題／摘要反映實際處方
-  const hb = rec({ ...P, hiv: { positive: true, art: 'drv_cobi' } }, { dst: { inh: 'R', rmp: 'S' } });
+  const hb = rec({ ...P, hiv: { positive: true, art: 'pi_ritonavir' } }, { dst: { inh: 'R', rmp: 'S' } });
   assert.ok(hb.title.includes('rifabutin') && hb.title.includes(hb.regimenCode)); assert.ok(hb.summary.includes('9 個月') && !hb.summary.startsWith('建議 6 個月'));
   assert.ok(rec(P, { dst: { inh: 'R', rmp: 'S' } }).summary.startsWith('建議 6 個月'));
   // m10

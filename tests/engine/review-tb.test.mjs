@@ -128,7 +128,7 @@ test('#8 兒童 rifabutin 併用 PI：依體重劑量減半，不為固定 150 m
 });
 
 test('#9 boosted PI/cobicistat：不視為標準處方；審核為需注意', () => {
-  for (const art of ['pi_or_cobi', 'pi_ritonavir', 'drv_cobi', 'evg_cobi']) {
+  for (const art of ['pi_or_cobi', 'pi_ritonavir']) { // DRV/c、EVG/c 自第四輪起不輸出處方（表 9-1：rifabutin 亦不建議）
     const p = { ...std, hiv: { positive: true, art } };
     const r = rec(p, {});
     assert.equal(r.expertConsult, true);

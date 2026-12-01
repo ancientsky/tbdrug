@@ -66,6 +66,9 @@ const SCENARIOS = [
   { id: 'hr-rmp-unknown', name: 'Hr-TB、RMP 未確認（LFX 受限）', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' } }, expect: { gated: { drug: 'LFX', code: 'HR_RMP_UNKNOWN', phase: 'full' } } },
   { id: 'hr-intol-r', name: 'Hr-TB＋RMP 不耐 → 9BEZ', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R', rmp: 'S' }, intolerant: ['R'] }, expect: { code: '9BEZ' } },
   { id: 'child-hiv-drv-b', name: '兒童 HIV（DRV/c）＋rifabutin 不耐 → 轉介', patient: { ageYears: 8, weightKg: 25, hiv: { positive: true, art: 'drv_cobi' } }, disease: { intolerant: ['B'] }, expect: { referral: true } },
+  { id: 'hiv-rpv', name: '成人 HIV 使用 rilpivirine', patient: { ageYears: 38, weightKg: 64, sex: 'M', hiv: { positive: true, art: 'rpv', cd4: 300 } }, disease: {} },
+  { id: 'child-3y-cns', name: '3 歲腦膜炎（選 LFX：每日 2 次）', patient: { ageYears: 3, weightKg: 14 }, disease: { site: 'cns' }, expect: { twice: 'LFX', mustChoose: 'fourth_drug' } },
+  { id: 'relapse', name: '復發肺結核（須確認危險警示才可排程）', patient: { ageYears: 40, weightKg: 60 }, disease: { history: 'relapse' }, expect: { ackRequired: true } },
   { id: 'retreat-cavity', name: '復發、開洞（SM 選用）', patient: { ageYears: 45, weightKg: 70 }, disease: { history: 'relapse', cavitaryOrExtensive: true } },
 ];
 
@@ -217,16 +220,26 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
         ok(await btn.count() === 1 && (await btn.isDisabled()) === !engineOk, `${L}: schedule button state ≠ engine (${engineOk})`);
         if (!engineOk) ok((await page.locator('.tx-sched-blocked').textContent()).length > 0, `${L}: not-schedulable reasons not shown`);
         const acks = rec.scheduling?.requiresAcknowledgement || [];
+        for (const c of acks) ok(!(await page.locator(`input[name="tx-ack-${c}"]`).isChecked()), `${L}: acknowledgement ${c} pre-ticked`);
         if (acks.length && !s.expect?.gated) {
           for (const c of acks) await page.locator(`label.toggle:has(input[name="tx-ack-${c}"])`).click();
           const okAck = E.phasesFromRegimen(rec, 'min', { optional: {}, choices: {}, acknowledgedAlerts: acks }).ok !== false;
           ok((await btn.isDisabled()) === !okAck, `${L}: after acknowledging ${acks} button state ≠ engine (${okAck})`);
         }
       }
+      if (s.expect?.twice) {
+        const d = rec.phases.flatMap((ph) => ph.choices.flatMap((c) => c.options)).find((o) => o.drug === s.expect.twice);
+        const want = `每次 ${d.doseMg} mg，每日 2 次（每日共 ${d.dailyTotalMg ?? d.doseMg * 2} mg）`;
+        ok((await page.locator(`.tx-choice li.tx-drug[data-drug="${s.expect.twice}"] .tx-dosing`).textContent().catch(() => '')).includes(want), `${L}: twice-daily wording “${want}” missing`);
+      }
+      if (s.expect?.ackRequired) ok((rec.scheduling?.requiresAcknowledgement || []).length > 0 && await page.locator('.tx-actions button', { hasText: '排入療程行事曆' }).isDisabled(), `${L}: scheduling not blocked pending acknowledgement`);
+      if (rec.ok && rec.alerts.some((a) => a.level === 'danger')) ok(await page.locator('.tx-print-danger li').count() === rec.alerts.filter((a) => a.level === 'danger').length, `${L}: print summary does not list danger alerts first`);
+      for (const a of rec.alerts.filter((x) => x.ruleId)) ok(await page.locator(`.tx-out li[data-alert="${a.code}"] a.rule-link[href="#/rules?id=${encodeURIComponent(a.ruleId)}"]`).count() >= 1, `${L}: alert ${a.code} lacks rule link`);
       if (s.expect?.mustChoose) {
         const btn = page.locator('.tx-actions button', { hasText: '排入療程行事曆' });
         ok(await btn.isDisabled(), `${L}: schedule enabled before mandatory choice`);
-        await page.locator(`label.choice:has(input[name="tx-choice-${s.expect.mustChoose}"])`).first().click();
+        await page.locator(s.expect.twice ? `label.choice:has(input[name="tx-choice-${s.expect.mustChoose}"][value="${s.expect.twice}"])` : `label.choice:has(input[name="tx-choice-${s.expect.mustChoose}"])`).first().click();
+        if (s.expect.twice) ok((await page.locator('.tx-sched-status').textContent()).includes(s.expect.twice), `${L}: chosen ${s.expect.twice} not in schedulable set`);
         ok(await page.waitForFunction(() => !document.querySelector('.tx-actions button[disabled]'), null, { timeout: 2000 }).then(() => true, () => false), `${L}: schedule not enabled after choosing`);
       }
       if (s.expect?.gated) {

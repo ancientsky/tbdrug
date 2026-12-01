@@ -2,11 +2,12 @@
 // 是否可排程完全由引擎 phasesFromRegimen(regimen, 'min', selection) 判定；本檔只收集選擇並呈現引擎的理由。
 import { h, icon, Badge, radioGroup, checkboxGroup, toggle } from '../../ui/index.js';
 import * as ENG from '../../engine/index.js';
+import { doseWording } from './result.js';
 
 const name = (rec, drug) => {
   for (const ph of rec.phases) {
     const d = ph.drugs.find((x) => x.drug === drug) || ph.choices.flatMap((c) => c.options).find((x) => x.drug === drug);
-    if (d) return `${d.drug} ${d.name}${d.doseMg != null ? `（${d.doseMg} mg ${d.frequencyLabel || ''}）` : ''}`;
+    if (d) return `${d.drug} ${d.name}${d.doseMg != null ? `（${doseWording(d)}）` : ''}`;
   }
   return drug;
 };
@@ -52,7 +53,7 @@ export function selectionPanel(rec, sel, onChange) {
   gatedCodes.forEach((code) => {
     const drugs = [...new Set([...(s.gatedDrugs || []).filter((g) => g.gatedBy === code).map((g) => g.drug),
       ...(s.requiresChoice || []).flatMap((c) => c.options.filter((o) => o.gatedBy === code).map((o) => o.drug))])];
-    const t = toggle({ label: `我已確認並處理「${alertTitle(rec, code)}」（${code}）`, name: `tx-ack-${code}`, value: sel.acknowledgedAlerts.includes(code),
+    const t = toggle({ label: `我已閱讀並確認：${alertTitle(rec, code)}（${code}）`, name: `tx-ack-${code}`, value: sel.acknowledgedAlerts.includes(code),
       hint: `未確認前 ${drugs.join('、')} 暫不可使用；確認後才可選用並排入行事曆。` });
     t.on((v) => { sel.acknowledgedAlerts = v ? [...new Set([...sel.acknowledgedAlerts, code])] : sel.acknowledgedAlerts.filter((x) => x !== code); onChange(true); });
     parts.push(h('div.tx-gate', { dataset: { gate: code } }, h('p.tx-gate-k', icon('lock'), `暫不可使用：${drugs.join('、')}`, ' ', Badge(code, 'danger', 'danger')), t));
@@ -62,7 +63,7 @@ export function selectionPanel(rec, sel, onChange) {
   if (ackCodes.length) {
     parts.push(h('p.tx-gate-k', icon('danger'), `排程前須逐項確認 ${ackCodes.length} 項危險警示（內容見下方「提醒與警示」）`));
     ackCodes.forEach((code) => {
-      const t = toggle({ label: `我已確認並處理「${alertTitle(rec, code)}」（${code}）`, name: `tx-ack-${code}`, value: sel.acknowledgedAlerts.includes(code) });
+      const t = toggle({ label: `我已閱讀並確認：${alertTitle(rec, code)}（${code}）`, name: `tx-ack-${code}`, value: sel.acknowledgedAlerts.includes(code) });
       t.on((v) => { sel.acknowledgedAlerts = v ? [...new Set([...sel.acknowledgedAlerts, code])] : sel.acknowledgedAlerts.filter((x) => x !== code); onChange(false); });
       parts.push(h('div.tx-gate', { dataset: { gate: code } }, t));
     });

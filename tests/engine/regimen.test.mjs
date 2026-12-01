@@ -112,7 +112,7 @@ test('肺外結核療程', () => {
 test('HIV：9 個月、神經系統 12 個月以上、PI 改 rifabutin、INSTI 加倍、ART 時機', () => {
   const h = rec(adult(62, { hiv: { positive: true, art: 'none', cd4: 30 } }));
   assert.deepEqual(h.totalMonths, { min: 9, max: 9 }); assert.ok(h.alerts.find((a) => a.code === 'HIV_ART_TIMING').detail.includes('2 週內'));
-  const hc = rec(adult(62, { hiv: { positive: true, art: 'insti', cd4: 300 } }), { site: 'cns' });
+  const hc = rec(adult(62, { hiv: { positive: true, art: 'dtg', cd4: 300 } }), { site: 'cns' });
   assert.deepEqual(hc.totalMonths, { min: 12, max: 18 }); assert.ok(hasAlert(hc, 'HIV_INSTI'));
   const pi = rec(adult(62, { hiv: { positive: true, art: 'pi_or_cobi' } }));
   assert.ok(!pi.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RMP')));
@@ -121,11 +121,11 @@ test('HIV：9 個月、神經系統 12 個月以上、PI 改 rifabutin、INSTI �
   assert.ok(pi.adjuncts.some((a) => a.id === 'pyridoxine'));
   const piKid = rec(child(8, 25, { hiv: { positive: true, art: 'pi_or_cobi' } }));
   assert.ok(hasAlert(piKid, 'HIV_PI')); assert.ok(!piKid.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RMP'))); assert.equal(piKid.phases[0].drugs.find((x) => x.drug === 'RFB').individualize, true);
-  assert.ok(hasAlert(rec(adult(62, { hiv: { positive: true, art: 'nnrti' } })), 'HIV_ART_OTHER'));
+  assert.ok(hasAlert(rec(adult(62, { hiv: { positive: true, art: 'nnrti' } })), 'HIV_ART_UNSPECIFIED'));
 });
 
 test('懷孕＋HIV＋CCr<30 複合情境', () => {
-  const r = rec({ ageYears: 32, weightKg: 52, sex: 'F', pregnant: true, renal: 'ccr_lt30', hiv: { positive: true, art: 'insti', cd4: 180 } });
+  const r = rec({ ageYears: 32, weightKg: 52, sex: 'F', pregnant: true, renal: 'ccr_lt30', hiv: { positive: true, art: 'dtg', cd4: 180 } });
   assert.deepEqual(r.totalMonths, { min: 9, max: 9 });
   const f = Object.fromEntries(r.phases[0].drugs.map((x) => [x.drug, x.frequency]));
   assert.deepEqual(f, { INH: 'daily', RMP: 'daily', PZA: 'tiw', EMB: 'tiw' });

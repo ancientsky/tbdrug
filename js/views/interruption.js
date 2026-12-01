@@ -13,7 +13,7 @@ import {
   numberField, dateField, radioGroup, segmented, formGrid, formSection,
 } from '../ui/index.js';
 import * as E from '../engine/index.js';
-import { debounce, todayIso, zhDate, shortDate } from './schedule/common.js';
+import { debounce, todayIso, zhDate, shortDate, RuleAlert, RuleAlertList } from './schedule/common.js';
 
 const DEFAULTS = {
   phase: 'intensive', mode: 'dates', from: '', resume: '', days: null, cum: null, taken: null, planned: 60,
@@ -120,7 +120,7 @@ export default {
         return;
       }
       if (bad.length) {
-        mount(resultHost, Alert({ level: 'warning', title: '輸入有誤，判定暫停更新', detail: bad.map((f) => `${fieldLabel(f)}：${f.el.querySelector('.field-error')?.textContent || '格式不正確'}`) }),
+        mount(resultHost, RuleAlert({ level: 'warning', title: '輸入有誤，判定暫停更新', detail: bad.map((f) => `${fieldLabel(f)}：${f.el.querySelector('.field-error')?.textContent || '格式不正確'}`) }),
           h('div.row', bad.slice(0, 4).map((f) => Button(`前往「${fieldLabel(f)}」`, { small: true, icon: 'arrow', onClick: () => f.focus() }))));
         say(`輸入有誤：${bad.map(fieldLabel).join('、')}`);
         return;
@@ -136,7 +136,7 @@ export default {
         ...(m.mode === 'dates' ? { resumeDate: m.resume } : {}),
       };
       const r = E.assessInterruption(input);
-      if (!r.ok) { mount(resultHost, AlertList(r.alerts)); say('無法判定，請檢查輸入'); return; }
+      if (!r.ok) { mount(resultHost, RuleAlertList(r.alerts)); say('無法判定，請檢查輸入'); return; }
       render(r, input);
       say(`臺灣指引結論：${r.actionLabel}`);
     }
@@ -190,14 +190,14 @@ export default {
         suppExtras(sp),
         sp ? h('p.ir-supp-line', h('span.ir-supp-k', 'ATS/CDC/IDSA 2016 的作法：'), Badge(SUPP_LABEL[sp.action] || sp.action, 'accent'), h('strong', sp.label)) : null,
         sp?.requiredTests?.length ? [h('h3.ir-sub', 'ATS 另建議的檢查'), h('ul.ir-tests', sp.requiredTests.map((t) => h('li', icon('check'), h('span', t))))] : null,
-        h('ul.alert-list', atsAlerts.map((a) => h('li', Alert({ ...a, detail: notice && typeof a.detail === 'string' ? a.detail.replace(notice, '').trim() : a.detail, cite: a.cite }, { headingLevel: 3 })))),
+        h('ul.alert-list', atsAlerts.map((a) => h('li', RuleAlert({ ...a, detail: notice && typeof a.detail === 'string' ? a.detail.replace(notice, '').trim() : a.detail, cite: a.cite }, { headingLevel: 3 })))),
         h('p.small.muted', '不作為本工具的主要建議；與臺灣指引不同時，以臺灣指引及診治醫師判斷為準，必要時提出病例審查。')) : null;
 
       mount(resultHost,
         Card({ title: '處理判定', icon: 'pause', tone: 'primary', class: 'ir-card' },
           verdict, facts, projection,
           h('h3.ir-sub', '需要的檢查與追蹤'), tests,
-          twAlerts.length ? [h('h3.ir-sub', '提示'), AlertList(twAlerts)] : null,
+          twAlerts.length ? [h('h3.ir-sub', '提示'), RuleAlertList(twAlerts)] : null,
           applyBlock(r, range),
           DecisionTrace(r.trace, { title: '判定決策邏輯' })),
         supp,
@@ -210,7 +210,7 @@ export default {
       const KNOWN = new Set(['action', 'label', 'detail', 'note', 'source', 'cite', 'verification', 'notice', 'reference', 'requiredTests']);
       const extra = Object.entries(sp).filter(([k, v]) => !KNOWN.has(k) && v != null && v !== false && (typeof v === 'string' || v === true || (typeof v === 'object' && (v.title || v.detail || v.message))));
       if (!extra.length) return null;
-      return extra.map(([k, v]) => Alert({
+      return extra.map(([k, v]) => RuleAlert({
         level: 'warning', code: `SUPP_${k.toUpperCase()}`, source: 'ATS',
         title: typeof v === 'object' ? (v.title || '補充參考注意事項') : (k === 'unverified' || v === true ? '尚未與原始文獻逐字核對' : '補充參考注意事項'),
         detail: typeof v === 'object' ? (v.detail || v.message || '') : (v === true ? '此補充參考內容尚未與 ATS/CDC/IDSA 原文核對，引用前請自行確認。' : v),
@@ -262,7 +262,7 @@ export default {
       } })))));
 
     container.append(h('div.ir.stack-lg',
-      Object.keys(fromUrl).length ? Alert({ level: 'info', title: '已帶入療程排程中的中斷資料', detail: '請補上 rpoB 檢測與治療前痰塗片結果，判定會即時更新。' }) : null,
+      Object.keys(fromUrl).length ? RuleAlert({ level: 'info', title: '已帶入療程排程中的中斷資料', detail: '請補上 rpoB 檢測與治療前痰塗片結果，判定會即時更新。' }) : null,
       examples,
       h('div.split',
         Card({ title: '輸入', icon: 'diagnosis', class: 'ir-setup' }, formHost),

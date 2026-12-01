@@ -85,7 +85,7 @@ test('J 針劑累積劑量：審核 >120 g 為不符合；建議處方之針劑�
   assert.equal(a.findings.find((f) => f.code === 'AG_CUMULATIVE').level, 'danger'); assert.equal(a.verdict, 'fail');
   const b = aud(P, {}, { items: [F('AKT-4', 4), I('SM', 1000)], injectableMonths: 6 });
   assert.equal(b.findings.find((f) => f.code === 'AG_CUMULATIVE').level, 'danger');
-  const r = rec({ ageYears: 30, weightKg: 52, sex: 'F', hiv: { positive: true, art: 'drv_cobi', cd4: 40 } }, { site: 'cns', intolerant: ['H'] });
+  const r = rec({ ageYears: 30, weightKg: 52, sex: 'F', hiv: { positive: true, art: 'pi_ritonavir', cd4: 40 } }, { site: 'cns', intolerant: ['H'] });
   const sm = r.phases[0].drugs.find((x) => x.drug === 'SM');
   assert.ok(sm.cumulativeDoseG.max <= 120); assert.equal(sm.onlyFirstMonths, 5); assert.equal(sm.tableMonths, 18); assert.ok(r.regimenCode.includes('[S≤5]'));
   assert.deepEqual(r.phases[0].limitedDrugs, [{ drug: 'SM', maxMonths: 5, reason: '累積劑量 120 g 上限' }]); assert.ok(hasA(r, 'AG_CUMULATIVE'));
@@ -102,7 +102,7 @@ test('L 再治＋CNS/骨關節：HRZE 至 DST，其後依藥敏與專家建議',
 });
 
 test('V1 增強型 ART：任何路徑皆不以 RMP 為處方藥', () => {
-  const p = { ageYears: 40, weightKg: 60, hiv: { positive: true, art: 'drv_cobi' } };
+  const p = { ageYears: 40, weightKg: 60, hiv: { positive: true, art: 'pi_ritonavir' } };
   for (const d of [{ site: 'cns', intolerant: ['H'] }, { intolerant: ['E'] }, { intolerant: ['Z'] }, { dst: { inh: 'R', rmp: 'S' } }, {}, { history: 'relapse' }]) {
     const r = rec(p, d);
     assert.ok(!r.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RMP' && x.role !== 'omitted')), JSON.stringify(d));
@@ -112,7 +112,7 @@ test('V1 增強型 ART：任何路徑皆不以 RMP 為處方藥', () => {
   assert.equal(rec(p, { intolerant: ['E', 'Z'] }).referral, true); // 表 5-3 無 REZ 之列
   const nb = rec(p, { intolerant: ['B'] }); // rifampin 與 rifabutin 皆不可用 → 表 5-3「R，無法使用 B」列
   assert.equal(nb.referenceCode, '2HEZS/16HEZ'); assert.ok(!nb.phases.some((ph) => ph.drugs.some((x) => ['RMP', 'RFB'].includes(x.drug))));
-  const kid = rec({ ageYears: 8, weightKg: 25, hiv: { positive: true, art: 'evg_cobi' } }, {});
+  const kid = rec({ ageYears: 8, weightKg: 25, hiv: { positive: true, art: 'pi_ritonavir' } }, {});
   assert.ok(!kid.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RMP'))); assert.ok(hasA(kid, 'HIV_PI'));
 });
 

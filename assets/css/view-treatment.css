@@ -186,3 +186,8 @@
 .tx-sched-ok svg { color: var(--success); flex: none; margin-top: 3px; } .tx-sched-blocked svg { color: var(--warning); flex: none; margin-top: 3px; }
 .tx-sched-ok p, .tx-sched-blocked p { margin: 0; } .tx-sched-blocked ul { margin: var(--sp-1) 0 0; padding-inline-start: 1.2em; }
 .tx-actions-area .tx-actions .btn[disabled] { cursor: not-allowed; }
+.tx-dosing { margin: 0; display: flex; gap: var(--sp-2); align-items: center; font-weight: 700; color: var(--ink); }
+.tx-dosing svg { width: 16px; height: 16px; color: var(--primary); flex: none; }
+.tx-alert-rule { margin: 2px 0 0; padding-inline-start: var(--sp-4); }
+.tx-print-danger { border: 2px solid var(--danger); padding: 6pt; margin-bottom: 8pt; }
+.tx-print-danger ul { margin: 0; }

@@ -12,6 +12,8 @@ export const MARKS = {
   end: { icon: 'success', label: '預計完成' },
   fu: { icon: 'doctor', label: '回診／檢查' },
   tiw: { text: '3×', label: '加服每週 3 次之藥物' },
+  multi: { text: '2次', label: '有藥物需一日服用 2 次以上' },
+  hd: { text: '透', label: '透析日（藥於透析後服用）' },
   gap: { icon: 'close', label: '中斷期間（非服藥日）' },
 };
 const FU_TYPE = { lab: '抽血', sputum: '驗痰', cxr: '胸部 X 光', vision: '視力', post: '完治後追蹤' };
@@ -22,7 +24,7 @@ const FU_TYPE = { lab: '抽血', sputum: '驗痰', cxr: '胸部 X 光', vision: 
  * @param {Array} fuEvents buildFollowUps().events
  * @param {{interruptions:Array<{from,to}>, tiwDates:Set<string>}} extra
  */
-export function buildDayMap(sched, fuEvents, { interruptions = [], tiwDates = new Set() } = {}) {
+export function buildDayMap(sched, fuEvents, { interruptions = [], tiwDates = new Set(), dialysisWeekdays = null } = {}) {
   const map = new Map();
   const day = (iso) => { if (!map.has(iso)) map.set(iso, { date: iso, fu: [], phaseStart: [] }); return map.get(iso); };
   let n = 0;
@@ -30,7 +32,12 @@ export function buildDayMap(sched, fuEvents, { interruptions = [], tiwDates = ne
     p.doseDates.forEach((d, k) => { n += 1; day(d).dose = { n, k: k + 1, phase: p.label, phaseIdx: pi, planned: p.plannedDoses }; });
     p.missedDates.forEach((d) => { day(d).missed = { phase: p.label, phaseIdx: pi }; });
     // engine drugSchedules：每一天應服的藥物（每週 3 次之藥物只出現在選定星期）
-    (p.drugSchedules || []).forEach((ds) => ds.dates.forEach((d) => { const x = day(d); (x.drugs ||= []).push({ drug: ds.drug, name: ds.name, tiw: ds.frequency === 'tiw' && p.frequency === 'daily' }); }));
+    (p.drugSchedules || []).forEach((ds) => ds.dates.forEach((d) => {
+      const x = day(d);
+      const multi = (ds.timesPerDay || 1) >= 2 || ds.divided === true;
+      (x.drugs ||= []).push({ drug: ds.drug, name: ds.name, tiw: ds.frequency === 'tiw' && p.frequency === 'daily', doseText: ds.doseText || '', multi, timesPerDay: ds.timesPerDay });
+      if (multi) x.multi = true;
+    }));
     if (p.startDate) day(p.startDate).phaseStart.push(p.label);
   });
   interruptions.forEach((r) => {
@@ -39,6 +46,7 @@ export function buildDayMap(sched, fuEvents, { interruptions = [], tiwDates = ne
     }
   });
   tiwDates.forEach((d) => { if (map.has(d)) map.get(d).tiw = true; });
+  if (Array.isArray(dialysisWeekdays) && dialysisWeekdays.length) map.forEach((x) => { if (x.dose && dialysisWeekdays.includes(weekday(x.date))) x.hd = true; });
   day(sched.endDate).end = true;
   (fuEvents || []).forEach((e) => day(e.date).fu.push(e));
   return map;
@@ -48,7 +56,8 @@ export function buildDayMap(sched, fuEvents, { interruptions = [], tiwDates = ne
 export function describeDay(d, { total } = {}) {
   if (!d) return '無排程';
   const parts = [];
-  if (d.dose) parts.push(`服藥：第 ${d.dose.n}${total ? `／${total}` : ''} 劑（${d.dose.phase}第 ${d.dose.k} 劑）${d.drugs?.length ? `，應服 ${d.drugs.map((x) => x.drug).join('、')}` : ''}`);
+  if (d.dose) parts.push(`服藥：第 ${d.dose.n}${total ? `／${total}` : ''} 劑（${d.dose.phase}第 ${d.dose.k} 劑）${d.drugs?.length ? `，應服 ${d.drugs.map((x) => (x.multi ? `${x.drug} ${x.doseText}` : x.drug)).join('、')}` : ''}`);
+  if (d.hd) parts.push('透析日：藥於透析後服用');
   if (d.missed) parts.push(`中斷：應服未服（${d.missed.phase}）`);
   else if (d.gap && !d.dose) parts.push('中斷期間');
   if (d.tiw) parts.push('加服每週 3 次之藥物');
@@ -65,6 +74,8 @@ function markNodes(d) {
   if (d.dose) out.push(ico('dose'));
   if (d.missed) out.push(ico('missed')); else if (d.gap && !d.dose) out.push(ico('gap'));
   if (d.tiw) out.push(ico('tiw'));
+  if (d.multi) out.push(ico('multi'));
+  if (d.hd) out.push(ico('hd'));
   if (d.phaseStart.length) out.push(ico('phase'));
   if (d.end) out.push(ico('end'));
   if (d.fu.length) out.push(ico('fu'));
@@ -214,8 +225,12 @@ export function createCalendar({ onState } = {}) {
   function drawDetail() {
     const d = data.map.get(selected);
     const items = [];
-    if (d?.dose) items.push(h('li', h('span.sc-mark.m-dose', { 'aria-hidden': 'true' }, icon('pill')), h('span', h('strong', `第 ${d.dose.n} / ${data.total} 劑`), `　${d.dose.phase}第 ${d.dose.k} / ${d.dose.planned} 劑`,
-      d.drugs?.length ? h('span.sc-drugs', { 'aria-label': '當日應服藥物' }, d.drugs.map((x) => h('span.sc-drug', { class: x.tiw ? 'is-tiw' : '', title: x.name }, x.drug, x.tiw ? h('span.sc-drug-tiw', '（每週 3 次）') : null))) : null)));
+    if (d?.dose) items.push(h('li', h('span.sc-mark.m-dose', { 'aria-hidden': 'true' }, icon('pill')), h('div.sc-detail-main', h('strong', `第 ${d.dose.n} / ${data.total} 劑`), `　${d.dose.phase}第 ${d.dose.k} / ${d.dose.planned} 劑`,
+      d.drugs?.length ? h('ul.sc-druglist', { 'aria-label': '當日應服藥物與劑量' }, d.drugs.map((x) => h('li.sc-drug', { class: [x.tiw ? 'is-tiw' : '', x.multi ? 'is-multi' : ''].join(' ') },
+        h('strong', x.drug), h('span.sc-drug-name', x.name), h('span.sc-drug-dose', x.doseText || ''),
+        x.multi ? Badge(x.timesPerDay ? `一日 ${x.timesPerDay} 次` : '一日分次服用', 'warning', 'warning') : null,
+        x.tiw ? h('span.sc-drug-tiw', '（每週 3 次）') : null))) : null)));
+    if (d?.hd) items.push(h('li', h('span.sc-mark.m-hd', { 'aria-hidden': 'true' }, '透'), h('span', h('strong', '透析日'), '：今日的藥請於透析後服用（4.7）')));
     if (d?.missed) items.push(h('li', h('span.sc-mark.m-missed', { 'aria-hidden': 'true' }, icon('pause')), h('span', h('strong', '中斷：應服未服'), `　${d.missed.phase}；此劑順延至療程末`)));
     else if (d?.gap && !d?.dose) items.push(h('li', h('span.sc-mark.m-gap', { 'aria-hidden': 'true' }, icon('close')), h('span', '中斷期間（本日非服藥日）')));
     if (d?.tiw) items.push(h('li', h('span.sc-mark.m-tiw', { 'aria-hidden': 'true' }, '3×'), h('span', `加服每週 3 次之藥物：${(d.drugs || []).filter((x) => x.tiw).map((x) => x.drug).join('、') || 'EMB／PZA'}`)));
@@ -230,7 +245,7 @@ export function createCalendar({ onState } = {}) {
   function drawList() {
     const rows = daysOfMonth(month).map((iso) => data.map.get(iso)).filter(hasAnything).map((d) => ({
       date: d.date,
-      dose: d.dose ? `第 ${d.dose.n} 劑（${d.dose.phase} ${d.dose.k}/${d.dose.planned}）${d.drugs?.length ? `：${d.drugs.map((x) => x.drug).join('、')}` : ''}` : d.missed ? `中斷：應服未服（${d.missed.phase}）` : d.gap ? '中斷期間' : '',
+      dose: d.dose ? `第 ${d.dose.n} 劑（${d.dose.phase} ${d.dose.k}/${d.dose.planned}）${d.drugs?.length ? `：${d.drugs.map((x) => `${x.drug} ${x.doseText}`.trim()).join('；')}` : ''}${d.hd ? '；透析日：藥於透析後服用' : ''}` : d.missed ? `中斷：應服未服（${d.missed.phase}）` : d.gap ? '中斷期間' : '',
       fu: d.fu.map((e) => e.label).join('、'),
       note: [d.phaseStart.map((l) => `${l}開始`).join('、'), d.tiw ? '加服每週 3 次藥物' : '', d.end ? '預計完成' : ''].filter(Boolean).join('；'),
     }));

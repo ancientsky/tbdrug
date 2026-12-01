@@ -66,3 +66,4 @@
 .ae-phase-d abbr { text-decoration: none; }
 .ae-legend { margin: 0; color: var(--ink-2); }
 @media print { .ae .tab-panel[hidden] { display: none !important; } .ae-tool.split { display: block; } .ae-tool > .card:first-child { display: none; } }
+.ae-alert-rule { margin: 2px 0 0; padding-inline-start: var(--sp-4); }

@@ -40,6 +40,13 @@ function verdict({ tone = 'info', kicker, label, sub }) {
     h('span.ae-verdict-ico', { 'aria-hidden': 'true' }, icon(TONE_ICON[tone] || 'info')),
     h('div.ae-verdict-body', kicker ? h('p.ae-kicker', kicker) : null, h('p.ae-verdict-label', label), sub ? h('p.ae-verdict-sub', sub) : null));
 }
+/** AlertList＋每則警示之規則連結（alert.ruleId → #/rules?id=）。 */
+function alertsWithRules(alerts = []) {
+  if (!alerts.length) return null;
+  const order = { danger: 0, warning: 1, info: 2, success: 3 };
+  return h('ul.alert-list', [...alerts].sort((a, b) => (order[a.level] ?? 2) - (order[b.level] ?? 2)).map((a) => h('li', Alert(a),
+    a.ruleId ? h('p.ae-alert-rule', h('a.rule-link', { href: `#/rules?id=${encodeURIComponent(a.ruleId)}` }, `規則 ${a.ruleId}`)) : null)));
+}
 function steps(list) { return list?.length ? h('ol.ae-steps', list.map((s) => h('li', s))) : null; }
 function sec(title, ...children) { return h('section.ae-sec', h('h3.ae-sec-title', title), children); }
 function traceBlock(trace) {
@@ -132,7 +139,7 @@ function hepatitisTool(env) {
     };
   };
   const render = (r) => {
-    if (!r.ok) return h('div.stack', AlertList(r.alerts));
+    if (!r.ok) return h('div.stack', alertsWithRules(r.alerts));
     const i = input();
     const tone = TONE[r.action] || 'info';
     const kv = KeyValue([
@@ -146,7 +153,7 @@ function hepatitisTool(env) {
     return h('div.stack', verdict({ tone, kicker: r.hepatitis ? `符合肝炎定義：${r.basis}` : '未達肝炎定義', label: r.actionLabel }),
       disclaimer(), sec('換算（正常上限倍數）', kv),
       r.includePza === false ? Alert({ level: 'warning', title: '重新給藥時不建議再試 PZA', detail: '成功加回 INH、RMP 後不加入 PZA，療程改為 9 個月（表 5-3：無法使用 Z）。', cite: r.cite }) : null,
-      sec('處置步驟', steps(r.steps)), AlertList(r.alerts), cta, h('div.row', CiteChip(r.cite)), traceBlock(r.trace));
+      sec('處置步驟', steps(r.steps)), alertsWithRules(r.alerts), cta, h('div.row', CiteChip(r.cite)), traceBlock(r.trace));
   };
   const sync = () => { tbOnly.hidden = F.context.value !== 'tb'; };
   const formCard = Card({ title: '肝毒性判定', subtitle: '指引 第五章 圖 5-1；LTBI：第十章 圖 10-2', icon: 'diagnosis', level: 2 }, form);
@@ -192,7 +199,7 @@ function adrTool(env) {
     return o;
   };
   const render = (r) => {
-    if (!r.ok) return AlertList(r.alerts);
+    if (!r.ok) return alertsWithRules(r.alerts);
     const stop = r.stopDrugs || [];
     const first = stop.filter((d) => ['INH', 'RMP', 'EMB', 'PZA'].includes(d));
     const letters = first.map((d) => Object.keys(LETTER_TO_DRUG).find((k) => LETTER_TO_DRUG[k] === d)).filter(Boolean);
@@ -203,7 +210,7 @@ function adrTool(env) {
     const extra = r.type === 'renal' ? KeyValue([['creatinine 上升', `${fmt.num(input().creatinineRise, 2)} mg/dL`]]) : null;
     return h('div.stack', verdict({ tone: TONE[r.action] || 'info', kicker: ADR_TYPES.find((x) => x.value === r.type)?.label, label: r.actionLabel }),
       stop.length ? h('div.ae-stop', h('p.ae-stop-k', icon('close'), '需停用的藥物'), h('ul.ae-chips', stop.map((d) => h('li', Badge(DRUG_LABEL(d), 'danger', 'close'))))) : null,
-      disclaimer(), extra, sec('處置步驟', steps(r.steps)), AlertList(r.alerts), cta, rechal, h('div.row', CiteChip(r.cite)), traceBlock(r.trace));
+      disclaimer(), extra, sec('處置步驟', steps(r.steps)), alertsWithRules(r.alerts), cta, rechal, h('div.row', CiteChip(r.cite)), traceBlock(r.trace));
   };
   const formCard = Card({ title: '其他不良反應', subtitle: '指引 第五章 5.2.1、5.2.2', icon: 'warning', level: 2 }, form);
   live(env, {
@@ -264,7 +271,7 @@ function rechallengeTool(env) {
     ...r.notes.map((n) => `※ ${n}`)].join('\n');
   const render = (r) => {
     lastRes = r;
-    if (!r.ok) return AlertList(r.alerts);
+    if (!r.ok) return alertsWithRules(r.alerts);
     const table = DataTable({
       caption: `${r.type === 'hepatitis' ? '表 5-1 重新給藥' : '表 5-2 減敏'}逐日時程（起始日 ${fmt.date(F.startDate.value)}）`, rowHeader: 'date',
       columns: [
@@ -280,7 +287,7 @@ function rechallengeTool(env) {
       sec('依體重計算之足量（full dose）', h('ul.ae-full', Object.entries(r.fullDose).filter(([k]) => k !== 'PZA' || F.includePza.value).map(([k, v]) => h('li', h('span.ae-full-k', DRUG_LABEL(k)), h('span.ae-full-v', v == null ? '—' : `${v.toLocaleString('zh-TW')} mg`))))),
       h('div.ae-actions.no-print', { role: 'group', 'aria-label': '時程動作' },
         Button('下載行事曆（.ics）', { icon: 'download', small: true, onClick: exportIcs }), CopyButton(() => asText(r), { label: '複製時程' }), PrintButton({ label: '列印' })),
-      table, AlertList(r.alerts), sec('注意事項', h('ul.ae-notes', r.notes.map((n) => h('li', n)))), h('div.row', CiteChip(r.cite)), traceBlock(r.trace));
+      table, alertsWithRules(r.alerts), sec('注意事項', h('ul.ae-notes', r.notes.map((n) => h('li', n)))), h('div.row', CiteChip(r.cite)), traceBlock(r.trace));
   };
   const formCard = Card({ title: '重新給藥／減敏時程', subtitle: '指引 第五章 表 5-1、表 5-2', icon: 'calendar', level: 2 }, form);
   const ctl = live(env, {
@@ -310,7 +317,7 @@ function table53Tool(env) {
     h('span.ae-phase-m', `${seg.months} 個月`), h('span.sr-only', `第 ${i + 1} 階段：`),
     h('span.ae-phase-d', seg.core.map((L) => h('abbr', { title: name(L) }, L)), seg.optional.length ? ['（', seg.optional.map((L) => h('abbr', { title: name(L) }, L)), '）'] : null))));
   const render = (r) => {
-    if (!r.found) return h('div.stack', verdict({ tone: 'danger', kicker: '表 5-3 查詢', label: '表 5-3 未涵蓋此組合：需專家個別化', sub: r.key ? `無法使用 ${r.key}` : '請勾選無法使用的藥物' }), AlertList(r.alerts), traceBlock(r.trace));
+    if (!r.found) return h('div.stack', verdict({ tone: 'danger', kicker: '表 5-3 查詢', label: '表 5-3 未涵蓋此組合：需專家個別化', sub: r.key ? `無法使用 ${r.key}` : '請勾選無法使用的藥物' }), alertsWithRules(r.alerts), traceBlock(r.trace));
     const other = F.dst.value ? r.noDst : r.dst;
     return h('div.stack',
       verdict({ tone: 'warning', kicker: `無法使用 ${r.key}${r.variant === 'nb' ? '（rifabutin 亦無法使用）' : r.variant === 'b' ? '（以 rifabutin 取代）' : ''}・${F.dst.value ? '藥敏已知' : '無藥敏結果'}`, label: r.code }),
@@ -318,7 +325,7 @@ function table53Tool(env) {
       h('p.small.ae-legend', '代號：', letters(r.code).map((L) => h('span.ae-legend-i', name(L))).reduce((a, x) => (a.length ? [...a, '、', x] : [x]), [])),
       h('p.small', `另一欄（${F.dst.value ? '無藥敏結果' : '藥敏結果已知'}）：`, h('strong.ae-mono', other)),
       disclaimer(),
-      sec('註解', h('ul.ae-notes', r.notes.map((n) => h('li', n)))), AlertList(r.alerts),
+      sec('註解', h('ul.ae-notes', r.notes.map((n) => h('li', n)))), alertsWithRules(r.alerts),
       h('p.small', '如需依體重計算各藥劑量，請至「結核病處方」並勾選無法使用的藥物。 ', h('a', { href: '#/treatment' }, '前往結核病處方')),
       h('div.row', CiteChip(r.cite)), traceBlock(r.trace));
   };

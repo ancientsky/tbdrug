@@ -19,6 +19,17 @@ const CATEGORY_LABEL = {
 };
 const ROLE_LABEL = { core: '必用', optional: '選用', choice: '擇一' };
 
+/** 「每次 X mg，每日 N 次（每日共 Y mg）」；分次之每日總量；或一般「X mg 每日 1 次」。 */
+export function doseWording(d) {
+  if (d.doseMg == null) return '';
+  const per = typeof d.perDose === 'number' ? d.perDose : d.doseMg;
+  const times = d.timesPerDay ?? ({ bid: 2, tid: 3, qid: 4 }[d.frequency] ?? 1);
+  const total = d.dailyTotalMg ?? per * times;
+  if (times > 1) return `每次 ${per.toLocaleString('zh-TW')} mg，每日 ${times} 次（每日共 ${total.toLocaleString('zh-TW')} mg）`;
+  if (d.divided || /^(bid_|tid_)/.test(d.frequency || '')) return `每日共 ${d.doseMg.toLocaleString('zh-TW')} mg（${d.frequencyLabel || '分次服用'}）`;
+  return `${d.doseMg.toLocaleString('zh-TW')} mg ${d.frequencyLabel || ''}`.trim();
+}
+const timesOf = (d) => d.timesPerDay ?? ({ bid: 2, tid: 3, qid: 4 }[d.frequency] ?? 1);
 export const ruleLink = (id) => h('a.rule-link', { href: `#/rules?id=${encodeURIComponent(id)}` }, id);
 /** 一組規則代碼（去重），各自連到規則總覽。 */
 export function ruleLinks(trace, label = '依據規則') {
@@ -58,10 +69,15 @@ function dosePill(d, extraBadges = []) {
   if (d.onlyFirstMonths) badges.push(Badge(`限期：僅前 ${d.onlyFirstMonths} 個月${d.tableMonths && d.tableMonths !== d.onlyFirstMonths ? `（表列 ${d.tableMonths} 個月，因累積 120 g 上限縮短）` : ''}`, 'accent', 'calendar'));
   if (d.replaced) badges.push(Badge(`取代 ${d.replaced}（增強型 ART）`, 'warning', 'warning'));
   badges.push(...extraBadges);
+  const multi = timesOf(d) > 1;
+  const divided = !multi && (d.divided || /^(bid_|tid_)/.test(d.frequency || ''));
   return h('li.tx-drug', { dataset: { drug: d.drug, role: d.role } },
     badges.length || d.roleNote ? h('div.tx-drug-meta', badges, d.roleNote ? h('p.tx-rolenote', d.roleNote) : null) : null,
+    multi || divided ? h('p.tx-dosing', icon('pill'), doseWording(d)) : null,
     DosePill({
-      drug: d.drug, name: `${d.name}${d.zh && d.zh !== d.name ? `（${d.zh}）` : ''}`, doseMg: d.doseMg, frequency: d.frequencyLabel || d.frequency,
+      drug: d.drug, name: `${d.name}${d.zh && d.zh !== d.name ? `（${d.zh}）` : ''}`, doseMg: d.doseMg,
+      unit: multi ? 'mg／次' : (divided ? 'mg／日' : 'mg'),
+      frequency: multi ? `每日 ${timesOf(d)} 次（每日共 ${(d.dailyTotalMg ?? d.doseMg * timesOf(d)).toLocaleString('zh-TW')} mg）` : (d.frequencyLabel || d.frequency),
       mgPerKg: d.mgPerKg, rangeMgPerKg: d.rangeMgPerKg, targetMgPerKg: d.targetMgPerKg, maxMg: d.maxMg,
       tablets: d.tablets ? d.tablets.map((t) => t.label) : (DRUGS[d.drug]?.injectable ? [] : ['需由藥師調劑／個別化（無整顆錠數）']),
       notes: d.notes,
@@ -213,7 +229,7 @@ function alertsSection(alerts) {
     h('h3#tx-alerts-h.tx-sec-title', icon('warning'), `提醒與警示（${alerts.length}）`),
     groups.map(([lv, list]) => h('div.tx-alert-group', { dataset: { level: lv } },
       h('h4.tx-alert-group-title', icon(LEVEL_META[lv].icon), `${LEVEL_META[lv].label}（${list.length}）`),
-      h('ul.alert-list', list.map((a) => h('li', Alert(a)))))));
+      h('ul.alert-list', list.map((a) => h('li', { dataset: { alert: a.code } }, Alert(a), a.ruleId ? h('p.tx-alert-rule', ruleLink(a.ruleId)) : null))))));
 }
 
 function timeline(rec) {
@@ -337,15 +353,26 @@ function notesSection(notes) {
   return h('section.tx-sec', { 'aria-labelledby': 'tx-notes-h' }, h('h3#tx-notes-h.tx-sec-title', icon('book'), '表 5-3 註解'), h('ul.tx-notes', notes.map((n) => h('li', n))));
 }
 
-export function printHeader(patient, disease) {
+export function dangerList(rec, acked = []) {
+  return (rec.alerts || []).filter((a) => a.level === 'danger').map((a) => ({ ...a, acknowledged: acked.includes(a.code) }));
+}
+export function printHeader(patient, disease, rec, acked = []) {
+  const dangers = rec ? dangerList(rec, acked) : [];
   return h('div.print-only.tx-print-head',
+    dangers.length ? h('div.tx-print-danger', h('p', h('strong', `危險警示（${dangers.length}）`)), h('ul', dangers.map((a) => h('li', `${a.acknowledged ? '［已確認］' : '［未確認］'}${a.title}（${a.code}）`)))) : null,
     h('p', h('strong', '結核病處方建議摘要'), `（列印日期 ${fmt.date(new Date().toISOString().slice(0, 10))}）`),
     KeyValue(conditionPairs(patient, disease)));
 }
 
 /** 純文字摘要（複製用）。 */
-export function textSummary(rec, { patient, disease, mode }) {
+export function textSummary(rec, { patient, disease, mode, acked = [] }) {
   const L = [];
+  const dangers = rec.ok ? dangerList(rec, acked) : [];
+  if (dangers.length) {
+    L.push(`!!! 危險警示（${dangers.length}）!!!`);
+    dangers.forEach((a) => L.push(`${a.acknowledged ? '［已確認］' : '［未確認］'}${a.title}（${a.code}）`));
+    L.push('');
+  }
   L.push('【結核病處方建議】（決策輔助，不取代臨床判斷）');
   L.push(conditionPairs(patient, disease).map(([k, v]) => `${k}：${v}`).join('；'));
   if (!rec.ok) { L.push('輸入資料有誤，未輸出處方：'); rec.errors.forEach((e) => L.push(`- ${e.message}`)); return L.join('\n'); }
@@ -370,12 +397,12 @@ export function textSummary(rec, { patient, disease, mode }) {
     ph.drugs.filter((d) => !isActive(d, disease)).forEach((d) => L.push(`  （不列入：${d.drug}－${excludedReason(d, disease)}）`));
   }
   if (rec.adjuncts.length) { L.push(''); rec.adjuncts.forEach((a) => L.push(`輔助：${a.name} ${a.dose}（${{ should: '應給予', recommended: '建議給予' }[a.strength] || '可考慮'}）`)); }
-  const imp = rec.alerts.filter((a) => a.level === 'danger' || a.level === 'warning');
+  const imp = rec.alerts.filter((a) => a.level === 'warning');
   if (imp.length) { L.push(''); imp.forEach((a) => L.push(`[${LEVEL_META[a.level].label}] ${a.title}`)); }
   L.push(''); L.push(`決策規則：${[...new Set(rec.trace.map((t) => t.ruleId))].join('、')}`);
   return L.join('\n');
 }
 function drugText(d) {
   const tabs = d.tablets ? `（${d.tablets.map((t) => `${t.strengthMg} mg × ${t.count}`).join(' + ')}）` : (DRUGS[d.drug]?.injectable ? '' : '（需由藥師調劑／個別化）');
-  return `${d.drug} ${d.name} ${d.doseMg} mg ${d.frequencyLabel}${tabs}${d.mgPerKg != null ? `，${d.mgPerKg} mg/kg` : ''}${d.role === 'optional' ? '［選用］' : ''}${d.onlyFirstMonths ? `［僅前 ${d.onlyFirstMonths} 個月］` : ''}`;
+  return `${d.drug} ${d.name} ${doseWording(d)}${tabs}${d.mgPerKg != null ? `，${d.mgPerKg} mg/kg` : ''}${d.role === 'optional' ? '［選用］' : ''}${d.onlyFirstMonths ? `［僅前 ${d.onlyFirstMonths} 個月］` : ''}`;
 }

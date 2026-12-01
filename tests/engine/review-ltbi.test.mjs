@@ -50,7 +50,10 @@ test('L2 ART 逐藥判定（表 9-1、9.6）', () => {
   // 活動性結核病：不能與 rifampin 併用之藥物
   for (const art of ['rpv', 'dor', 'etr', 'bic']) {
     const t = E.recommendTbRegimen(p(art), {});
-    assert.equal(t.expertConsult, true); assert.ok(t.alerts.some((a) => a.code === 'HIV_ART_AGENT' && a.level === 'danger'));
+    assert.equal(t.expertConsult, true); // 第四輪決定：不列 rifampin——RPV/DOR/ETR 改 rifabutin；BIC 不輸出處方
+    assert.ok(!t.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RMP')));
+    if (art === 'bic') { assert.equal(t.referral, true); assert.ok(t.alerts.some((a) => a.code === 'HIV_ART_NO_RIFAMYCIN' && a.level === 'danger')); }
+    else assert.ok(t.alerts.some((a) => a.code === 'HIV_ART_AGENT') && t.phases[0].drugs.some((x) => x.drug === 'RFB'));
   }
   assert.ok(E.recommendTbRegimen(p('dtg'), {}).alerts.some((a) => a.code === 'HIV_INSTI'));
   assert.equal(E.artRifamycin('ral', 'hp1').status, 'no'); assert.equal(E.artRifamycin('none', 'rmp').status, 'ok');

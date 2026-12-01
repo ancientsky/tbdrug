@@ -498,3 +498,24 @@ if (rec.ok && !rec.referral) {
 - ⚠ 成人 prothionamide 預設：≥50 kg 750 mg、<50 kg 500 mg（6.2.3 2-1 之通常劑量；`usualDoseMg:[500,750]`，notes 顯示 mg/kg）。
 - `HR_EXTRA` 文字加註「未經專家確認前，本工具不允許將其排入行事曆」。
 - 新規則：`GEN-INVALID-INPUT`、`DOSE-PAS-RENAL`、`LTBI-NO-REGIMEN`、`AUD-RMP-ART`、`AUD-GATED-PENDING`。匯出新增 `ALERT_RULE`。
+
+### ART × rifamycin（第四輪決定）：建議端不列其審核會判為不符合之組合（`regimen.js` `boostedSwap()`／`finalize()`／`hivContext()`）
+依表 9-1、表 9-2（含註）與 9.3.1；於所有路徑（標準、Hr-TB、表 5-3、兒童、再治）之共同收尾步驟套用。
+
+| `hiv.art` | rifampin（表 9-1） | rifabutin（表 9-1） | 建議端行為 |
+|---|---|---|---|
+| `none`、`efv` | —／表未列 | — | RMP（`efv`：warning `HIV_ART_AGENT`，表未列） |
+| `dtg`、`ral` | 可，ART 加倍（DTG 50 mg BID、RAL 800 mg BID） | 不需調整 | RMP＋warning `HIV_INSTI`（引表 9-2） |
+| `rpv` | 不能併用 | RPV 調整至 50 mg QD | **rifabutin**（原體重分級劑量）＋`expertConsult`＋warning `HIV_ART_AGENT` |
+| `dor` | 不能併用 | DOR 增至 100 mg 每日 2 次；rifabutin 不需改變 | 同上 |
+| `etr` | 不建議併用 | 可維持 rifabutin 300 mg QD（合併 DRV/r 時不應選用） | 同上 |
+| `pi_ritonavir` | 不建議 | 9.3.1：rifabutin 減為 1/2（150 mg QD）；表 9-1 註一：此類 ART 已不推薦 | rifabutin 半量＋danger `HIV_PI` |
+| `pi_or_cobi`（未細分） | 不建議 | 視藥物而異 | rifabutin 半量＋danger `HIV_PI`＋danger `HIV_ART_UNSPECIFIED` |
+| `bic`、`drv_cobi`、`evg_cobi` | 不建議／不能 | 不建議同時使用（表 9-1、表 9-2 註二） | ⚠ **不輸出處方**：`referral:true`、`artReviewRequired:true`、`phases:[]`、danger `HIV_ART_NO_RIFAMYCIN`（規則 `TB-HIV-ART-NO-RIFAMYCIN`）；`referenceCode` 為未受限時之指引處方 |
+| `insti`、`nnrti`、`other`（僅類別） | 視藥物而異 | 視藥物而異 | RMP＋danger `HIV_ART_UNSPECIFIED`（須指定藥物；依 I2′ 未確認不可排程） |
+
+- 本身即不含 rifamycin 之處方（如 R、B 皆不耐之表 5-3 列）不受上表影響。ART 不可併用 rifampin 且 rifabutin 不耐／抗藥 → 表 5-3「無法使用 B」列。
+- 新欄位：`regimen.rifamycinSwappedForArt`、`regimen.artNoRifamycin`、`regimen.artReviewRequired`；被取代之藥物列帶 `replaced:'RMP'` 與 `roleNote`。
+- ⚠ `HIV_ART_AGENT` 不再為 danger（建議端已不列 rifampin）；`insti`／`nnrti`／`other` 之 `HIV_INSTI`／`HIV_ART_OTHER` 改為 `HIV_ART_UNSPECIFIED`（danger）。
+- 審核新增 `RFB_ART_CONTRA`（danger）：rifabutin 併 BIC／DRV/c／EVG/c。
+- 不變量（fuzz，無例外）：引擎自己的建議（各階段 × 各未受限之擇一選項）審核結果絕不為「不符合」。

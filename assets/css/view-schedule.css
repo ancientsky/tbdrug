@@ -194,3 +194,23 @@ table.sc-grid { width: 100%; border-collapse: separate; border-spacing: 3px; tab
 .sc-blocked h2:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .sc-blk-reasons { margin: 0; }
 .sc-blocked p { margin: 0; }
+.sc-detail-list li > .sc-detail-main { display: flex; flex-wrap: wrap; gap: 4px var(--sp-2); align-items: center; min-width: 0; }
+.sc-druglist { list-style: none; margin: var(--sp-1) 0 0; padding: 0; flex-basis: 100%; display: grid; gap: 4px; }
+.sc-druglist .sc-drug { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-2); padding: 4px 10px; border-radius: var(--r-sm); min-height: 28px; font-size: var(--fs-sm); font-weight: 500; }
+.sc-druglist .sc-drug strong { font-weight: 800; }
+.sc-drug-name { color: var(--muted); }
+.sc-drug-dose { font-weight: 700; color: var(--ink); }
+.sc-drug.is-multi { border-width: 2px; border-color: var(--warning); background: var(--warning-bg); color: var(--ink); }
+.sc-mark.m-multi { color: var(--warning); background: var(--warning-bg); border: 2px solid var(--warning); font-size: 9px; }
+.sc-mark.m-hd { color: var(--info); background: var(--info-bg); border-color: var(--info); }
+.sc-acks { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
+.sc-ack { display: grid; gap: var(--sp-2); }
+.sc-ack-check { font-weight: 700; }
+.sc-acked { margin-bottom: var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--success); border-radius: var(--r-sm); background: var(--success-bg); }
+.sc-acked h3 { display: flex; align-items: center; gap: var(--sp-2); }
+.sc-acked ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: var(--fs-sm); }
+.sc-acked li { display: flex; gap: var(--sp-2); align-items: flex-start; }
+.sc-acked li svg { width: 16px; height: 16px; color: var(--success); margin-top: 4px; flex: none; }
+.sc-acked p { margin: 0 0 var(--sp-2); }
+.sc-ev-desc { font-size: var(--fs-sm); color: var(--ink-2); white-space: pre-line; }
+.sc-export-acks { margin: 0; font-size: var(--fs-sm); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--success-bg); border: 1px solid var(--success); }

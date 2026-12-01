@@ -43,7 +43,7 @@ export const FINDING_RULE = Object.freeze({
   NEEDS_EXPERT_REVIEW: 'AUD-REFERRAL', PHASE_NOT_DEFINED: 'AUD-REFERRAL', FIRST_LINE_IN_RR: 'AUD-RMP-IN-RR',
   INSUFFICIENT_DR_REGIMEN: 'AUD-DR-MIN-DRUGS', DR_AUDIT_SCOPE: 'AUD-DR-MIN-DRUGS', SINGLE_SECOND_LINE_IN_RR: 'AUD-SINGLE-ADD', SINGLE_DRUG_ADDITION: 'AUD-SINGLE-ADD',
   INSUFFICIENT_REGIMEN: 'AUD-REFERRAL-MIN-DRUGS', MISSING_CHOICE_DRUG: 'AUD-CHOICE-GROUP', MULTIPLE_CHOICE_DRUGS: 'AUD-CHOICE-GROUP',
-  RFB_FOR_RMP: 'AUD-RIF-SUBST', RMP_WITH_PI: 'AUD-RMP-ART', RMP_ART_CONTRA: 'AUD-RMP-ART', DRUG_PENDING_GATE: 'AUD-GATED-PENDING', NOT_RECOMMENDED_RENAL: 'DOSE-PAS-RENAL', RENAL_INDIVIDUALIZE: 'DOSE-PEDS-RENAL', LTBI_LFX_RENAL: 'LTBI-FQ-RENAL', RMP_FOR_RFB: 'AUD-RIF-SUBST', MISSING_DRUG: 'AUD-MISSING-DRUG', PZA_PROLONGED: 'AUD-PZA-PROLONGED', EXTRA_DRUG: 'AUD-EXTRA-DRUG',
+  RFB_FOR_RMP: 'AUD-RIF-SUBST', RMP_WITH_PI: 'AUD-RMP-ART', RMP_ART_CONTRA: 'AUD-RMP-ART', RFB_ART_CONTRA: 'AUD-RMP-ART', DRUG_PENDING_GATE: 'AUD-GATED-PENDING', NOT_RECOMMENDED_RENAL: 'DOSE-PAS-RENAL', RENAL_INDIVIDUALIZE: 'DOSE-PEDS-RENAL', LTBI_LFX_RENAL: 'LTBI-FQ-RENAL', RMP_FOR_RFB: 'AUD-RIF-SUBST', MISSING_DRUG: 'AUD-MISSING-DRUG', PZA_PROLONGED: 'AUD-PZA-PROLONGED', EXTRA_DRUG: 'AUD-EXTRA-DRUG',
   FQ_BEFORE_RR_EXCLUDED: 'AUD-HR-FQ-UNCONFIRMED', DURATION_NOT_CHECKED: 'AUD-DURATION-UNCHECKED', DURATION_SHORT: 'AUD-DURATION-SHORT', DURATION_LONG: 'AUD-DURATION-LONG',
   HIGH_DOSE_INH_HR: 'AUD-HR-HIGH-INH', AG_CUMULATIVE: 'AUD-AG-CUMULATIVE', EMB_AFTER_2_MONTHS: 'AUD-PEDS-EMB-2M', BREASTFEEDING_FQ: 'AUD-BREASTFEED-FQ',
   RENAL_UNKNOWN: 'AUD-RENAL-UNKNOWN', MONOTHERAPY: 'AUD-MONO', B6_MISSING: 'AUD-B6-MISSING', PHASE_NOT_SPECIFIED: 'AUD-PHASE-ASSUMED', EXPERT_CONSULT: 'AUD-REC-ALERT',
@@ -306,6 +306,12 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
     }
   }
 
+
+  if (p.hiv.positive && antiTb.includes('RFB') && artRifamycin(p.hiv.art, 'rfb').status === 'no') { // 表 9-1、表 9-2 註二：rifabutin 亦不建議併用
+    const st = artRifamycin(p.hiv.art, 'rfb');
+    fire(T, 'AUD-RMP-ART', { art: p.hiv.art, drug: 'RFB', status: st.status }, '表 9-1：rifabutin 不建議與此 ART 併用');
+    F.push(finding('danger', 'RFB_ART_CONTRA', `rifabutin 與 ${ART_LABEL[p.hiv.art] || 'ART'} 不建議併用`, `表 9-1：${st.note}。此 ART 與 rifampin、rifabutin 皆不建議併用，請先與愛滋病專科醫師檢視並調整 ART（9.3.1）。`, '先調整 ART（如表 9-2 之 DTG 或 RAL 組合）', 'rifabutin', cite('第九章', '9.3.1、表 9-1、表 9-2 註二'), 'TW', { drug: 'RFB' }));
+  }
   if (rec.referral) {
     fire(T, 'AUD-REFERRAL', { category: rec.category, classification: rec.classification || null }, '需由 TMTC/專家審核');
     F.push(finding('warning', 'NEEDS_EXPERT_REVIEW', rec.title, '此情境指引要求轉介 TMTC 團隊或由專家個別化設計處方，本工具無法判定處方組成是否適當，僅檢核各藥劑量與禁忌。', 'TMTC/專家設計之處方', antiTb.join('+'), rec.alerts[0] ? rec.alerts[0].cite : null));

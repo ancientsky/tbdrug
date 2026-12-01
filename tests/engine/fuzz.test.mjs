@@ -235,8 +235,7 @@ test('fuzz：活動性結核病處方不變量（6000 例）', () => {
           if (items.length < 2) continue;
           const a = E.auditTbPrescription(p, d, { phaseId: ph.id, monthOfTreatment: k === 0 ? 1 : 3, plannedTotalMonths: r.totalMonths.min, pyridoxine: true, items });
           assert.equal(a.ok, true, tag);
-          const ownWarned = ph.choices.length && !ph.choices[0].options.some((o) => o.doseMg != null && !o.contraindicated && !o.gatedBy) ? true : a.findings.some((f) => f.level === 'danger' && ['RMP_ART_CONTRA', 'RMP_WITH_PI', 'NOT_RECOMMENDED_RENAL'].includes(f.code)) && r.scheduling.requiresAcknowledgement.length > 0; // 處方端已以危險警示反對之作法（如 RMP 併用 rilpivirine）：審核可為不符合
-          if (!ownWarned) assert.notEqual(a.verdict, 'fail', `I3 自我審核不符合（${ph.id}：${items.map((q) => q.code).join('+')}）: ${JSON.stringify(a.findings.filter((f) => f.level === 'danger').map((f) => [f.code, f.title]))} ${tag}`);
+          assert.notEqual(a.verdict, 'fail', `I3 自我審核不符合（${ph.id}：${items.map((q) => q.code).join('+')}）: ${JSON.stringify(a.findings.filter((f) => f.level === 'danger').map((f) => [f.code, f.title]))} ${tag}`);
           // 處方端危險警示（非針對未使用之藥物）→ 審核不得為無條件符合
           if (r.alerts.some((x) => x.level === 'danger' && !['AG_CONTRAINDICATED', 'TBN_PREG', 'CS_CONTRA'].includes(x.code))) assert.notEqual(a.verdict, 'pass', 'I3 處方端 danger 而審核為符合: ' + tag);
         }
@@ -245,14 +244,13 @@ test('fuzz：活動性結核病處方不變量（6000 例）', () => {
     // 自我一致性：審核引擎自己的建議處方不得判為「不符合」
     if (i % 3 === 0) {
       const ph = r.phases[0];
-      const items = ph.drugs.filter((x) => x.role === 'core' && !x.contraindicated && x.doseMg != null).map((x) => E.rxItemFromDose(x));
-      for (const ch of ph.choices) { const o = ch.options.find((q) => q.doseMg != null && !q.contraindicated); if (o) items.push(E.rxItemFromDose(o)); }
+      const items = ph.drugs.filter((x) => x.role === 'core' && !x.contraindicated && x.doseMg != null && !x.gatedBy).map((x) => E.rxItemFromDose(x)); // 帶危險警示而尚不可使用之藥物不屬於「建議現在開立」之處方
+      for (const ch of ph.choices) { const o = ch.options.find((q) => q.doseMg != null && !q.contraindicated && !q.gatedBy) || ch.options.find((q) => q.doseMg != null && !q.contraindicated); if (o) items.push(E.rxItemFromDose(o)); }
       if (items.length >= 2) {
         const a = E.auditTbPrescription(p, d, { phaseId: ph.id, plannedTotalMonths: r.totalMonths.min, pyridoxine: true, items });
         assert.equal(a.ok, true, tag); assertClean(a); assertTrace(a);
         const impractical = r.alerts.some((x) => x.code === 'DOSE_NOT_PRACTICAL');
-        const warnedOwn = r.scheduling.requiresAcknowledgement.length > 0 && a.findings.some((f) => f.level === 'danger' && ['RMP_ART_CONTRA', 'RMP_WITH_PI', 'NOT_RECOMMENDED_RENAL', 'FQ_BEFORE_RR_EXCLUDED'].includes(f.code));
-        if (!impractical && !warnedOwn) assert.notEqual(a.verdict, 'fail', `自我審核不符合: ${JSON.stringify(a.findings.filter((f) => f.level === 'danger'))} ${tag}`);
+        if (!impractical) assert.notEqual(a.verdict, 'fail', `自我審核不符合: ${JSON.stringify(a.findings.filter((f) => f.level === 'danger'))} ${tag}`);
         assert.ok(!a.findings.some((f) => f.code === 'MONOTHERAPY'), '引擎輸出不得為單一藥物: ' + tag);
         // C1：加入同類藥物（rifamycin／FQ／針劑）後不得為符合
         for (const [cls, extra] of [[['RMP', 'RFB'], items.some((q) => q.code === 'RMP') ? { code: 'RFB', doseMg: 150 } : { code: 'RMP', doseMg: 300 }], [['LFX', 'MFX'], items.some((q) => q.code === 'LFX') ? { code: 'MFX', doseMg: 400 } : { code: 'LFX', doseMg: 500 }], [['SM', 'KM', 'AMK'], items.some((q) => q.code === 'SM') ? { code: 'KM', doseMg: 500 } : { code: 'SM', doseMg: 500 }]]) {

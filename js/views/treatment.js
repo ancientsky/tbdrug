@@ -53,7 +53,7 @@ export default {
           can ? statusEl : null,
           h('div.tx-actions.no-print', { role: 'group', 'aria-label': '處方動作' },
             PrintButton({ label: '列印處方摘要' }),
-            CopyButton(() => textSummary(last.rec, { ...last, mode: prefs.get('mode') }), { label: '複製文字' }),
+            CopyButton(() => textSummary(last.rec, { ...last, mode: prefs.get('mode'), acked: sel.acknowledgedAlerts }), { label: '複製文字' }),
             can ? schedBtn : null,
             rec.ok ? Button('送去處方審核', { icon: 'audit', small: true, onClick: toAudit }) : null));
         if (focusName) wrap.querySelector(`[name="${focusName}"]`)?.focus();
@@ -109,7 +109,7 @@ export default {
         return;
       }
       const wasOpen = !!out.querySelector('.tx-trace-card details.trace[open]');
-      mount(out, printHeader(patient, disease), renderResult(rec, { patient, disease, mode: prefs.get('mode'), modeControl: modeCtl.el, actions: actions() }));
+      mount(out, printHeader(patient, disease, rec, sel.acknowledgedAlerts), renderResult(rec, { patient, disease, mode: prefs.get('mode'), modeControl: modeCtl.el, actions: actions() }));
       if (wasOpen) out.querySelector('.tx-trace-card details.trace')?.setAttribute('open', '');
     }
 

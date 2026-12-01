@@ -48,7 +48,7 @@ test('M2／I2′ 行事曆完整重現給藥方式（每次劑量 × 每日次�
 });
 
 test('M7／m4／I2′ 帶任何危險警示之處方：未逐項確認不可排程', () => {
-  for (const art of ['rpv', 'dor', 'bic', 'drv_cobi']) {
+  for (const art of ['pi_ritonavir', 'pi_or_cobi', 'insti', 'nnrti', 'other']) {
     const r = rec({ ...A, hiv: { positive: true, art } }, {});
     assert.ok(r.scheduling.requiresAcknowledgement.length > 0, art);
     const s = E.buildSchedule({ startDate: '2026-01-05', regimen: r });
@@ -202,4 +202,48 @@ test('m1／m6／m7／(a)(b) 其他', () => {
   const all = [...E.scheduleToEvents(sp, {}).events.map((e) => e.title), ...E.buildFollowUps({ schedule: sp }).events.map((e) => e.label)];
   assert.equal(all.filter((t) => /回診決定後續處方/.test(t)).length, 1);
   assert.equal(E.calcDose('XYZ', A).trace[0].ruleId, 'GEN-INVALID-INPUT'); assert.equal(E.calcDose('XYZ', A).alerts[0].ruleId, 'GEN-INVALID-INPUT');
+});
+
+test('ART × rifamycin：引擎不建議其審核會判為不符合之組合（表 9-1、9-2、9.3.1）', () => {
+  const K = { ageYears: 8, weightKg: 25 };
+  const paths = [['standard', A, {}], ['hr_tb', A, { dst: { inh: 'R', rmp: 'S' } }], ['table53', A, { intolerant: ['Z'] }], ['pediatric', K, {}], ['peds_cns', K, { site: 'cns' }], ['retreat', A, { history: 'relapse' }]];
+  const expect = { none: 'RMP', dtg: 'RMP', ral: 'RMP', efv: 'RMP', insti: 'RMP', nnrti: 'RMP', other: 'RMP', rpv: 'RFB', dor: 'RFB', etr: 'RFB', pi_ritonavir: 'RFB', pi_or_cobi: 'RFB', bic: 'REFER', drv_cobi: 'REFER', evg_cobi: 'REFER' };
+  assert.deepEqual(Object.keys(expect).sort(), [...E.ART_VALUES].sort());
+  for (const art of E.ART_VALUES) for (const [name, p0, d] of paths) {
+    const p = { ...p0, hiv: { positive: true, art } }, r = rec(p, d), tag = `${art}/${name}`;
+    assert.equal(r.ok, true, tag);
+    const rifs = r.phases.flatMap((ph) => ph.drugs.filter((x) => ['RMP', 'RFB'].includes(x.drug) && x.role !== 'omitted').map((x) => x.drug));
+    if (expect[art] === 'REFER') {
+      assert.equal(r.referral, true, tag); assert.equal(r.phases.length, 0, tag); assert.equal(r.artReviewRequired, true, tag);
+      const al0 = r.alerts.find((x) => x.code === 'HIV_ART_NO_RIFAMYCIN'); assert.equal(al0.level, 'danger'); assert.ok(al0.detail.includes('表 9-1') && al0.detail.includes('愛滋病專科'), tag); assert.equal(al0.ruleId, 'TB-HIV-ART-NO-RIFAMYCIN');
+      assert.equal(E.phasesFromRegimen(r).ok, false); assert.ok(r.referenceCode, tag);
+      continue;
+    }
+    assert.equal(r.referral, false, tag); assert.ok(rifs.length > 0 && rifs.every((x) => x === expect[art]), `${tag}: ${rifs}`);
+    const rf = r.phases[0].drugs.find((x) => x.drug === expect[art]);
+    if (['rpv', 'dor', 'etr'].includes(art)) { // rifabutin 原劑量（不減半）；警示引用表 9-1
+      assert.equal(rf.doseMg, E.calcDose('RFB', p0).doseMg, tag); assert.equal(r.expertConsult, true, tag);
+      const q = r.alerts.find((x) => x.code === 'HIV_ART_AGENT'); assert.ok(q.detail.includes('表 9-1') && q.detail.includes({ rpv: '50 mg QD', dor: '100 mg QD 增加至 100 mg 每日 2 次', etr: '可維持 rifabutin 300 mg QD' }[art]), tag + q.detail);
+    }
+    if (['pi_ritonavir', 'pi_or_cobi'].includes(art)) { assert.equal(rf.doseMg, E.calcDose('RFB', p0).doseMg / 2, tag); assert.ok(r.alerts.some((x) => x.code === 'HIV_PI' && x.level === 'danger'), tag); }
+    if (['dtg', 'ral'].includes(art)) { const q = r.alerts.find((x) => x.code === 'HIV_INSTI'); assert.ok(q.detail.includes('50 mg BID') && q.detail.includes('800 mg BID') && q.detail.includes('表 9-2'), tag); assert.ok(!r.alerts.some((x) => x.code === 'HIV_ART_UNSPECIFIED')); }
+    if (['insti', 'nnrti', 'other', 'pi_or_cobi'].includes(art)) { // 僅輸入類別：危險警示，未指定前不可排程
+      const q = r.alerts.find((x) => x.code === 'HIV_ART_UNSPECIFIED'); assert.equal(q.level, 'danger', tag); assert.ok(r.scheduling.requiresAcknowledgement.includes('HIV_ART_UNSPECIFIED'));
+      assert.equal(E.phasesFromRegimen(r, 'min', { choices: { fourth_drug: 'MFX' } }).ok, false, tag);
+    }
+    // 引擎自己的建議（各階段、各擇一選項）審核絕不為不符合；與 ART 相關之禁忌發現一律不得出現
+    r.phases.forEach((ph, k) => {
+      if (ph.pending) return;
+      const base = ph.drugs.filter((x) => x.role === 'core' && !x.contraindicated && x.doseMg != null && !x.gatedBy).map(E.rxItemFromDose);
+      const combos = ph.choices.length ? ph.choices[0].options.filter((o) => o.doseMg != null && !o.contraindicated && !o.gatedBy).map((o) => [...base, E.rxItemFromDose(o)]) : [base];
+      for (const items of combos) { const a = aud(p, d, { phaseId: ph.id, monthOfTreatment: k === 0 ? 1 : 3, plannedTotalMonths: r.totalMonths.min, items }); assert.notEqual(a.verdict, 'fail', `${tag} ${ph.id} ${JSON.stringify(dangers(a))}`); assert.ok(!codes(a).some((c) => /_ART_CONTRA|RMP_WITH_PI/.test(c)), tag); }
+    });
+  }
+  // 審核：rifabutin 併 BIC／DRV/c／EVG/c 亦不符合；併 RPV／DOR／ETR 不因 ART 而不符合
+  for (const art of ['bic', 'drv_cobi', 'evg_cobi']) assert.ok(dangers(aud({ ...A, hiv: { positive: true, art } }, {}, { phaseId: 'intensive', items: [{ code: 'INH', doseMg: 300 }, { code: 'RFB', doseMg: 150 }, { code: 'PZA', doseMg: 1500 }, { code: 'EMB', doseMg: 1200 }] })).includes('RFB_ART_CONTRA'), art);
+  for (const art of ['rpv', 'dor', 'etr']) assert.ok(!dangers(aud({ ...A, hiv: { positive: true, art } }, {}, { phaseId: 'intensive', plannedTotalMonths: 9, items: [{ code: 'INH', doseMg: 300 }, { code: 'RFB', doseMg: 300 }, { code: 'PZA', doseMg: 1500 }, { code: 'EMB', doseMg: 1200 }] })).length, art);
+  // 本身即不含 rifamycin 之表 5-3 列（R、B 皆不耐）不受影響
+  const nb = rec({ ...A, hiv: { positive: true, art: 'bic' } }, { intolerant: ['R', 'B'] }); assert.equal(nb.referral, false); assert.equal(nb.referenceCode, '2HEZS/16HEZ');
+  // 不可併用 rifampin 之 ART 且 rifabutin 不耐 → 表 5-3「無法使用 B」列
+  assert.equal(rec({ ...A, hiv: { positive: true, art: 'rpv' } }, { intolerant: ['B'] }).referenceCode, '2HEZS/16HEZ');
 });

@@ -4,6 +4,7 @@ import {
   h, icon, mount, Card, Alert, AlertList, Badge, Button, Disclosure, DecisionTrace, downloadFile, toast,
   checkboxGroup, selectField, textField, toggle, formGrid, formSection, fmt,
 } from '../../ui/index.js';
+import { RuleAlert, RuleAlertList } from './common.js';
 import { scheduleToEvents, followUpsToEvents, buildIcs, googleCalendarUrl, expandEventDates } from '../../engine/index.js';
 
 const DAY_ZH = { SU: '日', MO: '一', TU: '二', WE: '三', TH: '四', FR: '五', SA: '六' };
@@ -23,13 +24,7 @@ export function buildExportEvents({ sched, fuEvents, opts, seriesId }) {
   }
   if (opts.fu && fuEvents?.length) {
     const r = followUpsToEvents(fuEvents, { discreet: opts.discreet, alarmMinutesBefore: opts.fuAlarm === 'none' ? null : Number(opts.fuAlarm), seriesId });
-    if (r.ok) {
-      // 後續階段未定時，scheduleToEvents 與 buildFollowUps 都會在同一天加上「回診決定後續處方」：只保留一則
-      const visitDays = new Set(events.filter((e) => e.kind === 'visit').map((e) => e.date));
-      const dupDays = new Set(fuEvents.filter((f) => f.type === 'visit' && f.label === '回診決定後續處方' && visitDays.has(f.date)).map((f) => f.date));
-      events.push(...r.events.filter((e) => !(e.followUpType === 'visit' && dupDays.has(e.date))));
-      trace.push(...r.trace);
-    } else errors.push(...r.errors);
+    if (r.ok) { events.push(...r.events); trace.push(...r.trace); } else errors.push(...r.errors);
   }
   return { events, trace, errors };
 }
@@ -94,13 +89,13 @@ export function createExporter({ store, announce }) {
     const okTime = time.validate();
     const { events, trace, errors } = current();
     dlBtn.disabled = !events.length || !okTime;
-    if (!okTime) { mount(preview, Alert({ level: 'warning', title: '提醒時間格式不正確', detail: '請輸入 HH:MM（例如 08:00）。' })); countLine.textContent = ''; mount(traceHost); return; }
+    if (!okTime) { mount(preview, RuleAlert({ level: 'warning', title: '提醒時間格式不正確', detail: '請輸入 HH:MM（例如 08:00）。' })); countLine.textContent = ''; mount(traceHost); return; }
     if (errors.length) {
       // engine 對無效排程（LTBI 超過完治期限／TB 連續中斷 ≥60 天）拒絕匯出；此處補上給使用者的說明
       const TITLE = { LTBI_SCHEDULE_INVALID: '此 LTBI 排程無法於完治期限內完成，不匯出服藥提醒', TB_SCHEDULE_INVALID: '連續中斷 ≥ 2 個月（失落），不匯出服藥提醒' };
       const HOW = { LTBI_SCHEDULE_INVALID: '請按上方「重新開始完整療程」或改用新的開始日重新排程，再匯出。', TB_SCHEDULE_INVALID: '請先在「中斷與例外」完成評估，依再治原則重新排程後再匯出。' };
       dlBtn.disabled = true; countLine.textContent = '不匯出';
-      mount(preview, h('div.sc-export-block', errors.map((e) => Alert({ level: 'danger', code: e.code, title: TITLE[e.code] || '無法產生事件', detail: [e.message, HOW[e.code]].filter(Boolean) }))));
+      mount(preview, h('div.sc-export-block', errors.map((e) => RuleAlert({ level: 'danger', code: e.code, title: TITLE[e.code] || '無法產生事件', detail: [e.message, HOW[e.code]].filter(Boolean) }))));
       mount(traceHost); return;
     }
     if (!events.length) { mount(preview, h('p.muted', '請至少勾選一項要匯出的內容。')); countLine.textContent = '沒有可匯出的事件'; mount(traceHost); return; }
@@ -108,7 +103,8 @@ export function createExporter({ store, announce }) {
     countLine.textContent = `共 ${events.length} 個事件、${occ} 次提醒`;
     const meds = events.filter((e) => e.kind === 'medication'); const fus = events.filter((e) => e.kind !== 'medication');
     mount(preview,
-      ctx.pending ? Alert({ level: 'warning', title: '只匯出已定處方的階段', detail: '其後階段之處方與長度未定（依藥敏結果與專家建議），不產生提醒；處方確定後請更新排程並重新匯出。' }) : null,
+      ctx.acknowledged?.length ? h('p.sc-export-acks', h('strong', '已確認之危險警示：'), ctx.acknowledged.join('；'), '。這些提醒僅依已確認之處方產生。') : null,
+      ctx.pending ? RuleAlert({ level: 'warning', title: '只匯出已定處方的階段', detail: '其後階段之處方與長度未定（依藥敏結果與專家建議），不產生提醒；處方確定後請更新排程並重新匯出。' }) : null,
       h('p.sc-preview-sum', Badge(`${events.length} 個事件`, 'primary', 'calendar'), ' ', Badge(`${occ} 次提醒`, null, 'check'),
         ex.discreet ? Badge('隱私模式', 'success', 'lock') : Badge('標題含疾病／藥名', 'warning', 'warning')),
       meds.length ? group('服藥提醒', meds) : null,
@@ -123,7 +119,8 @@ export function createExporter({ store, announce }) {
         const g = googleCalendarUrl(e);
         const n = expandEventDates(e).length;
         return h('li.sc-ev',
-          h('div.sc-ev-main', h('strong.sc-ev-title', e.title), h('span.sc-ev-when', `${fmt.date(e.date)}${e.time ? ` ${e.time}` : '（全天）'}`), h('span.sc-ev-rec', `${recurrenceText(e)}・實際 ${n} 次`)),
+          h('div.sc-ev-main', h('strong.sc-ev-title', e.title), h('span.sc-ev-when', `${fmt.date(e.date)}${e.time ? ` ${e.time}` : '（全天）'}`), h('span.sc-ev-rec', `${recurrenceText(e)}・實際 ${n} 次`),
+            e.kind === 'medication' && e.description ? h('span.sc-ev-desc', e.description.split('\n').filter((l) => !/^共 \d+ 劑|服藥後如有不適/.test(l)).join('\n')) : null),
           g.ok ? h('a.btn.btn-sm.sc-gcal', { href: g.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external'), '加入 Google 日曆', h('span.sr-only', `：${e.title} ${fmt.date(e.date)}（另開新視窗）`)) : null,
           g.ok && g.hasExdates ? h('p.sc-ev-warn', icon('warning'), '此事件含中斷日，Google 連結無法排除，請以 .ics 匯入') : null);
       })));
@@ -158,8 +155,8 @@ function instructions() {
         '「從電腦選取檔案」選擇剛下載的 .ics，「新增至日曆」選擇剛建立的專用日曆，按「匯入」。',
         '匯入後手機上的 Google 日曆 App 會自動同步；若沒有出現，請在 App 的選單中確認該日曆已勾選並開啟同步。',
       ]),
-      Alert({ level: 'info', title: '療程有變動時：重新下載並匯入即可', detail: '從這台裝置匯出的提醒使用固定的事件識別碼，且每次匯出版本號遞增；把更新後的檔案匯入同一個日曆，會取代先前匯入的同一系列提醒，不會重複。若新檔案的事件比舊檔少（例如移除了回診），多出的舊事件可能保留，請刪除專用日曆後重新匯入。' }),
-      Alert({ level: 'info', title: '提醒通知', detail: 'Google 日曆匯入 .ics 時可能不採用檔案內的提醒時間，而改用該日曆的「預設通知」。請到該日曆的設定 →「活動通知」設定一次（例如「活動開始時」）。' })),
+      RuleAlert({ level: 'info', title: '療程有變動時：重新下載並匯入即可', detail: '從這台裝置匯出的提醒使用固定的事件識別碼，且每次匯出版本號遞增；把更新後的檔案匯入同一個日曆，會取代先前匯入的同一系列提醒，不會重複。若新檔案的事件比舊檔少（例如移除了回診），多出的舊事件可能保留，請刪除專用日曆後重新匯入。' }),
+      RuleAlert({ level: 'info', title: '提醒通知', detail: 'Google 日曆匯入 .ics 時可能不採用檔案內的提醒時間，而改用該日曆的「預設通知」。請到該日曆的設定 →「活動通知」設定一次（例如「活動開始時」）。' })),
     Disclosure({ summary: '手機：Android／iPhone', icon: 'calendar', open: false },
       h('p', h('strong', 'Android：'), 'Google 日曆 App 無法直接匯入 .ics 檔。可改用下列任一方式：'),
       steps([

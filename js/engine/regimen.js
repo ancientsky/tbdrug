@@ -212,23 +212,26 @@ function hivContext(result, p, d) {
   if (!p.hiv.positive) return;
   const A = result.alerts, T = result.trace, cd4 = p.hiv.cd4, art = p.hiv.art;
   const hasRmp = result.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RMP' && x.role !== 'omitted'));
+  const hasRfb = result.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RFB' && x.role !== 'omitted'));
+  const hasRif = hasRmp || hasRfb;
   if (['rpv', 'dor', 'etr', 'bic', 'efv'].includes(art)) {
     const rm = artRifamycin(art, 'rmp'), rb = artRifamycin(art, 'rfb');
     const bad = rm.status === 'no';
-    if (bad && hasRmp) result.expertConsult = true;
-    fire(T, 'TB-HIV-ART-AGENT', { art, rifampin: rm.status, rifabutin: rb.status }, bad ? '不能/不建議與 rifampin 併用：需與愛滋病專科討論更換 ART 或改用 rifabutin' : '表 9-1 未列：請與愛滋病專科確認');
-    A.push(alert(bad && hasRmp ? 'danger' : 'warning', 'HIV_ART_AGENT', `${ART_LABEL[art]} 與 rifamycin 之交互作用`, `表 9-1——與 rifampin：${rm.note}。與 rifabutin：${rb.note}。${bad ? '本工具未自動更換處方；下列含 rifampin 之處方不可直接與此 ART 併用，請與愛滋病專科醫師共同決定更換 ART（如 DTG 50 mg BID、RAL 800 mg BID）或改用 rifabutin。' : ''}`, cite('第九章', '表 9-1、表 9-2')));
-  } else if (art === 'insti' || art === 'dtg' || art === 'ral') {
+    if (!result.artReviewRequired) {
+      if (bad && hasRfb) result.expertConsult = true;
+      fire(T, 'TB-HIV-ART-AGENT', { art, rifampin: rm.status, rifabutin: rb.status }, bad ? (hasRfb ? '不列 rifampin；依表 9-1 改為 rifabutin 為主之處方' : '不能/不建議與 rifampin 併用') : '表 9-1 未列：請與愛滋病專科確認');
+      A.push(alert('warning', 'HIV_ART_AGENT', `${ART_LABEL[art]} 與 rifamycin 之交互作用`, `表 9-1——與 rifampin：${rm.note}。與 rifabutin：${rb.note}。${bad ? (hasRfb ? `因此本工具不列 rifampin，改列以 rifabutin 為主之處方（rifabutin 依體重分級劑量，成人 ≥46 kg 為 300 mg 每日 1 次）；ART 之劑量調整（如上）須由愛滋病專科醫師執行並追蹤病毒量。${art === 'etr' ? '若 etravirine 合併 darunavir/ritonavir，不應選用 rifabutin 治療結核病（表 9-1），請改與愛滋病專科檢視 ART。' : ''}` : '此處方不含 rifamycin；日後如需加入，rifampin 不可與此 ART 併用。') : '請與愛滋病專科醫師確認併用方式並追蹤病毒量。'}`, cite('第九章', '表 9-1')));
+    }
+  } else if (art === 'dtg' || art === 'ral') {
     fire(T, 'TB-HIV-INSTI-DOUBLE', { art }, '併用 RMP：DTG 50 mg BID、RAL 800 mg BID');
-    A.push(alert('warning', 'HIV_INSTI', '嵌入酶抑制劑與 RMP 併用需加倍劑量', '併用 rifampin 時 DTG 由 50 mg QD 改為 50 mg BID、RAL 由 400 mg BID 改為 800 mg BID；若改用 rifabutin 300 mg QD 則 DTG/RAL 不需調整。注意：bictegravir（BIC）不建議、EVG/c 不能與 rifampin 併用（表 9-1）——若僅輸入「嵌入酶抑制劑」類別，請確認實際藥物。', cite('第九章', '表 9-2')));
-  } else if (art === 'nnrti' || art === 'other') {
-    fire(T, 'TB-HIV-ART-OTHER', { art }, '請查表 9-1 交互作用並與愛滋病專科醫師討論');
-    A.push(alert('warning', 'HIV_ART_OTHER', '抗愛滋病毒藥物與 rifamycin 交互作用', '本工具無法逐一判定此類 ART 與 rifampin/rifabutin 之交互作用，請參閱指引表 9-1，並與愛滋病專科醫師共同決定處方。', cite('第九章', '表 9-1')));
+    A.push(alert('warning', 'HIV_INSTI', '嵌入酶抑制劑與 RMP 併用需加倍劑量', '表 9-2：併用 rifampin 時 DTG 建議劑量由 50 mg QD 改為 50 mg BID、RAL 由 400 mg BID 改為 800 mg BID；若改用 rifabutin 300 mg QD 則 DTG、RAL 皆不需調整劑量。ART 劑量之調整請由愛滋病專科醫師執行並追蹤病毒量。', cite('第九章', '9.3.1、表 9-2')));
   }
-  if (isBoostedArt(art) && result.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RMP' && x.role !== 'omitted'))) {
+  if (['insti', 'nnrti', 'other', 'pi_or_cobi'].includes(art) && hasRif) {
+    // 僅輸入類別而各藥物之相容性不同：須指定藥物（危險等級 → 依 I2′ 未確認前不可排程）
     result.expertConsult = true;
-    fire(T, 'TB-HIV-ART-OTHER', { art, regimenHasRmp: true }, 'RMP 不可與蛋白酶抑制劑併用：需改 rifabutin 或更換 ART，請會診專家');
-    A.push(alert('danger', 'HIV_PI_RMP', '處方含 RMP，但病人使用蛋白酶抑制劑/cobicistat', 'rifampin 會大幅降低蛋白酶抑制劑濃度，必須更換為 rifabutin（150 mg 每日 1 次）或調整 ART；此情境（兒童、抗藥或藥物不耐）本工具未自動替換，請與愛滋病專科及結核病專家共同決定。', cite('第九章', '9.3.1、表 9-2')));
+    const note = { insti: '嵌入酶抑制劑中，DTG、RAL 可併用 rifampin（需加倍劑量）或 rifabutin（不需調整）；bictegravir 與 rifampin、rifabutin 皆不建議併用；EVG/c 不能併用 rifampin、亦不建議併用 rifabutin。', nnrti: '非核苷酸反轉錄酶抑制劑中，rilpivirine、doravirine、etravirine 皆不能／不建議與 rifampin 併用；併用 rifabutin 時 rilpivirine 需調整為 50 mg QD、doravirine 需調整為 100 mg 每日 2 次、etravirine 可維持 rifabutin 300 mg QD。', other: '本工具無法判定此 ART 與 rifampin、rifabutin 之交互作用。', pi_or_cobi: 'DRV/c、EVG/c 與 rifampin、rifabutin 皆不建議併用（表 9-1、表 9-2 註二）；需合併 ritonavir 之蛋白酶抑制劑依 9.3.1 改用 rifabutin 並減為 150 mg 每日 1 次（惟此類 ART 已不推薦，表 9-1 註一）。' }[art];
+    fire(T, 'TB-HIV-ART-OTHER', { art }, '僅輸入 ART 類別：須指定藥物後才能確定 rifamycin 之選擇');
+    A.push(alert('danger', 'HIV_ART_UNSPECIFIED', '請指定抗愛滋病毒藥物：各藥物與 rifamycin 之相容性不同', `${note}下列處方${hasRmp ? '含 rifampin' : '含 rifabutin'}，是否可用取決於實際使用之藥物；請輸入確切之 ART 藥物後重新產生建議，並與愛滋病專科醫師共同決定處方。未指定前本工具不允許將此處方排入行事曆。`, cite('第九章', '9.3.1、表 9-1、表 9-2')));
   }
   let timing;
   const cns = d.site === 'cns';
@@ -423,15 +426,25 @@ function boostedAlert(result, p) {
   result.alerts.push(alert('danger', 'HIV_PI', 'ritonavir/cobicistat 增強之 ART：指引前後不一致，處方需與愛滋病專科醫師共同決定',
     '第九章 9.3.1 內文：「必須使用以蛋白酶抑制劑為主的藥物組合時，此時 rifampin 必須隨同更換為 rifabutin」，且 rifabutin 劑量減為原劑量 1/2（150 mg 每日 1 次）。但表 9-1 與表 9-2 註二：「Rifabutin 和 cobicistat-boosted darunavir…rifabutin 濃度增加，但是 DRV/c 濃度下降，因此並不建議同時使用」，EVG/c 併用 rifabutin 亦「不建議同時使用」；表 9-1 註一並指出需合併 ritonavir 之蛋白酶抑制劑處方已不推薦。下列以 rifabutin 取代 RMP 之處方僅依 9.3.1 內文列出，不可視為標準處方；請優先與愛滋病專科醫師討論將 ART 轉換為嵌入酶抑制劑（DTG 50 mg BID 或 RAL 800 mg BID 併用 rifampin）。', cite('第九章', '9.3.1、表 9-1、表 9-2 註二')));
 }
+/** 表 9-1／9.3.1：併用之 ART 使 rifampin 不能／不建議使用（增強型 PI/cobicistat、RPV、DOR、ETR、BIC） */
+const noRmp = (p) => p.hiv.positive && (isBoostedArt(p.hiv.art) || artRifamycin(p.hiv.art, 'rmp').status === 'no');
+/** 表 9-1、表 9-2 註二：rifabutin 亦「不建議同時使用」（BIC、DRV/c、EVG/c） */
+const noRfb = (p) => p.hiv.positive && artRifamycin(p.hiv.art, 'rfb').status === 'no';
+/** 本工具絕不建議其審核會判為不符合之組合：ART 不可併用 rifampin 時一律不列 RMP，依表 9-1 改 rifabutin；rifabutin 亦不建議時不輸出處方 */
 function boostedSwap(result, p) {
-  if (!(p.hiv.positive && isBoostedArt(p.hiv.art))) return;
+  if (!noRmp(p)) return;
+  const boosted = isBoostedArt(p.hiv.art);
   let swapped = false;
   for (const ph of result.phases) ph.drugs.forEach((x, k) => {
     if (x.drug !== 'RMP' || x.role === 'omitted') return;
-    const y = calcDose('RFB', p); y.role = x.role; y.roleNote = '併用 ritonavir/cobicistat：rifampin 不可使用，依 9.3.1 改為 rifabutin（原劑量 1/2）'; y.replaced = 'RMP';
+    const y = calcDose('RFB', p); y.role = x.role; y.replaced = 'RMP';
+    y.roleNote = boosted ? '併用 ritonavir/cobicistat：rifampin 不可使用，依 9.3.1 改為 rifabutin（原劑量 1/2）' : `併用 ${ART_LABEL[p.hiv.art]}：表 9-1 列為不能／不建議與 rifampin 併用，改為 rifabutin（${artRifamycin(p.hiv.art, 'rfb').note}）`;
     ph.drugs[k] = y; swapped = true;
   });
-  if (swapped || result.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RFB' && x.role !== 'omitted'))) boostedAlert(result, p);
+  const hasRfb = result.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RFB' && x.role !== 'omitted'));
+  if (swapped) result.rifamycinSwappedForArt = true;
+  if (hasRfb && noRfb(p)) { result.artNoRifamycin = true; return; }
+  if (boosted && (swapped || hasRfb)) boostedAlert(result, p);
 }
 /** 類固醇等依部位之輔助治療（表 7-1、7.9；8.4-5）：適用於所有輸出處方之類別 */
 function siteAdjuncts(result, p, d) {
@@ -484,7 +497,22 @@ function codeOfAll(phases) { // 含已移除藥物之原始代碼（供 referenc
 function finalize(result, p, d, opts = {}) {
   boostedSwap(result, p);
   sanitize(result, p, d);
-  let why = insufficientAfterRemoval(result);
+  let why = null;
+  if (result.artNoRifamycin && result.phases.length) { // 表 9-1：rifampin 與 rifabutin 皆不建議與此 ART 併用 → 不輸出處方，須先與愛滋病專科檢視 ART
+    const art = p.hiv.art, rm = artRifamycin(art, 'rmp'), rb = artRifamycin(art, 'rfb');
+    const refCode = codeOf(result.phases);
+    why = `併用之抗愛滋病毒藥物（${ART_LABEL[art]}）與 rifampin、rifabutin 皆不建議併用（表 9-1）`;
+    toReferral(result, why, p, d);
+    result.alerts = result.alerts.filter((a) => a.code !== 'REGIMEN_NOT_APPLICABLE');
+    result.referenceCode = refCode; result.artReviewRequired = true;
+    result.regimenCode = '—（須先檢視 ART，不輸出處方）';
+    result.title = `HIV 感染者使用 ${ART_LABEL[art]}：須先與愛滋病專科醫師檢視 ART，才能選擇含 rifamycin 之結核病處方`;
+    result.summary = `表 9-1——與 rifampin：${rm.note}。與 rifabutin：${rb.note}。結核病治療原則上仍以含 rifampin 或 rifabutin 之處方為主（9.3.1），但此 ART 與兩者皆不建議併用；本工具不輸出處方。請與愛滋病專科醫師共同檢視並調整 ART（例如表 9-2 所列以 DTG 或 RAL 為主之組合）後，再依調整後之 ART 選擇結核病處方（未受此限制時之指引處方為 ${refCode}）。`;
+    fire(result.trace, 'TB-HIV-ART-NO-RIFAMYCIN', { art, rifampin: rm.status, rifabutin: rb.status }, '不輸出處方：須先檢視 ART');
+    result.alerts.push(alert('danger', 'HIV_ART_NO_RIFAMYCIN', `${ART_LABEL[art]} 與 rifampin、rifabutin 皆不建議併用：須先檢視 ART`, result.summary, cite('第九章', '9.3.1、表 9-1、表 9-2 註二')));
+    opts = { ...opts, noFdc: true, skipMonitoring: true };
+  }
+  if (!why) why = insufficientAfterRemoval(result);
   // 必要之「擇一」藥物組已無任何可用選項（m2）
   if (!why && result.phases.some((ph) => ph.choices.some((c) => c.mandatory !== false && c.options.length === 0))) { why = '指引處方中必要之「擇一」藥物已無任何可用選項'; result.noChoiceAvailable = true; }
   // I1：不含 rifamycin（RMP 或 rifabutin）之處方，僅在其為表 5-3 之原列（未經移除藥物）時才輸出
@@ -492,7 +520,7 @@ function finalize(result, p, d, opts = {}) {
     const noRif = result.phases.some((ph) => !ph.pending && !ph.drugs.some((x) => ['RMP', 'RFB'].includes(x.drug) && x.role === 'core' && !x.contraindicated));
     if (noRif && !(result.category === 'intolerance' && result.tableRow && !result.incomplete)) why = '處方已不含 rifamycin 類（RMP 或 rifabutin），且非表 5-3 所列之處方：不含 rifamycin 之處方療程需 12–18 個月以上並需專家設計';
   }
-  if (why) { toReferral(result, why, p, d); opts = { ...opts, noFdc: true, skipMonitoring: true }; }
+  if (why && !result.artReviewRequired) { toReferral(result, why, p, d); opts = { ...opts, noFdc: true, skipMonitoring: true }; }
   applyFloors(result, p, d);
   pedsEmbAfter2Months(result, p);
   sumMonths(result);
@@ -649,7 +677,7 @@ export function intoleranceRegimen(q) {
 function intolerance(p, d) {
   const result = blank('intolerance');
   const dstKnown = d.dst.inh !== 'U' && d.dst.rmp !== 'U';
-  const boosted = p.hiv.positive && isBoostedArt(p.hiv.art);
+  const boosted = noRmp(p);
   const hr = d.dst.inh === 'R';
   const letters = [...new Set([...(hr ? ['H'] : []), ...(d.unusable || d.intolerant), ...(boosted ? ['R'] : [])])];
   const q = intoleranceRegimen({ cannotUse: letters, dstKnown });
@@ -659,7 +687,7 @@ function intolerance(p, d) {
     fire(result.trace, 'TB-DST-TABLE53', { resistant: d.resistantLetters, dstKnown }, `對 ${d.resistantLetters.map((L) => INTOL_MAP[L]).join('、')} 抗藥：比照無法使用該藥，依表 5-3 並與專家討論`);
     result.alerts.push(alert('warning', 'FIRST_LINE_RESISTANCE', `藥敏顯示對 ${d.resistantLetters.map((L) => INTOL_MAP[L]).join('、')} 抗藥`, '指引 4.5-3：DST 發現對任一個一線抗結核藥物為抗藥，請參考第十二章並與專家討論。第十二章未列 EMB/PZA 單獨抗藥之處方，本工具比照「無法使用該藥」套用表 5-3（工具之處理）；EMB、PZA 之藥敏結果較不穩定（4.5-1），請對照臨床並照會專家。', C4('4.5；第五章 表 5-3')));
   }
-  if (boosted) boostedAlert(result, p);
+  if (boosted && isBoostedArt(p.hiv.art) && !noRfb(p)) boostedAlert(result, p);
   const rmpConfirmed = d.dst.rmp === 'S' || d.rmpMolecular === 'sensitive';
   if (hr) {
     fire(result.trace, 'TB-HR-TABLE53', { dstInh: 'R', unusable: d.unusable }, 'INH 抗藥合併其他一線藥不可使用：依表 5-3 多藥列');
@@ -683,7 +711,7 @@ function intolerance(p, d) {
     result.alerts.push(alert('danger', 'REGIMEN_NOT_APPLICABLE', '指引處方無法套用於此病人：不輸出處方，請轉介專家', result.summary, cite('第八章', '表 8-1；第五章 表 5-3')));
     return finalize(result, p, d, { noFdc: true, skipMonitoring: true });
   }
-  result.title = `無法使用 ${q.key}（${hr ? 'INH 抗藥；' : ''}不良反應${(d.resistantLetters || []).length ? '／抗藥' : ''}${boosted ? '／併用增強型 ART 不可用 RMP' : ''}）${q.variant === 'nb' ? '（rifabutin 亦無法使用）' : ''}：表 5-3 建議處方`;
+  result.title = `無法使用 ${q.key}（${hr ? 'INH 抗藥；' : ''}不良反應${(d.resistantLetters || []).length ? '／抗藥' : ''}${boosted ? '／併用之 ART 不可用 RMP' : ''}）${q.variant === 'nb' ? '（rifabutin 亦無法使用）' : ''}：表 5-3 建議處方`;
   result.summary = `${dstKnown ? '藥敏結果已知' : '無藥敏結果'}：${q.code}。此為原則性建議，多無實證依據，請參酌病史與臨床狀況，並建議與結核病專家討論或轉診。`;
   result.notes = q.notes;
   q.parsed.forEach((seg, i) => {
@@ -789,8 +817,8 @@ function pediatric(p, d) {
 function adult(p, d) {
   const T = [];
   const hrKnownS = d.dst.inh === 'S' && d.dst.rmp === 'S';
-  const usePi = p.hiv.positive && isBoostedArt(p.hiv.art);
-  const rif = usePi ? 'RFB' : 'RMP';
+  const usePi = p.hiv.positive && isBoostedArt(p.hiv.art) && !noRfb(p);
+  const rif = usePi ? 'RFB' : 'RMP'; // 其餘不可併用 rifampin 之 ART 由 finalize() 之共同步驟處理（改 rifabutin 或不輸出處方）
   const retreatEmpiric = RETREAT.includes(d.history) && !hrKnownS;
   const pzaR = d.dst.pza === 'R';
   const embR = d.dst.emb === 'R';
@@ -916,7 +944,7 @@ export function recommendTbRegimen(patientInput, diseaseInput) {
   const resLetters = [d.dst.emb === 'R' ? 'E' : null, d.dst.pza === 'R' ? 'Z' : null].filter(Boolean);
   d.resistantLetters = resLetters;
   d.unusable = [...new Set([...d.intolerant, ...resLetters])];
-  const boosted0 = p.hiv.positive && isBoostedArt(p.hiv.art);
+  const boosted0 = noRmp(p);
   if (d.dst.inh === 'R') {
     // Hr-TB 且另有一線藥不可使用：視 INH 為不可使用，改走表 5-3 多藥列（HR、HE、HZ、HEZ…），不得輸出 6 個月之 Hr-TB 處方
     const second = d.unusable.filter((L) => ['R', 'E', 'Z'].includes(L));
@@ -925,7 +953,7 @@ export function recommendTbRegimen(patientInput, diseaseInput) {
   }
   // 僅當不可使用之藥物確實在該病人之基礎處方內，才改變處方（M2）
   const beyond = d.unusable.filter((L) => (p.isChild ? !['E', 'Z', 'B'].includes(L) : L !== 'B')); // 兒童之 E/Z 由表 8-1 處理；單獨 B 不影響以 RMP 為主之處方
-  const boosted = p.hiv.positive && isBoostedArt(p.hiv.art);
+  const boosted = noRmp(p);
   if (beyond.length || (!p.isChild && boosted && d.unusable.includes('B'))) return intolerance(p, d);
   if (p.isChild) return pediatric(p, d);
   return adult(p, d);
