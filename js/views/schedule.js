@@ -61,6 +61,21 @@ const DEFAULTS = {
 };
 const S = createStore(DEFAULTS, { persistKey: 'schedule-view:v1' });
 
+/**
+ * 結果的語氣（唯一來源）：本頁所有結果區塊之樣式與安心字句皆由此決定。
+ *  'danger'  ：ok:false、valid:false，或排程警示中有危險等級
+ *  'warning' ：帶入處方有（已確認之）危險警示、排程有注意警示、因中斷順延、療程未定或部分排程
+ *  'success' ：以上皆無——唯有此時才可出現綠色／「可於期限內完成」「無中斷順延」等安心樣式
+ */
+export function resultTone(sched, regimen = null) {
+  if (!sched || sched.ok === false || sched.valid === false) return 'danger';
+  const al = Array.isArray(sched.alerts) ? sched.alerts : [];
+  if (al.some((a) => a.level === 'danger')) return 'danger';
+  if ((regimen?.alerts || []).some((a) => a.level === 'danger') || al.some((a) => a.level === 'warning')
+    || sched.delayDays > 0 || sched.endUndefined || sched.partial || sched.ungated) return 'warning';
+  return 'success';
+}
+
 /** 階段長度＝月數 × 30 個治療日（指引 4.2；engine 慣例）。間歇給藥之藥物只影響該藥的服藥日，不改變階段長度。 */
 const dosesOf = (p) => Math.max(1, Math.round((Number(p.months) || 0) * E.DAYS_PER_MONTH));
 const freqText = (f, wds) => `${E.FREQ_LABEL[f] || f}${wds && f !== 'daily' ? `（週${wds.slice().sort((a, b) => a - b).map((d) => WEEKDAY_ZH[d]).join('、')}）` : ''}`;
@@ -188,7 +203,8 @@ export default {
     if (model.renal == null) model.renal = ['ccr_lt30', 'hemodialysis'].includes(ctx.state.get('patient')?.renal);
     if (model.hd == null) model.hd = ctx.state.get('patient')?.renal === 'hemodialysis' || model.handoff?.regimen?.scheduling?.hemodialysis === true;
     if (!model.start) model.start = todayIso();
-    if (!model.asOf) model.asOf = todayIso();
+    // 進度計算日：使用者未自訂時每次開啟都用今天（不沿用上次儲存的「今天」）
+    if (!model.asOf || !model.asOfSet) model.asOf = todayIso();
     // 匯出系列識別碼：同一裝置上重新匯出時 UID 不變，匯入後取代舊系列（engine 另以 SEQUENCE 遞增）
     if (!model.seriesId) model.seriesId = `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     if (model.preset === 'handoff' && !model.handoff) { model.preset = 'std6'; model.phases = clone(PRESETS.std6.phases); }
@@ -230,7 +246,7 @@ export default {
       const start = dateField({ label: '開始治療日', name: 'start', value: model.start, required: true, hint: '第一次服藥的日期' });
       bindField(start, (v) => { model.start = v; });
       const asOf = dateField({ label: '進度計算日', name: 'asOf', value: model.asOf, hint: '計算已服／剩餘劑次的基準日，預設今天；假設除中斷外皆按時服藥' });
-      bindField(asOf, (v) => { model.asOf = v; });
+      bindField(asOf, (v) => { model.asOf = v; model.asOfSet = !!v && v !== todayIso(); });
 
       mount(formHost,
         formSection('療程', kind, model.kind === 'tb' ? tbFields() : ltbiFields()),
@@ -592,22 +608,24 @@ export default {
     function renderResult({ sched, fu, ltbi, firstDose, ints, pendingPhases = [] }) {
       const pr = sched.progress;
       const delayed = sched.delayDays > 0;
-      const hero = h('div.sc-hero', { class: !sched.valid ? 'is-bad' : delayed ? 'is-delayed' : '' },
+      const tone = resultTone(sched, regimenMode() ? model.handoff.regimen : null);
+      const hero = h('div.sc-hero', { class: tone === 'danger' ? 'is-bad' : tone === 'warning' ? 'is-delayed' : 'is-ok' },
         h('p.sc-hero-k', sched.endUndefined || pendingPhases.length || lfxClock() ? '已排入藥物之最後一劑（非最終完治日）' : '預計完成日（最後一劑）'),
         h('p.sc-hero-date', { dataset: { iso: sched.endDate } }, fmt.date(sched.endDate)),
         h('p.sc-hero-sub', `共 ${sched.totalPlannedDoses} 劑・日曆 ${sched.calendarDays} 天・首劑 ${fmt.date(firstDose)}`),
         h('div.row',
-          delayed ? Badge(`因中斷順延 ${sched.delayDays} 天`, 'warning', 'pause') : Badge('無中斷順延', 'success', 'success'),
+          delayed ? Badge(`因中斷順延 ${sched.delayDays} 天`, 'warning', 'pause') : Badge('無中斷順延', tone === 'success' ? 'success' : null, tone === 'success' ? 'success' : 'info'),
           delayed ? h('span.small.muted', '原預定 ', h('span.nowrap', { dataset: { iso: sched.plannedEndDateWithoutInterruption } }, fmt.date(sched.plannedEndDateWithoutInterruption))) : null));
 
+      // 已服／漏服／剩餘一律取自 engine 之 progress（buildSchedule 的 asOf）；data-metric 供自動化核對
       const tiles = [
-        ['總劑次', sched.totalPlannedDoses, null],
-        ['已服', pr ? pr.dosesTaken : '—', pr ? `截至 ${shortDate(pr.asOf)}` : null],
-        ['漏服', pr ? pr.dosesMissed : sched.totalMissedDoses, pr ? '中斷日' : null],
-        ['剩餘', pr ? pr.dosesRemaining : '—', null],
-        ['服藥遵從率', pr && pr.adherencePct != null ? `${pr.adherencePct}%` : '—', '至今已服比例'],
+        ['total', '總劑次', sched.totalPlannedDoses, null],
+        ['taken', '已服', pr ? pr.dosesTaken : '—', pr ? `截至 ${shortDate(pr.asOf)}` : null],
+        ['missed', '漏服', pr ? pr.dosesMissed : sched.totalMissedDoses, pr ? `截至 ${shortDate(pr.asOf)}` : '全部中斷日'],
+        ['remaining', '剩餘', pr ? pr.dosesRemaining : '—', pr ? '含補服' : null],
+        ['adherence', '服藥遵從率', pr && pr.adherencePct != null ? `${pr.adherencePct}%` : '—', '已服÷（已服＋漏服）'],
       ];
-      const stats = h('ul.sc-stats', tiles.map(([k, v, sub]) => h('li', h('span.sc-stat-k', k), h('span.sc-stat-v.num', String(v)), sub ? h('span.sc-stat-sub', sub) : null)));
+      const stats = h('ul.sc-stats', { dataset: { asOf: pr?.asOf || '' } }, tiles.map(([m, k, v, sub]) => h('li', { dataset: { metric: m, value: String(v) } }, h('span.sc-stat-k', k), h('span.sc-stat-v.num', String(v)), sub ? h('span.sc-stat-sub', sub) : null)));
       const phaseLabel = pr ? ({ completed: '已完成', not_started: '尚未開始' }[pr.currentPhaseId] || sched.phases.find((p) => p.id === pr.currentPhaseId)?.label || '—') : null;
       const progress = pr ? Progress({ label: `療程進度（目前：${phaseLabel}）`, value: pr.dosesTaken, max: sched.totalPlannedDoses, text: `${pr.dosesTaken} / ${sched.totalPlannedDoses} 劑（${pr.percentComplete}%）` }) : null;
 
@@ -625,18 +643,24 @@ export default {
           { key: 'endDate', label: '結束', render: (r) => h('span.nowrap', { dataset: { iso: r.endDate } }, fmt.date(r.endDate)) },
           { key: 'plannedDoses', label: '劑次', numeric: true },
           { key: 'taken', label: '已服', numeric: true, render: (r) => (pr ? String(pr.perPhase.find((x) => x.id === r.id)?.taken ?? 0) : '—') },
-          { key: 'missed', label: '漏服', numeric: true, render: (r) => String(r.missedDates.length) },
+          { key: 'missed', label: pr ? '漏服（至進度日）' : '漏服', numeric: true, render: (r) => String(pr ? r.missedDates.filter((d) => d <= pr.asOf).length : r.missedDates.length) },
         ],
         rows: sched.phases,
       });
 
-      const ltbiBlock = ltbi ? h('div.sc-deadline', { class: ltbi.valid ? 'is-ok' : 'is-bad' },
-        h('span.sc-deadline-ico', { 'aria-hidden': 'true' }, icon(ltbi.valid ? 'success' : 'danger')),
-        h('div',
-          h('p.sc-deadline-k', `完治期限（首劑起 ${ltbi.deadlineDays} 天內）`),
-          h('p.sc-deadline-v', { dataset: { iso: ltbi.deadlineDate } }, fmt.date(ltbi.deadlineDate)),
-          h('p.sc-deadline-s', ltbi.valid ? h('strong', `可於期限內完成（餘裕 ${ltbi.slackDays} 天）`) : h('strong', `超過期限 ${-ltbi.slackDays} 天：應重啟治療`)),
-          h('p.small.muted', `依表 10-5，自第一個實際服藥日 ${fmt.date(ltbi.originalStartDate)} 起算（含當日）。`))) : null;
+      // 「可於期限內完成」只在 engine 判定有效且無危險警示時出現；樣式依 resultTone
+      const ltbiOk = ltbi && ltbi.valid && tone !== 'danger';
+      const ltbiBlock = !ltbi ? null : ltbi.deadlineApplies === false
+        ? h('div.sc-deadline.is-neutral', h('span.sc-deadline-ico', { 'aria-hidden': 'true' }, icon('info')),
+          h('div', h('p.sc-deadline-k', '完治期限'), h('p.sc-deadline-s', h('strong', '轉換處方：不套用表 10-5 之完治期限')),
+            h('p.small.muted', '轉換後之完治天數請以疾管署「LTBI 轉換處方試算表」或結核病追蹤管理系統為準（10.4.4-3）。')))
+        : h('div.sc-deadline', { class: ltbiOk ? (tone === 'success' ? 'is-ok' : 'is-neutral') : 'is-bad' },
+          h('span.sc-deadline-ico', { 'aria-hidden': 'true' }, icon(ltbiOk ? (tone === 'success' ? 'success' : 'info') : 'danger')),
+          h('div',
+            h('p.sc-deadline-k', `完治期限（首劑起 ${ltbi.deadlineDays} 天內）`),
+            h('p.sc-deadline-v', { dataset: { iso: ltbi.deadlineDate } }, fmt.date(ltbi.deadlineDate)),
+            h('p.sc-deadline-s', ltbiOk ? h('strong', `可於期限內完成（餘裕 ${ltbi.slackDays} 天）`) : h('strong', ltbi.valid ? '尚有危險警示，請先處理' : `超過期限 ${-ltbi.slackDays} 天：應重啟治療`)),
+            h('p.small.muted', `依表 10-5，自第一個實際服藥日 ${fmt.date(ltbi.originalStartDate)} 起算（含當日）。`)));
 
       const invalidCode = sched.mode === 'ltbi' ? 'LTBI_SCHEDULE_INVALID' : null;
       const headAlert = !sched.valid ? sched.alerts.find((a) => a.code === invalidCode) : null;
@@ -679,8 +703,9 @@ export default {
         invalidPanel,
         clock ? h('div.sc-clock', RuleAlert({ ...clock, level: clock.level === 'info' ? 'warning' : clock.level }, { headingLevel: 2 })) : null,
         pendingNote,
-        Card({ title: '排程結果', icon: 'calendar', tone: 'primary', class: 'sc-summary' },
-          hero, rxTextBlock(), ltbiManualNote(sched), ltbiBlock, pendingDrugsBlock(sched), stats, progress, table,
+        Card({ title: '排程結果', icon: 'calendar', tone: 'primary', class: `sc-summary tone-${tone}` },
+          hero, rxTextBlock(), ltbiManualNote(sched), ltbiBlock,
+          ltbiChecked() && ltbiGate.rec?.limitations?.length ? Disclosure({ summary: `本工具未模擬之情境（${ltbiGate.rec.limitations.length}）`, icon: 'info' }, h('ul.sc-limits', ltbiGate.rec.limitations.map((t) => h('li', t)))) : null, pendingDrugsBlock(sched), stats, progress, table,
           excludedBlock(sched), choicesBlock(), acksBlock(sched), adjunctsBlock(), regimenAlertsBlock(),
           alerts.length ? h('div.stack', h('h3.sc-sub', '提示'), RuleAlertList(alerts)) : null,
           longGap || (ints.length && model.kind === 'tb') ? h('p.sc-assess', icon('pause'), h('span', '中斷後是否可直接接續、需補哪些檢查，請逐一按中斷旁的「評估此中斷」，或前往 ', h('a', { href: '#/interruption' }, '中斷與例外'), '。')) : null,

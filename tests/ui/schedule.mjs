@@ -57,9 +57,36 @@ async function fresh(page) {
   await page.waitForSelector('.sc-hero-date');
 }
 const heroIso = (page) => page.getAttribute('.sc-hero-date', 'data-iso');
-async function waitHero(page, iso, label) {
+async function waitHero(page, iso, label, sched = null) {
   try { await page.waitForFunction((v) => document.querySelector('.sc-hero-date')?.dataset.iso === v, iso, { timeout: 5000 }); ok(true, label); }
   catch { fail(`${label}: completion date shown ${await heroIso(page).catch(() => '?')} ≠ engine ${iso}`); }
+  await toneCheck(page, label, sched);
+}
+/**
+ * Tone invariant (every scenario): when the engine result is not ok / valid:false / carries a danger alert, or the page
+ * renders any danger alert in the result, nothing in the result may use success styling or a reassuring sentence.
+ * Also: the progress tiles equal the engine's progress for the same input.
+ */
+const REASSURING = ['可於期限內完成', '無中斷順延'];
+async function toneCheck(page, label, sched) {
+  const engineDanger = !!sched && (sched.ok === false || sched.valid === false || (sched.alerts || []).some((a) => a.level === 'danger'));
+  const st = await page.evaluate((words) => {
+    const root = document.querySelector('.sc-result');
+    if (!root) return null;
+    const success = [...root.querySelectorAll('.tone-success, .sc-hero.is-ok, .sc-deadline.is-ok, .badge.tone-success, .alert.level-success')].map((e) => e.className.toString());
+    const reassuring = words.filter((w) => [...root.querySelectorAll('.badge.tone-success, .sc-deadline.is-ok, .sc-hero.is-ok')].some((e) => e.textContent.includes(w)) || (w === '可於期限內完成' && root.textContent.includes(w)));
+    return { danger: !!root.querySelector('.alert.level-danger, .sc-invalid, .sc-blocked'), success, reassuring };
+  }, REASSURING);
+  if (!st) return;
+  if (engineDanger || st.danger) {
+    ok(st.success.length === 0, `${label}: success styling beside a danger/invalid result → ${st.success.join(' | ')}`);
+    ok(st.reassuring.length === 0, `${label}: reassuring text beside a danger/invalid result → ${st.reassuring.join('、')}`);
+  }
+  if (sched?.ok && sched.progress) {
+    const shown = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.sc-stats [data-metric]')].map((li) => [li.dataset.metric, li.dataset.value])));
+    const p = sched.progress;
+    ok(shown.taken === String(p.dosesTaken) && shown.missed === String(p.dosesMissed) && shown.remaining === String(p.dosesRemaining), `${label}: progress tiles ${JSON.stringify(shown)} ≠ engine taken ${p.dosesTaken} / missed ${p.dosesMissed} / remaining ${p.dosesRemaining} (asOf ${p.asOf})`);
+  }
 }
 async function setStart(page, iso) { await page.fill('input[name="start"]', iso); }
 async function addInterruption(page, from, to) {
@@ -95,7 +122,7 @@ const allDoses = (s) => s.phases.flatMap((p) => p.doseDates);
 
 /** Common verification: hero date, phase table, grid dose days, .ics dose dates, discreet leak check. */
 async function verify(page, label, expected, { followUps = true, extraTiw = null, fuInput = null } = {}) {
-  await waitHero(page, expected.endDate, `${label} completion date`);
+  await waitHero(page, expected.endDate, `${label} completion date`, expected);
   const phaseIsos = await page.$$eval('.sc-summary table [data-iso]', (els) => els.map((e) => e.dataset.iso));
   eq(phaseIsos, expected.phases.flatMap((p) => [p.startDate, p.endDate]), `${label} phase start/end dates in table`);
   if (expected.delayDays > 0) {
@@ -190,7 +217,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
   ok(errId.split(' ').some((id) => id.endsWith('-err')), 'interruption error not associated via aria-describedby');
   await axe(page, 'validation errors');
   await page.click('fieldset.sc-int >> nth=2 >> button:has-text("移除")');
-  await waitHero(page, s3.endDate, 'after removing invalid interruption');
+  await waitHero(page, s3.endDate, 'after removing invalid interruption', s3);
 
   // 5. thrice-weekly drugs (renal, default Mon/Wed/Fri): phase length stays months × 30; drugs due listed per day
   await fresh(page); await setStart(page, '2026-12-01');
@@ -199,7 +226,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
   const rx = (codes, renal) => codes.map((c) => ({ drug: c, frequency: renal && ['PZA', 'EMB'].includes(c) ? 'tiw' : 'daily' }));
   const s5 = E.buildSchedule({ startDate: '2026-12-01', tiwWeekdays: [1, 3, 5], phases: [{ ...STD6[0], drugs: rx(['INH', 'RMP', 'PZA', 'EMB'], true) }, { ...STD6[1], drugs: rx(['INH', 'RMP', 'EMB'], true) }] });
   ok(s5.endDate === engineSchedule('2026-12-01', STD6).endDate, 'thrice-weekly drugs must not change the phase length (engine)');
-  await waitHero(page, s5.endDate, 'thrice-weekly: completion date');
+  await waitHero(page, s5.endDate, 'thrice-weekly: completion date', s5);
   await page.click('.sc-calnav-jump button:has-text("療程開始")');
   await page.waitForFunction(() => document.querySelector('.sc-grid td[data-date="2026-12-07"] .m-tiw'));
   await page.click('.sc-grid td[data-date="2026-12-07"]'); // Monday
@@ -238,7 +265,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
   await addInterruption(page, '2026-12-20', '2027-02-20');
   const s7b = engineSchedule('2026-12-01', E.phasesFromLtbi('3HP').map((p) => ({ ...p, weekdays: [5] })), [{ from: '2026-12-20', to: '2027-02-20' }]);
   ok(s7b.valid === false && s7b.ltbi?.action === 'restart', '3HP overrun: engine should mark the schedule invalid');
-  await waitHero(page, s7b.endDate, '3HP with interruption');
+  await waitHero(page, s7b.endDate, '3HP with interruption', s7b);
   ok((await page.textContent('.sc-deadline')).includes('超過期限'), '3HP: deadline overrun not shown');
   ok(await page.locator('.sc-invalid h2').count() === 1, '3HP: invalid-schedule panel missing');
   ok(await page.locator('.sc-dlbar button').isDisabled(), '3HP invalid: download should be disabled');
@@ -247,7 +274,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
   await axe(page, '3HP invalid');
   await page.click('.sc-invalid button');
   const s7c = engineSchedule('2027-02-21', E.phasesFromLtbi('3HP').map((p) => ({ ...p, weekdays: [5] })));
-  await waitHero(page, s7c.endDate, '3HP restart from the resume date');
+  await waitHero(page, s7c.endDate, '3HP restart from the resume date', s7c);
   ok(await page.locator('fieldset.sc-int').count() === 0 && (await page.inputValue('input[name="start"]')) === '2027-02-21', '3HP restart: form not reset to the resume date');
   ok(!(await page.locator('.sc-dlbar button').isDisabled()), '3HP restart: export should be available again');
 
@@ -256,7 +283,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
   await addInterruption(page, '2027-01-10', '2027-03-20');
   const sLtfu = engineSchedule('2026-12-01', STD6, [{ from: '2027-01-10', to: '2027-03-20' }]);
   ok(sLtfu.valid === false, 'engine: TB gap ≥60 days should be invalid');
-  await waitHero(page, sLtfu.endDate, 'TB ≥60-day gap');
+  await waitHero(page, sLtfu.endDate, 'TB ≥60-day gap', sLtfu);
   ok(await page.locator('.sc-invalid a[href^="#/interruption?"]').count() === 1, 'TB ≥60-day gap: assessment link missing');
   ok(await page.locator('.sc-dlbar button').isDisabled(), 'TB ≥60-day gap: download should be disabled');
 
@@ -304,7 +331,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     const start = await page.inputValue('input[name="start"]');
     const sp = E.buildSchedule({ startDate: start, regimen: reg, durationChoice: { full: 6 }, selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement } });
     ok(sp.ok && sp.endUndefined && sp.partial, 'engine: relapse + CNS schedule should be partial/endUndefined');
-    await waitHero(page, sp.endDate, 'pending phase: last dose of the defined part');
+    await waitHero(page, sp.endDate, 'pending phase: last dose of the defined part', sp);
     ok((await page.textContent('.sc-hero')).includes('非最終完治日'), 'pending phase: hero must not call it the completion date');
     ok(await page.locator('.sc-result [data-code="SCHEDULE_END_UNDEFINED"]').count() === 1, 'pending phase: engine SCHEDULE_END_UNDEFINED alert not shown');
     ok(await page.locator('.sc-result [data-code="FOLLOWUP_END_UNDEFINED"]').count() === 1, 'pending phase: engine FOLLOWUP_END_UNDEFINED alert not shown');
@@ -342,7 +369,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     await page.waitForSelector('.sc-hero-date');
     const start = await page.inputValue('input[name="start"]');
     const sm = E.buildSchedule({ startDate: start, regimen: reg, selection: { choices: { [choice.id]: 'LFX' } }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
-    await waitHero(page, sm.endDate, 'meningitis after choosing LFX');
+    await waitHero(page, sm.endDate, 'meningitis after choosing LFX', sm);
     const lfx = sm.phases[0].drugSchedules.find((d) => d.drug === 'LFX');
     ok(lfx && lfx.dates.length === Math.round(choice.months * 30), 'engine: chosen LFX limited to the choice period');
     ok(await page.evaluate(() => document.activeElement?.classList.contains('card-title')), 'meningitis: focus should move to the result heading after choosing');
@@ -372,7 +399,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     await setStart(page, '2026-12-01');
     const ss = E.buildSchedule({ startDate: '2026-12-01', regimen: regS, selection: { acknowledgedAlerts: regS.scheduling.requiresAcknowledgement }, durationChoice: Object.fromEntries(regS.phases.map((p) => [p.id, p.months.min])) });
     ok(ss.phases.some((p) => p.drugSchedules.some((d) => d.drug === 'LFX')) && !(ss.pendingDrugs || []).length, 'engine: LFX scheduled once RMP is sensitive');
-    await waitHero(page, ss.endDate, 'Hr-TB + Z (RMP sensitive)');
+    await waitHero(page, ss.endDate, 'Hr-TB + Z (RMP sensitive)', ss);
     ok(await page.locator('.sc-pending-drugs').count() === 0, 'Hr-TB RMP-S: pending block should disappear');
     await page.click('.sc-calnav-jump button:has-text("療程開始")');
     await page.click('.sc-grid td[data-date="2026-12-01"]');
@@ -402,7 +429,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     await page.waitForSelector('.sc-hero-date');
     const start = await page.inputValue('input[name="start"]');
     const sr = E.buildSchedule({ startDate: start, regimen: reg, selection: { acknowledgedAlerts: codes }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
-    await waitHero(page, sr.endDate, 'retreatment after acknowledgement');
+    await waitHero(page, sr.endDate, 'retreatment after acknowledgement', sr);
     ok((await page.textContent('.sc-acked')).includes('於本頁確認'), 'retreatment: acknowledged alerts not listed on the summary');
     ok((await page.textContent('.sc-export-acks')).includes(reg.alerts.find((a) => a.code === 'RETREAT_MOLECULAR').title), 'retreatment: export summary must state the acknowledged alert');
     // a fresh render (e.g. a new hand-off) does not keep the acknowledgement
@@ -423,7 +450,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     await page.waitForSelector('.sc-hero-date');
     await setStart(page, '2026-12-01');
     const s1 = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
-    await waitHero(page, s1.endDate, 'RPV (rifabutin regimen)');
+    await waitHero(page, s1.endDate, 'RPV (rifabutin regimen)', s1);
     ok(!s1.phases.some((p) => p.drugSchedules.some((d) => d.drug === 'RMP')), 'engine: RPV regimen must not schedule rifampin');
     ok(await page.locator('.sc-result [data-code="HIV_ART_AGENT"]').count() >= 1, 'RPV: HIV_ART_AGENT alert not shown');
     await page.click('.sc-calnav-jump button:has-text("療程開始")');
@@ -451,7 +478,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     await page.waitForSelector('.sc-hero-date');
     await setStart(page, '2026-12-01');
     const sl = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { choices: { [ch.id]: 'LFX' } }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
-    await waitHero(page, sl.endDate, 'child LFX');
+    await waitHero(page, sl.endDate, 'child LFX', sl);
     const ds = sl.phases[0].drugSchedules.find((d) => d.drug === 'LFX');
     ok(ds.timesPerDay === 2 && ds.dailyTotalMg === opt.doseMg * 2, `engine: LFX daily total ${ds.dailyTotalMg} ≠ 2 × ${opt.doseMg}`);
     await page.click('.sc-calnav-jump button:has-text("療程開始")');
@@ -511,7 +538,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     await page.reload(); await page.waitForSelector('.sc-hero-date');
     await setStart(page, '2026-12-01');
     const sk = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
-    await waitHero(page, sk.endDate, 'limited injectable: completion date');
+    await waitHero(page, sk.endDate, 'limited injectable: completion date', sk);
     const km = sk.phases[0].drugSchedules.find((d) => d.drug === 'KM');
     ok(km && km.dates.length === 120, 'engine: KM limited to 120 treatment days');
     const lastKm = km.dates[km.dates.length - 1]; const after = sk.phases[0].doseDates[120];
@@ -563,7 +590,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     await page.waitForSelector('.sc-form .sc-mode.is-manual');
     const sm = engineSchedule('2026-12-01', E.phasesFromLtbi('3HP'));
     ok(sm.ok && sm.ungated && sm.phases.every((p) => !p.drugSchedules.length), 'engine: manual LTBI schedule is ungated without drugs');
-    await waitHero(page, sm.endDate, 'manual LTBI');
+    await waitHero(page, sm.endDate, 'manual LTBI', sm);
     ok((await page.textContent('.sc-summary')).includes('手動模式（未經處方檢核）'), 'manual LTBI: disclaimer missing on the summary');
     ok((await page.textContent('.sc-export-manual')).includes('不含藥名與劑量'), 'manual LTBI: disclaimer missing in the export preview');
     await page.click('.sc-calnav-jump button:has-text("療程開始")');
@@ -584,7 +611,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     const se = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
     const emb = se.phases.flatMap((p) => p.drugSchedules).find((d) => d.drug === 'EMB' && d.dosePeriods?.length > 1);
     ok(!!emb && emb.dosePeriods[1].fromDay === 61, 'engine: child EMB should change dose on treatment day 61');
-    await waitHero(page, se.endDate, 'child EMB dose periods');
+    await waitHero(page, se.endDate, 'child EMB dose periods', se);
     const chg = emb.dosePeriods[1].startDate || emb.dosePeriods[1].dates[0];
     while (!(await page.locator(`.sc-grid td[data-date="${chg}"]`).count())) await page.click('.sc-calnav button[aria-label="下個月"]');
     ok(await page.locator(`.sc-grid td[data-date="${chg}"] .m-chg`).count() === 1, 'EMB: no dose-change marker on day 61');
@@ -699,7 +726,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     const st = await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1')).schedule);
     ok(st.source === 'ltbi' && st.regimenId === '3HP', `LTBI hand-off shape unexpected: ${JSON.stringify(st).slice(0, 160)}`);
     const exp = engineSchedule('2027-01-05', E.phasesFromLtbi('3HP'));
-    await waitHero(page, exp.endDate, 'LTBI → schedule hand-off: completion date');
+    await waitHero(page, exp.endDate, 'LTBI → schedule hand-off: completion date', exp);
     ok((await page.inputValue('select[name="ltbi"]')) === '3HP' && (await page.inputValue('input[name="start"]')) === '2027-01-05', 'LTBI → schedule: form not filled from hand-off');
     eq(await page.getAttribute('.sc-deadline-v', 'data-iso'), E.addDays(exp.phases[0].startDate, 119), 'LTBI → schedule: deadline');
     ok((await page.textContent('.sc-banner')).includes('潛伏結核感染'), 'LTBI → schedule: banner should name the source view');
