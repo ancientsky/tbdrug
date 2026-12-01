@@ -183,6 +183,7 @@ function verdict(rec, ctx) {
   if (indiv) flags.push(Badge('含需個別化確認之劑量', 'warning', 'warning'));
   const intol = rec.phases.some((ph) => ph.drugs.some((d) => ACTIVE_ROLES.includes(d.role) && intolerantHit(d, ctx.disease)));
   if (intol) flags.push(Badge('含病人無法使用之藥物（已排除）', 'danger', 'danger'));
+  if ((rec.pendingDrugs || []).length) flags.push(Badge(`處方未完整：${rec.pendingDrugs.map((p) => p.drug).join('、')} 待排除 RMP 抗藥後加入`, 'danger', 'lock'));
   if (rec.artReviewRequired || rec.artNoRifamycin) flags.push(Badge('需先檢視 ART（無可併用之 rifamycin）', 'danger', 'danger'));
   if (rec.rifamycinSwappedForArt) flags.push(Badge('已依 ART 將 RMP 改為 rifabutin', 'warning', 'warning'));
   if (rec.incomplete) flags.push(Badge('處方不完整：不可照表開立', 'danger', 'danger'));
@@ -361,6 +362,7 @@ export function dangerList(rec, acked = []) {
 export function printHeader(patient, disease, rec, acked = []) {
   const dangers = rec ? dangerList(rec, acked) : [];
   return h('div.print-only.tx-print-head',
+    (rec?.pendingDrugs || []).length ? h('div.tx-print-danger', h('p', h('strong', '處方未完整：'), rec.pendingDrugs.map((p) => p.message || `${p.drug} 待加入`).join('；'))) : null,
     dangers.length ? h('div.tx-print-danger', h('p', h('strong', `危險警示（${dangers.length}）`)), h('ul', dangers.map((a) => h('li', `${a.acknowledged ? '［已確認］' : '［未確認］'}${a.title}（${a.code}）`)))) : null,
     h('p', h('strong', '結核病處方建議摘要'), `（列印日期 ${fmt.date(new Date().toISOString().slice(0, 10))}）`),
     KeyValue(conditionPairs(patient, disease)));
@@ -375,6 +377,7 @@ export function textSummary(rec, { patient, disease, mode, acked = [] }) {
     dangers.forEach((a) => L.push(`${a.acknowledged ? '［已確認］' : '［未確認］'}${a.title}（${a.code}）`));
     L.push('');
   }
+  if (rec.ok && (rec.pendingDrugs || []).length) { L.push(`!!! 處方未完整：${rec.pendingDrugs.map((p) => p.message || `${p.drug} 待加入`).join('；')}`); L.push(''); }
   L.push('【結核病處方建議】（決策輔助，不取代臨床判斷）');
   L.push(conditionPairs(patient, disease).map(([k, v]) => `${k}：${v}`).join('；'));
   if (!rec.ok) { L.push('輸入資料有誤，未輸出處方：'); rec.errors.forEach((e) => L.push(`- ${e.message}`)); return L.join('\n'); }

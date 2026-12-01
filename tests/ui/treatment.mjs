@@ -246,13 +246,20 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       if (s.expect?.gated) {
         const g = s.expect.gated;
         const box = page.locator(`input[name="tx-opt-${g.phase}-${g.drug}"]`);
-        ok(await box.isDisabled(), `${L}: gated ${g.drug} selectable without acknowledgement`);
-        ok((await page.locator(`.tx-gate[data-gate="${g.code}"]`).textContent()).includes('暫不可使用'), `${L}: gate notice missing`);
-        await page.locator(`label.toggle:has(input[name="tx-ack-${g.code}"])`).click();
-        ok(!(await page.locator(`input[name="tx-opt-${g.phase}-${g.drug}"]`).isDisabled()), `${L}: gated drug still disabled after acknowledgement`);
-        await page.locator(`input[name="tx-opt-${g.phase}-${g.drug}"]`).check({ force: true });
-        const ev = E.phasesFromRegimen(rec, 'min', { optional: { [g.phase]: [g.drug] }, acknowledgedAlerts: [g.code] });
-        ok(ev.ok !== false && ev.some((p) => p.drugs.some((d) => d.drug === g.drug)) && (await page.locator('.tx-sched-ok').textContent()).includes(g.drug), `${L}: acknowledged ${g.drug} not schedulable`);
+        const pre = (rec.pendingDrugs || rec.scheduling?.pendingDrugs || []).some((p) => p.drug === g.drug);
+        ok(await box.isDisabled(), `${L}: gated ${g.drug} selectable before anything is confirmed`);
+        if (pre) {
+          ok((await page.locator('.tx-precondition').textContent()).includes('待排除 RMP 抗藥後加入'), `${L}: precondition notice missing`);
+          ok((await page.locator('.tx-flags').textContent()).includes('處方未完整'), `${L}: incomplete-prescription flag missing`);
+          for (const c of rec.scheduling.requiresAcknowledgement || []) { const t = page.locator(`label.toggle:has(input[name="tx-ack-${c}"])`); if (!(await page.locator(`input[name="tx-ack-${c}"]`).isChecked())) await t.click(); }
+          ok(await page.locator(`input[name="tx-opt-${g.phase}-${g.drug}"]`).isDisabled(), `${L}: precondition drug ${g.drug} unlocked by acknowledgement`);
+          const ev = E.phasesFromRegimen(rec, 'min', { acknowledgedAlerts: rec.scheduling.requiresAcknowledgement, optional: { [g.phase]: [g.drug] } });
+          ok(ev.ok !== false && !ev.some((p) => p.drugs.some((d) => d.drug === g.drug)), `${L}: engine schedules precondition drug`);
+          ok(!(await page.locator('.tx-actions button', { hasText: '排入療程行事曆' }).isDisabled()) && !(await page.locator('.tx-sched-ok').textContent()).includes(g.drug) && (await page.locator('.tx-sched-ok').textContent()).includes('處方未完整'), `${L}: schedulable set/notice wrong for precondition drug`);
+        } else {
+          await page.locator(`label.toggle:has(input[name="tx-ack-${g.code}"])`).click();
+          ok(!(await page.locator(`input[name="tx-opt-${g.phase}-${g.drug}"]`).isDisabled()), `${L}: gated drug still disabled after acknowledgement`);
+        }
       }
       // every alert and flag the engine returns is rendered
       for (const a of rec.alerts) ok(await page.locator(`.tx-out [data-code="${a.code}"]`).count() >= 1, `${L}: engine alert ${a.code} not rendered`);

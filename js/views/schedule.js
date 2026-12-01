@@ -435,9 +435,11 @@ export default {
       const sel = keepSel ? model.selected : (today >= model.start && today <= sched.endDate ? today : firstDose);
       const tl = timelineData(sched, ints, fuEv, firstDose);
       pendingPhases.forEach((p) => tl.segments.push({ label: `${p.label}（長度未定，約 ${p.months}${p.monthsMax && p.monthsMax !== p.months ? `–${p.monthsMax}` : ''} 個月）`, days: Math.round(p.months * E.DAYS_PER_MONTH), detail: '處方未定：不排服藥日、無法推算結束日' }));
-      cal.update({ map, total: sched.totalPlannedDoses, minMonth, maxMonth, today, start: firstDose, end: sched.endDate, segments: tl.segments, markers: tl.markers, month: keepSel && model.month ? model.month : monthOf(sel), selected: sel, tab: model.tab });
+      const pd = pendingDrugText(sched);
+      cal.update({ tlNote: pd.length ? `尚未排入：${pd.join('、')}；加入後療程自該日重新計算，時間軸僅含已排入之藥物。` : null, map, total: sched.totalPlannedDoses, minMonth, maxMonth, today, start: firstDose, end: sched.endDate, segments: tl.segments, markers: tl.markers, month: keepSel && model.month ? model.month : monthOf(sel), selected: sel, tab: model.tab });
       // 匯出
       exporter.update({ sched, fuEvents: fuEv, kind: model.kind, seriesId: model.seriesId, pending: pendingPhases.length > 0 || !!sched.endUndefined,
+        pendingDrugs: pendingDrugText(sched),
         acknowledged: [...(sched.acknowledgedAlerts || []).map((c) => (model.handoff?.regimen?.alerts || []).find((a) => a.code === c)?.title || c), ...(model.handoff?.selection?.confirmedByExpert ? ['已經專家確認'] : [])] });
 
       const s = `已更新排程：預計 ${fmt.date(sched.endDate)} 完成，共 ${sched.totalPlannedDoses} 劑${sched.delayDays > 0 ? `，因中斷順延 ${sched.delayDays} 天` : ''}${ltbi && !ltbi.valid ? `，超過完治期限 ${-ltbi.slackDays} 天，應重啟治療` : ''}${sched.mode === 'tb' && !sched.valid ? '，連續中斷 ≥2 個月須重新評估' : ''}`;
@@ -549,7 +551,7 @@ export default {
       const invalidCode = sched.mode === 'ltbi' ? 'LTBI_SCHEDULE_INVALID' : null;
       const headAlert = !sched.valid ? sched.alerts.find((a) => a.code === invalidCode) : null;
       const cxrAlert = !sched.valid && sched.mode === 'ltbi' ? sched.alerts.find((a) => a.code === 'LTBI_CXR') : null;
-      const alerts = sched.alerts.filter((a) => a !== headAlert && a !== cxrAlert && a.code !== 'SCHEDULE_END_UNDEFINED');
+      const alerts = sched.alerts.filter((a) => a !== headAlert && a !== cxrAlert && a.code !== 'SCHEDULE_END_UNDEFINED' && !(a.code === 'SCHEDULE_DRUG_PENDING' && (sched.pendingDrugs || []).length));
       const longGap = sched.longestInterruptionDays >= 14 && model.kind === 'tb';
       const trace = [...sched.trace, ...(fu?.trace || [])];
 
@@ -578,14 +580,15 @@ export default {
       // 後續階段未定：regimen 路徑由 engine 標示（endUndefined＋SCHEDULE_END_UNDEFINED）；手動帶入之待定階段由本頁說明
       const endAlert = sched.alerts.find((a) => a.code === 'SCHEDULE_END_UNDEFINED');
       const fuEndAlert = (fu?.alerts || []).find((a) => a.code === 'FOLLOWUP_END_UNDEFINED');
-      const pendingNote = endAlert ? h('div.stack', RuleAlert(endAlert), fuEndAlert ? RuleAlert(fuEndAlert) : null) : pendingPhases.length ? RuleAlert({ level: 'warning', title: '完成日無法推算：其後階段處方未定',
+      const pendingNote = endAlert && (pendingPhases.length || !(sched.pendingDrugs || []).length) ? h('div.stack', RuleAlert(endAlert), fuEndAlert ? RuleAlert(fuEndAlert) : null)
+        : endAlert ? (fuEndAlert ? RuleAlert(fuEndAlert) : null) : pendingPhases.length ? RuleAlert({ level: 'warning', title: '完成日無法推算：其後階段處方未定',
         detail: [`「${pendingPhases.map((p) => p.label).join('、')}」之藥物與長度需依藥敏結果與專家建議決定（約 ${pendingPhases.map((p) => `${p.months}${p.monthsMax && p.monthsMax !== p.months ? `–${p.monthsMax}` : ''}`).join('、')} 個月），本頁不排服藥日。`,
           '上方日期只到已定處方之階段結束；完治時與完治後追蹤待處方確定後再排。', ...pendingPhases.map((p) => p.note).filter(Boolean)] }) : null;
       mount(resultHost,
         invalidPanel,
         pendingNote,
         Card({ title: '排程結果', icon: 'calendar', tone: 'primary', class: 'sc-summary' },
-          hero, ltbiBlock, stats, progress, table,
+          hero, ltbiBlock, pendingDrugsBlock(sched), stats, progress, table,
           excludedBlock(sched), choicesBlock(), acksBlock(sched), regimenAlertsBlock(),
           alerts.length ? h('div.stack', h('h3.sc-sub', '提示'), RuleAlertList(alerts)) : null,
           longGap || (ints.length && model.kind === 'tb') ? h('p.sc-assess', icon('pause'), h('span', '中斷後是否可直接接續、需補哪些檢查，請逐一按中斷旁的「評估此中斷」，或前往 ', h('a', { href: '#/interruption' }, '中斷與例外'), '。')) : null,
@@ -593,16 +596,28 @@ export default {
           DecisionTrace(trace, { title: '排程決策邏輯' })));
     }
 
+    /** 待前提滿足才可加入的藥物（pendingDrugs，例：RMP 抗藥未排除時之 fluoroquinolone）——與待定階段（pendingPhases）不同 */
+    const pendingDrugText = (sched) => [...new Map((sched.pendingDrugs || []).map((d) => [d.drug, d])).values()]
+      .map((d) => `${d.name}（${d.precondition === 'rmp_susceptibility_documented' ? '待排除 RMP 抗藥' : '前提條件未滿足'}）`);
+    function pendingDrugsBlock(sched) {
+      const list = pendingDrugText(sched);
+      if (!list.length) return null;
+      const al = sched.alerts.find((a) => a.code === 'SCHEDULE_DRUG_PENDING');
+      return h('section.sc-pending-drugs', { 'aria-labelledby': 'sc-pd-h' },
+        h('h3#sc-pd-h', icon('lock'), `尚未排入：${list.join('、')}`),
+        al ? h('p', al.detail) : null,
+        h('p', '請在「', h('a', { href: '#/treatment' }, '結核病處方'), '」記錄 RMP 檢測結果（rpoB 分子檢測或藥敏）後重新帶入；在此確認警示或勾選都不會把它加入。療程長度將自加入後重新計算，因此下方日期並非完治日。'));
+    }
     /** engine 未排入的藥物／階段（選擇性未選、帶危險警示未確認、待定階段）及原因 */
     function excludedBlock(sched) {
       const ex = sched.excluded || [];
       if (!ex.length) return null;
-      const why = { optional_not_selected: '選擇性藥物，未選擇', gated: '選擇性藥物，帶危險警示', pending_phase: '階段處方未定' };
+      const why = { optional_not_selected: '選擇性藥物，未選擇', gated: '選擇性藥物，帶危險警示', pending_phase: '階段處方未定', precondition: '前提未滿足（待排除 RMP 抗藥）' };
       return h('section.sc-excluded', { 'aria-labelledby': 'sc-ex-h' },
         h('h3#sc-ex-h.sc-sub', icon('info'), `未排入行事曆（${ex.length}）`),
         h('ul', ex.map((x) => {
           const ga = x.gatedBy && regimenMode() ? (model.handoff.regimen.alerts || []).find((al) => al.code === x.gatedBy) : null;
-          return h('li', Badge(why[x.reason] || x.reason, x.reason === 'gated' ? 'danger' : x.reason === 'pending_phase' ? 'warning' : 'info'), h('span', x.message),
+          return h('li', Badge(why[x.reason] || x.reason, x.reason === 'gated' || x.reason === 'precondition' ? 'danger' : x.reason === 'pending_phase' ? 'warning' : 'info'), h('span', x.message),
             x.gatedBy ? Badge(`危險警示：${ga?.title || x.gatedBy}`, 'danger', 'danger') : null);
         })),
         h('p.small.muted', '選擇性藥物與帶危險警示之藥物不會自動加入；需加入時請回「', h('a', { href: '#/treatment' }, '結核病處方'), '」選擇或確認後重新帶入。'));
@@ -646,6 +661,13 @@ export default {
       const other = sched.errors.filter((e) => e.code !== 'CHOICE_REQUIRED' && e.code !== 'DANGER_ALERT_UNACKNOWLEDGED');
       // 危險警示逐項確認：每則警示完整顯示＋各自一個「我已閱讀並確認」勾選框（不預先勾選、不提供一次全選）
       const codes = [...new Set(ackErrs.flatMap((e) => e.alertCodes || []))];
+      const titleOf = Object.fromEntries(ackErrs.flatMap((e) => (e.alertCodes || []).map((c, k) => [c, e.alertTitles?.[k]])));
+      // 有臨床前提之閘門（gateKind:'precondition'）：確認警示只讓「其他藥物」可排程，該藥仍不會排入
+      const precond = new Map();
+      (reg?.scheduling?.gatedDrugs || []).filter((g) => g.gateKind === 'precondition').forEach((g) => {
+        const name = reg.phases.flatMap((ph) => ph.drugs || []).find((d) => d.drug === g.drug)?.name || g.drug;
+        precond.set(g.gatedBy, [...new Set([...(precond.get(g.gatedBy) || []), name])]);
+      });
       let ackPanel = null;
       if (codes.length) {
         const pending = new Set();
@@ -654,11 +676,13 @@ export default {
         } });
         const items = codes.map((code) => {
           const list = (reg?.alerts || []).filter((al) => al.code === code);
-          const title = list[0]?.title || code;
+          const title = list[0]?.title || titleOf[code] || code;
+          const blockedDrugs = precond.get(code);
           const id = `ack-${code}`;
           const cb = h('input', { type: 'checkbox', id, name: id, value: code, onchange: (ev) => { if (ev.target.checked) pending.add(code); else pending.delete(code); go.disabled = pending.size !== codes.length; } });
-          return h('li.sc-ack', list.length ? list.map((al) => RuleAlert(al, { headingLevel: 3 })) : RuleAlert({ level: 'danger', code, title: code, detail: '' }, { headingLevel: 3 }),
-            h('label.choice.sc-ack-check', { for: id }, cb, h('span', `我已閱讀並確認：${title}`)));
+          return h('li.sc-ack', list.length ? list.map((al) => RuleAlert(al, { headingLevel: 3 })) : RuleAlert({ level: 'danger', code, title, detail: '' }, { headingLevel: 3 }),
+            blockedDrugs ? h('p.sc-precond', icon('lock'), h('span', h('strong', `${blockedDrugs.join('、')} 仍不會排入行事曆`), '：此藥需先排除 RMP 抗藥（前提條件）。確認此警示只讓處方中的其他藥物可以排程；請在「', h('a', { href: '#/treatment' }, '結核病處方'), '」記錄 RMP 檢測結果（rpoB 分子檢測或藥敏）後重新帶入。')) : null,
+            h('label.choice.sc-ack-check', { for: id }, cb, h('span', blockedDrugs ? `我已閱讀並確認：${title}（${blockedDrugs.join('、')} 仍不排入）` : `我已閱讀並確認：${title}`)));
         });
         ackPanel = h('div.stack', h('p', `此處方帶有 ${codes.length} 項危險警示。請逐項閱讀並勾選確認後才能排入行事曆（確認不會自動加入任何選擇性藥物）：`), h('ol.sc-acks', items), go);
       }

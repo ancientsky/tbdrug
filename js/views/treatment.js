@@ -42,7 +42,7 @@ export default {
         const ev = can ? evaluate(rec, sel) : null;
         const panel = can ? selectionPanel(rec, sel, (structural) => {
           if (structural) { const n = document.activeElement?.name; paint(n); } else { const e2 = evaluate(rec, sel); mount(statusEl, statusNode(e2, rec)); schedBtn.disabled = !e2.ok; }
-        }) : null;
+        }, { focusField: (n) => { const f = form.el.querySelector(`[name="${n}"]`); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } } }) : null;
         const statusEl = h('div.tx-sched-status');
         if (ev) mount(statusEl, statusNode(ev, rec));
         const schedBtn = Button('排入療程行事曆', { icon: 'calendar', small: true, onClick: toSchedule, 'aria-describedby': 'tx-sched-why' });

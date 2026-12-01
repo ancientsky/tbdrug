@@ -11,7 +11,8 @@ const name = (rec, drug) => {
   }
   return drug;
 };
-const alertTitle = (rec, code) => rec.alerts.find((a) => a.code === code)?.title || code;
+const alertTitle = (rec, code) => rec.alerts.find((a) => a.code === code)?.title
+  || (code === 'EXPERT_CONSULT_REQUIRED' ? '此處方須與結核病專家討論（需專家諮詢或含個別化劑量）' : code);
 
 /** 預設選擇：無（選用藥物需明確勾選；擇一藥物需明確選定）。 */
 export const emptySelection = () => ({ optional: {}, choices: {}, acknowledgedAlerts: [], confirmedByExpert: false });
@@ -35,36 +36,38 @@ export function evaluate(rec, sel) {
  * selectionPanel(rec, sel, onChange) → Node | null
  * 只有在引擎標示有擇一／選用／受限藥物或需專家確認時才出現。
  */
-export function selectionPanel(rec, sel, onChange) {
+export function selectionPanel(rec, sel, onChange, { focusField } = {}) {
   const s = rec.scheduling;
   if (!s || rec.referral) return null;
-  const gatedCodes = [...new Set([
-    ...(s.gatedDrugs || []).map((g) => g.gatedBy),
-    ...(s.requiresChoice || []).flatMap((c) => c.options.map((o) => o.gatedBy)),
-    ...(s.optionalDrugs || []).map((o) => o.gatedBy),
-  ].filter(Boolean))];
-  const ackCodes = (s.requiresAcknowledgement || []).filter((c) => !gatedCodes.includes(c));
-  const nothing = !(s.requiresChoice?.length || s.optionalDrugs?.length || gatedCodes.length || ackCodes.length || s.requiresExpertConfirmation?.length);
+  const pending = pendingDrugsOf(rec);
+  const preKey = (phaseId, drug) => pending.some((p) => p.phaseId === phaseId && p.drug === drug);
+  const preCodes = new Set((s.gatedDrugs || []).filter((g) => g.gateKind === 'precondition').map((g) => g.gatedBy));
+  // 逐項確認：引擎列出之全部代碼＋可由確認解除之受限藥物代碼
+  const ackCodes = [...new Set([...(s.requiresAcknowledgement || []),
+    ...(s.gatedDrugs || []).filter((g) => g.gateKind !== 'precondition').map((g) => g.gatedBy),
+    ...(s.requiresChoice || []).flatMap((c) => c.options.filter((o) => o.gatedBy && o.gateKind !== 'precondition').map((o) => o.gatedBy))].filter(Boolean))];
+  const nothing = !(s.requiresChoice?.length || s.optionalDrugs?.length || ackCodes.length || pending.length || s.requiresExpertConfirmation?.length);
   if (nothing) return null;
-  const acked = (code) => sel.acknowledgedAlerts.includes(code) || sel.confirmedByExpert;
+  const acked = (code) => !preCodes.has(code) && (sel.acknowledgedAlerts.includes(code) || sel.confirmedByExpert);
   const parts = [];
 
-  // 1) 受危險警示限制之藥物：需明確確認（acknowledgedAlerts）
-  gatedCodes.forEach((code) => {
-    const drugs = [...new Set([...(s.gatedDrugs || []).filter((g) => g.gatedBy === code).map((g) => g.drug),
-      ...(s.requiresChoice || []).flatMap((c) => c.options.filter((o) => o.gatedBy === code).map((o) => o.drug))])];
-    const t = toggle({ label: `我已閱讀並確認：${alertTitle(rec, code)}（${code}）`, name: `tx-ack-${code}`, value: sel.acknowledgedAlerts.includes(code),
-      hint: `未確認前 ${drugs.join('、')} 暫不可使用；確認後才可選用並排入行事曆。` });
-    t.on((v) => { sel.acknowledgedAlerts = v ? [...new Set([...sel.acknowledgedAlerts, code])] : sel.acknowledgedAlerts.filter((x) => x !== code); onChange(true); });
-    parts.push(h('div.tx-gate', { dataset: { gate: code } }, h('p.tx-gate-k', icon('lock'), `暫不可使用：${drugs.join('、')}`, ' ', Badge(code, 'danger', 'danger')), t));
-  });
+  // 0) 有臨床前提之藥物：任何勾選皆無法解除，只能更新輸入
+  if (pending.length) {
+    parts.push(h('div.tx-gate.tx-precondition', { dataset: { gate: 'precondition' } },
+      h('p.tx-gate-k', icon('lock'), `待排除 RMP 抗藥後加入：${pending.map((p) => p.drug).join('、')}`),
+      h('ul', pending.map((p) => h('li', p.message || `${p.drug} 須先滿足前提（${p.precondition}）`))),
+      h('p.small', '此處方在加入前為不完整處方；確認警示或專家確認皆無法解除此限制。'),
+      focusField ? h('button.btn.btn-sm', { type: 'button', onclick: () => focusField('rmpMolecular') }, icon('arrow'), '前往 RMP 檢測欄位') : null));
+  }
 
-  // 1b) 處方層級之危險警示：逐項確認才可排程（引擎 scheduling.requiresAcknowledgement）
+  // 1) 逐項確認（每項各自一個、預設未勾選）
   if (ackCodes.length) {
-    parts.push(h('p.tx-gate-k', icon('danger'), `排程前須逐項確認 ${ackCodes.length} 項危險警示（內容見下方「提醒與警示」）`));
+    parts.push(h('p.tx-gate-k', icon('danger'), `排程前須逐項確認 ${ackCodes.length} 項（內容見下方「提醒與警示」）`));
     ackCodes.forEach((code) => {
-      const t = toggle({ label: `我已閱讀並確認：${alertTitle(rec, code)}（${code}）`, name: `tx-ack-${code}`, value: sel.acknowledgedAlerts.includes(code) });
-      t.on((v) => { sel.acknowledgedAlerts = v ? [...new Set([...sel.acknowledgedAlerts, code])] : sel.acknowledgedAlerts.filter((x) => x !== code); onChange(false); });
+      const drugs = [...new Set([...(s.gatedDrugs || []).filter((g) => g.gatedBy === code && g.gateKind !== 'precondition').map((g) => g.drug)])];
+      const t = toggle({ label: `我已閱讀並確認：${alertTitle(rec, code)}（${code}）`, name: `tx-ack-${code}`, value: sel.acknowledgedAlerts.includes(code),
+        hint: drugs.length ? `未確認前 ${drugs.join('、')} 暫不可使用。` : null });
+      t.on((v) => { sel.acknowledgedAlerts = v ? [...new Set([...sel.acknowledgedAlerts, code])] : sel.acknowledgedAlerts.filter((x) => x !== code); onChange(drugs.length > 0); });
       parts.push(h('div.tx-gate', { dataset: { gate: code } }, t));
     });
   }
@@ -76,28 +79,34 @@ export function selectionPanel(rec, sel, onChange) {
       label: `${c.label}${ph ? `（${ph.label}）` : ''}`, name: `tx-choice-${c.choiceId}`, required: !!c.mandatory, vertical: true,
       value: sel.choices[c.choiceId] ?? null,
       hint: c.mandatory ? '必要：須選定其一才可排入療程行事曆' : '選填',
-      options: c.options.map((o) => ({ value: o.drug, label: name(rec, o.drug), disabled: !!o.gatedBy && !acked(o.gatedBy),
-        description: o.gatedBy ? (acked(o.gatedBy) ? `已確認「${alertTitle(rec, o.gatedBy)}」` : `暫不可使用：須先確認「${alertTitle(rec, o.gatedBy)}」`) : null })),
+      options: c.options.map((o) => {
+        const pre = o.gateKind === 'precondition' || preCodes.has(o.gatedBy) && o.gateKind !== 'acknowledge';
+        const blocked = !!o.gatedBy && (pre || !acked(o.gatedBy));
+        return { value: o.drug, label: name(rec, o.drug), disabled: blocked,
+          description: o.gatedBy ? (pre ? '待排除 RMP 抗藥後加入（目前不可選）' : acked(o.gatedBy) ? `已確認「${alertTitle(rec, o.gatedBy)}」` : `暫不可使用：須先確認「${alertTitle(rec, o.gatedBy)}」`) : null };
+      }),
     });
     g.on((v) => { if (v == null) delete sel.choices[c.choiceId]; else sel.choices[c.choiceId] = v; onChange(false); });
     parts.push(g.el);
   });
 
-  // 3) 選用藥物：明確勾選才加入
+  // 3) 選用藥物：明確勾選才加入；有前提之藥物不可勾選
   const byPhase = {};
   (s.optionalDrugs || []).forEach((o) => { (byPhase[o.phaseId] ||= []).push(o); });
   Object.entries(byPhase).forEach(([pid, list]) => {
     const ph = rec.phases.find((p) => p.id === pid);
     const g = checkboxGroup({
-      label: `加入選用藥物（${ph ? ph.label : pid}）`, name: `tx-opt-${pid}`, value: sel.optional[pid] || [],
+      label: `加入選用藥物（${ph ? ph.label : pid}）`, name: `tx-opt-${pid}`, value: (sel.optional[pid] || []).filter((d) => !preKey(pid, d)),
       hint: '選用藥物預設不排入；勾選即表示您決定使用。',
       options: list.map((o) => {
         const d = ph?.drugs.find((x) => x.drug === o.drug);
-        return { value: o.drug, label: name(rec, o.drug), disabled: !!o.gatedBy && !acked(o.gatedBy),
-          description: o.gatedBy && !acked(o.gatedBy) ? `暫不可使用：須先確認「${alertTitle(rec, o.gatedBy)}」` : (d?.roleNote || null) };
+        const pre = preKey(pid, o.drug);
+        const blocked = pre || (!!o.gatedBy && !acked(o.gatedBy));
+        return { value: o.drug, label: name(rec, o.drug), disabled: blocked,
+          description: pre ? '待排除 RMP 抗藥後加入（目前不可選）' : (o.gatedBy && !acked(o.gatedBy) ? `暫不可使用：須先確認「${alertTitle(rec, o.gatedBy)}」` : (d?.roleNote || null)) };
       }),
     });
-    g.on((v) => { sel.optional[pid] = v; onChange(false); });
+    g.on((v) => { sel.optional[pid] = v.filter((d) => !preKey(pid, d)); onChange(false); });
     parts.push(g.el);
   });
 
@@ -110,9 +119,11 @@ export function selectionPanel(rec, sel, onChange) {
   }
   return h('section.tx-sec.tx-select', { 'aria-labelledby': 'tx-sel-h' },
     h('h3#tx-sel-h.tx-sec-title', icon('check'), '排程前確認處方'),
-    h('p.small.muted', '以下藥物需由您明確選定或確認；未選定者不會排入療程行事曆或送去審核。'),
+    h('p.small.muted', '以下項目需由您逐項確認或明確選定；未選定者不會排入療程行事曆或送去審核。'),
     parts);
 }
+
+export function pendingDrugsOf(rec) { return rec.pendingDrugs || rec.scheduling?.pendingDrugs || []; }
 
 /** 可排程狀態（引擎理由）。 */
 export function statusNode(ev, rec) {
@@ -120,7 +131,8 @@ export function statusNode(ev, rec) {
   if (ev.ok) {
     return h('div.tx-sched-ok', { role: 'status' }, icon('success'),
       h('div', h('p', h('strong', '可排入療程行事曆：'), ev.phases.map((p) => `${p.label} ${p.drugs.map((d) => d.drug).join('、')}`).join('；')),
-        pending ? h('p.small', '待定階段（依藥敏與專家建議）不會排入；行事曆結束日並非完治日。') : null));
+        pending ? h('p.small', '待定階段（依藥敏與專家建議）不會排入；行事曆結束日並非完治日。') : null,
+        pendingDrugsOf(rec).length ? h('p.small', h('strong', '處方未完整：'), `${pendingDrugsOf(rec).map((p) => p.drug).join('、')} 待排除 RMP 抗藥後加入。`) : null));
   }
   return h('div.tx-sched-blocked', { role: 'status' }, icon('lock'),
     h('div', h('p', h('strong', '尚不可排入療程行事曆：')), h('ul', ev.errors.map((e) => h('li', e.message)))));

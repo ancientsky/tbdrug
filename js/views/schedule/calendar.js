@@ -266,7 +266,7 @@ export function createCalendar({ onState } = {}) {
   }
 
   function drawTimeline() {
-    mount(tlHost, data.segments.length
+    mount(tlHost, data.tlNote ? h('p.sc-tl-note', icon('lock'), h('strong', data.tlNote)) : null, data.segments.length
       ? Timeline({ title: '療程時間軸', segments: data.segments, markers: data.markers, unitDays: 30 })
       : h('p.muted', '尚無排程。'));
   }

@@ -103,6 +103,7 @@ export function createExporter({ store, announce }) {
     countLine.textContent = `共 ${events.length} 個事件、${occ} 次提醒`;
     const meds = events.filter((e) => e.kind === 'medication'); const fus = events.filter((e) => e.kind !== 'medication');
     mount(preview,
+      ctx.pendingDrugs?.length ? h('p.sc-export-pending', icon('lock'), h('span', h('strong', `尚未排入：${ctx.pendingDrugs.join('、')}`), '。此檔不含這些藥物的提醒；前提確認後請更新排程並重新匯出。')) : null,
       ctx.acknowledged?.length ? h('p.sc-export-acks', h('strong', '已確認之危險警示：'), ctx.acknowledged.join('；'), '。這些提醒僅依已確認之處方產生。') : null,
       ctx.pending ? RuleAlert({ level: 'warning', title: '只匯出已定處方的階段', detail: '其後階段之處方與長度未定（依藥敏結果與專家建議），不產生提醒；處方確定後請更新排程並重新匯出。' }) : null,
       h('p.sc-preview-sum', Badge(`${events.length} 個事件`, 'primary', 'calendar'), ' ', Badge(`${occ} 次提醒`, null, 'check'),

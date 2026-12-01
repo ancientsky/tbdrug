@@ -216,3 +216,10 @@ table.sc-grid { width: 100%; border-collapse: separate; border-spacing: 3px; tab
 .sc-export-acks { margin: 0; font-size: var(--fs-sm); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--success-bg); border: 1px solid var(--success); }
 .sc .alert-meta { align-items: center; row-gap: var(--sp-2); }
 .sc .alert-meta .rule-link { min-height: 28px; min-width: 28px; padding: 2px 4px; overflow-wrap: anywhere; }
+.sc-pending-drugs { margin-bottom: var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 2px solid var(--danger); border-radius: var(--r-md); background: var(--danger-bg); display: grid; gap: var(--sp-2); }
+.sc-pending-drugs h3 { margin: 0; font-size: var(--fs-lg); color: var(--danger); display: flex; gap: var(--sp-2); align-items: flex-start; }
+.sc-pending-drugs h3 svg { margin-top: 4px; flex: none; }
+.sc-pending-drugs p { margin: 0; font-size: var(--fs-sm); }
+.sc-precond, .sc-tl-note, .sc-export-pending { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); border: 2px solid var(--danger); background: var(--danger-bg); font-size: var(--fs-sm); }
+.sc-precond svg, .sc-tl-note svg, .sc-export-pending svg { width: 18px; height: 18px; margin-top: 3px; color: var(--danger); flex: none; }
+.sc-tl-note { margin-bottom: var(--sp-3); }
