@@ -410,3 +410,51 @@ if (rec.ok && !rec.referral) {
 - `assessHepatitis`：治療前肝功能異常且 bilirubin >3 → `bilirubinCaution:true`＋danger `HEP_BILI_ABN_BASE`（`source:'TOOL'`；未改變圖 5-1 之判定）。
 - `assessAdr({type:'vision', severity:'severe'})`：後續建議改為依實際停用之藥物查表 5-3 並注意藥物種類不足。
 - `assessInterruption`：`INT_RESISTANCE` 改為任何中斷皆提示（依 4.1，trace `INT-TW-RESISTANCE-NOTE`），不再使用 14 天門檻。
+
+## 第三輪審查後新增／變更（結構性不變量 I1–I4）
+
+所有變更皆為**新增欄位或更嚴格之行為**；既有欄位未更名／移除。行為改變處以 ⚠ 標示。
+
+### I1 不含 rifamycin 之處方（`regimen.js` `finalize()`）
+- 凡任一已定義階段之必要藥物不含 RMP/rifabutin，僅當其為**表 5-3 原列**（`category:'intolerance'`、`tableRow:true`、未經移除藥物）時才輸出劑量；否則 `referral:true`、`phases:[]`、danger `REGIMEN_NOT_APPLICABLE`。
+- 必要之「擇一」藥物組無任何可用選項 → 同樣轉介，並設 `noChoiceAvailable:true`。
+- ⚠ **Hr-TB 另有一線藥不可使用**（R/E/Z 不耐或 EMB/PZA 抗藥；或併用增強型 ART 且 rifabutin 不可用）：不再輸出 6 個月 (H)REZ+LFX，改走表 5-3 多藥列（HR、HE、HZ、HEZ；9–18 個月），alert `HR_TABLE53`，規則 `TB-HR-TABLE53`。RMP 敏感性未確認時，該列之 FQ 帶 `gatedBy:'HR_RMP_UNKNOWN'`。
+- 新增欄位：`regimen.tableRow`、`regimen.noChoiceAvailable`；Hr-TB 之 `title`/`summary` 於處方與標準 6REZQ 不同時會反映實際處方。
+
+### I2 排程守門（`schedule.js` `phasesFromRegimen` / `buildSchedule`；`ics.js` `scheduleToEvents`）
+- `regimen.scheduling = { schedulable, requiresChoice:[{phaseId, choiceId, mandatory, label, options:[{drug, gatedBy}]}], optionalDrugs:[{phaseId, drug, gatedBy}], gatedDrugs:[{phaseId, drug, role, gatedBy}], pendingPhases:[phaseId], requiresExpertConfirmation:[alertCode] }`
+- 藥物列／擇一選項新增 `gatedBy`（帶危險等級警示之藥物，如 `HR_RMP_UNKNOWN`、`PEDS_AG_RENAL`）；擇一組新增 `id`（如 `'fourth_drug'`）、`mandatory`、`months`；擇一選項新增 `onlyFirstMonths`、`cumulativeDoseG`。
+- ⚠ `phasesFromRegimen(regimen, durationChoice='min', selection?)`：**預設只排入必要（core）藥物**。
+  - `selection = { optional?: string[] | {[phaseId]: string[]}, choices?: {[choiceId 或 phaseId]: drugCode}, acknowledgedAlerts?: string[], confirmedByExpert?: boolean }`
+  - 選擇性藥物須列於 `selection.optional`；擇一藥物須以 `selection.choices` 指定；帶 `gatedBy` 之藥物須於 `acknowledgedAlerts` 列出其警示代碼（或 `confirmedByExpert:true`）。
+  - 回傳值仍為陣列，另帶屬性 `ok`、`errors[]`、`excluded[{phaseId, drug?, reason:'optional_not_selected'|'gated'|'pending_phase', message}]`、`partial`、`blocked`、`trace`。
+  - 不可排程時回傳**空陣列**且 `ok:false`，`errors[].code` 為 `REGIMEN_NOT_SCHEDULABLE`（轉介/無處方）｜`CHOICE_REQUIRED`（含 `choiceId`、`options`）｜`INVALID_CHOICE`｜`DRUG_GATED`（含 `gatedBy`）｜`REQUIRES_EXPERT_CONFIRMATION`｜`DRUG_NOT_SCHEDULABLE`｜`INVALID_INPUT`。
+  - 待定（`pending`）階段**永不排入**；`partial:true`。
+- `buildSchedule` 新增輸入 `regimen`、`durationChoice`、`selection`（未給 `phases` 時自動呼叫 `phasesFromRegimen`）。守門失敗時 `ok:false`、`blocked:true`、`errors` 同上、`alerts[0].code === 'NOT_SCHEDULABLE'`。
+- `buildSchedule` 輸出新增 `partial`、`endUndefined`、`excluded`；`endUndefined:true` 時 `alerts` 含 warning `SCHEDULE_END_UNDEFINED`（`endDate` 並非完治日）。
+- ⚠ `buildFollowUps({schedule})`：`schedule.endUndefined` 時**不產生**「完治時驗痰／胸部 X 光」與「完治後」追蹤，改於 `endDate` 加一筆 `type:'visit'`「回診決定後續處方」，回傳 `endUndefined:true` 與 alert `FOLLOWUP_END_UNDEFINED`。（亦可直接傳 `endUndefined:true`。）
+- `scheduleToEvents` 輸出新增 `endUndefined`、`alerts`；`endUndefined` 時加一筆 `scope:'extra'` 之回診提醒。
+- 規則：`SCHED-GATE`、`SCHED-PENDING`（TOOL）。
+
+### I3 審核不得比處方建議寬鬆（`audit.js`）
+- 引擎自己的建議（任一階段 × 任一擇一選項）審核結果不會是「不符合」（fuzz 驗證）。
+- 針劑累積劑量以擇一組之使用期間（`onlyFirstMonths`/`months`）估算。
+- ⚠ `FDC_BAND_NOTE` 之等級與 `fdcDose().alerts` 之 `FDC_BAND_OUTRANGE` 一致（成分高於單方最大劑量時為 warning → 「需注意」，例如 AKT-4 ×5、Rifater ×5）。
+- ⚠ 需轉介之情境（非 RR/MDR）：有效藥物數不足 `MIN_CORE_DRUGS`（第一階段 3、後續 2；兒童結核性腦膜炎加強期 4）→ danger `INSUFFICIENT_REGIMEN`（規則 `AUD-REFERRAL-MIN-DRUGS`，TOOL）。
+- ⚠ RR/MDR 審核：未證實敏感之 INH 與病人無法使用之藥物不計入有效藥物。
+- ⚠ 未提供 `phaseId` 亦未提供 `monthOfTreatment`（多階段處方）：`phaseAssumed:true`、info `PHASE_NOT_SPECIFIED`、`verdictQualifier` 含「治療階段未指定，以加強期（第一階段）審核」。`verdictQualifier` 可能為以「；」串接之多項。
+- Hr-TB 成人 INH 10–15 mg/kg：warning `HIGH_DOSE_INH_HR`（12.3.1），不以超過最大劑量論。
+- ⚠ LTBI：rifapentine 非分級劑量、3HP 之 INH 高於最接近之 50 mg → danger `LTBI_DOSE_VERY_HIGH`；腎功能不全之 LFX 先檢核最大劑量／明顯過量再標示需個別化。
+- ⚠ LTBI 處方對病人不適用時：僅回報 `LTBI_INELIGIBLE`（原因與 `expected.eligibleAlternatives`）及各項 `ITEM_NOT_CHECKED`，**不再**輸出以其他處方劑量比對之劑量／頻率發現。
+- 每個 finding 新增 `ruleId`（`FINDING_RULE[code]`，無對應規則時為 null）；`finding.source === RULES[ruleId].source`。規則為本工具慣例（TOOL）時 `cite` 為規則之 cite（`tool:true`、`label:'本工具慣例'`），原指引出處保留於 `guidelineCite`。匯出 `FINDING_RULE`。
+
+### I4 腎功能／年齡規則適用於所有年齡（`dosing.js` `calcDose()`）
+- 匯出 `RENAL_ADJUSTED = ['EMB','PZA','SM','KM','AMK','LFX','CS','RFB','PAS']`。
+- ⚠ 兒童 CCr <30／透析：針劑（SM/KM/AMK）`frequency:'biw_tiw'`、`individualize:true`、danger `PEDS_AG_RENAL`；cycloserine danger `PEDS_RENAL`；其餘 `RENAL_ADJUSTED` 藥物 warning `PEDS_RENAL`（共同後處理，規則 `DOSE-PEDS-RENAL`）。
+
+### 其他
+- `checkDoseAgainstRange`：CCr <30 時 TBN 500–750 mg、PAS 8–12 g 視為符合；成人體重 <50 kg 開立 LFX >750 mg → `very_high`。
+- pyridoxine `strength` 新增 `'recommended'`（prothionamide、糖尿病、尿毒症、癲癇、酗酒、營養不良；6.2.3 2-5、6.1.1 4-2）；`'should'` 為孕婦、腎功能不全、cycloserine。
+- `fdcOptions[].complements` 一律取自同階段之藥物列。
+- 來源改標為 TOOL：`SCHED-INTERRUPTION`、`SCHED-DRUG-DAYS`、`DOSE-LFX`、`LTBI-HIV-9H`、`TB-EMB-VISION-RISK`、`TB-OCP`、`FDC-UNSUIT-RENAL`、`TB-PEDS-RETREAT`、`TB-DST-TABLE53`、`DOSE-ADULT-LOWWT`。
+- 強健性：所有查表改用無原型表與 `lookup()`；無效輸入於訊息中顯示為「（無效輸入）」；手工組裝之排程／事件結構不合法時回傳 `ok:false` 或空陣列，不丟例外。`escapeIcsText`/`foldIcsLine` 對非字串回傳空字串。

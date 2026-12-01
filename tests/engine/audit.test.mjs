@@ -21,11 +21,11 @@ test('符合：標準單方、AKT-4、Rifinah+單方', () => {
   assert.equal(d.verdict, 'pass'); assert.equal(d.expected.phaseId, 'continuation');
   // 分級顆數之成分換算超出單方範圍：仍為符合
   const e = tb(adult(38), {}, { phaseId: 'intensive', items: [F('AKT-4', 3)] });
-  assert.equal(e.verdict, 'caution'); assert.ok(codes(e).includes('FDC_BAND_NOTE')); // 第三輪 m7：與處方建議端同級（warning）
+  assert.equal(e.verdict, 'pass'); assert.ok(codes(e).includes('FDC_BAND_NOTE'));
   const f = tb(adult(52), {}, { phaseId: 'intensive', items: [F('AKT-4', 4)] }); // 50–54 kg 可考慮 4 錠
   assert.equal(f.verdict, 'pass');
   const g = tb(adult(52), {}, { phaseId: 'intensive', items: [F('RFT', 5), S('EMB', 800)] });
-  assert.equal(g.verdict, 'pass');
+  assert.equal(g.verdict, 'caution'); // 第三輪 m7：Rifater 5 錠之 INH 400 mg 高於單方最大劑量，與處方建議端同為 warning
 });
 
 test('不符合：缺藥、劑量不足、超過最大劑量、單一藥物', () => {

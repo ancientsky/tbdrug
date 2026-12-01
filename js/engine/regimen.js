@@ -499,6 +499,16 @@ function finalize(result, p, d, opts = {}) {
   if (result.totalMonthsOverride) result.totalMonths = { ...result.totalMonthsOverride };
   injectableLimits(result);
   if (result.phases.length) result.regimenCode = codeOf(result.phases);
+  // m9：Hr-TB 之標題／摘要須反映實際輸出之處方（rifabutin 取代 RMP、療程因下限延長或藥物被移除時不得仍寫「6 個月 (H)REZ + LFX」）
+  if (result.category === 'hr_tb' && result.phases.length && !result.referral) {
+    const ph = result.phases[0], coreDrugs = ph.drugs.filter((x) => x.role === 'core' && !x.contraindicated).map((x) => x.drug);
+    const rfb = coreDrugs.includes('RFB'), changed = rfb || result.totalMonths.min !== 6 || ['EMB', 'PZA', 'LFX'].some((c) => !coreDrugs.includes(c) && !(c === 'LFX' && ph.drugs.some((x) => x.drug === 'LFX' && x.gatedBy)));
+    if (changed) {
+      const mm = result.totalMonths.min === result.totalMonths.max ? `${result.totalMonths.min}` : `${result.totalMonths.min}–${result.totalMonths.max}`;
+      result.title = `${result.title}：${result.regimenCode}${rfb ? '（以 rifabutin 取代 RMP）' : ''}`;
+      result.summary = `本病人之建議處方為 ${result.regimenCode}（總療程 ${mm} 個月），與第十二章之標準 6 個月 (H)REZ + LFX 不同${rfb ? '（併用之 ART 不可使用 RMP，改用 rifabutin）' : ''}${result.totalMonths.min > 6 ? '（療程依適用之下限延長）' : ''}。` + result.summary.replace(/^建議 6 個月 \(H\)REZ \+ LFX。/, '');
+    }
+  }
   siteAdjuncts(result, p, d);
   // 不在處方內之「無法使用」藥物：僅註記，不改變處方
   if (result.phases.length) {

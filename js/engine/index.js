@@ -12,5 +12,5 @@ export {
 export { buildSchedule, buildFollowUps, phasesFromRegimen, phasesFromLtbi, filterByWeekdays, drugsDueOn } from './schedule.js';
 export { assessInterruption, ATS_NOTICE, ATS_REFERENCE } from './interruption.js';
 export { assessHepatitis, assessAdr, rechallengeSchedule } from './adverse.js';
-export { auditTbPrescription, auditLtbiPrescription, normalizeRxItems, rxItemFromDose } from './audit.js';
+export { auditTbPrescription, auditLtbiPrescription, normalizeRxItems, rxItemFromDose, FINDING_RULE } from './audit.js';
 export { buildIcs, scheduleToEvents, followUpsToEvents, googleCalendarUrl, parseIcs, expandEventDates, escapeIcsText, foldIcsLine } from './ics.js';

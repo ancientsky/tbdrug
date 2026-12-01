@@ -66,7 +66,8 @@ export function buildSchedule(input) {
   for (const ph of i.phases) {
     const freq = ph.frequency || 'daily';
     let wds = null;
-    const out = { id: ph.id, label: ph.label || ph.id, frequency: freq, plannedDoses: ph.doses, weekdays: null, startDate: null, endDate: null, doseDates: [], missedDates: [] };
+    const pid = typeof ph.id === 'string' && ph.id ? ph.id.slice(0, 60) : `phase${phases.length + 1}`;
+    const out = { id: pid, label: typeof ph.label === 'string' && ph.label ? ph.label.slice(0, 120) : pid, frequency: freq, plannedDoses: ph.doses, weekdays: null, startDate: null, endDate: null, doseDates: [], missedDates: [] };
     let e = cur;
     while (out.doseDates.length < ph.doses) {
       if (e - startE > MAX_DAYS) { overflow = true; break; }
@@ -105,12 +106,12 @@ export function buildSchedule(input) {
     out.drugSchedules = [];
     if (!Array.isArray(src.drugs)) return;
     for (const d of src.drugs) {
-      if (!d || typeof d.drug !== 'string') continue;
+      if (!d || typeof d.drug !== 'string' || !d.drug) continue;
       const inter = out.frequency === 'daily' && (d.frequency === 'tiw' || d.frequency === 'biw_tiw');
       let dates = inter ? out.doseDates.filter((x) => tiwDays.includes(weekday(x))) : out.doseDates.slice();
       if (Number.isFinite(d.onlyFirstMonths)) { const lim = Math.round(d.onlyFirstMonths * DAYS_PER_MONTH); const set = new Set(out.doseDates.slice(0, lim)); dates = dates.filter((x) => set.has(x)); }
       if (inter) anyIntermittent = true;
-      out.drugSchedules.push({ drug: d.drug, name: d.name || d.drug, doseMg: d.doseMg ?? null, role: d.role || 'core', frequency: inter ? 'tiw' : out.frequency, weekdays: inter ? tiwDays : out.weekdays, dates, administrations: dates.length });
+      out.drugSchedules.push({ drug: d.drug.slice(0, 40), name: (typeof d.name === 'string' && d.name ? d.name : d.drug).slice(0, 80), doseMg: Number.isFinite(d.doseMg) && d.doseMg > 0 ? d.doseMg : null, role: d.role === 'optional' ? 'optional' : 'core', frequency: inter ? 'tiw' : out.frequency, weekdays: inter ? tiwDays : out.weekdays, dates, administrations: dates.length });
     }
   });
   if (anyIntermittent) fire(trace, 'SCHED-DRUG-DAYS', { tiwWeekdays: tiwDays }, '每週 3 次之藥物於選定星期服用；階段治療日數不變');
@@ -211,7 +212,8 @@ export function phasesFromRegimen(regimen, durationChoice = 'min', selection) {
   }
   const errs = [];
   for (const ph of regimen.phases) {
-    if (!ph || !ph.months || !Array.isArray(ph.drugs)) return block('INVALID_INPUT', '處方階段資料格式錯誤');
+    if (!ph || typeof ph !== 'object' || typeof ph.id !== 'string' || typeof ph.label !== 'string' || !ph.months || typeof ph.months !== 'object' || !Array.isArray(ph.drugs) || (ph.choices != null && !Array.isArray(ph.choices))) return block('INVALID_INPUT', '處方階段資料格式錯誤');
+    if (ph.drugs.some((x) => !x || typeof x !== 'object' || typeof x.drug !== 'string' || typeof x.name !== 'string' || (x.doseMg != null && !(Number.isFinite(x.doseMg) && x.doseMg > 0))) || (ph.choices || []).some((c) => !c || typeof c !== 'object' || typeof c.label !== 'string' || !Array.isArray(c.options) || c.options.some((o) => !o || typeof o.drug !== 'string' || typeof o.name !== 'string'))) return block('INVALID_INPUT', '處方藥物資料格式錯誤');
     if (ph.pending) { out.partial = true; out.excluded.push({ phaseId: ph.id, reason: 'pending_phase', message: `「${ph.label}」之藥物組成與長度尚待藥敏／專家決定：未排入` }); continue; }
     let months = durationChoice === 'max' ? ph.months.max : ph.months.min;
     if (durationChoice && typeof durationChoice === 'object' && Number.isFinite(durationChoice[ph.id])) months = Math.min(ph.months.max, Math.max(ph.months.min, durationChoice[ph.id]));
@@ -255,7 +257,7 @@ export function phasesFromRegimen(regimen, durationChoice = 'min', selection) {
 export function drugsDueOn(schedule, date) {
   if (!schedule || !schedule.ok || !Array.isArray(schedule.phases) || !isIsoDate(date)) return [];
   const out = [];
-  for (const ph of schedule.phases) for (const d of ph.drugSchedules || []) if (d.dates.includes(date)) out.push({ phaseId: ph.id, drug: d.drug, name: d.name, doseMg: d.doseMg, role: d.role, frequency: d.frequency });
+  for (const ph of schedule.phases) for (const d of (ph && Array.isArray(ph.drugSchedules) ? ph.drugSchedules : [])) if (d && Array.isArray(d.dates)) if (d.dates.includes(date)) out.push({ phaseId: ph.id, drug: d.drug, name: d.name, doseMg: d.doseMg, role: d.role, frequency: d.frequency });
   return out;
 }
 /** 由 LTBI 處方代碼產生排程階段 */
@@ -279,7 +281,7 @@ export function filterByWeekdays(dates, weekdays = [1, 3, 5]) {
  */
 export function buildFollowUps(input) {
   const i0 = input && typeof input === 'object' ? input : {};
-  const sched = i0.schedule && i0.schedule.ok && Array.isArray(i0.schedule.phases) ? i0.schedule : null;
+  const sched = i0.schedule && i0.schedule.ok && Array.isArray(i0.schedule.phases) && i0.schedule.phases.length && i0.schedule.phases.every((p) => p && Array.isArray(p.doseDates) && p.doseDates.every((x) => isIsoDate(x))) ? i0.schedule : null;
   const i = sched ? { ...i0, startDate: i0.startDate || sched.startDate, endDate: i0.endDate || sched.endDate } : i0;
   const doseDates = sched ? sched.phases.flatMap((p) => p.doseDates) : null;
   /** 第 n 個治療日（服滿 n 劑）之日期；無排程時以開始日 + n 天 */

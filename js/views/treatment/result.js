@@ -180,7 +180,7 @@ function verdict(rec, ctx) {
       h('p.tx-title', rec.title),
       !rec.referral && tm ? h('p.tx-total', icon('calendar'), `總療程 ${tm.min === tm.max ? tm.min : `${tm.min}–${tm.max}`} 個月`) : null,
       flags.length ? h('div.tx-flags', flags) : null,
-      rec.referenceCode && rec.referenceCode !== rec.regimenCode ? h('p.tx-summary', '指引原列處方：', h('strong.tx-mono', rec.referenceCode), rec.referral ? '（本病人無法照表使用，不輸出處方）' : '（本病人無法照表使用）') : null,
+      rec.referenceCode && rec.referenceCode !== rec.regimenCode ? h('p.tx-summary', '指引原列處方：', h('strong.tx-mono', rec.referenceCode), rec.referral ? '（本病人無法照表使用，不輸出處方）' : rec.incomplete ? '（本病人無法照表使用）' : '（已依限期／調整標示，見下方）') : null,
       rec.summary ? h('p.tx-summary', rec.summary) : null));
 }
 

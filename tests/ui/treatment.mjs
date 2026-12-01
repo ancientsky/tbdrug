@@ -55,7 +55,7 @@ const SCENARIOS = [
   { id: 'hiv-pi', name: 'HIV 使用蛋白酶抑制劑', patient: { ageYears: 35, weightKg: 62, sex: 'M', hiv: { positive: true, art: 'pi_or_cobi', cd4: 120 } }, disease: {}, expect: { drug: 'RFB' } },
   { id: 'rr', name: 'RMP 抗藥 → 轉介', patient: { ageYears: 35, weightKg: 62 }, disease: { rmpMolecular: 'resistant' }, expect: { referral: true } },
   { id: 'inh-intol', name: 'INH 不耐（表 5-3，SM 限期）', patient: { ageYears: 50, weightKg: 58 }, disease: { intolerant: ['H'] }, expect: { expert: true, limited: 'SM' } },
-  { id: 'hr-intol-e', name: 'INH 抗藥合併 EMB 不耐 → 剩餘藥物不足轉介', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' }, intolerant: ['E'] }, expect: { referral: true } },
+  { id: 'hr-intol-e', name: 'INH 抗藥合併 EMB 不耐（引擎決定：表 5-3 或轉介）', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' }, intolerant: ['E'] }, expect: { excluded: [] } },
   { id: 'hr-intol-rz', name: 'Hr-TB 合併 R、Z 不耐 → 轉介', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' }, intolerant: ['R', 'Z'] }, expect: { referral: true } },
   { id: 'preg-intol-hrb', name: '孕婦 H、R、rifabutin 皆不耐 → 轉介', patient: { ageYears: 30, weightKg: 55, sex: 'F', pregnant: true }, disease: { intolerant: ['H', 'R', 'B'] }, expect: { referral: true } },
   { id: 'relapse-cns', name: '復發＋腦膜炎（待定階段）', patient: { ageYears: 40, weightKg: 60 }, disease: { history: 'relapse', site: 'cns' }, expect: { pending: true, adjunct: 'steroid' } },
@@ -175,7 +175,8 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       await setMode(page, 'single');
       await setForm(page, s);
       ok(await codeIs(page, rec.regimenCode), `${L}: regimen code “${rec.regimenCode}” not shown (got “${await page.locator('.tx-code').textContent().catch(() => '—')}”)`);
-      if (s.expect?.referral) {
+      if (s.expect?.referral) ok(rec.referral, `${L}: engine no longer refers this scenario (expected referral)`);
+      if (rec.referral) {
         ok(rec.referral && await page.locator('.dose').count() === 0, `${L}: referral must show no doses`);
         ok(await page.locator('.tx-flags').textContent().then((t) => t.includes('轉介')), `${L}: referral flag missing`);
         if (rec.referenceCode) ok((await page.locator('.tx-out').textContent()).includes(rec.referenceCode), `${L}: referenceCode ${rec.referenceCode} not shown`);

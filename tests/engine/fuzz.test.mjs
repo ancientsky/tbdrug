@@ -428,6 +428,8 @@ test('規則目錄：每條規則格式完整，且皆可由測試情境觸發',
   const s = E.buildSchedule({ startDate: '2026-01-01', phases: [{ id: 'a', doses: 10 }], interruptions: [{ from: '2026-01-03', to: '2026-01-04' }] });
   E.scheduleToEvents(s, { discreet: true }); E.followUpsToEvents([{ date: '2026-02-01', label: 'x', type: 'lab' }]);
 
+  E.auditTbPrescription(adult(60), { dst: { inh: 'R', rmp: 'S' } }, { plannedTotalMonths: 6, items: [{ code: 'RMP', doseMg: 600 }, { code: 'EMB', doseMg: 1200 }, { code: 'PZA', doseMg: 1500 }, { code: 'LFX', doseMg: 750 }, { code: 'INH', doseMg: 900 }] });
+  E.auditTbPrescription(adult(60), { intolerant: ['H', 'R', 'E'] }, { items: [{ code: 'PZA', doseMg: 1500 }, { code: 'LFX', doseMg: 750 }] });
   const domains = new Set(Object.keys(E.RULE_DOMAINS));
   for (const r of E.RULE_LIST) {
     assert.ok(/^[A-Z0-9-]+$/.test(r.id)); assert.ok(domains.has(r.domain), r.id);
@@ -441,4 +443,27 @@ test('規則目錄：每條規則格式完整，且皆可由測試情境觸發',
   assert.ok(E.searchRules('腎功能').length >= 5); assert.ok(E.searchRules('', { source: 'ATS' }).length === 7); assert.equal(E.searchRules('', { source: 'WHO' }).length, 1);
   assert.ok(E.searchRules('表 5-3', { domain: 'tb' }).length >= 3); assert.equal(E.searchRules('zzzz-not-exist').length, 0);
   assert.equal(E.RULE_LIST.length, Object.keys(E.RULES).length);
+});
+
+test('I1 窮舉格點：凡輸出劑量而不含 rifamycin 之處方，必為表 5-3 原列且月數不短於該列', () => {
+  let n = 0, noRif = 0;
+  for (const [a, w] of [[0.5, 7], [3, 14], [10, 30], [16, 55], [40, 60], [70, 45]]) for (const art of [null, 'drv_cobi', 'pi_ritonavir', 'efv']) for (const renal of ['normal', 'hemodialysis'])
+    for (const site of ['pulmonary', 'cns', 'bone_joint']) for (const dst of [{}, { inh: 'S', rmp: 'S' }, { inh: 'R' }, { inh: 'R', rmp: 'S' }, { pza: 'R' }, { emb: 'R' }, { inh: 'R', rmp: 'S', fq: 'R' }])
+      for (const intol of [[], ['H'], ['R'], ['B'], ['E'], ['Z'], ['R', 'B'], ['B', 'Z'], ['B', 'E'], ['H', 'B'], ['H', 'R', 'B'], ['R', 'B', 'E', 'Z']]) {
+        const p = { ageYears: a, weightKg: w, renal, hiv: art ? { positive: true, art } : undefined };
+        const d = { site, dst, intolerant: intol };
+        const r = E.recommendTbRegimen(p, d); const tag = JSON.stringify({ p, d });
+        assert.equal(r.ok, true, tag); n++;
+        if (r.referral) { assert.equal(r.phases.length, 0, tag); assert.equal(E.phasesFromRegimen(r).ok, false); continue; }
+        for (const ph of r.phases) {
+          if (ph.pending) continue;
+          if (ph.drugs.some((x) => ['RMP', 'RFB'].includes(x.drug) && x.role === 'core' && !x.contraindicated && x.doseMg != null)) continue;
+          noRif++;
+          assert.ok(r.category === 'intolerance' && r.tableRow === true && !r.incomplete, 'I1: ' + r.regimenCode + tag);
+          const row = E.parseRegimenCode(r.referenceCode);
+          assert.ok(ph.months.min >= row[r.phases.indexOf(ph)].months && r.totalMonths.min >= row.reduce((q, s) => q + s.months, 0), 'I1 月數: ' + tag);
+        }
+        if (dst.inh === 'R' && r.category === 'hr_tb') assert.ok(!intol.some((L) => ['R', 'E', 'Z'].includes(L)) && dst.emb !== 'R' && dst.pza !== 'R', 'C1: ' + tag);
+      }
+  assert.ok(n > 10000 && noRif > 100, `${n}/${noRif}`);
 });

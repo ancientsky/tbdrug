@@ -8,10 +8,11 @@ const enc = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 const byteLen = (s) => (enc ? enc.encode(s).length : unescape(encodeURIComponent(s)).length);
 
 export function escapeIcsText(s) {
-  return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n');
+  return (typeof s === 'string' ? s : typeof s === 'number' && Number.isFinite(s) ? String(s) : '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n');
 }
 /** 依 RFC 5545 於 75 octets 折行（不切斷多位元組字元） */
 export function foldIcsLine(line) {
+  if (typeof line !== 'string') return '';
   if (byteLen(line) <= 75) return line;
   const out = [];
   let cur = '', curBytes = 0, limit = 75;
@@ -44,12 +45,14 @@ function validateEvent(e, k) {
   if (!e || typeof e.title !== 'string' || !e.title.trim()) errs.push({ field: `events[${k}].title`, code: 'INVALID_INPUT', message: '事件需有標題' });
   if (!e || !isIsoDate(e.date)) errs.push({ field: `events[${k}].date`, code: 'INVALID_INPUT', message: '事件日期格式需為 YYYY-MM-DD' });
   if (e && e.time != null && !validTime(e.time)) errs.push({ field: `events[${k}].time`, code: 'INVALID_INPUT', message: '時間格式需為 HH:MM' });
-  if (e && e.rrule) {
+  if (e && e.rrule != null && typeof e.rrule !== 'object') errs.push({ field: `events[${k}].rrule`, code: 'INVALID_INPUT', message: 'rrule 格式錯誤' });
+  else if (e && e.rrule) {
     if (!['DAILY', 'WEEKLY'].includes(e.rrule.freq)) errs.push({ field: `events[${k}].rrule.freq`, code: 'INVALID_INPUT', message: 'rrule.freq 需為 DAILY 或 WEEKLY' });
     if (!Number.isInteger(e.rrule.count) || e.rrule.count < 1 || e.rrule.count > 5000) errs.push({ field: `events[${k}].rrule.count`, code: 'INVALID_INPUT', message: 'rrule.count 需為 1–5000 之整數' });
-    if (e.rrule.byDay && e.rrule.byDay.some((d) => !DAY_CODES.includes(d))) errs.push({ field: `events[${k}].rrule.byDay`, code: 'INVALID_INPUT', message: 'byDay 需為 SU/MO/TU/WE/TH/FR/SA' });
+    if (e.rrule.byDay != null && !Array.isArray(e.rrule.byDay)) errs.push({ field: `events[${k}].rrule.byDay`, code: 'INVALID_INPUT', message: 'byDay 需為陣列' });
+    else if (e.rrule.byDay && e.rrule.byDay.some((d) => !DAY_CODES.includes(d))) errs.push({ field: `events[${k}].rrule.byDay`, code: 'INVALID_INPUT', message: 'byDay 需為 SU/MO/TU/WE/TH/FR/SA' });
   }
-  if (e && e.exdates && e.exdates.some((d) => !isIsoDate(d))) errs.push({ field: `events[${k}].exdates`, code: 'INVALID_INPUT', message: 'exdates 需為 YYYY-MM-DD' });
+  if (e && e.exdates != null && (!Array.isArray(e.exdates) || e.exdates.some((d) => !isIsoDate(d)))) errs.push({ field: `events[${k}].exdates`, code: 'INVALID_INPUT', message: 'exdates 需為 YYYY-MM-DD' });
   return errs;
 }
 
@@ -118,7 +121,7 @@ export function buildIcs(input) {
  */
 export function scheduleToEvents(schedule, opts) {
   opts = opts && typeof opts === 'object' ? opts : {};
-  if (!schedule || !schedule.ok || !Array.isArray(schedule.phases)) return failure([{ field: 'schedule', code: 'INVALID_INPUT', message: '需傳入有效的排程結果' }], { events: [] });
+  if (!schedule || !schedule.ok || !Array.isArray(schedule.phases) || !schedule.phases.length || schedule.phases.some((ph) => !ph || typeof ph !== 'object' || typeof ph.id !== 'string' || typeof ph.label !== 'string' || !Array.isArray(ph.doseDates) || !ph.doseDates.length || ph.doseDates.some((x) => !isIsoDate(x)) || (ph.drugSchedules != null && (!Array.isArray(ph.drugSchedules) || ph.drugSchedules.some((q) => !q || typeof q.name !== 'string' || !Array.isArray(q.dates)))))) return failure([{ field: 'schedule', code: 'INVALID_INPUT', message: '需傳入有效的排程結果' }], { events: [] });
   if (opts.time != null && !validTime(opts.time)) return failure([{ field: 'time', code: 'INVALID_INPUT', message: '時間格式需為 HH:MM' }], { events: [] });
   if (schedule.ltbi && schedule.ltbi.valid === false) return failure([{ field: 'schedule', code: 'LTBI_SCHEDULE_INVALID', message: `此 LTBI 排程無法於完治期限（${schedule.ltbi.deadlineDate}）內完成，應重啟治療；不匯出服藥提醒，請以新的開始日重新排程` }], { events: [] });
   if (schedule.mode !== 'ltbi' && schedule.valid === false) return failure([{ field: 'schedule', code: 'TB_SCHEDULE_INVALID', message: '此排程含連續中斷 2 個月以上（失落）：不可直接順延，請先完成「中斷與例外」評估並依再治原則重新排程；不匯出服藥提醒' }], { events: [] });
@@ -127,8 +130,8 @@ export function scheduleToEvents(schedule, opts) {
   const trace = [], events = [];
   const discreet = !!opts.discreet;
   const time = opts.time === undefined ? '08:00' : opts.time;
-  const alarm = opts.alarmMinutesBefore === undefined ? 0 : opts.alarmMinutesBefore;
-  const baseTitle = discreet ? '服藥提醒' : (opts.title || '結核病用藥提醒');
+  const alarm = opts.alarmMinutesBefore === null ? null : Number.isInteger(opts.alarmMinutesBefore) && opts.alarmMinutesBefore >= 0 && opts.alarmMinutesBefore <= 10080 ? opts.alarmMinutesBefore : 0;
+  const baseTitle = discreet ? '服藥提醒' : (typeof opts.title === 'string' && opts.title.trim() ? opts.title.slice(0, 80) : '結核病用藥提醒');
   const pidx = (ph) => schedule.phases.indexOf(ph);
   // 以實際日期清單建立重複事件（首尾之間依星期重複，缺席日以 EXDATE 排除）
   const mkDates = (ph, label, dates, detail, scope = 'phase') => {
@@ -172,7 +175,17 @@ export function scheduleToEvents(schedule, opts) {
   }
   fire(trace, 'ICS-EVENTS', { phases: schedule.phases.length, time, discreet }, `${events.length} 個重複事件`);
   if (discreet) fire(trace, 'ICS-DISCREET', { discreet: true }, '標題與內容不含疾病及藥名');
-  return { ok: true, events, trace, errors: [] };
+  const endUndefined = schedule.endUndefined === true || schedule.partial === true;
+  const evAlerts = [];
+  if (endUndefined && isIsoDate(schedule.endDate)) { // 後續階段待定：最後一個服藥日並非完治日，加上回診提醒
+    events.push({
+      uidLocal: `a-${series}-pending-${seq++}`, discreet, title: discreet ? '回診提醒' : `${baseTitle}｜回診決定後續處方`,
+      description: discreet ? '請依約回診。' : '已排定之用藥階段至此結束，後續階段之藥物與療程長度尚待藥敏結果與專家建議決定；此日並非完治日，請回診由醫師決定後續處方，切勿自行停藥。',
+      date: schedule.endDate, time: time || undefined, durationMinutes: opts.durationMinutes || 15, alarmMinutesBefore: alarm, kind: 'visit', phaseId: null, scope: 'extra',
+    });
+    evAlerts.push({ level: 'warning', code: 'SCHEDULE_END_UNDEFINED', title: '後續階段尚未決定：行事曆不含完治日', detail: `提醒僅涵蓋已確定之階段（至 ${schedule.endDate}），並於該日加上回診提醒。`, cite: null, source: 'TOOL' });
+  }
+  return { ok: true, events, endUndefined, alerts: evAlerts, trace, errors: [] };
 }
 
 /** 將 buildFollowUps 之事件轉為全天提醒事件 */
@@ -228,10 +241,15 @@ export function parseIcs(text) {
 export function expandEventDates(ev) {
   if (!ev || typeof ev !== 'object' || !isIsoDate(ev.date)) return [];
   const r = ev.rrule;
-  if (!r) return [ev.date];
-  const freq = r.freq || r.FREQ, count = +(r.count || r.COUNT), interval = +(r.interval || r.INTERVAL || 1);
-  const by = r.byDay || (r.BYDAY ? r.BYDAY.split(',') : null);
-  const ex = new Set(ev.exdates || []);
+  if (!r || typeof r !== 'object') return [ev.date];
+  const num = (x) => (typeof x === 'number' || (typeof x === 'string' && /^\d+$/.test(x)) ? +x : NaN);
+  const freq = r.freq || r.FREQ;
+  let count = num(r.count ?? r.COUNT), interval = num(r.interval ?? r.INTERVAL ?? 1);
+  if (!Number.isInteger(count) || count < 1 || count > 5000) return [ev.date];
+  if (!Number.isInteger(interval) || interval < 1 || interval > 52) interval = 1;
+  const byRaw = Array.isArray(r.byDay) ? r.byDay : (typeof r.BYDAY === 'string' ? r.BYDAY.split(',') : null);
+  const by = byRaw ? byRaw.filter((c) => DAY_CODES.includes(c)) : null;
+  const ex = new Set(Array.isArray(ev.exdates) ? ev.exdates : []);
   const out = [];
   if (freq === 'DAILY') { for (let k = 0; k < count; k++) out.push(addDays(ev.date, k * interval)); }
   else {

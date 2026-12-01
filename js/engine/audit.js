@@ -4,6 +4,7 @@ import { calcDose, checkDoseAgainstRange } from './dosing.js';
 import { fdcDose } from './fdc.js';
 import { recommendTbRegimen, normalizeDisease, MIN_CORE_DRUGS } from './regimen.js';
 import { recommendLtbi, LTBI_REGIMENS } from './ltbi.js';
+import { RULES } from './rules.js';
 import { normalizePatient, failure, fire, cite, isNum, round1, echo } from './util.js';
 
 const VERDICT_LABEL = { pass: '符合指引', caution: '需注意', fail: '不符合指引' };
@@ -30,6 +31,37 @@ const fLabel = (f) => FREQ_LABEL[f] || (f === 'biw' ? '每週 2 次' : f);
 function finding(level, code, title, detail, expected, actual, citation, source = 'TW', meta) {
   const m = meta && typeof meta === 'object' ? meta : {};
   return { level, code, title, detail, expected: expected ?? null, actual: actual ?? null, cite: citation || null, source: source || 'TW', drug: m.drug || null, product: m.product || null };
+}
+/** 發現代碼 → 產生該發現之規則（供逐項查詢決策邏輯；source 與 cite 以規則為準） */
+export const FINDING_RULE = Object.freeze({
+  DUPLICATE_CLASS: 'AUD-DUPLICATE-CLASS', DUPLICATE_SOURCE: 'AUD-DUPLICATE-CLASS', CONTRAINDICATED: 'AUD-CONTRA', RPT_IN_TB: 'AUD-CONTRA',
+  DOSE_OVER_MAX: 'AUD-DOSE-OVERMAX', DOSE_VERY_HIGH: 'AUD-DOSE-VERYHIGH', DOSE_HIGH: 'AUD-DOSE-HIGH', DOSE_SLIGHTLY_LOW: 'AUD-DOSE-SLIGHTLY-LOW', DOSE_LOW: 'AUD-DOSE-LOW',
+  TABLE_CONFORMANT_NOTE: 'AUD-DOSE-OK', DOSE_DIFF: 'AUD-DOSE-OK', EMB_LT4: 'AUD-EMB-LT4',
+  FREQ_CONFLICT: 'AUD-FREQ', FREQ_SHOULD_DIVIDE: 'AUD-FREQ', FREQ_SPLIT: 'AUD-FREQ', FREQ_MISMATCH: 'AUD-FREQ',
+  FDC_UNSUITABLE: 'AUD-FDC-UNSUITABLE', HP_FDC_MISUSE: 'AUD-FDC-UNSUITABLE', FDC_BAND_NOTE: 'AUD-FDC-BAND-OK', FDC_BAND_MISMATCH: 'AUD-FDC-BAND-MISMATCH',
+  INTOLERANT_DRUG_PRESCRIBED: 'AUD-UNUSABLE-DRUG', RESISTANT_DRUG_PRESCRIBED: 'AUD-UNUSABLE-DRUG',
+  NEEDS_EXPERT_REVIEW: 'AUD-REFERRAL', PHASE_NOT_DEFINED: 'AUD-REFERRAL', FIRST_LINE_IN_RR: 'AUD-RMP-IN-RR',
+  INSUFFICIENT_DR_REGIMEN: 'AUD-DR-MIN-DRUGS', DR_AUDIT_SCOPE: 'AUD-DR-MIN-DRUGS', SINGLE_SECOND_LINE_IN_RR: 'AUD-SINGLE-ADD', SINGLE_DRUG_ADDITION: 'AUD-SINGLE-ADD',
+  INSUFFICIENT_REGIMEN: 'AUD-REFERRAL-MIN-DRUGS', MISSING_CHOICE_DRUG: 'AUD-CHOICE-GROUP', MULTIPLE_CHOICE_DRUGS: 'AUD-CHOICE-GROUP',
+  RFB_FOR_RMP: 'AUD-RIF-SUBST', RMP_WITH_PI: 'AUD-RIF-SUBST', RMP_FOR_RFB: 'AUD-RIF-SUBST', MISSING_DRUG: 'AUD-MISSING-DRUG', PZA_PROLONGED: 'AUD-PZA-PROLONGED', EXTRA_DRUG: 'AUD-EXTRA-DRUG',
+  FQ_BEFORE_RR_EXCLUDED: 'AUD-HR-FQ-UNCONFIRMED', DURATION_NOT_CHECKED: 'AUD-DURATION-UNCHECKED', DURATION_SHORT: 'AUD-DURATION-SHORT', DURATION_LONG: 'AUD-DURATION-LONG',
+  HIGH_DOSE_INH_HR: 'AUD-HR-HIGH-INH', AG_CUMULATIVE: 'AUD-AG-CUMULATIVE', EMB_AFTER_2_MONTHS: 'AUD-PEDS-EMB-2M', BREASTFEEDING_FQ: 'AUD-BREASTFEED-FQ',
+  RENAL_UNKNOWN: 'AUD-RENAL-UNKNOWN', MONOTHERAPY: 'AUD-MONO', B6_MISSING: 'AUD-B6-MISSING', PHASE_NOT_SPECIFIED: 'AUD-PHASE-ASSUMED', EXPERT_CONSULT: 'AUD-REC-ALERT',
+  LTBI_INELIGIBLE: 'AUD-LTBI-INELIGIBLE', ACTIVE_TB_NOT_EXCLUDED: 'AUD-LTBI-ACTIVE-TB', LTBI_MISSING: 'AUD-LTBI-DRUGSET', LTBI_EXTRA: 'AUD-LTBI-DRUGSET', LTBI_FQ: 'AUD-LTBI-DRUGSET', LTBI_FQ_COMPANION: 'AUD-LTBI-DRUGSET',
+  ITEM_NOT_CHECKED: 'AUD-LTBI-COMPANION', LTBI_DOSE_HIGH: 'AUD-LTBI-DOSE', LTBI_DOSE_LOW: 'AUD-LTBI-DOSE', LTBI_DOSE_SLIGHTLY_LOW: 'AUD-LTBI-DOSE', LTBI_DOSE_VERY_HIGH: 'AUD-LTBI-DOSE', LTBI_DOSE_OVER_MAX: 'AUD-LTBI-DOSE',
+  LTBI_DOSE_INDIVIDUALIZE: 'AUD-LTBI-DOSE', LTBI_DOSE_DIFF: 'AUD-LTBI-DOSE', LTBI_FREQ: 'AUD-LTBI-FREQ', LTBI_COUNT_SHORT: 'AUD-LTBI-COUNT', LTBI_COUNT_LONG: 'AUD-LTBI-COUNT', DOSES_NOT_CHECKED: 'AUD-LTBI-COUNT', LTBI_DOT: 'AUD-LTBI-DOT',
+});
+/** 審核共同收尾：每個發現標上 ruleId，且 source／cite 與該規則一致（規則為本工具慣例者，原指引出處保留於 guidelineCite） */
+function stampFindings(F) {
+  for (const f of F) {
+    const id = FINDING_RULE[f.code];
+    const rule = id ? RULES[id] : null;
+    f.ruleId = rule ? id : null;
+    if (!rule) continue;
+    if (f.source !== rule.source) { f.guidelineCite = f.cite; f.cite = rule.cite; f.source = rule.source; }
+    else if (!f.cite) f.cite = rule.cite;
+  }
+  return F;
 }
 function verdictOf(findings) {
   if (findings.some((f) => f.level === 'danger')) return 'fail';
@@ -86,7 +118,7 @@ const perMonthDoses = (f) => (f === 'daily' ? 30 : f === 'tiw' ? 90 / 7 : f === 
 
 /** 將引擎輸出的 DoseResult 轉為審核用 RxItem（處理「每日總量分次」與「每次劑量」之差異） */
 export function rxItemFromDose(line) {
-  if (!line || line.doseMg == null) return null;
+  if (!line || typeof line !== 'object' || typeof line.drug !== 'string' || !Number.isFinite(line.doseMg) || line.doseMg <= 0) return null;
   if (!line.perDose && (line.frequency === 'bid' || line.frequency === 'bid_tid')) return { code: line.drug, doseMg: line.doseMg, frequency: 'bid_tid' };
   return { code: line.drug, doseMg: line.doseMg, frequency: line.frequency };
 }
@@ -428,6 +460,7 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
     fire(T, 'AUD-PHASE-ASSUMED', { phaseId: r.phaseId ?? null, monthOfTreatment: month }, `未指定治療階段：以「${phase.label}」審核`);
     F.push(finding('info', 'PHASE_NOT_SPECIFIED', '未指定治療階段或治療月份', `本次以「${phase.label}」之處方審核；若病人已進入後續階段，藥物組成之判定可能不同（例如持續期仍用四種藥）。請指定治療階段或治療第幾個月後重新審核。`, '指定治療階段／月份', '未指定', cite('第四章', '4.2')));
   }
+  stampFindings(F);
   const verdict = verdictOf(F);
   fire(T, 'AUD-VERDICT', { danger: F.filter((f) => f.level === 'danger').length, warning: F.filter((f) => f.level === 'warning').length, info: F.filter((f) => f.level === 'info').length }, VERDICT_LABEL[verdict]);
   const order = { danger: 0, warning: 1, info: 2, success: 3 };
@@ -508,12 +541,12 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
       if (!expSet && ['EMB', 'TBN', 'CS'].includes(drug)) {
         fire(T, 'AUD-LTBI-COMPANION', { drug, prescribedMg: e.mg, frequency: e.frequency }, '合併藥物依第六/八章劑量、頻率、年齡與禁忌檢核');
         doseFindings(F, T, drug, e, p, {});
-      } else if (DRUGS[drug] && drug !== 'RPT' && (!reg.eligible || expSet === null)) {
-        fire(T, 'AUD-LTBI-COMPANION', { drug, prescribedMg: e.mg, note: reg.eligible ? '非此處方之藥物' : '處方不適用' }, '以第六/八章單方劑量檢核');
+      } else if (DRUGS[drug] && drug !== 'RPT' && reg.eligible && expSet === null) {
+        fire(T, 'AUD-LTBI-COMPANION', { drug, prescribedMg: e.mg, note: '非此處方之藥物' }, '以第六/八章單方劑量檢核');
         doseFindings(F, T, drug, e, p, ['LFX', 'MFX'].includes(drug) ? { indication: 'ltbi' } : {});
       } else {
         fire(T, 'AUD-LTBI-COMPANION', { drug, prescribedMg: e.mg }, '未能檢核');
-        F.push(finding('warning', 'ITEM_NOT_CHECKED', `${drug}：未能檢核劑量`, `本工具無法就此情境檢核 ${drug} 之劑量與頻率（${reg.eligible ? '非此處方之藥物' : '所選處方不適用於此病人'}）；請人工確認。`, null, `${e.mg} mg ${fLabel(e.frequency)}`, C10, 'TW', { drug }));
+        F.push(finding('warning', 'ITEM_NOT_CHECKED', `${drug}：未能檢核劑量`, reg.eligible ? `本工具無法就此情境檢核 ${drug} 之劑量與頻率（非此處方之藥物）；請人工確認。` : `所選處方（${info.id}）不適用於此病人，故未以該處方之劑量檢核 ${drug}（亦不以其他處方之劑量比對，以免誤導）；請先改用適用之處方後重新審核。`, null, `${e.mg} mg ${fLabel(e.frequency)}`, C10, 'TW', { drug }));
       }
       continue;
     }
@@ -609,6 +642,7 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
   if (reg.eligible && reg.needsArtSpecification && !surfaced.includes('LTBI_ART_UNSPECIFIED')) { surfaced.push('ART'); F.push(finding('warning', 'LTBI_ART_UNSPECIFIED', '未指定 ART 藥物', reg.cautions.join('；'), null, null, cite('第九章', '表 9-1'))); }
   if (reg.eligible && (p.pregnant || p.breastfeeding) && info.tmtcOnly) { surfaced.push('FQ_PREG'); F.push(finding('warning', 'LTBI_FQ_PREG', '懷孕/哺乳婦女使用 6FQ/9FQ：需 TMTC 個別評估', reg.cautions.filter((x) => /懷孕|哺乳/.test(x)).join('；'), null, null, cite('第十章', '10.2.4；第六章 6.2.1 3-3'))); }
   if (surfaced.length) fire(T, 'AUD-REC-ALERT', { alerts: surfaced }, '列為需注意');
+  stampFindings(F);
   const verdict = verdictOf(F);
   fire(T, 'AUD-VERDICT', { danger: F.filter((f) => f.level === 'danger').length, warning: F.filter((f) => f.level === 'warning').length, info: F.filter((f) => f.level === 'info').length }, VERDICT_LABEL[verdict]);
   const order = { danger: 0, warning: 1, info: 2, success: 3 };
