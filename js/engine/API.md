@@ -51,19 +51,23 @@ UI 建議：結果頁每條 trace 可點開顯示 `when / inputs / outcome / cit
 ```ts
 {
   ageYears: number,            // 0–120；可為小數。未滿 18 歲＝兒童（指引 8.1）
-  ageMonths?: number,          // 選填；未滿 2 歲時可只給月齡
+  ageMonths?: number,          // 選填＝「總月齡」。只給 ageMonths 時年齡＝月齡/12；兩者皆給時須一致（floor(ageMonths/12)===floor(ageYears)），否則 ok:false；未滿 2 歲以 ageMonths 為準
   weightKg: number,            // 1–300，必填
   sex?: 'M'|'F',
   pregnant?: boolean,          // 男性或 <10/>60 歲會被拒絕
   breastfeeding?: boolean,
-  renal?: 'normal'|'ccr_lt30'|'hemodialysis',   // 預設 normal
-  hiv?: { positive?:boolean, art?:'none'|'insti'|'pi_or_cobi'|'nnrti'|'other', cd4?:number },
+  renal?: 'normal'|'ccr_lt30'|'hemodialysis'|'unknown',   // 預設 normal；'unknown'＝以正常腎功能計算並加警示（RENAL_UNKNOWN），審核列為需注意
+  hiv?: { positive?:boolean, cd4?:number,
+          art?: 'none' | 類別：'insti'|'nnrti'|'pi_or_cobi'|'other'
+                       | 個別藥物：'dtg'|'ral'|'bic'|'efv'|'rpv'|'dor'|'etr'|'pi_ritonavir'|'drv_cobi'|'evg_cobi' },   // E.ART_VALUES / E.ART_LABEL；請盡量傳個別藥物
   conditions?: { diabetes, malnutrition, alcoholism, chronicLiverDisease, peripheralNeuropathy, gout,
                  visualImpairment, anticoagulant, transplant, epilepsy, psychiatric,
                  hearingImpairment, myastheniaGravis }   // 皆 boolean，預設 false
 }
 ```
-`E.normalizePatient(input)` → `{ok, errors, patient}`；`patient` 另含 `isChild`、`renalImpaired`。
+`E.normalizePatient(input)` → `{ok, errors, patient}`；`patient` 另含 `isChild`、`renalImpaired`、`renalUnknown`、`hiv.boosted`。
+
+ART 與 rifamycin（表 9-1、9.6）：`E.ART_RIFAMYCIN[art][rif]`、`E.artRifamycin(art, 'rmp'|'rfb'|'hp3'|'hp1')` → `{status:'ok'|'adjust'|'caution'|'no'|'unspecified'|'unknown', note}`；`E.isBoostedArt(art)`。
 
 ---
 
@@ -93,12 +97,17 @@ DoseResult = {
   basis:'adult_band'|'adult_mgkg'|'peds_mgkg'|'fixed',
   tablets:[{strengthMg, count /*可為 .5*/, label}]|null,   // 針劑或無法整/半顆湊出時為 null
   contraindicated:boolean, individualize:boolean, notRecommended?:true /*<4 歲 EMB*/,
+  perDose:boolean,              // true＝doseMg 為「每次劑量」且每日 2 次（LFX <5 歲、linezolid <12 歲）；其餘 bid/bid_tid 為「每日總量分次」
+  dailyTotalMg:number|null,     // 每日總量
+  needsCompounding?:true,       // 無法以整顆（或半顆）湊出，需藥師調劑；rifampicin/rifabutin 不以半顆表示
   notes:string[], alerts:Alert[], trace:Trace[], cite
 }
 ```
 範例：`E.calcDose('PZA', {ageYears:40, weightKg:62, renal:'ccr_lt30'})` → `doseMg:1500, frequency:'tiw'`。
 
-`E.checkDoseAgainstRange(drugCode, doseMg, normalizedPatient, ctx?)` → `{status:'ok'|'low'|'high'|'over_max'|'contraindicated', mgPerKg, range, maxMg, recommendedMg, ref:DoseResult}`（需傳 `normalizePatient().patient`）。
+`E.checkDoseAgainstRange(drugCode, doseMgPerAdministration, patient, ctx?, frequency?)` → `{status:'ok'|'slightly_low'|'low'|'high'|'very_high'|'over_max'|'contraindicated'|'error', mgPerKg, range, maxMg, recommendedMg, recommendedDailyMg, dailyTotalMg, tableConformant?, note?, ref:DoseResult}`。一律以**每日總量**比對（`frequency:'bid'` 時 ×2）。
+
+**劑量分級（本工具自訂，非指引文字）**：低於 mg/kg 下限 5% 以上＝`low`（不符合）；5% 以內＝`slightly_low`（需注意）；高於上限＝`high`（需注意）；高於上限 25% 以上＝`very_high`（不符合）；超過絕對最大劑量＝`over_max`（不符合）。`E.UNDERDOSE_MARGIN=0.95`、`E.OVERDOSE_MARGIN=1.25`。符合指引表列/分級者（成人 30–<50 kg 之 INH 200–300 mg、RMP 450 mg；FDC 體重分級；成人 LFX 750 mg 且 ≤15 mg/kg）為 `ok` 並附 `note`。成人 LFX 另以 500–1000 mg 絕對範圍判定，不列 `very_high`。
 
 ## 3. 複方 `fdcDose(productCode, patient)`、`fdcOptions(patient, drugCodes[])`
 
@@ -177,10 +186,10 @@ E.INDEX_DST      // susceptible|unknown|inh_r|rmp_r|mdr|mdr_fq_r → 中文
 | 函式 | 輸入 | 重點輸出 |
 |---|---|---|
 | `ltbiTestSelection({ageYears}|{ageMonths})` | | `{test:'TST'|'IGRA', alternative:'TST'|null, detail, alerts, trace}` |
-| `tstInterpret({indurationMm, bcgVaccinated?, hiv?, immunosuppressed?})` | | `{cutoffMm:5|10, positive, detail, notes, trace}` |
-| `igraInterpret({result:'positive'|'negative'|'indeterminate', nil?, mitogenMinusNil?})` | | `{action:'evaluate_treatment'|'no_treatment'|'repeat'|'treat_after_exclusion', detail, trace}` |
-| `ltbiResume({regimenId, startDate, dosesTaken, lastDoseDate?, resumeDate})` | 完治期限＝開始日起第 `deadlineDays` 天（含開始日） | `{action:'continue'|'restart'|'completed', actionLabel, remainingDoses, deadlineDate, projectedEndDate, slackDays?, gapDays, needCxr, restart?:{startDate,doses,projectedEndDate,deadlineDate}, alerts, trace}` |
-| `ltbiSwitch({fromId, dosesTaken, toId, indexResistantToOriginal?})` | | `{proportionCompleted, remainingDoses, toTotalDoses, frequency, alerts, trace}` |
+| `tstInterpret({indurationMm, bcgVaccinated, hiv?, immunosuppressed?})` | `bcgVaccinated` 必填（boolean）；未提供且非 HIV/免疫抑制時回傳 `ok:false`、`needsInput:['bcgVaccinated']`、`errors[0].code:'NEEDS_INPUT'` | `{cutoffMm:5|10, positive, detail, notes, trace}` |
+| `igraInterpret({result:'positive'|'negative'|'indeterminate', nil?, mitogenMinusNil?, ageYears?, weeksSinceExposureEnd?, isContact?})` | 陰性結果需 `ageYears` 與 `weeksSinceExposureEnd`（非接觸者傳 `isContact:false`） | `{action:'evaluate_treatment'|'no_treatment'|'needs_input'|'window_prophylaxis_retest'|'retest_after_8_weeks'|'repeat'|'treat_after_exclusion', missing?:string[], detail, trace}` |
+| `ltbiResume({regimenId, startDate, dosesTaken, lastDoseDate?, resumeDate})` | `startDate`＝**第一個實際服藥日**（表 10-5「自開始治療日至完成治療日」）；完治期限＝該日起第 `deadlineDays` 天（含當日）。劑次超過日期所能容納者回傳 `ok:false`（`IMPLAUSIBLE_INPUT`）；`completed` 時另有 `withinDeadline:true|false|null`，逾期有 danger `LTBI_COMPLETED_LATE` | `{action:'continue'|'restart'|'completed', actionLabel, remainingDoses, deadlineDate, projectedEndDate, slackDays?, gapDays, needCxr, restart?:{startDate,doses,projectedEndDate,deadlineDate}, alerts, trace}` |
+| `ltbiSwitch({fromId, dosesTaken, toId, indexResistantToOriginal?, patient?, ctx?})` | 傳入 `patient`（與 `ctx`）時檢核新處方適用性；不適用回傳 `ok:false`（`errors[0].code:'INELIGIBLE_TARGET'`）並附 `targetCheck` | `{proportionCompleted, remainingDoses, toTotalDoses, frequency, targetCheck:{eligible,reasons,cautions,drugs,eligibleAlternatives}|null, alerts, trace}` |
 | `tbTreatmentEquivalent({combination:'RZ'|'HR', months})` | | `{equivalent, requiredMonths, detail, trace}` |
 | `infantContactPlan({ageDaysAtExposure, bcgVaccinated?, immunocompromised?, tst1Mm?, tst1AfterExposureEnd8w?, tst2Mm?})` | 表 8-4 | `{group:'newborn'|'infant', cutoffMm?, action, steps:string[], trace}` |
 | `rpt3hpDose(w)`、`rpt1hpDose(w)`、`inh3hpDose(w, ageYears)` | | 數值 |
@@ -255,7 +264,9 @@ IcsEvent = { title, date, time?:'HH:MM' /*省略＝全天*/, durationMinutes?, d
 ```
 - `scheduleToEvents(schedule, {time?='08:00'|null, durationMinutes?, alarmMinutesBefore?=0, discreet?, title?, phaseDetails?:{[phaseId]:string}, extraWeekdayReminders?:[{phaseId?, label, weekdays}]})` → `{ok, events:IcsEvent[], trace}`：每階段一個重複事件（`COUNT`），中斷日以 `EXDATE` 排除。`discreet:true` 時標題固定為「服藥提醒」，內容不含疾病與藥名。
 - `followUpsToEvents(followUps|events[], {discreet?, time?, alarmMinutesBefore?})` → `{ok, events, trace}`。
-- `buildIcs({events, calendarName?, now?})` → `{ok, ics:string, filename, eventCount}`（CRLF、75 octets 折行、`VTIMEZONE Asia/Taipei`、穩定 UID、`VALARM`）。下載：`new Blob([ics], {type:'text/calendar;charset=utf-8'})`。
+- `buildIcs({events, calendarName?, now?, sequence?, discreet?, prodId?, uidDomain?})` → `{ok, ics:string, filename, eventCount, sequence, discreet, prodId, uidDomain}`（CRLF、75 octets 折行、`VTIMEZONE Asia/Taipei`、`VALARM`、`LAST-MODIFIED`、`SEQUENCE`）。
+  - **UID 穩定**：由 `scheduleToEvents`/`followUpsToEvents` 以「系列（預設為排程開始日，可用 `opts.seriesId` 指定）＋階段序號」產生（`event.uidLocal`），與中斷日（EXDATE）無關；重新匯出同一療程時 UID 相同、`SEQUENCE`（預設為匯出時間之遞增值）較大，匯入後**取代原系列**而非重複新增。
+  - **隱私模式**：任一事件 `discreet:true`（或 `buildIcs({discreet:true})`）時，`PRODID` 為 `-//Calendar//Reminders//ZH-TW`、UID 網域為 `reminders.local`、預設行事曆名稱「提醒」、檔名 `reminders.ics`；檔案內不含疾病、藥名、檢查名稱或本工具名稱。下載：`new Blob([ics], {type:'text/calendar;charset=utf-8'})`。
 - `googleCalendarUrl(IcsEvent)` → `{ok, url, hasExdates}`（Google 範本網址不支援 EXDATE；有中斷日請改用 .ics 匯入）。
 - `parseIcs(text)`、`expandEventDates(event)`：解析與展開（測試/預覽用）。
 
@@ -274,3 +285,62 @@ if (rec.ok && !rec.referral) {
 ## 測試
 
 `npm test`（`node --test tests/`）。`tests/engine/` 含體重分級邊界表、兒童年齡×體重矩陣、複合情境、無效/極端輸入、6000+ 例隨機不變量（不超過最大劑量、禁忌藥不被建議、trace/規則目錄一致、排程劑次、ICS 來回一致、引擎自我審核不得為「不符合」），並確認 `RULES` 中每條規則皆被觸發。
+
+
+---
+
+## 審查後新增／變更（皆為向下相容之新增欄位，除非另註）
+
+### 處方建議 `recommendTbRegimen`
+| 欄位 | 說明 |
+|---|---|
+| `regimenCode` | **一律由實際可開立之藥物產生**（省略 `role:'omitted'` 者）；階段以 `' / '` 分隔 |
+| `referenceCode?` | 表 5-3 原列處方（如 `'2HRQKT/7HRQ'`）；當其中有藥物不可用時，`regimenCode` 與之不同 |
+| `incomplete?`, `removedDrugs?:[{drug, phase, why}]` | 指引處方中有不耐／抗藥／禁忌（含孕婦之針劑、prothionamide）／未滿 4 歲 EMB 之藥物，已自處方移除；必伴隨 `expertConsult:true` 與 danger `REGIMEN_INCOMPLETE`。被移除之藥物列 `role:'omitted'`、`omittedReason`、`previousRole` |
+| `durationFloor:{months, reasons:[{months, maxMonths?, reason, cite}]}` | 部位（7.9/表 7-1）、HIV（9.3.2）、4.2 之最短療程。Hr-TB 與表 5-3 路徑不足時，最後階段被延長（`phase.extendedForFloor:true`）並有 danger `DURATION_FLOOR` + `expertConsult` |
+| `phase.note?` | 再治＋CNS/骨關節/HIV（DST 未知）：說明總療程下限出處及指引未規定 PZA/EMB 期間（警示 `RETREAT_EP_DURATION`） |
+| 針劑藥物列 | `cumulativeDoseG:{min,max}`、`maxMonthsWithin120g`、`durationLimited:true`；超過 120 g 有 danger `AG_CUMULATIVE` |
+| 兒童 EMB | 第 2 階段起以 15 mg/kg 計；單一階段 >2 個月者有 `after2MonthsDoseMg`。`fdcOptions(patient, drugs, {embMoreThan2Months})` 之補充單方同步 |
+| 兒童 | 無法使用 PZA 且為腦膜炎/HIV/嚴重肺外：`referral:true`（`PEDS_NOPZA_NO_REGIMEN`）。再治（DST 未知）依 4.3 輸出全程 HRZ(E) 6–9 個月；開洞/廣泛或第 2 個月培養陽性依 4.2 延長為 9 個月；皆 `expertConsult:true`＋danger `PEDS_CONSULT`（表 8-1 未涵蓋） |
+| HIV | ritonavir/cobicistat 增強之 ART（`pi_or_cobi`/`pi_ritonavir`/`drv_cobi`/`evg_cobi`）：仍依 9.3.1 列出 rifabutin 150 mg 處方，但 `expertConsult:true`＋danger `HIV_PI`（表 9-1/9-2 註二不建議 DRV/c、EVG/c 併用 rifabutin；指引內部不一致）。`rpv`/`dor`/`etr`/`bic`：danger `HIV_ART_AGENT`＋`expertConsult`（不自動更換）。兒童 rifabutin 併用增強型 ART：依體重劑量減半＋`individualize` |
+| Hr-TB | RMP 敏感性未確認（DST 與分子皆無）時 LFX 為 `optional`＋danger `HR_RMP_UNKNOWN` |
+| `disease.intolerant` | 可為陣列或字串（`'HZ'`、`'h, z'`）；含未知代碼或型別錯誤 → `ok:false` |
+| 腎功能 `unknown` | warning `RENAL_UNKNOWN`，劑量以正常腎功能計算 |
+
+### 審核 `auditTbPrescription` / `auditLtbiPrescription`
+- **RxItem.doseMg＝每次劑量**；`frequency:'bid'` 表示每日 2 次（每日總量＝×2）；`'bid_tid'` 表示所填為每日總量（分次）。由引擎劑量列轉換請用 `E.rxItemFromDose(doseResult)`。
+- 每則 finding 皆有 `drug`（藥物代碼或 `null`）與 `product`（複方代碼或 `null`）。
+- 新增輸入 `rx.injectableMonths?`（針劑預計使用月數）。新增輸出 `durationChecked:boolean`、`expected.referenceCode`。
+- 新 finding 代碼：`INTOLERANT_DRUG_PRESCRIBED`、`RESISTANT_DRUG_PRESCRIBED`、`FQ_BEFORE_RR_EXCLUDED`、`SINGLE_SECOND_LINE_IN_RR`、`DOSE_VERY_HIGH`、`DOSE_SLIGHTLY_LOW`、`TABLE_CONFORMANT_NOTE`（info）、`FREQ_SPLIT`、`FREQ_SHOULD_DIVIDE`、`RMP_FOR_RFB`、`AG_CUMULATIVE`、`DURATION_NOT_CHECKED`（info；未提供 `plannedTotalMonths`）、`RENAL_UNKNOWN`、`EXPERT_CONSULT`、`REC_ALERT_<alertCode>`。
+- **審核不比處方建議寬鬆**：相同輸入下處方建議的每一則 danger 警示（已由專屬規則處理者除外）都會以 `REC_ALERT_<code>`（需注意）呈現；`expertConsult` 情境至少為需注意。
+- LTBI：未排除活動性結核病＝不符合（`ACTIVE_TB_NOT_EXCLUDED`）；劑量以表 10-5 之 mg/kg 範圍與最大劑量檢核；3HP 之 INH 僅接受計算值上下兩個 50 mg 級距（10.4.3 1-2 之進位規則）；不適用之處方回傳 `expected.ineligibleReasons` 與 `expected.eligibleAlternatives:[{id,name,preferred,doses,drugs}]`、`expected.recommendedIds`。新代碼：`LTBI_DOSE_VERY_HIGH`、`LTBI_DOSE_SLIGHTLY_LOW`、`LTBI_DOSE_INDIVIDUALIZE`、`LTBI_ART_UNSPECIFIED`、`LTBI_FQ_PREG`。`HP-FDC` 未指定頻率時依處方（3HP 每週、1HP 每日）。
+
+### LTBI `recommendLtbi`
+- 結果層新增 `referral`（MDR 指標：轉介 TMTC；或無適用處方）、`expertConsult`、`individualize`。
+- 每個 regimen 新增 `alerts:[]`、`individualize`、`needsArtSpecification`；每個劑量列新增 `alerts`、`inRange`、`individualize`、`needsCompounding`（calcDose 之警示一律保留並彙整至結果層 `alerts`，附 `regimenIds`）。
+- `ctx.isContact`（預設 true；false＝非接觸者，不套用未滿 5 歲 window prophylaxis）；`hiv.cd4 <200` 或 `ctx.hivPoorControl` → 6H/9H 之 `cautions` 提示可考慮 9H（CD4 門檻為本工具提示）。
+- ART：個別藥物依表 9-1 判定各處方 `eligible`；僅給類別（`insti`/`nnrti`/`other`）時含 rifamycin 之處方不列為 `preferred`，並有 danger `LTBI_ART_UNSPECIFIED`。
+- 3HR 之 `fdc`：成人 Rifinah（≥50 kg `RFN300`×2；30–<50 kg `RFN150`×3）；兒童 4–24 kg 提示 `RH-DT`（顆數取自表 8-3，附說明）。
+- 6FQ/9FQ：兒童 LFX/MFX 以較細級距落在 mg/kg 範圍；腎功能不全之 LFX 不改頻率、`individualize:true`＋danger `LTBI_FQ_RENAL`；懷孕/哺乳加 `cautions`＋warning `LTBI_FQ_PREG`（非禁忌）。
+
+### 排程
+- `phasesFromRegimen` 之階段多了 `drugs:[{drug,name,doseMg,frequency,frequencyLabel,role,onlyFirstMonths?}]`；`buildSchedule({..., tiwWeekdays?:[1,3,5]})` 於每階段輸出 `drugSchedules:[{drug,name,doseMg,role,frequency,weekdays,dates,administrations}]`。**階段長度＝月數×30 個治療日**，每週 3 次之藥物（如 CCr<30 之 EMB/PZA）只在選定星期服用，不另設劑次目標。`E.drugsDueOn(schedule, date)` → 當日應服藥物。
+- `phasesFromLtbi` 之階段帶有 `ltbiRegimenId`、`deadlineDays`、`totalDoses`、`dosesAlreadyTaken`；已服滿回傳 `[]`。`buildSchedule({..., ltbiStartDate?})` 自動進入 LTBI 模式。
+- **排程結果新欄位**：`mode:'tb'|'ltbi'`、`valid:boolean`、`ltbi:null | {regimenId, deadlineDays, originalStartDate, deadlineDate, valid, action:'continue'|'restart', slackDays, longestGapDays, needCxr, cxrBeforeResumeDate}`。
+  - **LTBI 排程無效／需重啟**：`schedule.valid === false` 且 `schedule.ltbi.valid === false`、`schedule.ltbi.action === 'restart'`，並有 danger `LTBI_SCHEDULE_INVALID`；此時 `scheduleToEvents` 回傳 `ok:false`（`errors[0].code:'LTBI_SCHEDULE_INVALID'`）不匯出提醒。完治期限自**第一個實際服藥日**起算。
+  - TB 模式下 `valid:false` 表示連續中斷 ≥60 天（失落），須改走中斷評估。
+- `buildFollowUps({schedule?, ...})`：傳入排程時，「治療滿 2/4/5 個月驗痰」「治療後 1–2 個月胸部 X 光」依**實際服藥日數**（第 60/120/150 劑）定位（事件 `anchor:'treatment_days'`，說明含「依實際服藥日數計算」）；抽血仍依開始後第 2、4、8 週（日曆），另於中斷 ≥14 天後恢復服藥之第 2 週加一次（本工具慣例，規則 `SCHED-FU-RESUME-LAB`）。完治後追蹤採曆月/曆年。回傳多了 `mode`、`anchoredToDoses`。
+- LTBI 追蹤：`buildFollowUps({startDate, endDate, ltbiRegimenId, lftMonthly?, notCompleted?})` → 每月回診（`type:'visit'`）、6FQ/9FQ 之心電圖（`type:'ecg'`：治療前、1 個月、完成前）、肝炎風險者前 2 個月每月肝功能、未完成者第 12 個月胸部 X 光；不含痰檢查與完治後追蹤。
+- `E.addMonths(iso, n)`（曆月）；`addDays`/`diffDays`/`weekday` 對無效輸入回傳 `null`/`NaN`，不丟例外。
+
+### 中斷評估 `assessInterruption`
+- `supplementary`（ATS）新增：`verification:'unverified_against_source'`、`notice`（固定文字，同 `E.ATS_NOTICE`）、`reference:{citation, doi, table}`（同 `E.ATS_REFERENCE`）、`requiredTests`（「中斷 ≥14 天驗痰」為 ATS 之分界，已自臺灣結論之 `requiredTests` 移出）。`action` 永遠是臺灣指引之結論。
+- 中斷 ≥60 天且先前治療 <4 週：danger `INT_LTFU_EARLY`。
+
+### 引用（cite）
+- 非臺灣指引之引用帶有 `cite.external:true` 與 `cite.label`（如 `'ATS/CDC/IDSA 2016（非臺灣指引）'`）；ATS 另有 `cite.verification:'unverified_against_source'`。UI 請勿加上「指引」前綴。`RULES` 中 ATS 規則之 `cite.ref` 亦載明未逐字對照原文。
+
+### 其他
+- `assessHepatitis({context:'ltbi'})`：AST 明顯升高而 ALT 未達標時 `astWarning:true`＋warning `LTBI_AST_ELEVATED`。
+- `infantContactPlan`：未接種 BCG、滿 8 週 TST <5 mm → 步驟含儘早接種 BCG。
+- `intoleranceRegimen()` / `(null)` 回傳 `found:false`，不丟例外；所有匯出函式皆經錯誤型別輸入測試。

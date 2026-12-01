@@ -1,6 +1,7 @@
-// 情境演練：分支式臨床情境，逐幕作答、即時回饋、可回到任一幕改選，最後總結計分。
+// 情境演練：分支式臨床情境（真正的決策圖）。逐幕作答、即時回饋；不安全的選擇會進入「後果場景」，
+// 不同路徑通往不同結局（理想／可接受／不良）。可回到任一幕改選；結局解鎖紀錄存於本機。
 import { h, icon, mount, Badge, CiteChip, Button, EmptyState, segmented, selectField } from '../../ui/index.js';
-import { CASES, getCase, scoreCasePath, validateCase } from '../../content/cases.js';
+import { CASES, getCase, scoreCasePath, validateCase, OUTCOME_LABELS } from '../../content/cases.js';
 import {
   progress, AUDIENCE_LABELS, topicLabel, toolLinks, arrowIcon, audienceBadges, VerdictTag, scoreKind,
   ScoreRing, focusTo, setLearnQuery, SectionHead,
@@ -9,13 +10,33 @@ import {
 const META = new Map(CASES.map((k) => [k.id, validateCase(k)]));
 const ALL_TOPICS = [...new Set(CASES.flatMap((k) => k.topics))];
 
-/** 從某步到結束最多還有幾個決策（DAG 最長路徑）。 */
-function remainingDepth(k, stepId, memo = new Map()) {
-  if (memo.has(stepId)) return memo.get(stepId);
-  const s = k.steps[stepId]; let v = 0;
-  if (s && s.type === 'decision') v = 1 + Math.max(...s.choices.map((c) => remainingDepth(k, c.next, memo)));
-  memo.set(stepId, v); return v;
+/** 從某步（含）到結局還有幾個決策：{min, max}（路徑長短不一）。 */
+const depthMemo = new Map();
+function depthRange(k, stepId) {
+  const key = `${k.id}/${stepId}`;
+  if (depthMemo.has(key)) return depthMemo.get(key);
+  const s = k.steps[stepId]; let v = { min: 0, max: 0 };
+  if (s && s.type === 'decision') {
+    const subs = s.choices.map((c) => depthRange(k, c.next));
+    v = { min: 1 + Math.min(...subs.map((x) => x.min)), max: 1 + Math.max(...subs.map((x) => x.max)) };
+  }
+  depthMemo.set(key, v); return v;
 }
+/** 某決策場景「之後」還有幾幕。 */
+function afterRange(k, step) {
+  const subs = step.choices.map((c) => depthRange(k, c.next));
+  return { min: Math.min(...subs.map((x) => x.min)), max: Math.max(...subs.map((x) => x.max)) };
+}
+const rangeText = ({ min, max }) => (max === 0 ? '下一步就是結局' : min === max ? `之後還有 ${max} 幕` : `之後還有 ${min}–${max} 幕（依你的選擇而定）`);
+
+const OUTCOME_META = { good: { icon: 'success', cls: 'is-good' }, acceptable: { icon: 'warning', cls: 'is-mid' }, adverse: { icon: 'danger', cls: 'is-bad' } };
+function OutcomeTag(outcome, { big } = {}) {
+  const m = OUTCOME_META[outcome] || OUTCOME_META.acceptable;
+  return h('span.ln-tag.ln-outcome', { class: `${m.cls}${big ? ' is-big' : ''}` }, icon(m.icon), h('span', OUTCOME_LABELS[outcome] || outcome));
+}
+const ConsequenceTag = () => h('span.ln-tag.ln-cons-tag', icon('warning'), h('span', '後果場景'));
+const endingsOf = (k) => META.get(k.id).endings.map((e) => ({ ...e, step: k.steps[e.id] }));
+const reachedOf = (id) => progress.get('cases')[id]?.endings || [];
 
 export function renderCases(host, { ctx, initial }) {
   const st = { filterAud: '', filterTopic: '', caseId: null, ids: [], reveal: false };
@@ -52,15 +73,25 @@ export function renderCases(host, { ctx, initial }) {
     return h('li', h('article.ln-case-card', { 'aria-labelledby': hid },
       h('div.ln-case-top',
         h('span.ln-case-ico', { 'aria-hidden': 'true' }, icon('doctor')),
-        rec ? h('span.ln-tag', { class: rec.best >= 80 ? 'is-good' : rec.best >= 50 ? 'is-mid' : 'is-bad' }, icon(rec.best >= 80 ? 'success' : 'info'), h('span', `最佳 ${rec.best}%`))
+        rec ? h('span.ln-tag', { class: rec.best >= 100 ? 'is-good' : rec.best >= 50 ? 'is-mid' : 'is-bad' }, icon(rec.best >= 100 ? 'success' : 'info'), h('span', `最佳 ${rec.best}%`))
           : h('span.ln-tag.is-new', icon('learn'), h('span', '尚未演練'))),
       h('h3', { id: hid }, k.title),
       h('p.ln-case-patient', k.patient),
       h('div.ln-badges', audienceBadges(k.audience)),
       h('div.ln-badges', k.topics.map((t) => Badge(topicLabel(t), 'primary'))),
+      endingStrip(k),
       h('div.ln-case-foot',
-        h('span.muted.small', `${m.decisionCount} 個決策・滿分 ${m.maxScore} 分`),
+        h('span.muted.small', `最佳路徑 ${m.decisionCount} 個決策・滿分 ${m.maxScore} 分`),
         h('button.btn.btn-primary.btn-sm', { type: 'button', dataset: { case: k.id }, 'aria-describedby': hid, onclick: () => start(k.id) }, rec ? '再玩一次' : '開始演練', arrowIcon()))));
+  }
+
+  /** 結局收集列：每個結局一格（已解鎖顯示結局類型，未解鎖顯示鎖頭）。 */
+  function endingStrip(k, { current } = {}) {
+    const ends = endingsOf(k); const got = reachedOf(k.id);
+    return h('div.ln-endings-strip',
+      h('span.ln-endings-count', icon('lock'), h('span', `已解鎖結局 ${ends.filter((e) => got.includes(e.id)).length}/${ends.length}`)),
+      h('ul', { 'aria-hidden': 'true' }, ends.map((e) => h('li', { class: [got.includes(e.id) ? `${OUTCOME_META[e.outcome].cls} is-got` : 'is-locked', e.id === current ? 'is-current' : ''].join(' ') },
+        icon(got.includes(e.id) ? OUTCOME_META[e.outcome].icon : 'lock')))));
   }
 
   /* ───────── player ───────── */
@@ -83,27 +114,30 @@ export function renderCases(host, { ctx, initial }) {
     const decided = res.path.length;
     const sceneNo = st.reveal ? decided : decided + 1;
     const stepNow = st.reveal ? k.steps[res.path[decided - 1].stepId] : res.currentStep;
-    const left = st.reveal ? remainingDepth(k, res.currentStep.id) : remainingDepth(k, res.currentStep.id) - 1;
-    const total = sceneNo + Math.max(0, left);
+    const remain = st.reveal ? depthRange(k, res.currentStep.id) : afterRange(k, stepNow);
 
-    // path / progress rail
+    // path / progress rail (paths diverge and differ in length → show a range, not a fixed count)
     const rail = h('aside.ln-rail', { 'aria-labelledby': 'case-rail-h' },
       h('h3#case-rail-h.ln-rail-title', '你的決策路徑'),
       h('p.ln-score-line', h('span', '目前得分'), h('strong.num', `${res.score}`), h('span.muted', `／ ${res.maxScore} 分`)),
       h('ol.ln-path', res.path.map((p, i) => {
         const step = k.steps[p.stepId]; const choice = step.choices.find((c) => c.id === p.choiceId);
-        return h('li.ln-path-item', { class: `is-${scoreKind(p.score)}` },
+        return h('li.ln-path-item', { class: `is-${scoreKind(p.score)}${p.consequence ? ' is-consequence' : ''}` },
           h('span.ln-path-dot', { 'aria-hidden': 'true' }, icon(p.score === 2 ? 'check' : p.score === 1 ? 'warning' : 'close')),
           h('div.ln-path-body',
-            h('span.ln-path-no', `第 ${i + 1} 幕`), VerdictTag(scoreKind(p.score)),
+            h('span.ln-path-no', `第 ${i + 1} 幕`), p.consequence ? ConsequenceTag() : null, VerdictTag(scoreKind(p.score)),
             h('span.ln-path-choice', choice.label),
             h('button.ln-linkbtn', { type: 'button', onclick: () => rewind(i), 'aria-label': `回到第 ${i + 1} 幕改選` }, icon('arrow'), '改選')));
       }),
-      !st.reveal ? h('li.ln-path-item.is-now', { 'aria-current': 'step' }, h('span.ln-path-dot', { 'aria-hidden': 'true' }, String(sceneNo)), h('div.ln-path-body', h('span.ln-path-no', `第 ${sceneNo} 幕`), h('span.ln-path-choice', '作答中'))) : null,
-      Array.from({ length: Math.max(0, left) }, (_, i) => h('li.ln-path-item.is-future', h('span.ln-path-dot', { 'aria-hidden': 'true' }, String(sceneNo + i + 1)), h('div.ln-path-body', h('span.ln-path-no', `第 ${sceneNo + i + 1} 幕`), h('span.ln-path-choice.muted', '尚未到達'))))),
-      h('p.small.muted', `本路徑最多 ${total} 幕`));
+      !st.reveal ? h('li.ln-path-item.is-now', { class: stepNow.consequence ? 'is-consequence' : '', 'aria-current': 'step' }, h('span.ln-path-dot', { 'aria-hidden': 'true' }, String(sceneNo)), h('div.ln-path-body', h('span.ln-path-no', `第 ${sceneNo} 幕`), stepNow.consequence ? ConsequenceTag() : null, h('span.ln-path-choice', '作答中'))) : null,
+      h('li.ln-path-item.is-future', h('span.ln-path-dot', { 'aria-hidden': 'true' }, remain.max ? '…' : icon('book')), h('div.ln-path-body', h('span.ln-path-choice.muted', rangeText(remain))))),
+      res.tookDetour ? h('p.small.ln-detour-note', icon('warning'), h('span', '這條路徑走過後果支線；最佳路徑滿分 ', h('strong.num', String(res.caseMaxScore)), ' 分。')) : null,
+      endingStrip(k));
 
-    const heading = h('h3.ln-scene-title#case-scene-h', { tabindex: '-1' }, h('span.ln-scene-no', `第 ${sceneNo} 幕`), h('span', stepNow.text));
+    const heading = h('h3.ln-scene-title#case-scene-h', { tabindex: '-1' },
+      h('span.ln-scene-no', `第 ${sceneNo} 幕`, stepNow.consequence ? h('span.sr-only', '（後果場景）') : null),
+      h('span.ln-scene-text', stepNow.text));
+    const consBanner = stepNow.consequence ? h('p.ln-cons-banner', icon('warning'), h('span', h('strong', '後果場景'), '：這一幕是先前選擇造成的影響。現在仍可補救。')) : null;
     let body;
     if (!st.reveal) {
       const qid = `case-q-${k.id}-${stepNow.id}`;
@@ -130,7 +164,10 @@ export function renderCases(host, { ctx, initial }) {
       const p = res.path[decided - 1]; const chosen = stepNow.choices.find((c) => c.id === p.choiceId);
       const kind = scoreKind(p.score);
       const fbHead = h('h4.ln-fb-title', { tabindex: '-1' }, VerdictTag(kind, `+${p.score} 分`));
-      const next = res.complete ? '查看演練結果' : `進入第 ${sceneNo + 1} 幕`;
+      const nextStep = k.steps[chosen.next];
+      const next = res.complete ? '查看結局' : nextStep.consequence ? '看看後果' : `進入第 ${sceneNo + 1} 幕`;
+      const leadNote = res.complete ? h('p.ln-next-note', icon('book'), h('span', '這個選擇將帶你走向結局。'))
+        : nextStep.consequence ? h('p.ln-next-note.is-cons', icon('warning'), h('span', '這個選擇會帶你進入「後果場景」。')) : null;
       body = h('div.ln-scene-body',
         h('ul.ln-options.is-locked', stepNow.choices.map((c, i) => h('li.ln-option', { class: [c.id === chosen.id ? 'is-picked' : '', `is-${scoreKind(c.score)}`].join(' ') },
           h('span.ln-opt-key', { 'aria-hidden': 'true' }, String.fromCharCode(65 + i)),
@@ -140,6 +177,7 @@ export function renderCases(host, { ctx, initial }) {
           fbHead,
           h('p', p.feedback),
           h('div.ln-meta', CiteChip(chosen.cite, chosen.source)),
+          leadNote,
           h('details.ln-more',
             h('summary', '比較所有選項的解析'),
             h('ul.ln-compare', stepNow.choices.map((c, i) => h('li', { class: `is-${scoreKind(c.score)}` },
@@ -159,19 +197,29 @@ export function renderCases(host, { ctx, initial }) {
       h('div.ln-player',
         h('div.ln-stage',
           h('section.ln-patient', { 'aria-label': '病人資料' }, h('span.ln-patient-ico', { 'aria-hidden': 'true' }, icon('doctor')), h('div', h('p.ln-kicker', '病人資料'), h('p', k.patient))),
-          h('section.ln-scene', { 'aria-labelledby': 'case-scene-h', class: st.reveal ? 'is-revealed' : '' }, heading, body)),
+          h('section.ln-scene', { 'aria-labelledby': 'case-scene-h', dataset: { step: stepNow.id }, class: [st.reveal ? 'is-revealed' : '', stepNow.consequence ? 'is-consequence' : ''].join(' ') }, consBanner, heading, body)),
         rail));
     if (focus === 'scene') focusTo(heading, { scrollEl: root });
   }
 
   function drawDebrief(k, res) {
-    const rec = progress.get('cases')[k.id];
-    const best = Math.max(rec?.best ?? 0, res.percent);
-    progress.set({ cases: { ...progress.get('cases'), [k.id]: { best, last: res.percent, at: new Date().toISOString().slice(0, 10) } } });
+    const recs = progress.get('cases'); const rec = recs[k.id];
+    const pct = res.caseMaxScore ? Math.round((res.score / res.caseMaxScore) * 100) : res.percent;
+    const best = Math.max(rec?.best ?? 0, pct);
+    const before = rec?.endings || []; const isNew = !before.includes(res.ending.id);
+    const reached = isNew ? [...before, res.ending.id] : before;
+    progress.set({ cases: { ...recs, [k.id]: { best, last: pct, at: new Date().toISOString().slice(0, 10), endings: reached } } });
+    const ends = endingsOf(k); const got = ends.filter((e) => reached.includes(e.id)).length;
     const counts = { best: 0, ok: 0, bad: 0 }; res.path.forEach((p) => { counts[scoreKind(p.score)] += 1; });
+    const firstMiss = res.path.findIndex((p) => p.score !== 2);
     const filtered = CASES.filter((x) => (!st.filterAud || x.audience.includes(st.filterAud)) && (!st.filterTopic || x.topics.includes(st.filterTopic)));
     const nextCase = filtered[(filtered.findIndex((x) => x.id === k.id) + 1) % filtered.length];
     const head = h('h3#case-debrief-h', { tabindex: '-1' }, '演練結果');
+    const invite = !res.optimal
+      ? h('div.ln-invite', icon('learn'), h('div', h('p', h('strong', '還有更好的結局等你發現。')),
+        h('p.small', firstMiss >= 0 ? `從第 ${firstMiss + 1} 幕開始偏離最佳處置；回到那一幕改選，或從頭重新演練。` : '試試不同的選擇。')))
+      : (got < ends.length ? h('div.ln-invite.is-good', icon('success'), h('div', h('p', h('strong', '你走出了理想結局！')),
+        h('p.small', `還有 ${ends.length - got} 個結局沒看過——試試其他選擇，看看病程會怎麼發展。`))) : h('div.ln-invite.is-good', icon('success'), h('p', h('strong', '你已解鎖這個情境的全部結局。'))));
     mount(root,
       h('div.ln-player-head',
         h('button.btn.btn-ghost.btn-sm', { type: 'button', onclick: () => drawList(k.id) }, arrowIcon('left'), '所有情境'),
@@ -179,16 +227,29 @@ export function renderCases(host, { ctx, initial }) {
         h('div.ln-badges', audienceBadges(k.audience))),
       h('section.ln-debrief', { 'aria-labelledby': 'case-debrief-h' },
         head,
+        h('div.ln-ending', { class: OUTCOME_META[res.outcome]?.cls },
+          h('div.ln-ending-head', OutcomeTag(res.outcome, { big: true }), isNew ? h('span.ln-tag.ln-new-tag', icon('success'), h('span', '新解鎖')) : null),
+          h('p', res.ending.text)),
         h('div.ln-debrief-top',
-          ScoreRing(res.percent, { label: '本次得分率' }),
+          ScoreRing(pct, { label: '得分（相對最佳路徑）' }),
           h('div.ln-debrief-sum',
-            h('p.ln-big', h('strong.num', `${res.score}`), h('span', ` ／ ${res.maxScore} 分`)),
+            h('p.ln-big', h('strong.num', `${res.score}`), h('span', ` ／ ${res.caseMaxScore} 分`)),
+            h('p.small.muted', `本路徑 ${res.path.length} 個決策${res.tookDetour ? '，走過後果支線' : ''}；最佳路徑滿分 ${res.caseMaxScore} 分。`),
             h('ul.ln-tally',
               h('li', VerdictTag('best'), h('span.num', `${counts.best} 幕`)),
               h('li', VerdictTag('ok'), h('span.num', `${counts.ok} 幕`)),
               h('li', VerdictTag('bad'), h('span.num', `${counts.bad} 幕`))),
-            h('p.muted.small', best > res.percent ? `你在這個情境的最佳成績為 ${best}%。` : '已記錄為此情境的最佳成績（僅存於本機）。'))),
-        h('div.ln-ending', h('p.ln-kicker', '結局'), h('p', res.ending.text)),
+            h('p.muted.small', best > pct ? `你在這個情境的最佳成績為 ${best}%。` : '已記錄為此情境的最佳成績（僅存於本機）。'))),
+        invite,
+        h('section.ln-endings', { 'aria-labelledby': 'case-ends-h' },
+          h('h4#case-ends-h', icon('lock'), `已解鎖結局 ${got}/${ends.length}`),
+          h('ol.ln-endings-list', ends.map((e) => {
+            const have = reached.includes(e.id);
+            return h('li', { class: [have ? OUTCOME_META[e.outcome].cls : 'is-locked', e.id === res.ending.id ? 'is-current' : ''].join(' ') },
+              OutcomeTag(e.outcome),
+              have ? h('span', e.step.text) : h('span.muted', icon('lock'), ' 尚未解鎖——換條路走走看'),
+              e.id === res.ending.id ? h('strong.ln-here', '（本次）') : null);
+          }))),
         h('section.ln-takeaways', { 'aria-labelledby': 'case-take-h' },
           h('h4#case-take-h', icon('book'), '重點回顧'),
           h('ul', res.ending.takeaways.map((t) => h('li', icon('check'), h('span', t)))),
@@ -197,8 +258,8 @@ export function renderCases(host, { ctx, initial }) {
           h('h4#case-review-h', '逐幕檢討'),
           h('ol.ln-review', res.path.map((p, i) => {
             const step = k.steps[p.stepId]; const c = step.choices.find((x) => x.id === p.choiceId); const bestC = step.choices.find((x) => x.score === 2);
-            return h('li', { class: `is-${scoreKind(p.score)}` },
-              h('p.ln-review-q', h('span.ln-path-no', `第 ${i + 1} 幕`), step.text),
+            return h('li', { class: `is-${scoreKind(p.score)}${p.consequence ? ' is-consequence' : ''}` },
+              h('p.ln-review-q', h('span.ln-path-no', `第 ${i + 1} 幕`, p.consequence ? ' ' : null, p.consequence ? ConsequenceTag() : null), step.text),
               h('p', h('span.muted', '你的選擇：'), c.label, ' ', VerdictTag(scoreKind(p.score))),
               p.score !== 2 ? h('p', h('span.muted', '最符合指引：'), bestC.label) : null,
               h('p.small', p.feedback),
@@ -206,11 +267,12 @@ export function renderCases(host, { ctx, initial }) {
           }))),
         toolLinks(k.topics),
         h('div.ln-actions',
-          h('button.btn.btn-primary', { type: 'button', onclick: () => start(k.id) }, '重新演練'),
+          !res.optimal && firstMiss >= 0 ? h('button.btn.btn-primary', { type: 'button', onclick: () => rewind(firstMiss) }, arrowIcon('left'), `回到第 ${firstMiss + 1} 幕找更好的結局`) : null,
+          h('button.btn', { class: res.optimal ? 'btn-primary' : '', type: 'button', onclick: () => start(k.id) }, '重新演練'),
           nextCase && nextCase.id !== k.id ? h('button.btn', { type: 'button', onclick: () => start(nextCase.id) }, `下一個情境：${nextCase.title}`, arrowIcon()) : null,
           h('button.btn.btn-ghost', { type: 'button', onclick: () => drawList(k.id) }, '回情境列表'))));
     focusTo(head);
-    ctx.announce(`演練完成，得分 ${res.score} ／ ${res.maxScore} 分，得分率 ${res.percent}%`);
+    ctx.announce(`${res.outcomeLabel}${isNew ? '（新解鎖）' : ''}。得分 ${res.score} ／ ${res.caseMaxScore} 分。已解鎖結局 ${got}/${ends.length}`);
   }
 
   const startId = initial?.get('case');

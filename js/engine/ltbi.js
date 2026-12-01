@@ -436,7 +436,7 @@ export function ltbiResume(input) {
   if (!errors.length && i.lastDoseDate && (diffDays(i.startDate, i.lastDoseDate) < 0 || diffDays(i.lastDoseDate, i.resumeDate) < 0)) errors.push({ field: 'lastDoseDate', code: 'INVALID_INPUT', message: '最後服藥日需介於開始日與接續日之間' });
   if (!errors.length && i.dosesTaken > info.doses) errors.push({ field: 'dosesTaken', code: 'INVALID_INPUT', message: `已服劑次超過療程總劑次（${info.doses}）` });
   if (!errors.length) { // 劑次與日期之合理性：自開始日至最後服藥日（或接續日前一天）最多可服幾劑
-    const lastPossible = i.lastDoseDate || addDays(i.resumeDate, i.dosesTaken === info.doses ? 0 : -1);
+    const lastPossible = i.lastDoseDate || i.resumeDate; // 未提供最後服藥日時以接續日為上限（寬鬆檢核）
     const span = diffDays(i.startDate, lastPossible);
     const maxPossible = span < 0 ? 0 : Math.floor(span / info.intervalDays) + 1;
     if (i.dosesTaken > maxPossible) errors.push({ field: 'dosesTaken', code: 'IMPLAUSIBLE_INPUT', message: `自 ${i.startDate} 至 ${lastPossible} 以${info.frequency === 'weekly' ? '每週 1 次' : '每日 1 次'}計最多 ${maxPossible} 劑，但輸入已服 ${i.dosesTaken} 劑；請確認日期或劑次` });

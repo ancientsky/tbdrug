@@ -18,7 +18,7 @@ export function renderGlossary(host, { ctx, initial }) {
     mount(list, hits.length ? hits.map((g) => h('li.ln-gloss-item', { class: `kind-${g.kind}` },
       h('p.ln-gloss-abbr', { lang: 'en' }, highlight(g.abbr, term)),
       h('p.ln-gloss-en', { lang: 'en' }, highlight(g.en, term)),
-      g.zh ? h('p.ln-gloss-zh', highlight(g.zh, term)) : null,
+      g.zh ? h('p.ln-gloss-zh', highlight(g.zh, term)) : (g.zhMissing && g.note ? h('p.ln-gloss-note', icon('info'), h('span', g.note)) : null),
       Badge(g.kind === 'drug' ? '藥品' : '名詞', g.kind === 'drug' ? 'accent' : 'info', g.kind === 'drug' ? 'pill' : 'book')))
       : h('li.ln-gloss-empty', EmptyState({ title: '查無此名詞', text: '請換個關鍵字，或清空搜尋看全部。', icon: 'search', level: 3 })));
     if (announce) { clearTimeout(timer); timer = setTimeout(() => ctx.announce(`找到 ${hits.length} 筆`), 400); }

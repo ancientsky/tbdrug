@@ -11,7 +11,8 @@ import {
 } from '../diagnosis/tb.js';
 import {
   riskGroupScreening, contactInvestigationPlan, chooseLtbiTest, interpretTst, interpretIgra, assessLtbiPathway,
-  infantContactPlan, ltbiLiverMonitoring, LTBI_RISK_GROUPS, LTBI_PLANNED_GROUPS,
+  infantContactPlan, ltbiLiverMonitoring, LTBI_RISK_GROUPS, LTBI_PLANNED_GROUPS, LTBI_TEST_RESULT_OPTIONS,
+  PRIOR_REGIMEN_OPTIONS, LTBI_DECISION_LABELS,
 } from '../diagnosis/ltbi.js';
 import { getFlow, walkFlow } from '../content/flows.js';
 
@@ -48,20 +49,13 @@ const RIF_STATUS_TONE = { presumed_sensitive: 'success', resistant: 'danger', ne
 const DECISION_TONE = {
   report_tb: 'danger', exclude_tb_first: 'warning', already_treated_equivalent: 'info', prophylaxis_complete: 'warning', treat: 'success',
   window_prophylaxis: 'warning', stop_prophylaxis: 'info', test_and_prophylaxis: 'warning', observe: 'info', retest_at_8_weeks: 'info',
-  wait_8_weeks: 'info', test: 'info',
+  wait_8_weeks: 'info', test: 'info', treat_pending_igra: 'warning',
 };
-const SCREEN_STATUS = { policy_target: '政策推動之 LTBI 檢驗及治療對象', planned_target: '規劃推動對象', individual_assessment: '非政策對象：個別評估' };
-const CONTACT_COLUMN = {
-  smear_positive_naat_negative_pending: '塗片陽性、NAAT 陰性（待培養鑑定）',
-  culture_pending: '指標個案培養結果未出',
-  extrapulmonary_or_index_under5: '單純肺外結核或未滿 5 歲確診個案',
-  culture_negative: '肺結核、培養陰性',
-  smear_positive_all_ages: '塗片陽性：所有年齡接觸者',
-  smear_negative_under13: '塗片陰性：未滿 13 歲接觸者',
-  smear_negative_13plus_household_or_chronic: '塗片陰性：13 歲以上同住或具慢性病接觸者',
-  smear_negative_13plus_other: '塗片陰性：13 歲以上其他接觸者',
-};
-const LIVER_GROUP = { risk: '具肝病風險因子', age35_abnormal: '35 歲以上・基礎檢驗任一異常', age35: '35 歲以上', under35: '未滿 35 歲' };
+/** 圖 10-1 判定中意味開始用藥者：提供前往 LTBI 處方的按鈕。 */
+const STARTS_DRUGS = new Set(['treat', 'treat_pending_igra', 'window_prophylaxis', 'test_and_prophylaxis', 'prophylaxis_complete']);
+const BCG_OPTIONS = [{ value: true, label: '是' }, { value: false, label: '否' }, { value: 'unknown', label: '不明' }];
+const bcgField = (label) => radioGroup({ label, name: 'bcgStatus', required: true, options: BCG_OPTIONS, hint: '請選擇；接種史不明時選「不明」，工具會並列兩種判讀' });
+const TEST_NAME = { TST: '結核菌素皮膚測驗（TST）', IGRA: '丙型干擾素釋放試驗（IGRA）', none: '無須檢驗' };
 const LIVER_RISKS = opts({ cirrhosis: '肝硬化', chronic_hepatitis: '慢性肝炎或肝病變', alcoholism: '酒癮', ivdu: '靜脈毒癮', hiv: 'HIV 陽性', pregnant: '孕婦', postpartum_3m: '產後 3 個月內' });
 const TONE_ICON = { danger: 'danger', warning: 'warning', info: 'info', success: 'success' };
 const yesNo = (v) => (v ? '是' : '否');
@@ -70,13 +64,12 @@ const yesNo = (v) => (v ? '是' : '否');
 const ruleLink = (id) => (id ? h('a.rule-link', { href: `#/rules?id=${encodeURIComponent(id)}` }, `規則 ${id}`) : null);
 const cites = (cite, source) => h('span.dx-cites', CiteChip(cite, source));
 function sec(title, ...children) { return h('section.dx-sec', h('h3.dx-sec-title', title), children); }
-function verdict({ tone = 'info', kicker, label, code, extra }) {
+function verdict({ tone = 'info', kicker, label, extra }) {
   return h('div.dx-verdict', { class: `tone-${tone}` },
     h('span.dx-verdict-icon', { 'aria-hidden': 'true' }, icon(TONE_ICON[tone] || 'info')),
     h('div.dx-verdict-body',
       kicker ? h('p.dx-kicker', kicker) : null,
       h('p.dx-verdict-label', label),
-      code ? h('p.dx-code', h('span.sr-only', '代碼：'), code) : null,
       extra || null));
 }
 function facts(items) {
@@ -260,7 +253,7 @@ function tbTab(ctx, env) {
     const symptoms = {};
     if (typeof v.coughWeeks === 'number') symptoms.coughWeeks = v.coughWeeks;
     (v.otherSymptoms || []).forEach((k) => { symptoms[k] = true; });
-    const out = { ...v, symptoms, extrapulmonarySite: v.extrapulmonarySite || null };
+    const out = { ...v, symptoms, extrapulmonarySite: Object.hasOwn(EXTRAPULMONARY_SITES, v.extrapulmonarySite || '') ? v.extrapulmonarySite : null };
     delete out.coughWeeks; delete out.otherSymptoms;
     if (out.ageYears == null) delete out.ageYears;
     return out;
@@ -294,7 +287,7 @@ function tbTab(ctx, env) {
     const tone = CLASS_TONE[r.classification.code] || 'info';
     const rep = r.reporting;
     return h('div.stack',
-      verdict({ tone, kicker: '診斷分類', label: r.classification.label, code: r.classification.code }),
+      verdict({ tone, kicker: '診斷分類', label: r.classification.label }),
       facts([
         { k: '通報', v: rep.required ? '應通報' : '未達通報條件', tone: rep.required ? 'danger' : 'neutral', icon: rep.required ? 'danger' : 'info' },
         { k: '快速分子抗藥性檢測', v: r.molecularDst.indicated ? '符合適用族群' : '未勾選適用族群', tone: r.molecularDst.indicated ? 'warning' : 'neutral', icon: r.molecularDst.indicated ? 'warning' : 'info' },
@@ -369,7 +362,7 @@ function quickTools(env) {
     compute: () => interpretRifMolecular(collect(rf)),
     summary: (r) => `rifampin 判讀：${r.label}`,
     render: (r) => h('div.stack',
-      verdict({ tone: RIF_STATUS_TONE[r.status] || 'info', kicker: 'rifampin 分子檢測判讀', label: r.label, code: r.status }),
+      verdict({ tone: RIF_STATUS_TONE[r.status] || 'info', kicker: 'rifampin 分子檢測判讀', label: r.label }),
       r.nextSteps.length ? sec('下一步', stepsList(r.nextSteps)) : null,
       AlertList(r.alerts),
       DecisionTrace(r.trace, { headingLevel: 4 })),
@@ -455,9 +448,9 @@ function ltbiTab(ctx, env) {
       id: 'risk', short: '風險族群', title: '風險族群篩檢對象', desc: '是否屬 LTBI 檢驗及治療推動對象', icon: 'people', cite: '指引 第十章 10.2.1',
       fields: [policy, planned], form: h('div.stack', policy.el, planned.el),
       compute: () => riskGroupScreening([...policy.value, ...planned.value]),
-      summary: (r) => `篩檢對象判定：${SCREEN_STATUS[r.status] || r.status}`,
+      summary: (r) => `篩檢對象判定：${r.statusLabel}`,
       render: (r) => h('div.stack',
-        verdict({ tone: r.status === 'individual_assessment' ? 'info' : 'success', kicker: '族群判定', label: SCREEN_STATUS[r.status] || r.status, code: r.status }),
+        verdict({ tone: r.status === 'individual_assessment' ? 'info' : 'success', kicker: '族群判定', label: r.statusLabel, extra: h('p.dx-next-meta', CiteChip(r.cite, 'TW')) }),
         r.policy.length ? sec('政策推動對象', chips(r.policy.map((x) => x.label))) : null,
         r.planned.length ? sec('規劃推動對象', chips(r.planned.map((x) => x.label))) : null,
         AlertList(r.alerts), DecisionTrace(r.trace, { headingLevel: 3 })),
@@ -493,12 +486,12 @@ function ltbiTab(ctx, env) {
         index: { type: f.type.value, smearPositive: f.smearPositive.value, naat: f.naat.value, ageYears: f.indexAge.value, resistance: f.resistance.value, chronicInfectious: f.chronicInfectious.value },
         contact: { ageYears: age(), household: f.household.value, chronicDisease: f.chronicDisease.value, pregnant: S.pregnant.value, cxrNormalWithin3Months: f.cxrNormal.value, weeksSinceExposureEnded: f.weeks.value },
       }),
-      summary: (r) => `接觸者檢查：${CONTACT_COLUMN[r.column] || r.column}；LTBI 檢驗${r.ltbi.indicated ? '列為對象' : '未列為對象'}`,
+      summary: (r) => `接觸者檢查：${r.columnLabel}；LTBI 檢驗${r.ltbi.indicated ? '列為對象' : '未列為對象'}`,
       render: (r) => {
         const ready = r.ltbi.readyNow === true ? '已滿 8 週' : r.ltbi.readyNow === false ? '尚未滿 8 週' : null;
         const fu = r.extendedFollowUp;
         return h('div.stack',
-          verdict({ tone: r.deferred ? 'warning' : 'info', kicker: '表 10-2 適用欄位', label: CONTACT_COLUMN[r.column] || r.column, code: r.column, extra: h('p.dx-verdict-sub', `目的：${r.purpose}`) }),
+          verdict({ tone: r.deferred ? 'warning' : 'info', kicker: '表 10-2 適用欄位', label: r.columnLabel, extra: h('p.dx-verdict-sub', `目的：${r.purpose}`) }),
           facts([
             { k: '胸部 X 光', v: r.cxr.required ? `${r.cxr.withinMonths} 個月內完成` : '暫緩', tone: r.cxr.required ? 'warning' : 'neutral', icon: 'calendar' },
             { k: 'LTBI 檢驗', v: r.ltbi.indicated ? (r.ltbi.test || '是') : '未列為對象', tone: r.ltbi.indicated ? 'warning' : 'neutral', icon: r.ltbi.indicated ? 'check' : 'info' },
@@ -526,7 +519,7 @@ function ltbiTab(ctx, env) {
       compute: () => chooseLtbiTest({ ageYears: age(), igraFeasible: igraFeasible.value, newbornExposure: newborn.value }),
       summary: (r) => `建議檢驗：${r.label}`,
       render: (r) => h('div.stack',
-        verdict({ tone: 'info', kicker: '建議檢驗工具', label: r.label, code: r.test, extra: h('p.dx-next-meta', CiteChip(r.cite, 'TW')) }),
+        verdict({ tone: 'info', kicker: '建議檢驗工具', label: r.label, extra: h('p.dx-next-meta', CiteChip(r.cite, 'TW')) }),
         r.note ? Alert({ level: 'info', title: '說明', detail: r.note, cite: r.cite, source: 'TW' }) : null,
         DecisionTrace(r.trace, { headingLevel: 3 })),
     };
@@ -535,35 +528,32 @@ function ltbiTab(ctx, env) {
   function tstTool() {
     const f = {
       indurationMm: numberField({ label: 'TST 硬結直徑', name: 'indurationMm', unit: 'mm', min: 0, max: 100, required: true }),
-      bcgVaccinated: toggle({ label: '曾接種卡介苗', name: 'bcgVaccinated', value: true }),
+      bcg: bcgField('曾接種卡介苗'),
       immunosuppressed: toggle({ label: '免疫不全或接受免疫抑制治療', name: 'immunosuppressed' }),
       yearsSinceBcg: numberField({ label: '距卡介苗接種', name: 'yearsSinceBcg', unit: '年', min: 0, max: 120, hint: '用於第八章 8.3 比較；可留空' }),
       tbRiskFactors: toggle({ label: '具結核病危險因子（第八章 8.3）', name: 'tbRiskFactors' }),
     };
     const list = Object.values(f);
-    let lastRes = null;
     return {
       id: 'tst', short: 'TST 判讀', title: '結核菌素皮膚測驗（TST）判讀', desc: '第十章與第八章臨界值比較', icon: 'audit', cite: '指引 第十章 10.2.3；第八章 8.3',
-      fields: list, form: h('div.stack', formGrid(f.indurationMm, f.yearsSinceBcg), h('div.dx-toggles', f.bcgVaccinated.el, f.immunosuppressed.el, f.tbRiskFactors.el)),
-      missing: () => (f.indurationMm.value == null ? ['TST 硬結直徑'] : []),
+      fields: list, form: h('div.stack', formGrid(f.indurationMm, f.yearsSinceBcg), f.bcg.el, h('div.dx-toggles', f.immunosuppressed.el, f.tbRiskFactors.el)),
+      missing: () => [...(f.indurationMm.value == null ? ['TST 硬結直徑'] : []), ...(f.bcg.value == null ? ['曾接種卡介苗'] : [])],
       compute: () => {
-        const i = { indurationMm: f.indurationMm.value, bcgVaccinated: f.bcgVaccinated.value, hiv: S.hiv.value, immunosuppressed: f.immunosuppressed.value, tbRiskFactors: f.tbRiskFactors.value };
+        const i = { indurationMm: f.indurationMm.value, bcgVaccinated: f.bcg.value, hiv: S.hiv.value, immunosuppressed: f.immunosuppressed.value, tbRiskFactors: f.tbRiskFactors.value };
         if (age() != null) i.ageYears = age();
         if (f.yearsSinceBcg.value != null) i.yearsSinceBcg = f.yearsSinceBcg.value;
-        lastRes = interpretTst(i);
-        return lastRes;
+        return interpretTst(i);
       },
-      summary: (r) => `TST ${r.positive ? '陽性' : '陰性'}（臨界值 ${r.cutoffMm} mm）${r.alerts.some((a) => a.code === 'LT-TST-DISCREPANCY') ? '；第八章與第十章結論不同' : ''}`,
+      summary: (r) => `TST 判讀：${r.label}${r.alerts.some((x) => x.code === 'LT-TST-DISCREPANCY') ? '；第八章與第十章結論不同' : ''}`,
       render: (r) => h('div.stack',
-        verdict({ tone: r.positive ? 'warning' : 'info', kicker: '依第十章判讀', label: `TST ${r.positive ? '陽性' : '陰性'}`, extra: h('p.dx-verdict-sub', `硬結 ${f.indurationMm.value} mm；臨界值 ${r.cutoffMm} mm`) }),
+        verdict({ tone: r.positive === false ? 'info' : 'warning', kicker: r.cutoffMm != null ? '依第十章判讀' : '卡介苗接種史不明', label: r.label,
+          extra: h('p.dx-verdict-sub', r.cutoffMm != null ? `硬結 ${f.indurationMm.value} mm；臨界值 ${r.cutoffMm} mm` : `硬結 ${f.indurationMm.value} mm；兩種判讀並列如下`) }),
         AlertList(r.alerts),
+        tstReadings(r),
         tstGauge(f.indurationMm.value, r),
-        KeyValue([
-          ['第十章（政策對象、接觸者）', `臨界值 ${r.cutoffMm} mm → ${r.positive ? '陽性' : '陰性'}`],
-          ['第八章 8.3', r.ch8 ? `臨界值 ${r.ch8.cutoffMm} mm → ${r.ch8.positive ? '陽性' : '陰性'}` : '資料不足以套用（需年齡與距接種年數，或危險因子）'],
-        ]),
+        r.ch8 ? KeyValue([['第八章 8.3', `臨界值 ${r.ch8.cutoffMm} mm → ${r.ch8.positive ? '陽性' : '陰性'}`]]) : h('p.small.muted', '第八章 8.3 判讀：資料不足以套用（需確知接種史，以及年齡與距接種年數或危險因子）。'),
         h('p.dx-next-meta', CiteChip(r.cite, 'TW'), r.ch8 ? CiteChip(r.ch8.cite, 'TW') : null),
-        carryButton(() => (lastRes ? (lastRes.positive ? 'positive' : 'negative') : null), 'TST'),
+        typeof r.positive === 'boolean' ? carryButton(() => (r.positive ? 'tst_positive' : 'negative'), 'TST') : null,
         DecisionTrace(r.trace, { headingLevel: 3 })),
     };
   }
@@ -585,13 +575,13 @@ function ltbiTab(ctx, env) {
       compute: () => interpretIgra({ result: f.result.value, nil: f.nil.value, mitogenMinusNil: f.mitogenMinusNil.value, hiv: S.hiv.value, immunosuppressed: f.immunosuppressed.value, cd4: f.cd4.value }),
       summary: (r) => `IGRA 判讀：${r.action}`,
       render: (r) => h('div.stack',
-        verdict({ tone: r.treatAsPositive ? 'warning' : r.repeat ? 'warning' : 'info', kicker: 'IGRA 判讀與處置', label: r.action, code: r.result }),
+        verdict({ tone: r.treatAsPositive ? 'warning' : r.repeat ? 'warning' : 'info', kicker: 'IGRA 判讀與處置', label: r.action }),
         facts([
           { k: '視為陽性', v: yesNo(r.treatAsPositive), tone: 'neutral', icon: r.treatAsPositive ? 'check' : 'info' },
           { k: '建議重新採檢', v: yesNo(r.repeat), tone: 'neutral', icon: r.repeat ? 'check' : 'info' },
         ]),
         AlertList(r.alerts), cites(r.cite, 'TW'),
-        (r.result === 'positive' || r.result === 'negative') ? carryButton(() => r.result, 'IGRA') : null,
+        igraCarry(r) ? carryButton(() => igraCarry(r), 'IGRA') : null,
         DecisionTrace(r.trace, { headingLevel: 3 })),
     };
   }
@@ -603,12 +593,12 @@ function ltbiTab(ctx, env) {
         { value: 'cannot_exclude', label: '臨床無症狀但 X 光無法排除結核病' },
         { value: 'normal', label: 'X 光正常' }] }),
       cxrWithin1Month: toggle({ label: '有最近 1 個月內胸部 X 光', name: 'cxrWithin1Month' }),
-      testResult: segmented({ label: 'LTBI 檢驗結果（TST／IGRA）', name: 'testResult', options: TRI, hint: 'IGRA indeterminate 請先用「IGRA 判讀」' }),
+      testResult: radioGroup({ label: 'LTBI 檢驗結果（TST／IGRA）', name: 'testResult', vertical: true, value: 'not_done', options: opts(LTBI_TEST_RESULT_OPTIONS), hint: 'IGRA 無法判定（indeterminate）請先用「IGRA 判讀」確認' }),
       weeks: numberField({ label: '距終止有效暴露', name: 'weeks', unit: '週', min: 0, max: 520, hint: '可留空' }),
       newbornExposure: toggle({ label: '新生兒暴露', name: 'newbornExposure' }),
       igraFeasible: toggle({ label: '可執行 IGRA', name: 'igraFeasible', value: true }),
       indexUnclear: toggle({ label: '指標個案病情不明朗或家屬有疑慮', name: 'indexUnclear' }),
-      priorRegimen: selectField({ label: '先前已接受之處方', name: 'priorRegimen', options: [{ value: '', label: '無' }, { value: 'rmp_pza_2m', label: '含 RMP＋PZA 處方 2 個月以上' }, { value: 'inh_rmp_3m', label: '含 INH＋RMP 處方 3 個月以上' }] }),
+      priorRegimen: selectField({ label: '先前已接受之處方', name: 'priorRegimen', options: [{ value: '', label: '無' }, ...Object.entries(PRIOR_REGIMEN_OPTIONS).map(([value, o]) => ({ value, label: o.label }))] }),
     };
     env.pathway = f;
     const list = Object.values(f);
@@ -618,15 +608,20 @@ function ltbiTab(ctx, env) {
       form: h('div.stack', f.clinical.el, f.cxrWithin1Month.el, f.testResult.el, formGrid(f.weeks, f.priorRegimen), h('div.dx-toggles', f.newbornExposure.el, f.igraFeasible.el, f.indexUnclear.el)),
       missing: () => [...needAge(), ...(f.clinical.value == null ? ['臨床與胸部 X 光判讀'] : [])],
       compute: () => assessLtbiPathway({
-        ageYears: age(), clinical: f.clinical.value, cxrWithin1Month: f.cxrWithin1Month.value, testResult: f.testResult.value,
+        ageYears: age(), clinical: f.clinical.value, cxrWithin1Month: f.cxrWithin1Month.value, testResult: Object.hasOwn(LTBI_TEST_RESULT_OPTIONS, f.testResult.value ?? '') ? f.testResult.value : 'not_done',
         weeksSinceExposureEnded: f.weeks.value, newbornExposure: f.newbornExposure.value, igraFeasible: f.igraFeasible.value,
-        pregnant: S.pregnant.value, hiv: S.hiv.value, indexUnclearOrFamilyHesitant: f.indexUnclear.value, priorRegimen: f.priorRegimen.value || null,
+        pregnant: S.pregnant.value, hiv: S.hiv.value, indexUnclearOrFamilyHesitant: f.indexUnclear.value, priorRegimen: Object.hasOwn(PRIOR_REGIMEN_OPTIONS, f.priorRegimen.value || '') ? f.priorRegimen.value : null,
       }),
       summary: (r) => `治療評估：${r.decision.label}`,
       render: (r) => h('div.stack',
-        verdict({ tone: DECISION_TONE[r.decision.code] || 'info', kicker: '圖 10-1 判定', label: r.decision.label, code: r.decision.code,
-          extra: r.recommendedTest ? h('p.dx-verdict-sub', `建議檢驗：${r.recommendedTest === 'none' ? '無須檢驗' : r.recommendedTest}`) : null }),
-        r.decision.code === 'treat' ? h('div.dx-cta',
+        verdict({ tone: DECISION_TONE[r.decision.code] || 'info', kicker: `圖 10-1 判定：${LTBI_DECISION_LABELS[r.decision.code] || '判定'}`, label: r.decision.label }),
+        facts([
+          { k: '檢驗結果', v: r.testResultLabel, tone: 'neutral', icon: 'audit' },
+          r.resolvedTest ? { k: '判讀依據之檢驗', v: r.resolvedTest, tone: 'neutral', icon: 'diagnosis' } : null,
+          r.recommendedTest ? { k: '建議檢驗', v: TEST_NAME[r.recommendedTest] || r.recommendedTest, tone: 'neutral', icon: 'search' } : null,
+          r.priorRegimenLabel ? { k: '先前處方', v: r.priorRegimenLabel, tone: 'neutral', icon: 'pill' } : null,
+        ]),
+        STARTS_DRUGS.has(r.decision.code) ? h('div.dx-cta',
           h('p', h('strong', '下一步：選擇 LTBI 處方'), h('br'), h('span.small', r.regimenNote)),
           Button('前往 LTBI 處方', { variant: 'primary', icon: 'pill', onClick: () => ctx.navigate('/ltbi') })) : h('p.small.muted', r.regimenNote),
         r.nextSteps.length ? sec('下一步', stepsList(r.nextSteps)) : null,
@@ -638,7 +633,7 @@ function ltbiTab(ctx, env) {
   function infantTool() {
     const f = {
       exposureAge: segmented({ label: '暴露時年齡', name: 'exposureAge', options: [{ value: 'newborn', label: '新生兒（出生 30 日內）' }, { value: 'infant', label: '30 日至 2 歲' }], hint: '新生兒含胎兒時期之暴露' }),
-      bcgVaccinated: toggle({ label: '已接種卡介苗', name: 'bcgVaccinated' }),
+      bcg: bcgField('已接種卡介苗'),
       immunocompromised: toggle({ label: '免疫不全', name: 'immunocompromised' }),
       tst1Mm: numberField({ label: '第 1 次 TST', name: 'tst1Mm', unit: 'mm', min: 0, max: 100, hint: '30 日至 2 歲；未做可留空' }),
       tst1At8: toggle({ label: '第 1 次 TST 時已終止有效暴露滿 8 週', name: 'tst1At8' }),
@@ -648,13 +643,16 @@ function ltbiTab(ctx, env) {
     return {
       id: 'infant', short: '嬰幼兒接觸者', title: '嬰幼兒接觸者處置', desc: '表 8-4：TST 與卡介苗', icon: 'people', cite: '指引 第八章 表 8-4',
       fields: list,
-      form: h('div.stack', f.exposureAge.el, h('div.dx-toggles', f.bcgVaccinated.el, f.immunocompromised.el), formGrid(f.tst1Mm, f.tst2Mm), f.tst1At8.el),
+      form: h('div.stack', f.exposureAge.el, f.bcg.el, f.immunocompromised.el, formGrid(f.tst1Mm, f.tst2Mm), f.tst1At8.el),
+      missing: () => (f.bcg.value == null ? ['已接種卡介苗'] : []),
       conditional: () => { const inf = f.exposureAge.value === 'infant'; f.tst1Mm.el.hidden = !inf; f.tst1At8.el.hidden = !inf; f.immunocompromised.el.hidden = !inf; },
-      compute: () => infantContactPlan({ exposureAge: f.exposureAge.value, bcgVaccinated: f.bcgVaccinated.value, immunocompromised: f.immunocompromised.value, tst1Mm: f.tst1Mm.value, tst1AtOrAfter8WeeksFromExposureEnd: f.tst1At8.value, tst2Mm: f.tst2Mm.value }),
+      compute: () => infantContactPlan({ exposureAge: f.exposureAge.value, bcgVaccinated: f.bcg.value, immunocompromised: f.immunocompromised.value, tst1Mm: f.tst1Mm.value, tst1AtOrAfter8WeeksFromExposureEnd: f.tst1At8.value, tst2Mm: f.tst2Mm.value }),
       summary: (r) => `嬰幼兒處置：${r.ltbi.label}`,
       render: (r) => h('div.stack',
-        verdict({ tone: 'warning', kicker: 'LTBI 處置', label: r.ltbi.label, code: r.ltbi.action, extra: r.ltbi.cutoffMm ? h('p.dx-verdict-sub', `TST 臨界值 ${r.ltbi.cutoffMm} mm`) : null }),
+        verdict({ tone: 'warning', kicker: 'LTBI 處置', label: r.ltbi.label, extra: r.ltbi.cutoffMm != null ? h('p.dx-verdict-sub', `TST 臨界值 ${r.ltbi.cutoffMm} mm`) : null }),
         verdict({ tone: 'info', kicker: '卡介苗', label: r.bcg.label }),
+        AlertList(r.alerts),
+        sec('處置步驟（表 8-4）', stepStates(r.steps)),
         cites(r.cite, 'TW'), DecisionTrace(r.trace, { headingLevel: 3 })),
     };
   }
@@ -682,9 +680,9 @@ function ltbiTab(ctx, env) {
         baselineUlnMultiple: f.baselineUlnMultiple.value, currentUlnMultiple: f.currentUlnMultiple.value, currentVsBaselineMultiple: f.currentVsBaselineMultiple.value,
         hepatitisSymptoms: f.hepatitisSymptoms.value, totalBilirubin: f.totalBilirubin.value,
       }),
-      summary: (r) => `肝功能監測：${LIVER_GROUP[r.plan.group] || r.plan.group}${r.hepatitis ? `；${r.hepatitis.meetsDefinition ? '符合肝炎定義' : '未達肝炎定義'}` : ''}`,
+      summary: (r) => `肝功能監測：${r.plan.label}${r.hepatitis ? `；${r.hepatitis.meetsDefinition ? '符合肝炎定義' : '未達肝炎定義'}` : ''}`,
       render: (r) => h('div.stack',
-        verdict({ tone: r.plan.group === 'under35' || r.plan.group === 'age35' ? 'info' : 'warning', kicker: '監測分組', label: LIVER_GROUP[r.plan.group] || r.plan.group, code: r.plan.group, extra: h('p.dx-verdict-sub', r.plan.schedule) }),
+        verdict({ tone: r.plan.group === 'under35' || r.plan.group === 'age35' ? 'info' : 'warning', kicker: '監測分組', label: r.plan.label, extra: [h('p.dx-verdict-sub', r.plan.schedule), h('p.dx-next-meta', CiteChip(r.plan.cite, 'TW'))] }),
         r.plan.baselineTests.length ? sec('治療前基礎檢驗', chips(r.plan.baselineTests)) : null,
         r.hepatitis ? verdict({ tone: r.hepatitis.meetsDefinition ? 'danger' : 'success', kicker: '肝炎定義', label: r.hepatitis.meetsDefinition ? '符合肝炎定義' : '未達肝炎定義',
           extra: [r.hepatitis.reasons.length ? h('ul.dx-reasons', r.hepatitis.reasons.map((x) => h('li', x))) : null, h('p.dx-verdict-sub', r.hepatitis.action)] }) : null,
@@ -705,23 +703,48 @@ function ltbiTab(ctx, env) {
   }
 }
 
-/** TST 量尺：硬結與兩種臨界值（文字替代見 aria-label 與下方表列）。 */
+const IGRA_CARRY = { positive: 'igra_positive', negative: 'negative' };
+/** IGRA 判讀 → 圖 10-1 之 testResult（依 API：indeterminate 且 treatAsPositive → indeterminate_low_mitogen）。 */
+function igraCarry(r) {
+  if (r.result === 'indeterminate') return r.treatAsPositive ? 'indeterminate_low_mitogen' : null;
+  return IGRA_CARRY[r.result] || null;
+}
+const STEP_STATE = { done: ['check', '已完成'], current: ['arrow', '目前'], pending: ['calendar', '待辦'], skipped: ['close', '不適用'] };
+function stepStates(steps) {
+  return h('ol.dx-states', steps.map((x) => { const [ico, txt] = STEP_STATE[x.state] || ['info', '']; return h('li', { class: `is-${x.state}` }, h('span.dx-state', icon(ico), txt), h('span.dx-state-text', x.text)); }));
+}
+/** TST 兩種卡介苗判讀並列（接種史不明時不把 null 當陰性）。 */
+function tstReadings(r) {
+  const applies = (k) => (r.bcgStatus === true && k === 'vaccinated') || (r.bcgStatus === false && k === 'unvaccinated');
+  return h('div.dx-readings', { role: 'group', 'aria-label': '依卡介苗接種史之兩種判讀' }, ['vaccinated', 'unvaccinated'].map((k) => {
+    const x = r.readings[k];
+    return h('div.dx-reading', { class: `${x.positive ? 'is-pos' : 'is-neg'}${applies(k) ? ' is-applied' : ''}` },
+      h('span.dx-reading-k', `若${x.label}`), h('span.dx-reading-v', icon(x.positive ? 'warning' : 'info'), x.positive ? '陽性' : '陰性'),
+      h('span.small.muted', `臨界值 ${x.cutoffMm} mm`), applies(k) ? h('span.badge.tone-primary', icon('check'), '適用') : null);
+  }));
+}
+
+/** TST 量尺：硬結與臨界值（接種史不明時畫出兩種臨界值）；文字替代見 aria-label 與圖說。 */
 function tstGauge(mm, r) {
-  const max = Math.max(20, Math.ceil((Math.max(mm, r.cutoffMm, r.ch8?.cutoffMm || 0) + 5) / 5) * 5);
+  const solid = r.cutoffMm != null
+    ? [{ v: r.cutoffMm, t: `第十章 ${r.cutoffMm}` }]
+    : [{ v: r.readings.vaccinated.cutoffMm, t: `已接種 ${r.readings.vaccinated.cutoffMm}` }, { v: r.readings.unvaccinated.cutoffMm, t: `未接種 ${r.readings.unvaccinated.cutoffMm}` }];
+  const all = [mm, ...solid.map((c) => c.v), r.ch8?.cutoffMm || 0];
+  const max = Math.max(20, Math.ceil((Math.max(...all) + 5) / 5) * 5);
   const W = 320; const x = (v) => 12 + (Math.min(v, max) / max) * (W - 24);
   const ticks = []; for (let t = 0; t <= max; t += 5) ticks.push(t);
-  const label = `量尺：硬結 ${mm} mm；第十章臨界值 ${r.cutoffMm} mm${r.ch8 ? `；第八章臨界值 ${r.ch8.cutoffMm} mm` : ''}`;
+  const label = `量尺：硬結 ${mm} mm；${solid.map((c) => `${c.t} mm`).join('；')}${r.ch8 ? `；第八章 ${r.ch8.cutoffMm} mm` : ''}`;
+  const showCh8Label = r.ch8 && !solid.some((c) => c.v === r.ch8.cutoffMm);
   return h('figure.dx-gauge',
     h('svg', { viewBox: `0 0 ${W} 74`, role: 'img', 'aria-label': label },
       h('rect.dx-g-track', { x: 12, y: 30, width: W - 24, height: 10, rx: 5 }),
       h('rect.dx-g-fill', { x: 12, y: 30, width: Math.max(0, x(mm) - 12), height: 10, rx: 5 }),
       ticks.map((t) => h('text.dx-g-tick', { x: x(t), y: 56, 'text-anchor': 'middle' }, String(t))),
-      h('line.dx-g-cut10', { x1: x(r.cutoffMm), x2: x(r.cutoffMm), y1: 18, y2: 46 }),
-      h('text.dx-g-lab', { x: x(r.cutoffMm), y: 13, 'text-anchor': 'middle' }, `第十章 ${r.cutoffMm}`),
+      solid.map((c) => [h('line.dx-g-cut10', { x1: x(c.v), x2: x(c.v), y1: 18, y2: 46 }), h('text.dx-g-lab', { x: x(c.v), y: 13, 'text-anchor': 'middle' }, c.t)]),
       r.ch8 ? h('line.dx-g-cut8', { x1: x(r.ch8.cutoffMm), x2: x(r.ch8.cutoffMm), y1: 22, y2: 48 }) : null,
-      r.ch8 && r.ch8.cutoffMm !== r.cutoffMm ? h('text.dx-g-lab', { x: x(r.ch8.cutoffMm), y: 70, 'text-anchor': 'middle' }, `第八章 ${r.ch8.cutoffMm}`) : null,
+      showCh8Label ? h('text.dx-g-lab', { x: x(r.ch8.cutoffMm), y: 70, 'text-anchor': 'middle' }, `第八章 ${r.ch8.cutoffMm}`) : null,
       h('circle.dx-g-dot', { cx: x(mm), cy: 35, r: 7 })),
-    h('figcaption.small.muted', `● 硬結 ${mm} mm　｜　實線：第十章臨界值${r.ch8 ? '　｜　虛線：第八章臨界值' : ''}（單位 mm）`));
+    h('figcaption.small.muted', `● 硬結 ${mm} mm　｜　實線：${r.cutoffMm != null ? '第十章臨界值' : '已接種／未接種之臨界值'}${r.ch8 ? '　｜　虛線：第八章臨界值' : ''}（單位 mm）`));
 }
 
 /* ═════════════════════ 互動流程圖 ═════════════════════ */

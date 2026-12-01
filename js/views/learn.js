@@ -2,7 +2,9 @@
 // 子頁以查詢字串保存狀態：#/learn?tab=cases&case=pregnancy、#/learn?tab=flows&flow=hepatotoxicity、#/learn?tab=quiz&topic=dosing…
 // 內容一律取自 js/content/*（不新增臨床內容）；學習進度只存在本機（tbdrug:learn:v1）。
 import { h, icon, mount, Tabs, confirmDialog, toast } from '../ui/index.js';
-import { CASES } from '../content/cases.js';
+import { CASES, validateCase } from '../content/cases.js';
+
+const TOTAL_ENDINGS = CASES.reduce((n, k) => n + validateCase(k).endings.length, 0);
 import { QUIZ } from '../content/quiz.js';
 import { FLOWS } from '../content/flows.js';
 import { progress, setLearnQuery } from './learn/common.js';
@@ -25,7 +27,7 @@ function statTiles() {
   const qIds = Object.keys(quiz); const qRight = qIds.filter((id) => quiz[id].last).length;
   const tile = (ico, value, label, sub) => h('li.ln-tile', h('span.ln-tile-ico', { 'aria-hidden': 'true' }, icon(ico)), h('span.ln-tile-body', h('strong.num', value), h('span', label), sub ? h('span.ln-tile-sub', sub) : null));
   return [
-    tile('doctor', `${Object.keys(cases).length}／${CASES.length}`, '情境完成', Object.keys(cases).length ? `平均最佳 ${Math.round(Object.values(cases).reduce((s, c) => s + c.best, 0) / Object.keys(cases).length)}%` : '從第一個病人開始'),
+    tile('doctor', `${Object.keys(cases).length}／${CASES.length}`, '情境完成', `已解鎖結局 ${Object.values(cases).reduce((n, c) => n + (c.endings?.length || 0), 0)}／${TOTAL_ENDINGS}`),
     tile('check', `${qIds.length}／${QUIZ.length}`, '題目已作答', qIds.length ? `最近答對率 ${Math.round((qRight / qIds.length) * 100)}%` : '試試題型體驗'),
     tile('logic', `${Object.keys(flows).length}／${FLOWS.length}`, '流程圖走完', null),
     tile('pill', `${drill.known}`, '藥物卡記住次數', drill.review ? `再複習 ${drill.review} 次` : null),

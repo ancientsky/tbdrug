@@ -328,6 +328,11 @@ test('規則目錄：每條規則格式完整，且皆可由測試情境觸發',
   E.fdcDose('AKT-4', child(12, 38)); E.recommendTbRegimen(child(6, 20), { site: 'cns', intolerant: ['Z'] });
   E.auditLtbiPrescription(adult(45), ok, { regimenId: '3HP', plannedDoses: 10, dot: false, items: [{ code: 'HP-FDC', tablets: 3, frequency: 'daily' }] });
   E.auditLtbiPrescription({ ageYears: 30, weightKg: 60, sex: 'F', pregnant: true }, ok, { regimenId: '3HP', items: [S('INH', 900, 'weekly'), S('RPT', 900, 'weekly')] });
+  E.igraInterpret({ result: 'negative', ageYears: 30, weeksSinceExposureEnd: 9 }); E.igraInterpret({ result: 'negative', ageYears: 3, weeksSinceExposureEnd: 1 }); E.igraInterpret({ result: 'negative', ageYears: 30, weeksSinceExposureEnd: 1 });
+  E.ltbiSwitch({ fromId: '9H', toId: '3HP', dosesTaken: 1, patient: { ageYears: 1, weightKg: 9 }, ctx: ok });
+  { const ls = E.buildSchedule({ startDate: '2026-01-01', phases: E.phasesFromLtbi('3HP') }); E.buildFollowUps({ startDate: '2026-01-01', endDate: ls.endDate, ltbiRegimenId: '3HP' });
+    const ts = E.buildSchedule({ startDate: '2026-01-01', phases: [{ id: 'a', doses: 60 }], interruptions: [{ from: '2026-01-10', to: '2026-01-30' }] }); E.buildFollowUps({ schedule: ts }); }
+  E.auditTbPrescription(adult(64.5), {}, { items: [S('INH', 250), S('RMP', 600), S('PZA', 1500), S('EMB', 1200)] });
   const s = E.buildSchedule({ startDate: '2026-01-01', phases: [{ id: 'a', doses: 10 }], interruptions: [{ from: '2026-01-03', to: '2026-01-04' }] });
   E.scheduleToEvents(s, { discreet: true }); E.followUpsToEvents([{ date: '2026-02-01', label: 'x', type: 'lab' }]);
 
@@ -340,7 +345,7 @@ test('規則目錄：每條規則格式完整，且皆可由測試情境觸發',
   }
   const missing = E.RULE_LIST.map((r) => r.id).filter((id) => !firedRuleIds.has(id));
   assert.deepEqual(missing, [], `未被任何測試觸發的規則：${missing.join(', ')}`);
-  assert.ok(E.searchRules('腎功能').length >= 5); assert.ok(E.searchRules('', { source: 'ATS' }).length === 7);
+  assert.ok(E.searchRules('腎功能').length >= 5); assert.ok(E.searchRules('', { source: 'ATS' }).length === 7); assert.equal(E.searchRules('', { source: 'WHO' }).length, 1);
   assert.ok(E.searchRules('表 5-3', { domain: 'tb' }).length >= 3); assert.equal(E.searchRules('zzzz-not-exist').length, 0);
   assert.equal(E.RULE_LIST.length, Object.keys(E.RULES).length);
 });

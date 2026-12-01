@@ -235,3 +235,23 @@
 .dx-tool-btn[aria-pressed="true"] .dx-tool-name::after { content: "使用中"; white-space: nowrap; padding: 0 7px; border-radius: var(--r-pill); background: var(--primary); color: var(--primary-ink); line-height: 1.6; }
 @media (max-width: 479px) { .dx-progress { order: -1; flex-basis: 100%; text-align: start; } }
 .dx-mini > .small { flex-basis: 100%; }
+
+/* TST: two BCG readings side by side */
+.dx-readings { display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
+.dx-reading { display: grid; gap: 2px; justify-items: start; padding: var(--sp-3); border-radius: var(--r-sm); border: 1.5px solid var(--line-strong); background: var(--surface); }
+.dx-reading-k { font-size: var(--fs-sm); font-weight: 700; color: var(--ink-2); }
+.dx-reading-v { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-lg); font-weight: 800; }
+.dx-reading-v svg { width: 18px; height: 18px; }
+.dx-reading.is-pos .dx-reading-v { color: var(--warning); }
+.dx-reading.is-neg .dx-reading-v { color: var(--info); }
+.dx-reading.is-applied { border: 2.5px solid var(--primary); background: var(--primary-soft); }
+
+/* 表 8-4 step states (text label + icon, not colour alone) */
+.dx-states { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.dx-states > li { display: grid; grid-template-columns: 6.2em minmax(0, 1fr); gap: var(--sp-2); align-items: start; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface-2); }
+.dx-state { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 800; color: var(--muted); }
+.dx-state svg { width: 14px; height: 14px; }
+.dx-states > li.is-done .dx-state { color: var(--success); }
+.dx-states > li.is-current { border: 2px solid var(--primary); background: var(--primary-soft); }
+.dx-states > li.is-current .dx-state { color: var(--primary-soft-ink); }
+.dx-states > li.is-skipped .dx-state-text { color: var(--muted); text-decoration: line-through; }

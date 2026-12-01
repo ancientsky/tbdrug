@@ -22,7 +22,8 @@ let chromium; let axeSource;
 try { ({ chromium } = require('playwright')); } catch { console.error('Playwright is not installed.'); process.exit(2); }
 try { axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8'); } catch { console.error('axe-core is missing: run `npm i --no-save axe-core`.'); process.exit(2); }
 const { QUIZ } = await import(pathToFileURL(path.join(root, 'js/content/quiz.js')).href);
-const { getCase } = await import(pathToFileURL(path.join(root, 'js/content/cases.js')).href);
+const { CASES, getCase, validateCase, enumerateCasePaths, scoreCasePath } = await import(pathToFileURL(path.join(root, 'js/content/cases.js')).href);
+const { lookupGlossary } = await import(pathToFileURL(path.join(root, 'js/content/glossary.js')).href);
 
 /* ───────── static server (python3 -m http.server on a free port) ───────── */
 const port = await new Promise((res) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
@@ -81,52 +82,77 @@ try {
       ok((await page.locator('[role="tab"]').count()) === 5, `${label}: expected 5 section tabs`);
       await state('hub (cases list)'); await shot('cases-list');
 
-      /* ───── 情境演練：play a full case, try another branch, reach the debrief ───── */
-      const caseId = 'new-smear-positive'; const kase = getCase(caseId);
+      /* ───── 情境演練：detour into a consequence scene, reach an ending, go back, reach the ideal ending ───── */
+      const caseId = 'new-smear-positive'; const kase = getCase(caseId); const kMeta = validateCase(kase);
       await page.focus(`button[data-case="${caseId}"]`); await page.keyboard.press('Enter');
       await page.waitForSelector('.ln-scene');
       ok((await active()).tag === 'H3', `${label} case: focus not moved to the scene heading`);
       ok((await page.locator('.ln-options[role="radiogroup"] input[type="radio"]').count()) >= 2, `${label} case: choices are not a radiogroup of radios`);
+      ok(/之後還有/.test(await page.locator('.ln-rail').textContent()), `${label} case: rail does not show remaining scenes`);
       // confirm without choosing → error announced
       await page.locator('.ln-scene .ln-actions button').focus(); await page.keyboard.press('Enter');
       ok(await page.locator('.ln-scene .field-error:not([hidden])').count() === 1, `${label} case: missing-choice error not shown`);
-      let scene = 0; let rewound = false;
-      while (await page.locator('.ln-scene .ln-options[role="radiogroup"]').count()) {
-        scene += 1;
-        const stepText = await page.locator('.ln-scene-title > span:last-child').textContent();
-        const step = Object.values(kase.steps).find((s) => s.text === stepText);
-        const wrongIdx = step.choices.findIndex((c) => c.score !== 2);
-        // keyboard: focus first radio, ArrowDown to the wanted option (first scene picks a sub-optimal one), Tab to confirm
+      const played = [];
+      // keyboard-only pick: focus first radio, arrow to the wanted option, Tab to confirm, Enter
+      const pickByKeyboard = async (pick) => {
+        const stepId = await page.locator('.ln-scene').getAttribute('data-step');
+        const step = kase.steps[stepId]; const idx = pick(step);
         await page.locator('.ln-scene input[type="radio"]').first().focus();
-        const want = scene === 1 && !rewound ? wrongIdx : step.choices.findIndex((c) => c.score === 2);
-        if (want === 0) await page.keyboard.press('Space'); else for (let k = 0; k < want; k += 1) await page.keyboard.press('ArrowDown');
+        if (idx === 0) await page.keyboard.press('Space'); else for (let k = 0; k < idx; k += 1) await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Tab'); ok((await active()).text.includes('確定選擇'), `${label} case: Tab after radios does not reach the confirm button`);
         await page.keyboard.press('Enter');
-        await page.waitForSelector('.ln-feedback', { timeout: 5000 }).catch(async () => { fail(`${label} case: no feedback; scene=${scene}; active=${JSON.stringify(await active())}; html=${(await page.locator('.ln-scene').innerHTML()).slice(0, 600)}`); });
+        await page.waitForSelector('.ln-feedback', { timeout: 5000 });
+        played.push(step.choices[idx].id);
         ok((await active()).tag === 'H4', `${label} case: focus not moved to the feedback`);
         ok(await page.locator('.ln-feedback .ln-tag svg').count() >= 1 && /最符合指引|可接受|不符合/.test(await page.locator('.ln-feedback .ln-tag').first().textContent()), `${label} case: verdict lacks icon + text`);
         ok((await page.locator('.ln-feedback .cite-chip').count()) >= 1, `${label} case: feedback has no citation chip`);
-        ok((await announced()).length > 2, `${label} case: feedback not announced`);
-        if (scene === 1 && !rewound) {
-          rewound = true;
-          await state('case feedback (sub-optimal)'); await shot('case-feedback');
-          // go back and try another branch
-          await page.getByRole('button', { name: '改選這一幕' }).focus(); await page.keyboard.press('Enter');
-          await page.waitForSelector('.ln-scene .ln-options[role="radiogroup"]');
-          ok((await page.locator('.ln-path-item.is-best, .ln-path-item.is-ok, .ln-path-item.is-bad').count()) === 0, `${label} case: rewind did not clear the path`);
-          scene = 0; continue;
-        }
-        await page.locator('.ln-scene .ln-actions .btn-primary').focus(); await page.keyboard.press('Enter');
-        if (scene > 10) break;
+        return step.choices[idx];
+      };
+      const cont = async () => { await page.locator('.ln-scene .ln-actions .btn-primary').focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(30); };
+      // scene 1: a choice that leads to a consequence scene
+      const s1 = kase.steps[kase.start];
+      const detourIdx = s1.choices.findIndex((c) => kase.steps[c.next]?.consequence);
+      ok(detourIdx >= 0, `${label} case: data has no consequence branch at the first scene`);
+      await pickByKeyboard(() => detourIdx);
+      ok((await page.locator('.ln-next-note.is-cons').count()) === 1, `${label} case: feedback does not warn about the consequence scene`);
+      ok((await announced()).length > 2, `${label} case: feedback not announced`);
+      await state('case feedback (detour)'); await shot('case-feedback');
+      await cont();
+      await page.waitForSelector('.ln-scene.is-consequence');
+      ok(/後果場景/.test(await page.locator('.ln-cons-banner').textContent()) && (await page.locator('.ln-cons-banner svg').count()) === 1, `${label} case: consequence scene not marked with icon + text`);
+      ok((await page.locator('#case-scene-h .sr-only').textContent()).includes('後果場景'), `${label} case: consequence not exposed to screen readers in the heading`);
+      await state('case consequence scene'); await shot('case-consequence');
+      for (let guard = 0; guard < 12 && await page.locator('.ln-scene .ln-options[role="radiogroup"]').count(); guard += 1) {
+        await pickByKeyboard((step) => step.choices.findIndex((c) => c.score === 2)); await cont();
       }
       await page.waitForSelector('.ln-debrief');
-      ok((await page.locator('.ln-debrief .ln-ring[role="img"]').getAttribute('aria-label')).includes('100%'), `${label} case: debrief score is not 100% after choosing the best options`);
-      ok((await page.locator('.ln-review > li').count()) === 4, `${label} case: debrief should review 4 scenes`);
-      ok((await page.locator('.ln-takeaways li').count()) === kase.steps.e1.takeaways.length, `${label} case: takeaways missing`);
+      const r1 = scoreCasePath(caseId, played);
+      ok(r1.complete && (await page.locator('.ln-ending .ln-outcome').textContent()).includes(r1.outcomeLabel), `${label} case: outcome badge does not match ${r1.outcomeLabel}`);
+      ok((await page.locator('.ln-ending p').textContent()) === r1.ending.text, `${label} case: ending text not verbatim`);
+      ok((await page.locator('#case-ends-h').textContent()).includes(`已解鎖結局 1/${kMeta.endings.length}`), `${label} case: endings counter wrong after first ending`);
+      ok((await page.locator('.ln-review > li.is-consequence').count()) >= 1, `${label} case: review does not mark the consequence scene`);
+      await state('case debrief (detour ending)'); await shot('case-debrief-detour');
+      // go back to the scene where we left the best path and find the ideal ending
+      const back = page.getByRole('button', { name: /回到第 1 幕找更好的結局/ });
+      ok(await back.count() === 1, `${label} case: no invitation to find a better ending`);
+      await back.focus(); await page.keyboard.press('Enter');
+      await page.waitForSelector('.ln-scene .ln-options[role="radiogroup"]');
+      ok((await page.locator('.ln-path-item.is-best, .ln-path-item.is-ok, .ln-path-item.is-bad').count()) === 0, `${label} case: rewind did not clear the path`);
+      played.length = 0;
+      for (let guard = 0; guard < 12 && await page.locator('.ln-scene .ln-options[role="radiogroup"]').count(); guard += 1) {
+        await pickByKeyboard((step) => step.choices.findIndex((c) => c.score === 2)); await cont();
+      }
+      await page.waitForSelector('.ln-debrief');
+      ok(JSON.stringify(played) === JSON.stringify(kMeta.bestPath), `${label} case: best path played differs from validateCase().bestPath`);
+      ok((await page.locator('.ln-debrief .ln-ring[role="img"]').getAttribute('aria-label')).includes('100%'), `${label} case: debrief score is not 100% on the best path`);
+      ok((await page.locator('.ln-ending .ln-outcome').textContent()).includes('理想結局'), `${label} case: best path did not end in 理想結局`);
+      ok((await page.locator('#case-ends-h').textContent()).includes(`已解鎖結局 2/${kMeta.endings.length}`), `${label} case: endings counter not 2 after a second ending`);
+      ok((await page.locator('.ln-review > li').count()) === kMeta.decisionCount, `${label} case: debrief should review ${kMeta.decisionCount} scenes`);
       ok((await page.locator('.ln-debrief a[href="#/treatment"]').count()) >= 1, `${label} case: no deep link to #/treatment`);
-      await state('case debrief'); await shot('case-debrief');
-      // filters on the list
+      await state('case debrief (ideal)'); await shot('case-debrief');
+      // list: endings strip + filters
       await page.getByRole('button', { name: '回情境列表' }).click();
+      ok((await page.locator(`button[data-case="${caseId}"]`).locator('xpath=ancestor::article').locator('.ln-endings-count').textContent()).includes(`2/${kMeta.endings.length}`), `${label} case: list card does not show unlocked endings`);
       await page.locator('label.seg:has-text("公衛人員")').click();
       ok(/共 \d+ 個情境/.test(await page.locator('.ln-cases .ln-count').textContent()) && (await page.locator('.ln-case-card').count()) < 16, `${label} case: audience filter had no effect`);
 
@@ -217,6 +243,9 @@ try {
       await reveal.focus(); await page.keyboard.press('Enter');
       ok((await page.locator('.ln-revealed').count()) >= 1, `${label} drugs: reveal did not show the answer`);
       await state('drugs compare + self-test'); await shot('drugs');
+      await page.locator('.ln-drugs label.seg:has-text("複方")').click();
+      ok((await page.locator('.ln-fdc').count()) === 8 && (await page.locator('.ln-drug').count()) === 0, `${label} drugs: 複方 filter should show the 8 FDC cards only`);
+      await page.locator('.ln-drugs label.seg:has-text("全部")').click();
       await page.locator('input[name="drug-q"]').fill('視神經');
       await page.waitForTimeout(150);
       ok((await page.locator('.ln-drug').count()) >= 1 && (await page.locator('.ln-drug mark').count()) >= 1, `${label} drugs: search highlight missing`);
@@ -232,6 +261,13 @@ try {
       ok((await active()).tag === 'H4', `${label} flows: focus not on the newest node`);
       ok((await page.locator('.ln-node-chosen').count()) >= 1, `${label} flows: chosen options not shown`);
       await state('flow walked to result'); await shot('flow-walk');
+      // fig 10-1: 2–5 y node u5 has three options; TST-positive goes to treat_pending_igra
+      await page.locator('.ln-flow-picker label:has-text("潛伏結核感染之治療流程")').click();
+      for (const want of ['X 光正常', '2 歲（含）至未滿 5 歲', 'TST 陽性（無法執行 IGRA）']) { await page.locator('.ln-node.is-current .ln-node-opt', { hasText: want }).click(); await page.waitForTimeout(40); }
+      ok((await page.locator('.ln-node.is-current .ln-node-text').textContent()).includes('視 8 週後 IGRA'), `${label} flows: u5 TST-positive branch did not reach treat_pending_igra`);
+      ok((await page.locator('.ln-chain > li').count()) === 6, `${label} flows: ltbi-pathway chain length unexpected`);
+      await page.locator('.ln-node-chosen button').last().click();
+      ok((await page.locator('.ln-node.is-current .ln-node-opt').count()) === 3, `${label} flows: u5 should offer three options`);
       await page.locator('label.seg:has-text("全圖文字版")').click();
       ok((await page.locator('.ln-map-node').count()) >= 10 && (await page.locator('.ln-map-node.is-visited').count()) >= 3, `${label} flows: map view incomplete`);
       await state('flow map');
@@ -248,6 +284,9 @@ try {
       await page.locator('input[name="gl-q"]').fill('igra');
       await page.waitForTimeout(100);
       ok((await page.locator('.ln-gloss-item').count()) >= 1 && (await page.locator('.ln-gloss-item mark').count()) >= 1, `${label} glossary: search failed`);
+      await page.locator('input[name="gl-q"]').fill('amikacin'); await page.waitForTimeout(100);
+      const ami = lookupGlossary('amikacin').find((g) => g.zhMissing);
+      ok(!ami || (await page.locator('.ln-gloss-note').first().textContent()).includes(ami.note), `${label} glossary: missing-Chinese note not rendered`);
       await state('glossary'); await shot('glossary');
 
       // deep link restores the sub-state
@@ -256,6 +295,46 @@ try {
       ok(errors.length === 0, `${label}: errors on deep link → ${errors.join(' ; ')}`); errors.length = 0;
       await ctx.close();
     }
+  }
+
+  // every ending of every case is reachable in the browser (shortest path to each ending, from enumerateCasePaths)
+  {
+    console.log('▸ all case endings');
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+    const page = await ctx.newPage(); const errors = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    let endingsPlayed = 0;
+    for (const k of CASES) {
+      const meta = validateCase(k); const paths = enumerateCasePaths(k);
+      for (const e of meta.endings) {
+        const p = paths.filter((x) => x.endingId === e.id).sort((a, b) => a.decisions - b.decisions)[0];
+        ok(!!p, `endings ${k.id}/${e.id}: no path in enumerateCasePaths`); if (!p) continue;
+        await page.goto(`${origin}/index.html#/learn?tab=cases&case=${k.id}`); await page.reload();
+        await page.waitForSelector('.ln-scene');
+        for (const [i, cid] of p.choiceIds.entries()) {
+          const stepId = await page.locator('.ln-scene').getAttribute('data-step');
+          const expectStep = scoreCasePath(k.id, p.choiceIds.slice(0, i)).currentStep.id;
+          ok(stepId === expectStep, `endings ${k.id}/${e.id}: scene ${i + 1} is ${stepId}, expected ${expectStep}`);
+          await page.locator(`.ln-scene input[value="${cid}"]`).check();
+          await page.getByRole('button', { name: '確定選擇' }).click();
+          await page.waitForSelector('.ln-feedback');
+          await page.locator('.ln-scene .ln-actions .btn-primary').click();
+        }
+        await page.waitForSelector('.ln-debrief', { timeout: 4000 }).catch(() => fail(`endings ${k.id}/${e.id}: debrief not reached`));
+        const end = k.steps[e.id];
+        ok((await page.locator('.ln-ending p').textContent()) === end.text && (await page.locator('.ln-ending .ln-outcome').textContent()).includes(end.outcomeLabel), `endings ${k.id}/${e.id}: wrong ending shown`);
+        ok((await page.locator('.ln-review > li').count()) === p.decisions, `endings ${k.id}/${e.id}: review length ≠ ${p.decisions}`);
+        endingsPlayed += 1;
+      }
+      ok((await page.locator('#case-ends-h').textContent()).includes(`已解鎖結局 ${meta.endings.length}/${meta.endings.length}`), `endings ${k.id}: not all endings recorded as unlocked`);
+      ok((await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, `endings ${k.id}: horizontal overflow`);
+    }
+    ok(errors.length === 0, `endings: console errors → ${errors.join(' ; ')}`);
+    console.log(`  played ${endingsPlayed} endings across ${CASES.length} cases`);
+    await page.goto(`${origin}/index.html#/learn?tab=cases`); await page.reload(); await page.waitForSelector('.ln-case-card');
+    if (shotsDir) await page.screenshot({ path: path.join(shotsDir, 'learn-desktop-light-cases-all-unlocked.png'), fullPage: true });
+    await ctx.close();
   }
 
   // reflow at 320 px

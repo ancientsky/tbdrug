@@ -155,31 +155,70 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     await LP.locator('.dx-tool-btn', { hasText: 'TST 判讀' }).click();
     const tool = (id) => LP.locator(`.dx-tool[data-tool="${id}"]`);
     await fill(tool('tst'), 'TST 硬結直徑', '12'); await fill(tool('tst'), '距卡介苗接種', '3');
+    await sees(tool('tst'), '曾接種卡介苗', `${L} TST waits for BCG status (no silent default)`);
+    ok(await tool('tst').locator('.dx-waiting').count() === 1, `${L}: TST must not interpret before BCG status is chosen`);
+    await pick(tool('tst'), '曾接種卡介苗', '是');
     await sees(tool('tst'), 'TST 陽性', `${L} TST ch10 positive`);
     ok(await tool('tst').locator('[data-code="LT-TST-DISCREPANCY"]').count() === 1, `${L}: TST ch8/ch10 discrepancy alert not shown`);
     await pageChecks('ltbi tst');
     await shot('ltbi-tst');
 
+    // BCG unknown with discordant readings: never shown as 陰性
+    await pick(tool('tst'), '曾接種卡介苗', '不明'); await fill(tool('tst'), 'TST 硬結直徑', '7');
+    await sees(tool('tst'), '無法判定（卡介苗接種史不明）', `${L} TST BCG unknown → undetermined`);
+    ok(await tool('tst').locator('[data-code="LT-BCG-UNKNOWN"]').count() === 1, `${L}: LT-BCG-UNKNOWN alert missing`);
+    ok((await tool('tst').locator('.dx-reading').allTextContents()).join('|').match(/陽性.*\|.*陰性|陰性.*\|.*陽性/) !== null, `${L}: both BCG readings must be shown`);
+    ok(!(await tool('tst').locator('.dx-verdict-label').first().textContent()).includes('陰性'), `${L}: undetermined TST displayed as 陰性`);
+    ok(await tool('tst').getByRole('button', { name: /帶入治療評估/ }).count() === 0, `${L}: undetermined TST must not be carried into the pathway`);
+    await pageChecks('ltbi tst unknown');
+    await shot('ltbi-tst-unknown');
+
     await LP.locator('.dx-tool-btn', { hasText: '接觸者檢查' }).click();
     await sw(tool('contact'), '指標個案痰塗片陽性');
-    await sees(tool('contact'), '塗片陽性：所有年齡接觸者', `${L} contact plan column`);
+    await sees(tool('contact'), '痰塗片陽性且培養為結核分枝桿菌之肺結核：全年齡層接觸者', `${L} contact plan column label`);
 
     await LP.locator('.dx-tool-btn', { hasText: '嬰幼兒接觸者' }).click();
     await pick(tool('infant'), '暴露時年齡', '30 日至 2 歲'); await fill(tool('infant'), '第 1 次 TST', '3');
+    await sees(tool('infant'), '已接種卡介苗', `${L} infant plan waits for BCG status`);
+    await pick(tool('infant'), '已接種卡介苗', '否');
     await sees(tool('infant'), '進行預防性治療', `${L} infant plan`);
+    ok(await tool('infant').locator('.dx-states > li').count() >= 4, `${L}: infant steps not rendered`);
+    ok(await tool('infant').locator('.dx-states > li.is-current').count() >= 1, `${L}: infant current step not marked`);
 
     await LP.locator('.dx-tool-btn', { hasText: '肝功能監測' }).click();
     await fill(tool('liver'), '目前 ALT', '6');
     await sees(tool('liver'), '符合肝炎定義', `${L} liver hepatitis definition`);
 
+    // 3-year-old, TST positive → treat_pending_igra (+ prescribing button)
+    await fill(LP, '受檢者年齡', '3');
+    await LP.locator('.dx-tool-btn', { hasText: 'TST 判讀' }).click();
+    await pick(tool('tst'), '曾接種卡介苗', '是'); await fill(tool('tst'), 'TST 硬結直徑', '12');
+    await sees(tool('tst'), 'TST 陽性', `${L} 3-year-old TST positive`);
+    await tool('tst').getByRole('button', { name: '將 TST 結果帶入治療評估' }).click();
+    await sees(tool('pathway'), '請先輸入', `${L} pathway waits for clinical triage`);
+    await pick(tool('pathway'), '臨床與胸部 X 光判讀', 'X 光正常');
+    await sees(tool('pathway'), '建議開始治療，視 8 週後 IGRA', `${L} pathway → treat_pending_igra`);
+    ok(await tool('pathway').locator('input[value="tst_positive"]').isChecked(), `${L}: TST positive not carried as tst_positive`);
+    ok(await tool('pathway').getByRole('button', { name: '前往 LTBI 處方' }).count() === 1, `${L}: prescribing button missing for treat_pending_igra`);
+    await shot('ltbi-pending-igra');
+
+    // indeterminate IGRA (mitogen−nil < 0.5) carried into the pathway
     await fill(LP, '受檢者年齡', '30');
+    await LP.locator('.dx-tool-btn', { hasText: 'IGRA 判讀' }).click();
+    await pick(tool('igra'), 'IGRA 結果', '無法判讀'); await fill(tool('igra'), 'Nil', '1'); await fill(tool('igra'), 'Mitogen − Nil', '0.2');
+    await sees(tool('igra'), '可能為免疫力不佳', `${L} IGRA indeterminate low mitogen`);
+    await tool('igra').getByRole('button', { name: '將 IGRA 結果帶入治療評估' }).click();
+    await sees(tool('pathway'), 'IGRA 無法判定', `${L} pathway with indeterminate_low_mitogen`);
+    ok(await tool('pathway').locator('input[value="indeterminate_low_mitogen"]').isChecked(), `${L}: indeterminate not carried as indeterminate_low_mitogen`);
+    ok(await tool('pathway').getByRole('button', { name: '前往 LTBI 處方' }).count() === 1, `${L}: prescribing button missing (indeterminate → treat)`);
+
     await LP.locator('.dx-tool-btn', { hasText: 'IGRA 判讀' }).click();
     await pick(tool('igra'), 'IGRA 結果', '陽性');
     await sees(tool('igra'), '轉介合作醫師進行治療評估', `${L} IGRA positive`);
     await tool('igra').getByRole('button', { name: '將 IGRA 結果帶入治療評估' }).click();
-    await sees(tool('pathway'), '請先輸入', `${L} pathway waits for clinical triage`);
-    await pick(tool('pathway'), '臨床與胸部 X 光判讀', 'X 光正常');
     await sees(tool('pathway'), 'IGRA 陽性：排除活動性結核病後給予 LTBI 治療', `${L} pathway → treat`);
+    ok(await tool('pathway').locator('input[value="igra_positive"]').isChecked(), `${L}: IGRA positive not carried as igra_positive`);
+    ok(!/\b(treat|igra_positive|tst_positive|policy_target|smear_positive_all_ages)\b/.test(await LP.innerText()), `${L}: raw code displayed in LTBI tab`);
     await pageChecks('ltbi pathway');
     await shot('ltbi-treat');
     expect404 = !existsSync(path.join(root, 'js/views/ltbi.js'));
