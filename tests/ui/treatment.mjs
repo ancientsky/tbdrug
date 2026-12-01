@@ -232,9 +232,12 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
         ok(await btn.count() === 1 && (await btn.isDisabled()) === !engineOk, `${L}: schedule button state ≠ engine (${engineOk})`);
         if (!engineOk) ok((await page.locator('.tx-sched-blocked').textContent({ timeout: 3000 }).catch(() => '')).length > 0, `${L}: not-schedulable reasons not shown`);
         const acks = rec.scheduling?.requiresAcknowledgement || [];
-        for (const c of acks) ok(!(await page.locator(`input[name="tx-ack-${c}"]`).isChecked()), `${L}: acknowledgement ${c} pre-ticked`);
+        for (const c of acks) { const box = page.locator(`input[name="tx-ack-${c}"]`); ok(await box.count() === 1 && !(await box.isChecked()), `${L}: acknowledgement ${c} missing or pre-ticked`); }
         if (acks.length && !s.expect?.gated) {
-          for (const c of acks) await page.locator(`label.toggle:has(input[name="tx-ack-${c}"])`).click();
+          for (const c of acks) {
+            const t = page.locator(`label.toggle:has(input[name="tx-ack-${c}"])`);
+            if (await t.count()) await t.click(); else fail(`${L}: acknowledgement checkbox for ${c} missing`);
+          }
           const okAck = E.phasesFromRegimen(rec, 'min', { optional: {}, choices: {}, acknowledgedAlerts: acks }).ok !== false;
           ok((await btn.isDisabled()) === !okAck, `${L}: after acknowledging ${acks} button state ≠ engine (${okAck})`);
         }

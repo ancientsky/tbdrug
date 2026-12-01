@@ -349,6 +349,12 @@ export function recommendLtbi(patientInput, ctxInput) {
   // 共通注意
   const comeds = comedications(p, c); // 共用：與審核同一來源
   res.comedications = comeds;
+  if (p.conditions.epilepsy) { // m8：6.1.1 6-1——INH 使 phenytoin／carbamazepine 血中濃度增高（含 INH 之處方；與 rifamycin 無關）
+    const ids = ['6H', '9H', '3HP', '1HP', '3HR'];
+    fire(trace, 'AUD-INH-ANTIEPILEPTIC', { regimens: ids }, '含 INH 之處方：監測抗癲癇藥血中濃度');
+    for (const dd of defs) if (ids.includes(dd.id)) dd.cautions.push('併用抗癲癇藥：INH 會使 phenytoin、carbamazepine 血中濃度增高，應監測其血中濃度以調整劑量（6.1.1 6-1）');
+    alerts.push(Object.assign(alert('warning', 'LTBI_INH_ANTIEPILEPTIC', '併用抗癲癇藥與 INH', 'INH 會抑制併用藥品之代謝：與 phenytoin 或 carbamazepine 併用時，後兩者的血中濃度都會增高，應監測其血中濃度以調整劑量（6.1.1 6-1）。適用於含 INH 之處方（6H、9H、3HP、1HP、3HR）。', cite('第六章', '6.1.1 6-1')), { regimenIds: ids }));
+  }
   if (comeds.length) {
     fire(trace, 'LTBI-INTERACTION', { comedications: comeds.map((x) => x.key) }, '含 rifamycin 處方（3HP/1HP/4R/3HR）需評估交互作用：不列為優先，排程前須確認');
     for (const dd of defs) if (RIF_REGIMENS.includes(dd.id)) dd.cautions.push(`併用${comeds.map((x) => x.label).join('、')}：須評估是否適用含 rifamycin 之處方（10.2.4）並調整／監測併用藥`);
@@ -541,6 +547,7 @@ export function ltbiResume(input) {
     out.withinDeadline = late == null ? null : !late;
     fire(trace, 'LTBI-RESUME-COMPLETED', { dosesTaken: i.dosesTaken, totalDoses: info.doses, lastDoseDate: i.lastDoseDate || null, deadlineDate }, late ? '已服滿劑次，但超過完治期限' : '已服滿劑次');
     if (late) {
+      out.completedLate = true; out.actionLabel = '已服滿劑次，但最後服藥日超過完治期限：不可逕視為完治'; // action 維持 'completed'（相容），以 completedLate／withinDeadline:false 區分； // I5：危險警示不得伴隨令人安心之行動／文字
       fire(trace, 'LTBI-RESUME-LATE', { lastDoseDate: i.lastDoseDate, deadlineDate }, '超過完治期限：不可逕視為完治');
       alerts.push(alert('danger', 'LTBI_COMPLETED_LATE', '已服滿劑次，但最後服藥日超過完治期限', `${info.id} 應於開始治療後 ${info.deadlineDays} 天內（${deadlineDate} 前）服滿 ${info.doses} 劑次；最後服藥日為 ${i.lastDoseDate}，已超過期限。依 10.4.4-5「無法於期限內完治者應重啟治療」，是否視為完治請與診治醫師及衛生單位確認，並重新排除活動性結核病。`, C10('10.4.4-5、表 10-5')));
     } else if (late === false) alerts.push(alert('success', 'LTBI_COMPLETED', '已於完治期限內服滿療程', `已服滿 ${info.doses} 劑次（完治期限 ${deadlineDate}）。`, C10('表 10-5')));

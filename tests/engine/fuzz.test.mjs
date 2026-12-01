@@ -21,7 +21,7 @@ function randomPatient() {
   const cond = {};
   for (const k of ['diabetes', 'malnutrition', 'alcoholism', 'chronicLiverDisease', 'peripheralNeuropathy', 'gout', 'visualImpairment', 'anticoagulant', 'transplant', 'epilepsy', 'psychiatric', 'hearingImpairment', 'myastheniaGravis']) if (chance(0.1)) cond[k] = true;
   const hiv = chance(0.2) ? { positive: true, art: pick(E.ART_VALUES), cd4: chance(0.7) ? Math.floor(rnd() * 600) : undefined } : undefined;
-  return { ageYears: age, weightKg: w, sex, pregnant, breastfeeding: sex === 'F' && !pregnant && age >= 15 && age <= 50 && chance(0.1), renal: pick(['normal', 'normal', 'normal', 'ccr_lt30', 'hemodialysis', 'unknown']), hiv, conditions: cond };
+  return { ageYears: age, weightKg: w, weightConfirmed: true, sex, pregnant, breastfeeding: sex === 'F' && !pregnant && age >= 15 && age <= 50 && chance(0.1), renal: pick(['normal', 'normal', 'normal', 'ccr_lt30', 'hemodialysis', 'unknown']), hiv, conditions: cond };
 }
 function randomDisease() {
   const R = () => pick(['U', 'U', 'S', 'S', 'S', 'R']);
@@ -581,6 +581,8 @@ test('規則目錄：每條規則格式完整，且皆可由測試情境觸發',
   E.auditLtbiPrescription(adult(45), ok, { regimenId: '3HP', plannedDoses: 10, dot: false, items: [{ code: 'HP-FDC', tablets: 3, frequency: 'daily' }] });
   E.auditLtbiPrescription({ ageYears: 30, weightKg: 60, sex: 'F', pregnant: true }, ok, { regimenId: '3HP', items: [S('INH', 900, 'weekly'), S('RPT', 900, 'weekly')] });
   E.igraInterpret({ result: 'negative', ageYears: 30, weeksSinceExposureEnd: 9 }); E.igraInterpret({ result: 'negative', ageYears: 3, weeksSinceExposureEnd: 1 }); E.igraInterpret({ result: 'negative', ageYears: 30, weeksSinceExposureEnd: 1 });
+  E.auditTbPrescription({ ageYears: 10, weightKg: 30 }, {}, { phaseId: 'continuation', items: [S('INH', 300), S('RMP', 450)] }); // AUD-INH-30KG
+  E.ltbiResume({ regimenId: '3HP', startDate: '2026-01-05', dosesTaken: 4, lastDoseDate: '2026-01-26', resumeDate: '2026-02-02', patient: { ageYears: 28, weightKg: 55, sex: 'F', pregnant: true }, ctx: ok }); // LTBI-RESUME-SWITCH
   E.ltbiSwitch({ fromId: '9H', toId: '3HP', dosesTaken: 1, patient: { ageYears: 1, weightKg: 9 }, ctx: ok });
   { const ls = E.buildSchedule({ startDate: '2026-01-01', ltbiManual: true, phases: E.phasesFromLtbi('3HP') }); E.buildFollowUps({ startDate: '2026-01-01', endDate: ls.endDate, ltbiRegimenId: '3HP' });
     const ts = E.buildSchedule({ startDate: '2026-01-01', phases: [{ id: 'a', doses: 60 }], interruptions: [{ from: '2026-01-10', to: '2026-01-30' }] }); E.buildFollowUps({ schedule: ts }); }

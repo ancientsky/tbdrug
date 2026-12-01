@@ -13,7 +13,9 @@ const al = (p, id, items, ctx = C) => E.auditLtbiPrescription(p, ctx, { regimenI
 const rxOf = (s, k = 0) => s.phases[k].drugSchedules.map((x) => ({ code: x.drug, doseMg: x.doseMg, frequency: x.perDose ? 'bid' : x.divided ? 'bid_tid' : x.dosingFrequency }));
 
 test('F1 確認「勿加 FQ」之警示不得排入 FQ：有臨床前提之閘門僅於輸入滿足前提時解除', () => {
-  const cases = [[A, { dst: { inh: 'R' }, intolerant: ['Z'] }], [A, { dst: { inh: 'R' }, intolerant: ['E'] }], [A, { dst: { inh: 'R', pza: 'R' } }], [A, { dst: { inh: 'R' } }], [{ ageYears: 10, weightKg: 30 }, { dst: { inh: 'R' }, intolerant: ['Z'] }], [{ ...A, renal: 'ccr_lt30' }, { dst: { inh: 'R' }, intolerant: ['E'] }]];
+  // 第八輪 M1：表 5-3 之列（必要藥物含前提未滿足之 FQ）改為不輸出可排程之處方——見 review8；此處保留「扣除 FQ 後仍足夠」而可部分排程之情境
+  for (const [p, d] of [[A, { dst: { inh: 'R' }, intolerant: ['Z'] }], [A, { dst: { inh: 'R' }, intolerant: ['E'] }], [A, { dst: { inh: 'R', pza: 'R' } }], [{ ageYears: 10, weightKg: 30 }, { dst: { inh: 'R' }, intolerant: ['Z'] }], [{ ...A, renal: 'ccr_lt30' }, { dst: { inh: 'R' }, intolerant: ['E'] }]]) { const r = rec(p, d); assert.equal(r.referral, true, JSON.stringify(d)); assert.ok(r.pendingPrecondition); assert.equal(E.buildSchedule({ startDate: '2026-01-05', regimen: r, selection: { confirmedByExpert: true } }).ok, false); }
+  const cases = [[A, { dst: { inh: 'R' } }], [A, { dst: { inh: 'R', rmp: 'S' }, hrIdentifiedAfterStart: true, hrHighRisk: true }], [{ ...A, renal: 'ccr_lt30' }, { dst: { inh: 'R' } }], [{ ageYears: 10, weightKg: 30 }, { dst: { inh: 'R' } }]];
   for (const [p, d] of cases) {
     const r = rec(p, d), tag = JSON.stringify([p, d]);
     const fq = r.phases.flatMap((ph) => ph.drugs.filter((x) => x.drug === 'LFX'));
@@ -32,10 +34,10 @@ test('F1 確認「勿加 FQ」之警示不得排入 FQ：有臨床前提之閘�
       const fu = E.buildFollowUps({ schedule: s }); assert.equal(fu.endUndefined, true); assert.ok(!fu.events.some((e) => /完治/.test(e.label)));
     }
     // 前提於輸入中滿足（分子檢測敏感或傳統藥敏 S）→ 閘門消失，FQ 可排入，審核不為不符合
-    for (const fix of [{ rmpMolecular: 'sensitive' }, ...(p.ageYears < 18 ? [] : [{ dst: { ...d.dst, rmp: 'S' } }])]) { // 兒童須快速分子檢測（13.3.1）
+    for (const fix of d.hrIdentifiedAfterStart ? [{ rmpMolecularRecent: 'sensitive' }] : [{ rmpMolecular: 'sensitive' }, ...(p.ageYears < 18 ? [] : [{ dst: { ...d.dst, rmp: 'S' } }])]) { // 兒童須快速分子檢測（13.3.1）
       const r2 = rec(p, { ...d, ...fix });
       assert.equal(r2.pendingDrugs.length, 0, tag);
-      const s2 = E.buildSchedule({ startDate: '2026-01-05', regimen: r2, selection: { confirmedByExpert: true } });
+      const s2 = E.buildSchedule({ startDate: '2026-01-05', regimen: r2, selection: { confirmedByExpert: true, optional: ['LFX'] } });
       assert.equal(s2.ok, true); assert.ok(s2.phases[0].drugSchedules.some((x) => x.drug === 'LFX'), tag);
       assert.notEqual(aud(p, { ...d, ...fix }, { phaseId: s2.phases[0].id, monthOfTreatment: 1, plannedTotalMonths: r2.totalMonths.min, injectableMonths: 2, items: rxOf(s2) }).verdict, 'fail', tag);
     }
@@ -74,7 +76,7 @@ test('F2 併用藥物之交互作用提醒帶入 TB 與 LTBI 審核；不得為�
 test('F3 LTBI 3HR 兒童複方：分級之間或成分不在範圍者不建議；建議之複方自我審核不為不符合', () => {
   let suggested = 0, withheld = 0;
   for (let w = 4; w < 25; w += 0.1) for (const age of [0.5, 2, 6]) {
-    const p = { ageYears: age, weightKg: Math.round(w * 10) / 10 };
+    const p = { ageYears: age, weightKg: Math.round(w * 10) / 10, weightConfirmed: true };
     const g = E.recommendLtbi(p, C).regimens.find((x) => x.id === '3HR');
     if (!g.eligible) continue;
     if (!g.fdc) { withheld++; continue; }

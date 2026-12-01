@@ -640,3 +640,40 @@ if (rec.ok && !rec.referral) {
 - **LTBI 併用藥物（Maj9）**：`conditions.anticoagulant|transplant|epilepsy|methadone` 或 `ctx.interactingDrugs` → 警示 `LTBI_COMEDICATION`（`regimenIds`＝`RIF_REGIMENS`）、各處方 `comedicationCaution:true`、不列為優先；排程須確認 `COMEDICATION_REVIEW_REQUIRED`。TB 端為 `COMEDICATION`／`ANTICOAGULANT`／`TRANSPLANT`。
 - **LTBI 腎功能之 LFX（Maj10）**：`altDrug.schedulable:false, referenceOnly:true`；選用時 `LTBI_DRUG_NOT_SCHEDULABLE`。手動排程（`ltbiManual:true`）之名稱不含藥名。
 - **其他**：`title = 情境｜處方代碼`，`background`／`summary` 之指引一般敘述以【說明：…實際處方以上列為準】標記；兒童腎功能不全之審核帶 `verdictQualifier`；`calcDose()` 兒童 CS／AMK／LZD 採表 8-2 並於 `notes`、`tableDiscrepancy{used:'表 8-2', other:'表 13-2'}` 說明與表 13-2 之差異；`FQ_MYASTHENIA`（warning，6.2.1 6-3）；含 FQ 處方之 `FQ_QT_MONITOR`；`TABLE_CONFORMANT_NOTE` 不與同藥之危險發現並存；僅未選用之擇一選項帶有之警示不列入須確認清單。
+
+## 第八輪審查後新增／變更
+
+### 共用判定與呼叫處（本輪新增；皆由 `index.js` 匯出）
+
+| 函式 | 定義 | 呼叫處 |
+|---|---|---|
+| `rmpStatus(disease)` → `'resistant'｜'discordant'｜'susceptible_confirmed'｜'unconfirmed'`；`rmpResistant(disease)` | `util.js` | `regimen.js`：`fqPrecondition()`、`hrTb()`、`drReferral()`、分派（RR 轉介）；`audit.js`：抗藥藥物之判定（`RESISTANT_DRUG_PRESCRIBED`、`INH_IN_HR`） |
+| `prescribableCoreCount(phase)`、`minCoreDrugs(phaseIndex)` | `regimen.js` | `finalize()`（`prescribableShortfall()`）；審核之 `INSUFFICIENT_REGIMEN` 以同一門檻 `MIN_CORE_DRUGS` 計數；fuzz |
+| `hivRifamycinAdvice(hiv, has, opts)` → `{rmpAllowed, rfbAllowed, classOnly, items[{ruleId, inputs, outcome, expertConsult, alert}]}`；`rifamycinForArt()` 新增 `classOnly`；`CLASS_ONLY_ART` | `util.js` | `regimen.js` `hivContext()`；`adverse.js` `rechallengeSchedule()`。LTBI（含 rifapentine）之各處方判定仍以同一張表 `artRifamycin()` 為準；`ltbiResume()`／`ltbiSwitch()` 以 `recommendLtbi()` 對該處方之結果帶入警示；兩個審核經由處方建議結果取得 |
+| `ltbiReevaluation({lastDoseDate?, resumeDate, reevaluatedAfterGap?, reevaluationCxrDate?})` → `{required: true｜false｜'unknown', satisfied, gapDays, message, errors}` | `ltbi.js` | `ltbiResume()`；`schedule.js` `phasesFromLtbiRecommendation()`（`selection.interruption`） |
+| `requiredAcknowledgements(regimen, selection)` → `string[]` | `schedule.js` | `phasesFromRegimen()`；畫面應以此取代 `scheduling.requiresAcknowledgement`（後者為未考慮選擇之上限清單） |
+| `pyridoxineAdjunct(patient, drugs, csDoseMg)`（未匯出）、`adjunctsFor(regimen, selection, patientInput)` | `regimen.js` | `commonContext()`；`adjunctsFor()`；`audit.js`（依所開藥物計算 `B6_MISSING`／`B6_CHECK`） |
+| `drugAlertFindings()`（未匯出） | `audit.js` | `auditTbPrescription()`、`auditLtbiPrescription()` |
+
+### 行為變更
+
+- **M1 待檢驗結果（pendingPrecondition）**：必要藥物含前提未滿足之 fluoroquinolone，且（a）為表 5-3 之列，或（b）扣除後任一階段可開立之必要藥物低於 `MIN_CORE_DRUGS` → `referral:true`、`phases:[]`、`scheduling.schedulable:false`，並回傳 `pendingPrecondition{kind, neededTest, message, reason}`、`referenceCode`、`referencePhases[{id,label,months,drugs[{drug,name,role,pendingPrecondition}]}]`（不含劑量，僅供顯示指引原列處方）及危險警示 `REGIMEN_PENDING_PRECONDITION`。審核：所開處方之有效藥物（不計前提未滿足之 FQ、INH 抗藥時之 INH）低於門檻 → `INSUFFICIENT_REGIMEN`（不符合）。扣除後仍足夠者（如治療中才得知之高風險 Hr-TB：R、E、Z）維持可部分排程，審核對未開立受限之 FQ 為需注意（`DRUG_PENDING_GATE`）。
+- **M2／中斷後重新評估**：`ltbiResume()` 新輸入 `reevaluatedAfterGap`、`reevaluationCxrDate`；新輸出 `reevaluation{required, satisfied, message}`、`schedulable`、`blockedBy`。新行動值：`'switch_regimen'`（原處方已不適用；附 `switchTo[]`、`useFunction:'ltbiSwitch'`、`actionIfEligible`）、`'specify_art_first'`（僅輸入 ART 類別而處方含 rifamycin；附 `actionAfterSpecification`）。中斷 >1 個月或未提供最後服藥日而未完成中斷後之重新評估 → `reevaluate_then_*`、`schedulable:false`、`blockedBy:'REEVALUATION_AFTER_GAP_REQUIRED'`；完成者（胸部 X 光晚於最後服藥日、不晚於接續日且在其前 30 天內）恢復為 `continue`／`restart` 並附 `LTBI_REEVALUATED`。超過期限才服滿者 `action` 仍為 `'completed'`，另有 `completedLate:true` 與非安心之 `actionLabel`。**畫面須處理新行動值，不得落入「可接續」之預設分支。**
+- **LTBI 排程守門**：`phasesFromLtbiRecommendation(rec, id, { interruption: {lastDoseDate?, resumeDate, reevaluatedAfterGap?, reevaluationCxrDate?} })`——接續／重啟之排程須傳入 `interruption`；需要而未完成重新評估時回覆 `REEVALUATION_AFTER_GAP_REQUIRED`（不可以確認或專家確認略過，治療前之排除不可沿用），結果附 `reevaluation`。
+- **M3**：`calcDose('LFX', p, {indication:'ltbi'})` 於 CCr <30、透析或腎功能不明時回傳 `schedulable:false, referenceOnly:true, referenceOnlyReason`（不分年齡、體重）；`recommendLtbi()` 之 6FQ／9FQ 此時 `drugs:[MFX]`、`altDrug` 為僅供參考之 LFX。
+- **M4**：成人開始治療前即得知之 Hr-TB，RMP 敏感性以 `fqPrecondition()` 判定（`rmpMolecularRecent:'sensitive'` 亦可滿足）。
+- **M5**：`rechallengeSchedule()` 於僅輸入 ART 類別（`insti｜nnrti｜other｜pi_or_cobi`）時不列 rifamycin 步驟（`rifamycin:null`）並附危險警示 `HIV_ART_UNSPECIFIED`；DTG／RAL 附 `HIV_INSTI`，其餘指定藥物附 `HIV_ART_AGENT`。`ltbiSwitch()`／`ltbiResume()` 以警示呈現 `LTBI_ART_UNSPECIFIED`、`LTBI_COMEDICATION`。
+- **m2**：兒童 Hr-TB／表 5-3 路徑於粟粒性、腎結核或嚴重肺外結核，療程下限 9（–12）個月（表 8-1），附 `DURATION_FLOOR` 並需專家確認。
+- **m3**：`regimen.adjunctsDependOnSelection`；選定擇一／選擇性藥物後以 `adjunctsFor()` 重算 pyridoxine（兒童 prothionamide：1–2 mg/kg/day）。審核：`B6_MISSING`（`rx.pyridoxine===false`）、`B6_CHECK`（使用 TBN／CS 而未註明）。
+- **m4**：審核對所開每一藥物之 `calcDose()` 警告／危險警示，如無專屬發現則補上 `DRUG_ALERT_<警示代碼>`（warning；`alertCodes`）。
+- **m5**：孕婦使用 LFX／MFX → `FQ_PREGNANCY`（warning，非禁忌；4.6.2-2、6.2.1），TB 與 LTBI 之 `calcDose()` 皆有；LTBI 另保留 `LTBI_FQ_PREG`。
+- **m8**：LTBI 審核之 `alerts` 僅含與所審處方有關者；rifamycin 之併用藥發現僅於處方含 rifamycin 時出現；新增 `INH_ANTIEPILEPTIC`（審核）／`LTBI_INH_ANTIEPILEPTIC`（建議，`regimenIds` 為含 INH 之處方）。
+- **m9**：兒童 25–35 kg 之 INH 落在表 8-2 於 30 kg 另一側規則之範圍（且 ≤300 mg）→ `INH_TABLE_DISCONTINUITY`（warning），不判為不符合。
+- **m10**：`hrIdentifiedAfterStart` 而 `dst.inh` 非 `'R'` → `ok:false`。
+- **m11**：`normalizePatient()` 對年齡別體重上限（`weightBoundsForAge()`：<1 歲 20、<2 歲 25、<5 歲 40、<10 歲 80、<15 歲 150、<18 歲 250 公斤；本工具自訂）以外者回覆 `errors[{field:'weightKg', code:'NEEDS_CONFIRMATION', needsInput:'weightConfirmed'}]`；傳入 `weightConfirmed:true` 後照常計算，`calcDose()` 附 `WEIGHT_EXTREME_FOR_AGE`（warning，TOOL），`patient.weightExtremeForAge{min,max}`。
+
+### 仍以個別欄位判斷而未改用 `rmpStatus()` 之處（用途不同）
+
+- `drReferral()` 內說明「傳統藥敏與分子檢測結果不一致」之方向（需指出何者敏感、何者抗藥）。
+- `adult()`／`pediatric()` 之 `hrKnownS`（INH、RMP 傳統藥敏皆敏感才可停用 EMB——問的是「兩藥之藥敏」，非 RMP 單獨之狀態）。
+- 再治病人之 `RETREAT_MOLECULAR`（是否已送驗分子檢測之提醒）。

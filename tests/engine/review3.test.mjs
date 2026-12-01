@@ -36,7 +36,7 @@ test('C1 Hr-TB 另有一線藥不可使用：依表 5-3 多藥列，不輸出 6 
   assert.notEqual(aud(P, { dst: { inh: 'R', rmp: 'S' }, intolerant: ['E'] }, { plannedTotalMonths: 9, items: [{ code: 'RMP', doseMg: 600 }, { code: 'PZA', doseMg: 1500 }, { code: 'LFX', doseMg: 750 }] }).verdict, 'fail');
   // INH 抗藥、RMP 未確認而表 5-3 列含 FQ：FQ 受限（不可排程）
   const g = t({ dst: { inh: 'R' }, intolerant: ['E'] });
-  assert.ok(hasA(g, 'HR_RMP_UNKNOWN')); assert.ok(g.scheduling.gatedDrugs.some((q) => q.drug === 'LFX' && q.gatedBy === E.FQ_GATE && q.gateKind === 'precondition'));
+  assert.ok(hasA(g, 'HR_RMP_UNKNOWN')); assert.ok(g.pendingPrecondition && g.referral && g.referencePhases.some((ph) => ph.drugs.some((q) => q.drug === 'LFX' && q.pendingPrecondition))); // 第八輪 M1
   assert.equal(E.buildSchedule({ startDate: '2026-01-05', regimen: g }).ok, false);
 });
 

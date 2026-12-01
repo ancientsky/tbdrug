@@ -17,7 +17,7 @@ test('L1/L18 6FQ/9FQ 兒童 LFX/MFX：落在 15–20／10–15 mg/kg，警示不
   assert.equal(l.doseMg, 100); assert.ok(l.doseMg / 6 >= 15 && l.doseMg / 6 <= 20);
   assert.ok(l.notes.some((n) => n.includes('調劑'))); assert.equal(l.tablets, null);
   for (let w = 3; w <= 60; w += 0.5) for (const age of [1, 4, 6, 12, 17]) {
-    const x = lt({ ageYears: age, weightKg: w }, mdr); const g = reg(x, '9FQ');
+    const x = lt({ ageYears: age, weightKg: w, weightConfirmed: true }, mdr); const g = reg(x, '9FQ');
     for (const [d, lo, hi, max] of [[g.drugs[0], 15, 20, 750], [g.altDrug, 10, 15, 400]]) {
       const v = d.doseMg / w;
       assert.ok(d.doseMg <= max);

@@ -525,8 +525,10 @@ function insufficientAfterRemoval(result) {
  * 處方建議（finalize）、排程守門與 fuzz 皆以此為準；審核對所開處方亦以 MIN_CORE_DRUGS 同一門檻計數。
  */
 export function prescribableCoreCount(ph) {
+  if (!ph || typeof ph !== 'object' || !Array.isArray(ph.drugs)) return 0;
+  const choices = Array.isArray(ph.choices) ? ph.choices : [];
   const live = (x) => !x.contraindicated && x.gateKind !== 'precondition' && x.role !== 'omitted';
-  return ph.drugs.filter((x) => x.role === 'core' && live(x)).length + ph.choices.filter((c) => c.mandatory !== false && c.options.some(live)).length;
+  return ph.drugs.filter((x) => x && x.role === 'core' && live(x)).length + choices.filter((c) => c && c.mandatory !== false && Array.isArray(c.options) && c.options.some((o) => o && live(o))).length;
 }
 export function minCoreDrugs(phaseIndex) { return phaseIndex === 0 ? MIN_CORE_DRUGS.firstPhase : MIN_CORE_DRUGS.laterPhase; }
 function prescribableShortfall(result) {

@@ -34,7 +34,7 @@ function finding(level, code, title, detail, expected, actual, citation, source 
 }
 /** 發現代碼 → 產生該發現之規則（供逐項查詢決策邏輯；source 與 cite 以規則為準） */
 export const FINDING_RULE = Object.freeze({
-  INH_ANTIEPILEPTIC: 'AUD-INH-ANTIEPILEPTIC', B6_CHECK: 'AUD-B6-MISSING',
+  INH_TABLE_DISCONTINUITY: 'AUD-INH-30KG', INH_ANTIEPILEPTIC: 'AUD-INH-ANTIEPILEPTIC', B6_CHECK: 'AUD-B6-MISSING',
   DUPLICATE_CLASS: 'AUD-DUPLICATE-CLASS', DUPLICATE_SOURCE: 'AUD-DUPLICATE-CLASS', CONTRAINDICATED: 'AUD-CONTRA', RPT_IN_TB: 'AUD-CONTRA',
   DOSE_OVER_MAX: 'AUD-DOSE-OVERMAX', DOSE_VERY_HIGH: 'AUD-DOSE-VERYHIGH', DOSE_HIGH: 'AUD-DOSE-HIGH', DOSE_SLIGHTLY_LOW: 'AUD-DOSE-SLIGHTLY-LOW', DOSE_LOW: 'AUD-DOSE-LOW',
   TABLE_CONFORMANT_NOTE: 'AUD-DOSE-OK', DOSE_DIFF: 'AUD-DOSE-OK', EMB_LT4: 'AUD-EMB-LT4',
@@ -102,7 +102,7 @@ export function drugAlertFindings(F, T, drugs, p, ctx) {
     for (const a of c0.alerts || []) {
       if (a.level !== 'warning' && a.level !== 'danger') continue;
       const mine = F.filter((f) => f.drug === x);
-      if (mine.some((f) => f.code === 'CONTRAINDICATED' || (Array.isArray(f.alertCodes) && f.alertCodes.includes(a.code))) || F.some((f) => (DRUG_ALERT_COVERED[a.code] || []).includes(f.code) || f.code === a.code || f.code === `REC_ALERT_${a.code}`)) continue;
+      if (mine.some((f) => f.code === 'CONTRAINDICATED' || (Array.isArray(f.alertCodes) && f.alertCodes.includes(a.code))) || F.some((f) => ((DRUG_ALERT_COVERED[a.code] || []).includes(f.code) && (f.drug === x || !f.drug)) || f.code === a.code || f.code === `REC_ALERT_${a.code}`)) continue;
       fire(T, 'AUD-DRUG-ALERT', { drug: x, alert: a.code }, '處方建議端對此藥之警示：列為需注意');
       F.push({ ...finding('warning', `DRUG_ALERT_${a.code}`, `${DRUGS[x].name}：${a.title}`, a.detail, null, null, a.cite, a.source, { drug: x }), alertCodes: [a.code] });
     }
@@ -118,7 +118,6 @@ function stampFindings(F) {
     const rule = id ? RULES[id] : null;
     f.ruleId = rule ? id : null;
     if (!rule) continue;
-    if (dyn) { if (!f.cite) f.cite = rule.cite; continue; } // 保留原警示之出處與來源
     if (f.source !== rule.source) { f.guidelineCite = f.cite; f.cite = rule.cite; f.source = rule.source; }
     else if (!f.cite) f.cite = rule.cite;
   }
@@ -200,7 +199,14 @@ function doseFindings(F0, T, drug, entry, p, ctx, opts = {}) {
     F.push(finding('danger', 'CONTRAINDICATED', `${d.name} 對此病人為禁忌或不建議使用`, ref.alerts.filter((a) => a.level === 'danger').map((a) => a.detail).join(' '), '不使用', actual, ref.alerts[0] ? ref.alerts[0].cite : d.cite));
     return;
   }
-  if (opts.bandOk) {
+  // m9：表 8-2 兒童 INH 於 30 kg 之不連續——25–35 kg 區間內，劑量落在「另一側規則」之範圍者列為需注意（附不連續之說明），不判為不符合
+  const disc = drug === 'INH' && p.isChild && ref && ref.tableDiscontinuity === true && ['very_high', 'high', 'low', 'slightly_low'].includes(chk.status) && entry.frequency === 'daily';
+  const otherRange = disc ? (p.weightKg < 30 ? DRUGS.INH.peds.ge30.range : DRUGS.INH.peds.lt30.range) : null;
+  const inOther = disc && chk.dailyTotalMg <= 300 && chk.dailyTotalMg / p.weightKg >= otherRange[0] - 0.05 && chk.dailyTotalMg / p.weightKg <= otherRange[1] + 0.05;
+  if (inOther) {
+    fire(T, 'AUD-INH-30KG', { ...inputs, otherRange }, '表 8-2 於 30 kg 不連續：落在另一側規則之範圍，列為需注意');
+    F.push(finding('warning', 'INH_TABLE_DISCONTINUITY', 'isoniazid：劑量落在表 8-2 於 30 kg 另一側之範圍', `表 8-2 之兒童 INH 劑量於 30 kg 處不連續：體重 <30 kg 為 10（7–15）mg/kg，≥30 kg 為 4–6 mg/kg。此病人 ${p.weightKg} kg 適用之範圍為 ${rangeTxt}，所開 ${chk.dailyTotalMg} mg（${chk.mgPerKg} mg/kg）落在另一側規則之範圍（${otherRange[0]}–${otherRange[1]} mg/kg）。體重接近 30 kg（25–35 kg）時兩者皆可見於臨床，本工具列為需注意而非不符合；請確認體重並由醫師決定。`, expected, actual, cite('第八章', '表 8-2')));
+  } else if (opts.bandOk) {
     fire(T, 'AUD-DOSE-OK', inputs, '複方顆數符合體重分級');
   } else if (chk.status === 'over_max') {
     fire(T, 'AUD-DOSE-OVERMAX', inputs, '超過最大劑量');

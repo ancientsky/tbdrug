@@ -17,14 +17,13 @@ test('C1／Maj2／Maj3 fluoroquinolone 之前提：所有路徑共用 fqPrecondi
   const late = { history: 'new', site: 'pulmonary', hrIdentifiedAfterStart: true, hrHighRisk: true, dst: { inh: 'R', rmp: 'S', emb: 'R' }, rmpMolecularRecent: 'not_done' };
   for (const [p, d] of [[A, late], [A, { ...late, dst: { inh: 'R', rmp: 'S' }, intolerant: ['Z'] }], [A, { ...late, dst: { inh: 'R', rmp: 'S' }, intolerant: ['E'] }], [{ ageYears: 10, weightKg: 30 }, { dst: { inh: 'R', rmp: 'S', emb: 'R' } }]]) {
     const r = rec(p, d), tag = JSON.stringify(d);
+    // 第八輪 M1：表 5-3 之列含前提未滿足之 FQ → 不輸出可排程之處方；任何路徑皆不得排入 FQ
     assert.equal(r.category, 'intolerance', tag); assert.deepEqual(r.fqPrecondition.satisfied, false);
-    const fq = r.phases.flatMap((ph) => ph.drugs.filter((x) => x.drug === 'LFX'));
-    assert.ok(fq.length && fq.every((x) => x.gatedBy === E.FQ_GATE && x.gateKind === 'precondition'), tag);
-    assert.ok(r.alerts.some((a) => a.level === 'danger' && ['HR_RECENT_MOLECULAR', 'HR_RMP_UNKNOWN'].includes(a.code)), tag);
+    assert.equal(r.referral, true, tag); assert.ok(r.pendingPrecondition && r.referencePhases.some((ph) => ph.drugs.some((x) => x.drug === 'LFX' && x.pendingPrecondition)), tag);
+    assert.ok(r.alerts.some((a) => a.level === 'danger' && a.code === 'REGIMEN_PENDING_PRECONDITION'), tag);
     const s = E.buildSchedule({ startDate: '2026-01-05', regimen: r, selection: { confirmedByExpert: true, optional: ['LFX', 'SM', 'INH'] } });
-    assert.equal(s.ok, true, tag); assert.ok(!s.phases.some((ph) => ph.drugSchedules.some((x) => x.drug === 'LFX')), tag);
-    s.phases.forEach((ph, k) => assert.ok(!dangers(aud(p, d, { phaseId: ph.id, monthOfTreatment: k ? 3 : 1, plannedTotalMonths: r.totalMonths.min, injectableMonths: 2, items: rxOf(s, k) })).includes('FQ_BEFORE_RR_EXCLUDED'), tag));
-    assert.ok(dangers(aud(p, d, { plannedTotalMonths: 9, items: r.phases[0].drugs.filter((x) => x.role === 'core').map(E.rxItemFromDose) })).includes('FQ_BEFORE_RR_EXCLUDED'), tag);
+    assert.equal(s.ok, false, tag);
+    assert.ok(dangers(aud(p, d, { plannedTotalMonths: 9, items: r.referencePhases[0].drugs.filter((x) => x.role === 'core').map((x) => E.rxItemFromDose(E.calcDose(x.drug, p))) })).includes('FQ_BEFORE_RR_EXCLUDED'), tag);
   }
   // 治療中才得知：僅最新檢體之分子檢測可滿足；滿足後各路徑皆解除
   const ok = rec(A, { ...late, rmpMolecularRecent: 'sensitive' }); assert.equal(ok.fqPrecondition.satisfied, true); assert.ok(ok.phases[0].drugs.find((x) => x.drug === 'LFX').gatedBy === undefined);
@@ -115,8 +114,8 @@ test('Maj5 重新給藥：依 ART 決定 rifamycin；處方為 rifabutin 時重�
   const pi = R({ patient: { ...A, hiv: { positive: true, art: 'pi_ritonavir' } } }); assert.deepEqual(pi.steps.filter((s) => s.drug === 'RFB').map((s) => s.doseMg), [75, 150, 150]);
   const own = R({ patient: A, drugs: ['INH', 'RFB', 'EMB', 'PZA'] }); assert.equal(own.rifamycin, 'RFB'); assert.ok(own.steps.some((s) => s.drug === 'RFB')); assert.ok(own.notes.some((n) => n.includes('rifabutin')));
   const std = R({ patient: A }); assert.equal(std.rifamycin, 'RMP'); assert.deepEqual(std.alerts.map((a) => a.code), []); assert.ok(std.notes.some((n) => n.includes('成功重新使用 INH 及 RMP')));
-  assert.deepEqual(E.rifamycinForArt({ positive: true, art: 'rpv' }), { rmpAllowed: false, rfbAllowed: true }); assert.deepEqual(E.rifamycinForArt({ positive: true, art: 'bic' }), { rmpAllowed: false, rfbAllowed: false }); assert.deepEqual(E.rifamycinForArt({ positive: false, art: 'none' }), { rmpAllowed: true, rfbAllowed: true });
-  for (const art of E.ART_VALUES) { const want = E.rifamycinForArt({ positive: true, art }), r = rec({ ...A, hiv: { positive: true, art } }, {}), rc = E.rechallengeSchedule({ type: 'rash', startDate: '2026-01-01', patient: { ...A, hiv: { positive: true, art } } }); assert.equal(rc.rifamycin, want.rmpAllowed ? 'RMP' : want.rfbAllowed ? 'RFB' : null, art); assert.equal(r.referral === true, !want.rmpAllowed && !want.rfbAllowed, art); }
+  assert.deepEqual(E.rifamycinForArt({ positive: true, art: 'rpv' }), { rmpAllowed: false, rfbAllowed: true, classOnly: false }); assert.deepEqual(E.rifamycinForArt({ positive: true, art: 'bic' }), { rmpAllowed: false, rfbAllowed: false, classOnly: false }); assert.deepEqual(E.rifamycinForArt({ positive: false, art: 'none' }), { rmpAllowed: true, rfbAllowed: true, classOnly: false });
+  for (const art of E.ART_VALUES) { const want = E.rifamycinForArt({ positive: true, art }), r = rec({ ...A, hiv: { positive: true, art } }, {}), rc = E.rechallengeSchedule({ type: 'rash', startDate: '2026-01-01', patient: { ...A, hiv: { positive: true, art } } }); assert.equal(rc.rifamycin, want.classOnly ? null : want.rmpAllowed ? 'RMP' : want.rfbAllowed ? 'RFB' : null, art); assert.equal(r.referral === true, !want.rmpAllowed && !want.rfbAllowed, art); }
 });
 
 test('Maj6／Maj7 不良反應：急性腎功能惡化、尿酸之條件、嚴重度不得輸出「不必停藥」', () => {

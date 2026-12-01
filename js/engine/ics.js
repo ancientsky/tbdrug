@@ -169,7 +169,7 @@ export function scheduleToEvents(schedule, opts) {
     for (const g of Object.values(groups)) {
       const names = g.map(txt).join('、');
       const tag = g[0].periodNote ? '此期間之劑量' : g[0].frequency === 'tiw' ? '每週 3 次' : '限期';
-      mkDates(ph, `${ph.label}：${g[0].periodNote ? '劑量依期間調整之' : tag}藥物`, g[0].dates, discreet ? '' : `${names}（${g[0].periodNote ? g[0].periodNote : g[0].frequency === 'tiw' ? '每週 3 次' : '僅於此期間使用'}）`, 'drug');
+      mkDates(ph, `${ph.label}：${g[0].periodNote ? '劑量依期間調整之' : tag}藥物`, g[0].dates, discreet ? '' : (!g[0].periodNote && g[0].frequency === 'tiw' && names.includes('每週 3 次') ? names : `${names}（${g[0].periodNote ? g[0].periodNote : g[0].frequency === 'tiw' ? '每週 3 次' : '僅於此期間使用'}）`), 'drug');
     }
     for (const x of opts.extraWeekdayReminders || []) {
       if (!x || !Array.isArray(x.weekdays)) continue;

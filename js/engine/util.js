@@ -128,6 +128,7 @@ export const rmpResistant = (d) => ['resistant', 'discordant'].includes(rmpStatu
  */
 export function hivRifamycinAdvice(hiv, has = {}, opts = {}) {
   const base = rifamycinForArt(hiv), items = [];
+  has = has && typeof has === 'object' ? has : {}; opts = opts && typeof opts === 'object' ? opts : {};
   if (!hiv || !hiv.positive) return { ...base, items };
   const art = hiv.art, hasRmp = !!has.RMP, hasRfb = !!has.RFB, subject = opts.subject || '下列處方';
   if (['rpv', 'dor', 'etr', 'bic', 'efv'].includes(art)) {
@@ -220,12 +221,13 @@ export const isBoostedArt = (art) => BOOSTED_ART.includes(art);
 
 /** m11：各年齡之體重合理範圍（公斤；本工具自訂之寬鬆門檻，僅用於攔截輸入錯誤，非指引內容） */
 export function weightBoundsForAge(age) {
-  if (age < 1) return { min: 1, max: 15 };
-  if (age < 2) return { min: 4, max: 20 };
-  if (age < 5) return { min: 6, max: 35 };
-  if (age < 10) return { min: 9, max: 70 };
-  if (age < 15) return { min: 14, max: 130 };
-  if (age < 18) return { min: 20, max: 200 };
+  // 僅設上限（下限不設：嚴重營養不良之兒童體重可能極低，由劑量計算之範圍警示處理）
+  if (age < 1) return { min: 1, max: 20 };
+  if (age < 2) return { min: 1, max: 25 };
+  if (age < 5) return { min: 1, max: 40 };
+  if (age < 10) return { min: 1, max: 80 };
+  if (age < 15) return { min: 1, max: 150 };
+  if (age < 18) return { min: 1, max: 250 };
   return { min: ADULT_MIN_WEIGHT_KG, max: 300 };
 }
 function err(field, message) { return { field, code: 'INVALID_INPUT', message }; }

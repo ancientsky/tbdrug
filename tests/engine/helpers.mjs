@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { RULES } from '../../js/engine/index.js';
 
 export const adult = (w, extra = {}) => ({ ageYears: 40, weightKg: w, sex: 'M', ...extra });
-export const child = (age, w, extra = {}) => ({ ageYears: age, weightKg: w, sex: 'F', ...extra });
+export const child = (age, w, extra = {}) => ({ ageYears: age, weightKg: w, weightConfirmed: true, sex: 'F', ...extra });
 
 /** 遞迴檢查輸出中沒有 NaN / undefined / Infinity */
 export function assertClean(obj, path = 'result') {

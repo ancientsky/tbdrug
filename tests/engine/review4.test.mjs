@@ -14,10 +14,18 @@ const al = (p, id, items, ctx = C) => E.auditLtbiPrescription(p, ctx, { regimenI
 
 test('M1 Hr-TB、RMP 未確認（表 5-3 路徑）：FQ 一律不符合；未開立受限之 FQ 不列為缺少', () => {
   for (const d of [{ dst: { inh: 'R' }, intolerant: ['Z'] }, { dst: { inh: 'R', pza: 'R' } }, { dst: { inh: 'R' }, intolerant: ['E'] }]) {
-    const r = rec(A, d), ph = r.phases[0], core = ph.drugs.filter((x) => x.role === 'core');
-    const full = aud(A, d, { phaseId: ph.id, plannedTotalMonths: 9, injectableMonths: 2, items: core.map(E.rxItemFromDose) });
-    assert.equal(full.verdict, 'fail'); assert.deepEqual(dangers(full), ['FQ_BEFORE_RR_EXCLUDED']);
-    const noFq = aud(A, d, { phaseId: ph.id, plannedTotalMonths: 9, injectableMonths: 2, items: core.filter((x) => x.drug !== 'LFX').map(E.rxItemFromDose) });
+    // 第八輪 M1：表 5-3 之列含前提未滿足之 FQ → 不輸出可排程之處方（pendingPrecondition）；審核以同一最低藥物數判定
+    const r = rec(A, d); assert.equal(r.referral, true); assert.ok(r.pendingPrecondition && r.referencePhases[0].drugs.some((x) => x.drug === 'LFX' && x.pendingPrecondition));
+    const core = r.referencePhases[0].drugs.filter((x) => x.role === 'core').map((x) => E.rxItemFromDose(E.calcDose(x.drug, A)));
+    const full = aud(A, d, { phaseId: 'intensive', plannedTotalMonths: 9, injectableMonths: 2, items: core });
+    assert.equal(full.verdict, 'fail'); assert.ok(dangers(full).includes('FQ_BEFORE_RR_EXCLUDED'));
+    const rest = core.filter((x) => x.code !== 'LFX');
+    const noFq = aud(A, d, { phaseId: 'intensive', plannedTotalMonths: 9, injectableMonths: 2, items: rest });
+    assert.equal(dangers(noFq).includes('INSUFFICIENT_REGIMEN'), rest.length < 3, JSON.stringify(d)); assert.ok(!codes(noFq).includes('MISSING_DRUG'));
+  }
+  { // 未開立受限之 FQ 不列為缺少：處方仍可排程之情境（治療中才得知、高風險——R、E、Z 仍足）
+    const d = { dst: { inh: 'R', rmp: 'S' }, hrIdentifiedAfterStart: true, hrHighRisk: true }, r = rec(A, d), core = r.phases[0].drugs.filter((x) => x.role === 'core');
+    const noFq = aud(A, d, { phaseId: 'full', plannedTotalMonths: 6, items: core.filter((x) => x.drug !== 'LFX').map(E.rxItemFromDose) });
     assert.equal(noFq.verdict, 'caution'); assert.ok(!codes(noFq).includes('MISSING_DRUG'));
     const g = noFq.findings.find((f) => f.code === 'DRUG_PENDING_GATE'); assert.ok(g.detail.includes('排除 RMP 抗藥')); assert.equal(g.ruleId, 'AUD-GATED-PENDING');
   }
