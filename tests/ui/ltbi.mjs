@@ -363,8 +363,9 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     const [dlR] = await Promise.all([page.waitForEvent('download'), panel(page).getByRole('button', { name: '匯出重啟療程提醒（.ics）' }).click()]);
     const icsR = await readFile(await dlR.path(), 'utf8');
     const gR = E.phasesFromLtbiRecommendation(E.recommendLtbi(switchPatient.patient, switchPatient.ctx), '3HP', { courseType: 'restart', dosesAlreadyTaken: 0, interruption: { lastDoseDate: '2026-09-05', resumeDate: '2026-12-01', reevaluatedAfterGap: true, reevaluationCxrDate: '2026-11-20', startDate: '2026-08-01' } });
-    const evR = (E.parseIcs(icsR).events || E.parseIcs(icsR))[0];
-    ok(gR.ok && gR[0].courseType === 'restart' && E.expandEventDates(evR).length === 12, `${tag}: re-evaluated restart → full 12-dose course exported with courseType restart`);
+    const evRall = E.parseIcs(icsR).events || E.parseIcs(icsR);
+    const nR = evRall.filter((e) => /服藥提醒/.test(e.title || e.summary || '')).reduce((n, e) => n + E.expandEventDates(e).length, 0);
+    ok(gR.ok && gR[0].courseType === 'restart' && nR === 12 && evRall.some((e) => e.date === '2026-11-20'), `${tag}: re-evaluated restart → full 12-dose course exported (+ re-evaluation event on the CXR date)`);
     /* 治療前的胸部 X 光（早於最後服藥日）不可作為重新評估 */
     await fill(page, '中斷後胸部 X 光日期', '2026-07-25'); await settled(page);
     const rsPre = E.ltbiReevaluation({ lastDoseDate: '2026-09-05', resumeDate: '2026-12-01', reevaluatedAfterGap: true, reevaluationCxrDate: '2026-07-25' });
