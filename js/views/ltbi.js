@@ -13,6 +13,10 @@
 //     selection:{ courseType:'new', acknowledgedAlerts:[code…], dosesAlreadyTaken:0 },
 //     phases:[…phasesFromLtbiRecommendation 的結果（已通過守門，含 gate 與 drugs）…], updatedAt }
 //   #/schedule 可用 E.phasesFromLtbiRecommendation(E.recommendLtbi(patient, ctx), regimenId, selection) 自行重算。
+//   「轉換處方」分頁之交接（API 第十輪 m4）：同上，但 selection 為
+//     { courseType:'switch', switchFrom:{ regimenId, dosesTaken, indexResistantToOriginal? }, interruption:{ lastDoseDate, resumeDate, reevaluatedAfterGap?, reevaluationCxrDate? }, acknowledgedAlerts }，
+//     startDate＝新處方開始日，不帶 ltbiStartDate／dosesAlreadyTaken（轉換後之療程不需原始首次服藥日，亦不套用表 10-5 完治期限）；
+//     phases[0] 帶 courseType:'switch'、switchFrom、switchRemainingDoses（＝ltbiSwitch 之剩餘劑次）。
 import {
   h, icon, mount, fmt, uid, appState, Card, Alert, AlertList, Badge, CiteChip, Tabs, DecisionTrace, DosePill, Button,
   CopyButton, KeyValue, DataTable, Disclosure, downloadFile, toast, numberField, selectField, radioGroup, checkboxGroup, segmented, toggle,
@@ -24,7 +28,7 @@ import {
   FREQ, todayIso, isIso, doseText, fdcText, fdcName, fdcComponents, tabletFallback, tabletShort, lineNeedsIndividual, artTable,
   facts, verdict, disclaimer, waiting, windowBar, fieldLabel, invalidNumbers, announcer, watch,
 } from './ltbi/common.js';
-import { resumeTool, switchTool } from './ltbi/tools.js';
+import { resumeTool, switchTool, limitationsNote } from './ltbi/tools.js';
 
 /* ───────── 選項（僅為引擎列舉值的顯示名稱） ───────── */
 const SEX = [{ value: 'U', label: '未指定' }, { value: 'M', label: '男' }, { value: 'F', label: '女' }];
@@ -448,6 +452,7 @@ export default {
         fuTable,
         r.cautions.length ? [h('h3.lt-sub', '注意事項'), h('ul.lt-cautions', r.cautions.map((c) => h('li', icon('warning'), h('span', c))))] : null,
         disclaimer(),
+        limitationsNote(rec.limitations),
         actions(r, start, sched, fu),
         DecisionTrace(rec.trace, { title: '決策邏輯（本次評估觸發的規則）', headingLevel: 4 }));
       mount(rxHost, section);

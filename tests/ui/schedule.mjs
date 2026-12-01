@@ -263,7 +263,14 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
   ok(allDoses(s7).every((d) => E.weekday(d) === 5) && allDoses(s7).length === 12, '3HP engine sanity');
   // a long interruption pushes 3HP past its deadline → engine marks the schedule invalid; no export; one-click restart
   await addInterruption(page, '2026-12-20', '2027-02-20');
-  const s7b = engineSchedule('2026-12-01', E.phasesFromLtbi('3HP').map((p) => ({ ...p, weekdays: [5] })), [{ from: '2026-12-20', to: '2027-02-20' }]);
+  // 70-day gap: first the engine requires the re-evaluation record (refused, nothing reassuring)
+  await page.waitForSelector('.sc-blocked');
+  await toneCheck(page, '3HP 70-day gap without record', engineSchedule('2026-12-01', E.phasesFromLtbi('3HP').map((p) => ({ ...p, weekdays: [5] })), [{ from: '2026-12-20', to: '2027-02-20' }]));
+  ok(await page.locator('.sc-export').isHidden(), '3HP 70-day gap: export hidden until re-evaluation is recorded');
+  await page.click('label.toggle:has-text("已完成中斷後之重新評估")');
+  await page.fill('input[name="int0-cxr"]', '2027-02-20'); await page.locator('input[name="int0-cxr"]').blur();
+  const s7b = E.buildSchedule({ startDate: '2026-12-01', phases: E.phasesFromLtbi('3HP').map((p) => ({ ...p, weekdays: [5] })), interruptions: [{ from: '2026-12-20', to: '2027-02-20', reevaluation: { reevaluatedAfterGap: true, reevaluationCxrDate: '2027-02-20' } }], ltbiManual: true });
+  await page.waitForSelector('.sc-hero-date');
   ok(s7b.valid === false && s7b.ltbi?.action === 'restart', '3HP overrun: engine should mark the schedule invalid');
   await waitHero(page, s7b.endDate, '3HP with interruption', s7b);
   ok((await page.textContent('.sc-deadline')).includes('超過期限'), '3HP: deadline overrun not shown');
@@ -708,6 +715,69 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     await page.click('.sc-blocked button:has-text("確認以上警示並排程")');
     await page.waitForSelector('.sc-hero-date');
     ok((await page.textContent('.sc-acked')).includes(reg.alerts.find((a) => a.code === 'RENAL_UNKNOWN').title), 'renal unknown: acknowledgement not listed');
+  }
+
+  // 9t. LTBI 9H (checked) with a 37-day interruption: refused without the re-evaluation record (no calendar, no export,
+  //     nothing reassuring); with the record the schedule exports incl. the re-evaluation event. A 20-day interruption exports.
+  {
+    const patient = { ageYears: 40, weightKg: 62 }; const lctx = { indexDst: 'susceptible', activeTbExcluded: true, cxrWithinMonth: true };
+    const ph = E.phasesFromLtbiRecommendation(E.recommendLtbi(patient, lctx), '9H', {});
+    ok(ph.ok, 'engine: 9H gated phases');
+    const long = { from: '2027-01-10', to: '2027-02-15' };
+    const sNo = E.buildSchedule({ startDate: '2026-12-01', phases: ph, interruptions: [long] });
+    ok(!sNo.ok && sNo.errors[0].code === 'REEVALUATION_AFTER_GAP_REQUIRED', 'engine: 37-day LTBI gap without record must be refused');
+    await fresh(page);
+    await page.evaluate(([p, c]) => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'ltbi', kind: 'ltbi', regimenId: '9H', startDate: '2026-12-01', ltbiStartDate: '2026-12-01', dosesAlreadyTaken: 0, patient: p, ctx: c, selection: { dosesAlreadyTaken: 0 } }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); }, [patient, lctx]);
+    await page.reload(); await page.waitForSelector('.sc-hero-date');
+    await addInterruption(page, long.from, long.to);
+    await page.waitForSelector('.sc-blocked');
+    ok((await page.textContent('.sc-blocked')).includes(sNo.errors[0].message.slice(0, 40)), '9H 37 days: engine refusal not shown');
+    ok(await page.locator('.sc-calcard').isHidden() && await page.locator('.sc-export').isHidden(), '9H 37 days: calendar/export must be hidden');
+    ok(!(await page.textContent('.sc-result')).includes('可於期限內完成') && await page.locator('.sc-result .tone-success, .sc-result .badge.tone-success').count() === 0, '9H 37 days: nothing reassuring');
+    const box = page.locator('.sc-reeval[data-reeval="0"]');
+    ok(await box.isVisible(), '9H 37 days: re-evaluation inputs not shown under the interruption');
+    ok(!(await page.locator('input[name="int0-reeval"]').isChecked()) && (await page.inputValue('input[name="int0-cxr"]')) === '', '9H 37 days: re-evaluation inputs must default to unticked/empty');
+    await axe(page, '9H 37-day refusal');
+    await page.click('.sc-blocked button:has-text("記錄中斷 1 之重新評估")');
+    ok(await page.evaluate(() => document.activeElement?.name === 'int0-reeval'), '9H: button should focus the re-evaluation toggle');
+    await page.click('label.toggle:has-text("已完成中斷後之重新評估")');
+    await page.fill('input[name="int0-cxr"]', '2027-02-10');
+    await page.locator('input[name="int0-cxr"]').blur();
+    const sYes = E.buildSchedule({ startDate: '2026-12-01', phases: ph, interruptions: [{ ...long, reevaluation: { reevaluatedAfterGap: true, reevaluationCxrDate: '2027-02-10' } }], asOf: '2026-12-01' });
+    ok(sYes.ok && sYes.ltbi.reevaluations?.length === 1, 'engine: recorded re-evaluation accepted');
+    await page.waitForSelector('.sc-hero-date');
+    await waitHero(page, sYes.endDate, '9H with re-evaluation', sYes);
+    await page.click('label.toggle:has-text("隱私模式")');
+    const evs = E.parseIcs(await downloadIcs(page));
+    ok(evs.some((e) => e.date === '2027-02-10' && /重新評估/.test(e.summary || '')), '9H: .ics lacks the re-evaluation event on the CXR date');
+    eq([...new Set(evs.filter((e) => /用藥提醒/.test(e.summary || '') && !/重新評估/.test(e.summary || '')).flatMap((e) => E.expandEventDates(e)))].sort(), allDoses(sYes), '9H: exported dose dates');
+    await page.click('label.toggle:has-text("隱私模式")');
+    // re-evaluation is not persisted: reload → refused again
+    await page.reload(); await page.waitForSelector('.sc-blocked');
+    ok(true, '9H: re-evaluation record not persisted across reloads');
+    // a 20-day interruption needs no record and exports
+    await page.fill('input[name="int0-to"]', '2027-01-29'); await page.locator('input[name="int0-to"]').blur();
+    const s20 = E.buildSchedule({ startDate: '2026-12-01', phases: ph, interruptions: [{ from: '2027-01-10', to: '2027-01-29' }], asOf: '2026-12-01' });
+    ok(s20.ok, 'engine: 20-day LTBI gap schedulable');
+    await page.waitForSelector('.sc-hero-date');
+    await waitHero(page, s20.endDate, '9H 20-day interruption', s20);
+    ok(await page.locator('.sc-reeval[data-reeval="0"]').isHidden(), '9H 20 days: re-evaluation inputs should be hidden');
+    const ev20 = E.parseIcs(await downloadIcs(page));
+    ok(ev20.length > 0, '9H 20 days: export should work');
+  }
+
+  // 9u. TB progress numbers with an "as of" date and interruptions = engine progress
+  {
+    await fresh(page); await setStart(page, '2026-10-01');
+    await addInterruption(page, '2026-10-20', '2026-11-05');
+    for (const asOf of ['2026-10-25', '2026-11-20', '2027-06-30']) {
+      await page.fill('input[name="asOf"]', asOf); await page.locator('input[name="asOf"]').blur();
+      const sp = E.buildSchedule({ startDate: '2026-10-01', phases: [{ id: 'intensive', label: '加強期', doses: 60, frequency: 'daily', drugs: [{ drug: 'INH' }, { drug: 'RMP' }, { drug: 'PZA' }, { drug: 'EMB' }] }, { id: 'continuation', label: '持續期', doses: 120, frequency: 'daily', drugs: [{ drug: 'INH' }, { drug: 'RMP' }, { drug: 'EMB' }] }], interruptions: [{ from: '2026-10-20', to: '2026-11-05' }], asOf });
+      try { await page.waitForFunction((a) => document.querySelector('.sc-stats')?.dataset.asOf === a, asOf, { timeout: 4000 }); } catch { fail(`progress: page did not recompute for asOf ${asOf}`); }
+      await toneCheck(page, `progress asOf ${asOf}`, sp);
+      const rows = await page.$$eval('.sc-summary table tbody tr', (trs) => trs.map((tr) => [...tr.querySelectorAll('td')].slice(-2).map((td) => td.textContent)));
+      eq(rows, sp.phases.map((p) => [String(sp.progress.perPhase.find((x) => x.id === p.id).taken), String(p.missedDates.filter((d) => d <= asOf).length)]), `progress asOf ${asOf}: per-phase taken/missed`);
+    }
   }
 
   // 10. end-to-end: #/ltbi 「排入行事曆」 → #/schedule (shape written by js/views/ltbi.js)

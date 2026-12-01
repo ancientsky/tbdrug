@@ -587,7 +587,7 @@ const SCENARIOS = [
       await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 45, weight: 60 });
       await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
       await selectByLabel(page, /^醫師開立的 LTBI 處方/, '4R'); await selectByLabel(page, /^療程類型/, 'switch');
-      await selectByLabel(page, /^原本的 LTBI 處方/, '6H'); await fill(page, /^原處方已服劑次/, 90);
+      await selectByLabel(page, /^原本的 LTBI 處方/, '6H'); await form(page).locator('input[name="switchDoses"]').fill('90');
       await addRow(page, { code: 'RMP', strength: 300, qty: 2, freq: 'daily' }); await fill(page, /^預計總劑次/, 60);
     },
     engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '4R', items: [{ code: 'RMP', doseMg: 600, frequency: 'daily' }], plannedDoses: 60, courseType: 'switch', switchFrom: { regimenId: '6H', dosesTaken: 90 } }),

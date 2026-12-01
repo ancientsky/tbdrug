@@ -250,6 +250,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
       const def = rec.recommendedIds[0] || elig[0]?.id;
       if (def) await checkRx(page, rec, def, label);
       await checkFlags(page, rec, sc.s, label);
+      if ((rec.limitations || []).length) ok((await page.locator('.lt-rx .lt-limits').innerText()).includes(rec.limitations[0].slice(0, 10)), `${label}: recommendation limitations shown`);
       if (sc.select) {
         await page.locator(`.lt-rg .lt-card[data-regimen="${sc.select}"] label`).click(); await settled(page);
         await checkRx(page, rec, sc.select, `${label} (selected)`);
@@ -451,7 +452,9 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     await panel(page).locator('.lt-tool-out').getByRole('button', { name: '排入行事曆' }).click();
     await page.waitForFunction(() => location.hash.startsWith('#/schedule'));
     const stS = await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}').schedule);
-    ok(stS && stS.selection?.courseType === 'switch' && stS.regimenId === '4R' && stS.phases?.[0]?.doses === 80 && stS.dosesAlreadyTaken === 40, `${tag}: switch hand-off to #/schedule carries courseType switch and 80 remaining doses`);
+    ok(stS && stS.selection?.courseType === 'switch' && stS.selection.switchFrom?.regimenId === '9H' && stS.selection.switchFrom.dosesTaken === 90 && stS.regimenId === '4R' && stS.phases?.[0]?.doses === 80 && stS.phases[0].switchRemainingDoses === 80 && stS.ltbiStartDate === undefined && stS.dosesAlreadyTaken === undefined, `${tag}: switch hand-off uses documented switchFrom shape (80 remaining doses, no ltbiStartDate)`);
+    const reS = E.phasesFromLtbiRecommendation(E.recommendLtbi(stS.patient, stS.ctx), stS.regimenId, stS.selection);
+    ok(reS.ok && reS[0].doses === 80 && E.buildSchedule({ startDate: stS.startDate, phases: [...reS] }).totalPlannedDoses === 80, `${tag}: #/schedule can re-run the switch gate from the hand-off`);
     errors.length = 0;
     await page.goto(`${origin}/index.html#/ltbi`); await page.waitForSelector('.lt');
     await common(`${tag} switch`);
@@ -530,6 +533,14 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     await select(page, '處方', '3HP'); await fill(page, '開始治療日', '2026-11-01'); await fill(page, '已服劑次', 4); await fill(page, '最後服藥日', '2026-11-22'); await fill(page, '預計接續日', '2026-12-01'); await settled(page);
     const ru = E.ltbiResume({ regimenId: '3HP', startDate: '2026-11-01', dosesTaken: 4, lastDoseDate: '2026-11-22', resumeDate: '2026-12-01' });
     ok(ru.eligibilityChecked === false && !(await panel(page).locator('.lt-tool-out .lt-verdict.tone-success').count()) && (await panel(page).locator('.alert[data-code="RESUME_UNCHECKED"]').count()) === 1 && (await panel(page).locator('.lt-tool-out').first().innerText()).includes('未依病人條件檢核'), `${tag}: resume without patient → unchecked, no success`);
+    /* 已服 0 劑、開始日在過去 → 視為尚未開始（新療程） */
+    await fill(page, '已服劑次', 0); await fill(page, '最後服藥日', ''); await settled(page);
+    const r0 = E.ltbiResume({ regimenId: '3HP', startDate: '2026-11-01', dosesTaken: 0, resumeDate: '2026-12-01' });
+    const v0 = panel(page).locator('.lt-tool-out .lt-verdict').first();
+    ok(r0.action === 'start_new_course' && (await v0.innerText()).includes(r0.actionLabel.slice(0, 12)) && (await v0.getAttribute('class')).includes('tone-warning')
+      && !(await panel(page).locator('.lt-tool-out .lt-verdict.tone-success').count()) && (await panel(page).locator('.alert[data-code="LTBI_NOT_STARTED"]').count()) === 1
+      && await panel(page).getByRole('button', { name: /匯出.*提醒（\.ics）/ }).count() === 0 && await panel(page).getByRole('button', { name: '前往「處方建議」排入新療程' }).count() === 1, `${tag}: zero doses with past start → start_new_course (warning, no export, link to prescription)`);
+    await common(`${tag} resume start_new_course`);
     /* 僅輸入 ART 類別 → 含 rifamycin 之處方不可排程／轉換／接續 */
     await fresh(page);
     const recA = await setup(page, { ageYears: 35, weightKg: 60, hiv: true, art: 'insti', excluded: true });
