@@ -347,32 +347,49 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     ok((await page.textContent('.sc-choices')).includes('LFX'), 'meningitis: chosen drug not shown');
   }
 
-  // 9f. Hr-TB with RMP unconfirmed: gated LFX (optional, HR_RMP_UNKNOWN) never added silently
+  // 9f. Hr-TB + intolerant Z with RMP unconfirmed: LFX is a precondition gate — never scheduled, whatever is acknowledged;
+  //     listed as pending on screen, timeline and export. Recording RMP sensitive in the hand-off schedules it.
   {
-    const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'new', dst: { inh: 'R' } });
-    ok(reg.scheduling.gatedDrugs.some((d) => d.drug === 'LFX'), 'engine: Hr-TB LFX should be gated');
-    await handoff(reg, { selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement } }); // acknowledging the alert does NOT select the optional LFX
+    const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'new', dst: { inh: 'R' }, intolerant: ['Z'] });
+    ok(reg.scheduling.gatedDrugs.some((d) => d.drug === 'LFX' && d.gateKind === 'precondition'), 'engine: LFX should be a precondition gate');
+    await handoff(reg);
+    await page.waitForSelector('.sc-blocked');
+    const codes = reg.scheduling.requiresAcknowledgement;
+    ok(codes.includes('EXPERT_CONSULT_REQUIRED'), 'engine: table 5-3 regimen requires EXPERT_CONSULT_REQUIRED');
+    ok((await page.textContent('.sc-acks')).includes('levofloxacin 仍不會排入'), 'Hr-TB: the HR_RMP_UNKNOWN checkbox must say it does not add the FQ');
+    ok(await page.locator('.sc-acks a[href="#/treatment"]').count() >= 1, 'Hr-TB: no pointer to record the RMP result in #/treatment');
+    for (const c of codes) await page.check(`.sc-acks input[value="${c}"]`);
+    await page.click('.sc-blocked button:has-text("確認以上警示並排程")');
     await page.waitForSelector('.sc-hero-date');
     await setStart(page, '2026-12-01');
-    const sh = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
-    await waitHero(page, sh.endDate, 'Hr-TB');
-    ok(!sh.phases.some((p) => p.drugSchedules.some((d) => d.drug === 'LFX')), 'engine: LFX must not be scheduled without selection');
-    ok((await page.textContent('.sc-excluded')).includes('levofloxacin'), 'Hr-TB: excluded LFX not explained');
+    const sh = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { acknowledgedAlerts: codes, confirmedByExpert: true, optional: ['LFX'] }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
+    ok(sh.ok && sh.partial && sh.pendingDrugs.some((d) => d.drug === 'LFX'), 'engine: LFX pending even with every acknowledgement, expert confirmation and selection');
+    await waitHero(page, sh.endDate, 'Hr-TB + Z (LFX pending)');
+    ok((await page.textContent('.sc-pending-drugs h3')).includes('尚未排入：levofloxacin（待排除 RMP 抗藥）'), 'Hr-TB: pending LFX not conspicuous on the summary');
+    ok(!sh.phases.some((p) => p.drugSchedules.some((d) => d.drug === 'LFX')), 'engine: LFX must not be in drugSchedules');
     await page.click('.sc-calnav-jump button:has-text("療程開始")');
     await page.click('.sc-grid td[data-date="2026-12-01"]');
     ok(!(await page.textContent('.sc-detail')).includes('LFX'), 'Hr-TB: LFX listed as due');
+    await page.click('.sc-cal [role="tab"]:has-text("時間軸")');
+    ok((await page.textContent('.sc-tl-note')).includes('尚未排入：levofloxacin'), 'Hr-TB: timeline lacks the pending-drug note');
+    await page.click('.sc-cal [role="tab"]:has-text("月曆")');
+    ok((await page.textContent('.sc-export-pending')).includes('尚未排入：levofloxacin（待排除 RMP 抗藥）'), 'Hr-TB: export preview lacks the pending-drug statement');
     await page.click('label.toggle:has-text("隱私模式")');
     const ics = await downloadIcs(page);
     ok(!/levofloxacin|LFX/i.test(ics), 'Hr-TB: LFX appears in a reminder');
     await page.click('label.toggle:has-text("隱私模式")');
-    // pass-through of the treatment view's selection: acknowledged + selected → scheduled
-    await handoff(reg, { selection: { optional: ['LFX'], acknowledgedAlerts: ['HR_RMP_UNKNOWN'] } });
+    await axe(page, 'Hr-TB pending FQ');
+    const regS = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'new', dst: { inh: 'R', rmp: 'S' }, intolerant: ['Z'] });
+    await handoff(regS, { selection: { acknowledgedAlerts: regS.scheduling.requiresAcknowledgement } });
     await page.waitForSelector('.sc-hero-date');
     await setStart(page, '2026-12-01');
+    const ss = E.buildSchedule({ startDate: '2026-12-01', regimen: regS, selection: { acknowledgedAlerts: regS.scheduling.requiresAcknowledgement }, durationChoice: Object.fromEntries(regS.phases.map((p) => [p.id, p.months.min])) });
+    ok(ss.phases.some((p) => p.drugSchedules.some((d) => d.drug === 'LFX')) && !(ss.pendingDrugs || []).length, 'engine: LFX scheduled once RMP is sensitive');
+    await waitHero(page, ss.endDate, 'Hr-TB + Z (RMP sensitive)');
+    ok(await page.locator('.sc-pending-drugs').count() === 0, 'Hr-TB RMP-S: pending block should disappear');
     await page.click('.sc-calnav-jump button:has-text("療程開始")');
-    await page.click('.sc-grid td[data-date="2026-12-02"]');
-    await page.waitForFunction(() => document.querySelector('.sc-detail')?.textContent.includes('LFX'));
-    ok(true, 'Hr-TB: selection passed through to the engine');
+    await page.click('.sc-grid td[data-date="2026-12-01"]');
+    ok((await page.textContent('.sc-detail')).includes('LFX'), 'Hr-TB RMP-S: LFX not listed as due');
   }
 
   // 9h. retreatment: RETREAT_MOLECULAR must be acknowledged here, per alert, before scheduling
@@ -406,27 +423,26 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     ok(await page.locator('.sc-acks input[type="checkbox"]:checked').count() === 0, 'retreatment: acknowledgement must not persist');
   }
 
-  // 9i. HIV: rilpivirine → rifabutin regimen (expert consult; never rifampin); bictegravir → referral, nothing schedulable
+  // 9i. HIV: rilpivirine → rifabutin regimen that needs EXPERT_CONSULT_REQUIRED acknowledged here; bictegravir → referral
   {
     const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60, hiv: { positive: true, art: 'rpv' } }, { history: 'new' });
-    ok(!reg.referral && reg.expertConsult && reg.phases.some((p) => p.drugs.some((d) => d.drug === 'RFB' && d.role === 'core')), 'engine: RPV should yield a rifabutin regimen with expert consult');
-    const r0 = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement } });
-    await handoff(reg, { selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement } });
-    if (!r0.ok) { // follow the engine if it gates this regimen
-      await page.waitForSelector('.sc-blocked');
-      ok(await page.locator('.sc-calcard').isHidden(), 'RPV: nothing scheduled while the engine blocks');
-    } else {
-      await page.waitForSelector('.sc-hero-date');
-      await setStart(page, '2026-12-01');
-      const s1 = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
-      await waitHero(page, s1.endDate, 'RPV (rifabutin regimen)');
-      ok(!s1.phases.some((p) => p.drugSchedules.some((d) => d.drug === 'RMP')), 'engine: RPV regimen must not schedule rifampin');
-      ok(await page.locator('.sc-result [data-code="HIV_ART_AGENT"]').count() >= 1, 'RPV: HIV_ART_AGENT alert not shown');
-      await page.click('.sc-calnav-jump button:has-text("療程開始")');
-      await page.click('.sc-grid td[data-date="2026-12-01"]');
-      const det = await page.textContent('.sc-detail');
-      ok(det.includes('RFB') && !det.includes('RMP'), 'RPV: day detail should list rifabutin, never rifampin');
-    }
+    ok(reg.scheduling.requiresAcknowledgement.includes('EXPERT_CONSULT_REQUIRED'), 'engine: RPV regimen requires EXPERT_CONSULT_REQUIRED');
+    await handoff(reg);
+    await page.waitForSelector('.sc-blocked');
+    ok(await page.locator('.sc-acks input[value="EXPERT_CONSULT_REQUIRED"]:not(:checked)').count() === 1, 'RPV: EXPERT_CONSULT_REQUIRED checkbox missing or pre-ticked');
+    ok(!(await page.textContent('.sc-blocked')).includes('selection.'), 'RPV: technical field names leaked into the message');
+    for (const c of reg.scheduling.requiresAcknowledgement) await page.check(`.sc-acks input[value="${c}"]`);
+    await page.click('.sc-blocked button:has-text("確認以上警示並排程")');
+    await page.waitForSelector('.sc-hero-date');
+    await setStart(page, '2026-12-01');
+    const s1 = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
+    await waitHero(page, s1.endDate, 'RPV (rifabutin regimen)');
+    ok(!s1.phases.some((p) => p.drugSchedules.some((d) => d.drug === 'RMP')), 'engine: RPV regimen must not schedule rifampin');
+    ok(await page.locator('.sc-result [data-code="HIV_ART_AGENT"]').count() >= 1, 'RPV: HIV_ART_AGENT alert not shown');
+    await page.click('.sc-calnav-jump button:has-text("療程開始")');
+    await page.click('.sc-grid td[data-date="2026-12-01"]');
+    const det = await page.textContent('.sc-detail');
+    ok(det.includes('RFB') && !det.includes('RMP'), 'RPV: day detail should list rifabutin, never rifampin');
     const bic = E.recommendTbRegimen({ ageYears: 40, weightKg: 60, hiv: { positive: true, art: 'bic' } }, { history: 'new' });
     const rb = E.buildSchedule({ startDate: '2026-12-01', regimen: bic });
     ok(bic.referral && rb.blocked, 'engine: bictegravir should be a referral (not schedulable)');

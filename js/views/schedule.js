@@ -51,6 +51,8 @@ const PRESETS = {
 };
 const DRUG_ABBR = { INH: 'H', RMP: 'R', PZA: 'Z', EMB: 'E', RFB: 'Rfb', SM: 'S', LFX: 'Lfx', MFX: 'Mfx' };
 const clone = (x) => JSON.parse(JSON.stringify(x));
+// 沒有對應處方警示列的確認代碼（engine 只在守門錯誤的 alertTitles 提供標題）
+const ACK_TITLE = { EXPERT_CONSULT_REQUIRED: '此處方需經結核病專家討論或含需個別化之劑量' };
 const SOURCE_NAME = { treatment: '結核病處方', ltbi: '潛伏結核感染', interruption: '中斷與例外' };
 
 const DEFAULTS = {
@@ -438,9 +440,9 @@ export default {
       const pd = pendingDrugText(sched);
       cal.update({ tlNote: pd.length ? `尚未排入：${pd.join('、')}；加入後療程自該日重新計算，時間軸僅含已排入之藥物。` : null, map, total: sched.totalPlannedDoses, minMonth, maxMonth, today, start: firstDose, end: sched.endDate, segments: tl.segments, markers: tl.markers, month: keepSel && model.month ? model.month : monthOf(sel), selected: sel, tab: model.tab });
       // 匯出
-      exporter.update({ sched, fuEvents: fuEv, kind: model.kind, seriesId: model.seriesId, pending: pendingPhases.length > 0 || !!sched.endUndefined,
+      exporter.update({ sched, fuEvents: fuEv, kind: model.kind, seriesId: model.seriesId, pending: pendingPhases.length > 0 || (!!sched.endUndefined && !(sched.pendingDrugs || []).length),
         pendingDrugs: pendingDrugText(sched),
-        acknowledged: [...(sched.acknowledgedAlerts || []).map((c) => (model.handoff?.regimen?.alerts || []).find((a) => a.code === c)?.title || c), ...(model.handoff?.selection?.confirmedByExpert ? ['已經專家確認'] : [])] });
+        acknowledged: [...(sched.acknowledgedAlerts || []).map((c) => (model.handoff?.regimen?.alerts || []).find((a) => a.code === c)?.title || ACK_TITLE[c] || c), ...(model.handoff?.selection?.confirmedByExpert ? ['已經專家確認'] : [])] });
 
       const s = `已更新排程：預計 ${fmt.date(sched.endDate)} 完成，共 ${sched.totalPlannedDoses} 劑${sched.delayDays > 0 ? `，因中斷順延 ${sched.delayDays} 天` : ''}${ltbi && !ltbi.valid ? `，超過完治期限 ${-ltbi.slackDays} 天，應重啟治療` : ''}${sched.mode === 'tb' && !sched.valid ? '，連續中斷 ≥2 個月須重新評估' : ''}`;
       lastOk = sched;
@@ -551,7 +553,9 @@ export default {
       const invalidCode = sched.mode === 'ltbi' ? 'LTBI_SCHEDULE_INVALID' : null;
       const headAlert = !sched.valid ? sched.alerts.find((a) => a.code === invalidCode) : null;
       const cxrAlert = !sched.valid && sched.mode === 'ltbi' ? sched.alerts.find((a) => a.code === 'LTBI_CXR') : null;
-      const alerts = sched.alerts.filter((a) => a !== headAlert && a !== cxrAlert && a.code !== 'SCHEDULE_END_UNDEFINED' && !(a.code === 'SCHEDULE_DRUG_PENDING' && (sched.pendingDrugs || []).length));
+      // 完全相同之警示只顯示一次（engine 偶有重複輸出，如 DIALYSIS_TIMING）
+      const seen = new Set();
+      const alerts = sched.alerts.filter((a) => { const k = JSON.stringify([a.code, a.level, a.title, a.detail]); if (seen.has(k)) return false; seen.add(k); return true; }).filter((a) => a !== headAlert && a !== cxrAlert && a.code !== 'SCHEDULE_END_UNDEFINED' && !(a.code === 'SCHEDULE_DRUG_PENDING' && (sched.pendingDrugs || []).length));
       const longGap = sched.longestInterruptionDays >= 14 && model.kind === 'tb';
       const trace = [...sched.trace, ...(fu?.trace || [])];
 
@@ -610,7 +614,8 @@ export default {
     }
     /** engine 未排入的藥物／階段（選擇性未選、帶危險警示未確認、待定階段）及原因 */
     function excludedBlock(sched) {
-      const ex = sched.excluded || [];
+      // 同一藥物在多個階段被排除時合併為一列
+      const ex = [...new Map((sched.excluded || []).map((x) => [`${x.drug || x.phaseId}|${x.reason}`, x])).values()];
       if (!ex.length) return null;
       const why = { optional_not_selected: '選擇性藥物，未選擇', gated: '選擇性藥物，帶危險警示', pending_phase: '階段處方未定', precondition: '前提未滿足（待排除 RMP 抗藥）' };
       return h('section.sc-excluded', { 'aria-labelledby': 'sc-ex-h' },
@@ -638,7 +643,7 @@ export default {
       return h('section.sc-acked', { 'aria-labelledby': 'sc-ack-h' },
         h('h3#sc-ack-h.sc-sub', icon('shield'), '已確認之危險警示'),
         expert ? h('p', Badge('已經專家確認', 'success', 'success'), '（由「結核病處方」帶入）') : null,
-        list.length ? h('ul', list.map((c) => h('li', icon('check'), h('span', (reg?.alerts || []).find((a) => a.code === c)?.title || c, h('span.muted', `（${fromTx.has(c) ? '於結核病處方確認' : '於本頁確認'}）`))))) : null);
+        list.length ? h('ul', list.map((c) => h('li', icon('check'), h('span', (reg?.alerts || []).find((a) => a.code === c)?.title || ACK_TITLE[c] || c, h('span.muted', `（${fromTx.has(c) ? '於結核病處方確認' : '於本頁確認'}）`))))) : null);
     }
     /** 使用者在本頁選定的「擇一」藥物（可更改） */
     function choicesBlock() {
