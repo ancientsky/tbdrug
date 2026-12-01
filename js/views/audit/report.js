@@ -145,7 +145,10 @@ export function ExpectedSummary(res, mode) {
     const phase = rec.phases.find((p) => p.id === e.phaseId);
     const fdc = phase ? phase.fdcOptions.filter((o) => o.suitable && o.tablets).map((o) => `${o.label} ${o.tablets} 錠${o.altTablets ? `（或 ${o.altTablets} 錠）` : ''}`) : [];
     return KeyValue([
-      ['建議處方', `${e.title}${e.regimenCode ? `：${e.regimenCode}` : ''}`],
+      ['情境', rec.situation || rec.title],
+      ['建議處方', rec.referral ? '需轉介：本工具不輸出處方' : `${rec.prescriptionText || e.regimenCode || '—'}${e.regimenCode ? `（${e.regimenCode}）` : ''}`],
+      rec.background ? ['指引說明', h('span.au-bg', rec.background)] : null,
+      res.comedicationNotes?.length ? ['併用藥物', res.comedicationNotes.join('；')] : null,
       e.referenceCode && e.referenceCode !== e.regimenCode ? ['指引原列處方', `${e.referenceCode}（部分藥物因不耐／抗藥／禁忌已移除）`] : null,
       ['審核階段', e.phaseLabel || (rec.referral ? '需轉介：不提供處方' : '—')],
       rec.referral ? null : ['建議總療程', e.totalMonths ? `${e.totalMonths.min === e.totalMonths.max ? e.totalMonths.min : `${e.totalMonths.min}–${e.totalMonths.max}`} 個月（1 個月以 30 天計）` : '—'],
@@ -206,7 +209,7 @@ export function summaryText({ res, mode, date, inputLines, rxLines }) {
   L.push(`審核判定：${verdictText(res)}（${GROUPS.map((g) => `${g.short} ${count(res.findings, g.level)}`).join('、')}）`);
   L.push(`病人條件：${inputLines.join('；')}`);
   L.push(`處方內容：${rxLines.join('；')}`);
-  if (mode === 'tb') L.push(`指引建議：${res.expected.title}${res.expected.regimenCode ? `（${res.expected.regimenCode}）` : ''}${res.expected.phaseLabel ? `，審核階段：${res.expected.phaseLabel}` : ''}`);
+  if (mode === 'tb') { const rec = res.recommendation; L.push(`指引建議：${rec.situation || rec.title}；${rec.referral ? '需轉介，本工具不輸出處方' : `處方 ${rec.prescriptionText || res.expected.regimenCode}${res.expected.regimenCode ? `（${res.expected.regimenCode}）` : ''}`}${res.expected.phaseLabel ? `，審核階段：${res.expected.phaseLabel}` : ''}`); }
   else {
     const e = res.expected;
     L.push(`指引建議：${e.name}${e.eligible ? '' : `（不適用於此病人${e.ineligibleReasons?.length ? `：${e.ineligibleReasons.join('；')}` : ''}）`}`);

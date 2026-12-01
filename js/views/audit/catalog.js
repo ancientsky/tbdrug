@@ -82,6 +82,7 @@ export const CONDITION_OPTIONS = [
 export const INTOLERANT_OPTIONS = [
   { value: 'H', label: 'INH' }, { value: 'R', label: 'RMP' }, { value: 'E', label: 'EMB' }, { value: 'Z', label: 'PZA' }, { value: 'B', label: 'rifabutin' },
 ];
+export const MOLECULAR_RECENT_OPTIONS = [{ value: 'not_done', label: '未做或不清楚' }, { value: 'sensitive', label: '最新檢體：未測到 RMP 抗藥' }, { value: 'resistant', label: '最新檢體：測到 RMP 抗藥' }];
 export const MOLECULAR_OPTIONS = [{ value: 'not_done', label: '未做或不清楚' }, { value: 'sensitive', label: '未測到抗藥（敏感）' }, { value: 'resistant', label: '測到 RMP 抗藥' }];
 export const ROLE_LABEL = { core: '建議使用', optional: '選用', choice: '擇一', omitted: '不使用' };
 
@@ -152,6 +153,16 @@ export const EXAMPLES = [
       ltbi: { indexDst: 'mdr', activeTbExcluded: true, cxrWithinMonth: true },
       ltbiRx: { regimenId: '9FQ', rows: [row('LFX', 1, { strength: 750 }), row('EMB', 5000, { strength: 'mg' })], plannedDoses: 270, dot: 'yes' },
     },
+  },
+  {
+    id: 'peds-hr', label: '符合指引：兒童 INH 抗藥 HRZE', tone: 'success',
+    desc: '8 歲 25 kg，INH 單一抗藥、RMP 敏感，依 13.3.1 開立 INH＋RMP＋PZA＋EMB，預計 6 個月。',
+    state: { mode: 'tb', patient: adult({ age: 8, weightKg: 25, sex: 'F' }), disease: { dstInh: 'R', dstRmp: 'S' }, tbRx: { rows: [row('INH', 2.5, { strength: 100 }), row('RMP', 1, { strength: 300 }), row('PZA', 1.5), row('EMB', 1.5)], phaseId: '__month', month: 1, planned: 6 } },
+  },
+  {
+    id: 'dtg', label: 'HIV（DTG）＋標準處方：需注意', tone: 'warning',
+    desc: '60 kg HIV 感染者使用 dolutegravir，AKuriT-4 4 錠；RMP 需調整 DTG 劑量，本工具無法得知實際 ART 處方。',
+    state: { mode: 'tb', patient: adult({ hiv: 'pos', art: 'dtg' }), disease: {}, tbRx: { rows: [row('AKT-4', 4)], phaseId: '__month', month: 1, planned: 6 } },
   },
   {
     id: 'ltbi', label: 'LTBI 處方不適用（1 歲用 3HP）', tone: 'danger',

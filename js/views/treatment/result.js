@@ -29,6 +29,7 @@ export function doseWording(d) {
   if (d.divided || /^(bid_|tid_)/.test(d.frequency || '')) return `每日共 ${d.doseMg.toLocaleString('zh-TW')} mg（${d.frequencyLabel || '分次服用'}）`;
   return `${d.doseMg.toLocaleString('zh-TW')} mg ${d.frequencyLabel || ''}`.trim();
 }
+export const periodLabel = (p) => (p.toDay == null ? `第 ${p.fromDay} 治療日起` : `第 ${p.fromDay}–${p.toDay} 治療日`);
 const timesOf = (d) => d.timesPerDay ?? ({ bid: 2, tid: 3, qid: 4 }[d.frequency] ?? 1);
 export const ruleLink = (id) => h('a.rule-link', { href: `#/rules?id=${encodeURIComponent(id)}` }, id);
 /** 一組規則代碼（去重），各自連到規則總覽。 */
@@ -66,6 +67,7 @@ function dosePill(d, extraBadges = []) {
   if (DRUGS[d.drug]?.injectable) badges.push(Badge(d.route || '注射', 'accent', 'pill'));
   if (d.cumulativeDoseG) badges.push(Badge(`累積約 ${d.cumulativeDoseG.min === d.cumulativeDoseG.max ? d.cumulativeDoseG.max : `${d.cumulativeDoseG.min}–${d.cumulativeDoseG.max}`} g（上限 120 g）`, d.cumulativeDoseG.max > 120 ? 'danger' : 'accent', 'warning'));
   if (d.after2MonthsDoseMg != null) badges.push(Badge(`第 3 個月起 ${d.after2MonthsDoseMg} mg`, 'info', 'calendar'));
+  if (d.pendingPrecondition) badges.push(Badge('待排除 RMP 抗藥後加入（目前不可開立）', 'danger', 'lock'));
   if (d.onlyFirstMonths) badges.push(Badge(`限期：僅前 ${d.onlyFirstMonths} 個月${d.tableMonths && d.tableMonths !== d.onlyFirstMonths ? `（表列 ${d.tableMonths} 個月，因累積 120 g 上限縮短）` : ''}`, 'accent', 'calendar'));
   if (d.replaced) badges.push(Badge(`取代 ${d.replaced}（增強型 ART）`, 'warning', 'warning'));
   badges.push(...extraBadges);
@@ -74,6 +76,7 @@ function dosePill(d, extraBadges = []) {
   return h('li.tx-drug', { dataset: { drug: d.drug, role: d.role } },
     badges.length || d.roleNote ? h('div.tx-drug-meta', badges, d.roleNote ? h('p.tx-rolenote', d.roleNote) : null) : null,
     multi || divided ? h('p.tx-dosing', icon('pill'), doseWording(d)) : null,
+    d.dosePeriods?.length > 1 ? h('ul.tx-periods', { 'aria-label': `${d.drug} 劑量期間` }, d.dosePeriods.map((p) => h('li', h('strong', periodLabel(p)), `：${p.doseText || `${Number(p.doseMg).toLocaleString('zh-TW')} mg`}`, p.note ? h('span.muted', `（${p.note}）`) : null))) : null,
     DosePill({
       drug: d.drug, name: `${d.name}${d.zh && d.zh !== d.name ? `（${d.zh}）` : ''}`, doseMg: d.doseMg,
       unit: multi ? 'mg／次' : (divided ? 'mg／日' : 'mg'),
@@ -119,7 +122,7 @@ function fdcCard(f, phase, disease) {
   const comp = (f.complements || []).filter((d) => !excludedReason({ ...d, role: 'core' }, disease));
   return h('li.tx-fdc', { class: suit ? 'is-suitable' : 'is-unsuitable', dataset: { product: f.product } },
     head,
-    f.altTablets ? h('p.small', icon('info'), ` 可考慮依肝腎功能調整為每日 ${f.altTablets} 錠。`) : null,
+    f.altTablets ? h('p.small', Badge(`可考慮 ${f.altTablets} 錠`, f.altOverMax ? 'warning' : 'info', 'info'), ' ', f.altNote || `可考慮依肝腎功能調整為每日 ${f.altTablets} 錠。`) : null,
     !suit && f.reasons.length ? h('div.tx-fdc-why', h('p.tx-fdc-why-k', '不適用原因'), h('ul', f.reasons.map((r) => h('li', r)))) : null,
     comps ? (suit ? comps : Disclosure({ summary: '成分換算（參考）' }, comps)) : null,
     suit && comp.length ? h('div.tx-fdc-comp', h('p.tx-fdc-why-k', `另需單方（複方不含 ${comp.map((d) => d.drug).join('、')}）`), h('ul.tx-drugs', comp.map((d) => dosePill(d)))) : null,
@@ -138,6 +141,8 @@ function pendingBlock(ph) {
 function phaseBlock(ph, rec, ctx) {
   if (ph.pending) return pendingBlock(ph);
   const { disease, mode } = ctx;
+  const pend = (rec.pendingDrugs || rec.scheduling?.pendingDrugs || []).filter((p) => p.phaseId === ph.id).map((p) => p.drug);
+  ph.drugs.forEach((d) => { if (pend.includes(d.drug)) d.pendingPrecondition = true; });
   const active = ph.drugs.filter((d) => isActive(d, disease));
   const excluded = ph.drugs.filter((d) => !isActive(d, disease)).map((d) => [d, excludedReason(d, disease)]);
   const span = ph.months.min === ph.months.max ? `${ph.months.min} 個月` : `${ph.months.min}–${ph.months.max} 個月`;
@@ -196,11 +201,18 @@ function verdict(rec, ctx) {
     h('div.tx-verdict-body',
       h('p.tx-kicker', CATEGORY_LABEL[rec.category] || rec.category),
       h('p.tx-code', { dataset: { testid: 'regimen-code' } }, h('span.sr-only', '處方代碼：'), rec.regimenCode),
-      h('p.tx-title', rec.title),
+      h('p.tx-title', rec.situation || rec.title),
       !rec.referral && tm ? h('p.tx-total', icon('calendar'), `總療程 ${tm.min === tm.max ? tm.min : `${tm.min}–${tm.max}`} 個月`) : null,
+      lfxClock(rec),
       flags.length ? h('div.tx-flags', flags) : null,
       rec.referenceCode && rec.referenceCode !== rec.regimenCode ? h('p.tx-summary', '指引原列處方：', h('strong.tx-mono', rec.referenceCode), rec.referral ? '（本病人無法照表使用，不輸出處方）' : rec.incomplete ? '（本病人無法照表使用）' : '（已依限期／調整標示，見下方）') : null,
-      rec.summary ? h('p.tx-summary', rec.summary) : null));
+      !rec.referral && rec.prescriptionText ? h('div.tx-rxtext', { dataset: { testid: 'prescription-text' } }, h('p.tx-rxtext-k', icon('pill'), '建議處方（僅列實際可開立之藥物）'), h('p', rec.prescriptionText)) : null,
+      rec.prescriptionText || rec.background ? null : (rec.summary ? h('p.tx-summary', rec.summary) : null),
+      (rec.background || (rec.referral && rec.summary)) ? h('div.tx-background', h('p.tx-background-k', icon('book'), '說明（引述指引或情境，可能提及未列入本處方之藥物）'), h('p', rec.background || rec.summary)) : null));
+}
+function lfxClock(rec) {
+  const a = (rec.alerts || []).find((x) => x.code === 'HR_LFX_CLOCK');
+  return a ? h('p.tx-clock', icon('warning'), h('span', h('strong', '療程起算：'), a.title)) : null;
 }
 
 /** 引擎標示的處方調整：移除之藥物、最短療程（durationFloor）。 */
@@ -245,6 +257,9 @@ function timeline(rec) {
   let off = 0;
   rec.phases.forEach((ph) => {
     const lim = ph.limitedDrugs?.length ? ph.limitedDrugs : ph.drugs.filter((d) => ACTIVE_ROLES.includes(d.role) && d.onlyFirstMonths && d.onlyFirstMonths < ph.months.min).map((d) => ({ drug: d.drug, maxMonths: d.onlyFirstMonths }));
+    ph.drugs.filter((d) => ACTIVE_ROLES.includes(d.role) && d.dosePeriods?.length > 1).forEach((d) => d.dosePeriods.slice(1).forEach((p) => {
+      if (p.fromDay - 1 < ph.days.min) markers.push({ day: off + p.fromDay - 1, label: `${d.drug} 自第 ${p.fromDay} 治療日起改為 ${p.doseMg} mg` });
+    }));
     lim.forEach((l) => { if (l.maxMonths * 30 < ph.days.min) markers.push({ day: off + l.maxMonths * 30, label: `${l.drug} 至遲於此停用（限期藥物）` }); });
     off += ph.days.min;
   });
@@ -381,7 +396,9 @@ export function textSummary(rec, { patient, disease, mode, acked = [] }) {
   L.push('【結核病處方建議】（決策輔助，不取代臨床判斷）');
   L.push(conditionPairs(patient, disease).map(([k, v]) => `${k}：${v}`).join('；'));
   if (!rec.ok) { L.push('輸入資料有誤，未輸出處方：'); rec.errors.forEach((e) => L.push(`- ${e.message}`)); return L.join('\n'); }
-  L.push(`${rec.title}`);
+  L.push(`${rec.situation || rec.title}`);
+  if (rec.prescriptionText && !rec.referral) L.push(`建議處方：${rec.prescriptionText}`);
+  if (rec.background) L.push(`（說明：${rec.background}）`);
   L.push(`處方：${rec.regimenCode}${rec.referral ? '' : `；總療程 ${rec.totalMonths.min === rec.totalMonths.max ? rec.totalMonths.min : `${rec.totalMonths.min}–${rec.totalMonths.max}`} 個月`}`);
   if (rec.referral) L.push(`※ 需轉介／專家個別化處方，本工具不輸出劑量。${rec.insufficientReason ? rec.insufficientReason : ''}${rec.referenceCode ? `（指引原列：${rec.referenceCode}）` : ''}`);
   if (rec.expertConsult) L.push('※ 務必與結核病專家討論。');
@@ -397,7 +414,7 @@ export function textSummary(rec, { patient, disease, mode, acked = [] }) {
       L.push(`  ${f.label}：每日 ${f.tablets} 錠（${f.components.map((c) => `${c.drug} ${c.mg} mg`).join('、')}）`);
       const covered = new Set(f.covers);
       act.filter((d) => !covered.has(d.drug)).forEach((d) => L.push(`  + ${drugText(d)}`));
-    } else act.forEach((d) => L.push(`  ${drugText(d)}`));
+    } else act.forEach((d) => { L.push(`  ${drugText(d)}`); (d.dosePeriods?.length > 1 ? d.dosePeriods : []).forEach((p) => L.push(`    · ${periodLabel(p)}：${p.doseText || `${p.doseMg} mg`}`)); });
     (ph.choices || []).forEach((c) => L.push(`  ${c.label}：${c.options.filter((o) => !o.contraindicated).map((o) => `${o.drug} ${o.doseMg} mg`).join(' 或 ')}`));
     ph.drugs.filter((d) => !isActive(d, disease)).forEach((d) => L.push(`  （不列入：${d.drug}－${excludedReason(d, disease)}）`));
   }
