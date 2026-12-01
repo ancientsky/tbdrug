@@ -7,7 +7,7 @@ export { fdcDose, fdcOptions } from './fdc.js';
 export { MIN_CORE_DRUGS, recommendTbRegimen, normalizeDisease, intoleranceRegimen, parseRegimenCode, TABLE_5_3, SITES, HISTORIES } from './regimen.js';
 export {
   recommendLtbi, ltbiTestSelection, tstInterpret, igraInterpret, ltbiResume, ltbiSwitch, tbTreatmentEquivalent,
-  infantContactPlan, rpt3hpDose, rpt1hpDose, inh3hpDose, LTBI_REGIMENS, INDEX_DST,
+  infantContactPlan, rpt3hpDose, rpt1hpDose, inh3hpDose, LTBI_REGIMENS, INDEX_DST, HIV_LOW_CD4,
 } from './ltbi.js';
 export { buildSchedule, buildFollowUps, phasesFromRegimen, phasesFromLtbi, filterByWeekdays, drugsDueOn } from './schedule.js';
 export { assessInterruption, ATS_NOTICE, ATS_REFERENCE } from './interruption.js';

@@ -232,7 +232,8 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
         const want = `每次 ${d.doseMg} mg，每日 2 次（每日共 ${d.dailyTotalMg ?? d.doseMg * 2} mg）`;
         ok((await page.locator(`.tx-choice li.tx-drug[data-drug="${s.expect.twice}"] .tx-dosing`).textContent().catch(() => '')).includes(want), `${L}: twice-daily wording “${want}” missing`);
       }
-      if (s.expect?.ackRequired) ok((rec.scheduling?.requiresAcknowledgement || []).length > 0 && await page.locator('.tx-actions button', { hasText: '排入療程行事曆' }).isDisabled(), `${L}: scheduling not blocked pending acknowledgement`);
+      // (the generic gate check above already asserted the button was disabled before acknowledging)
+      if (s.expect?.ackRequired) ok((rec.scheduling?.requiresAcknowledgement || []).length > 0 && E.phasesFromRegimen(rec, 'min', {}).ok === false && await page.locator('input[name^="tx-ack-"]').count() === rec.scheduling.requiresAcknowledgement.length, `${L}: per-alert acknowledgement not required/offered`);
       if (rec.ok && rec.alerts.some((a) => a.level === 'danger')) ok(await page.locator('.tx-print-danger li').count() === rec.alerts.filter((a) => a.level === 'danger').length, `${L}: print summary does not list danger alerts first`);
       for (const a of rec.alerts.filter((x) => x.ruleId)) ok(await page.locator(`.tx-out li[data-alert="${a.code}"] a.rule-link[href="#/rules?id=${encodeURIComponent(a.ruleId)}"]`).count() >= 1, `${L}: alert ${a.code} lacks rule link`);
       if (s.expect?.mustChoose) {

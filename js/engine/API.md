@@ -519,3 +519,39 @@ if (rec.ok && !rec.referral) {
 - ⚠ `HIV_ART_AGENT` 不再為 danger（建議端已不列 rifampin）；`insti`／`nnrti`／`other` 之 `HIV_INSTI`／`HIV_ART_OTHER` 改為 `HIV_ART_UNSPECIFIED`（danger）。
 - 審核新增 `RFB_ART_CONTRA`（danger）：rifabutin 併 BIC／DRV/c／EVG/c。
 - 不變量（fuzz，無例外）：引擎自己的建議（各階段 × 各未受限之擇一選項）審核結果絕不為「不符合」。
+
+## 第五輪審查後新增／變更
+
+### F1 閘門分類（`regimen.js` `finalize()`；`schedule.js` `phasesFromRegimen()`）
+藥物列／擇一選項之 `gatedBy` 另帶 `gateKind`：
+
+| 類別 | `gateKind` | 意義 | 解除方式 | 目前之警示代碼 |
+|---|---|---|---|---|
+| (a) 提醒性質之危險警示 | `'acknowledge'` | 指引未提供此族群之調整／需專家個別化；藥物可用但須確認已閱讀並處理 | `selection.acknowledgedAlerts`（逐項）或 `confirmedByExpert` | `PEDS_AG_RENAL`（兒童腎功能不全之 SM/KM/AMK）、`PEDS_RENAL`（兒童腎功能不全之 LFX、cycloserine）、`PAS_RENAL`（PAS 於嚴重腎功能不全；目前無建議處方含 PAS）——由 `finalize()` 自動取自藥物列之 danger 警示 |
+| (b) 有臨床前提之禁止 | `'precondition'`（另有 `gatePrecondition`） | 前提未滿足前不得使用該藥 | **僅能於輸入中滿足前提**；確認警示、`selection.optional`、`confirmedByExpert` 皆不能解除 | `HR_RMP_UNKNOWN`：INH 抗藥而 RMP 敏感性未確認時之 fluoroquinolone（Hr-TB 路徑與表 5-3 路徑相同）；前提 `rmp_susceptibility_documented`＝`dst.rmp:'S'` 或 `rmpMolecular:'sensitive'` |
+
+（禁忌而不給藥者——`AG_CONTRAINDICATED`、`TBN_PREG`、`CS_CONTRA`——不屬閘門：該藥已自處方排除，其警示亦不需確認。）
+
+- ⚠ (b) 類藥物一律不排入：`phasesFromRegimen` 回傳 `partial:true`、`pendingDrugs:[{phaseId, drug, name, gatedBy, precondition}]`、`excluded[].reason:'precondition'`；其餘藥物於確認後可排程。
+- `buildSchedule` 輸出新增 `pendingDrugs`、`pendingPhases`；有待加入之藥物時 `partial`/`endUndefined` 為 true（療程自加入 FQ 後重新計算），alert `SCHEDULE_DRUG_PENDING`（title「fluoroquinolone 待排除 RMP 抗藥後加入」）。`SCHEDULE_END_UNDEFINED` 僅於有待定階段時出現。
+- 處方建議：`regimen.pendingDrugs`、`regimen.scheduling.pendingDrugs`；`summary` 加註「fluoroquinolone 待排除 RMP 抗藥後加入」；`scheduling.gatedDrugs[].gateKind`。
+- 不變量（fuzz）：任何選擇（逐項確認、專家確認、全部選擇性藥物、任一擇一選項）下，「已排入行事曆之處方」審核結果絕不為「不符合」。
+
+### F9 需專家討論之處方亦須確認；錯誤訊息不含程式欄位
+- ⚠ `regimen.expertConsult === true`，或輸出之藥物含 `individualize:true` → `scheduling.requiresAcknowledgement` 加入 `'EXPERT_CONSULT_REQUIRED'`（例：RPV/DOR/ETR 改 rifabutin 之處方、表 5-3 處方、成人體重 <30 kg）。
+- ⚠ 所有排程守門之 `errors[].message` 僅含使用者可讀之 zh-TW 文字（不含 `selection.…`、警示代碼）；程式欄位在 `errors[].field`，警示代碼在 `alertCodes`，對應標題在 `alertTitles`。
+
+### F2 併用藥物之交互作用帶入審核（`audit.js` `comedicationFindings()`，TB 與 LTBI 共用；規則 `AUD-COMEDICATION`）
+依「病人＋所開之 rifamycin（RMP／rifabutin／rifapentine）」之事實產生：
+- `ART_DOSE_ADJUST`（warning）：表 9-1/9-2 需調整 ART 劑量者（RMP＋DTG/RAL；rifabutin＋RPV/DOR；…）。
+- `ART_INTERACTION`（warning）：表列需注意、未列或僅輸入類別者。
+- `COMED_ANTICOAGULANT`、`COMED_TRANSPLANT`、`COMED_INTERACTING`（LTBI `ctx.interactingDrugs`）（warning）；`COMED_OCP`（info，12–50 歲非孕婦）。
+- 輸出新增 `comedicationNotes: string[]`，並串入 `verdictQualifier`（如「本工具無法得知抗愛滋病毒藥物之實際處方與劑量」）——有交互作用情境時不會出現無註記之「符合指引」。
+
+### 其他
+- F3：LTBI 3HR 之兒童複方（RH-DT）僅在體重非落於表 8-3 分級之間、且各成分在表 10-5 範圍內時才建議（`fdc`），否則 `fdc:null` 並於 `alternatives` 說明。
+- F4：規則目錄文字全面校訂；`LTBI-HIV-9H` 改為 TW（指引原文），CD4 <200 之提示門檻另立 `LTBI-HIV-9H-CD4`（TOOL）；匯出 `HIV_LOW_CD4`。
+- F5：⚠ INH 抗藥（RMP 未抗藥）而開立 INH → 各路徑一致為 warning `INH_IN_HR`（規則 `AUD-HR-INH`）；不再於表 5-3 路徑判為 `RESISTANT_DRUG_PRESCRIBED`，亦不再於 Hr-TB 路徑無註記通過。MDR（RMP 亦抗藥）仍為不符合。
+- F6：LTBI 之 `needsArtSpecification` 僅用於「僅輸入類別」；已指定而表 9-1 未列者（EFV 與 rifampin）為 `artUnlisted:true`，審核發現 `LTBI_ART_UNLISTED`（warning）。
+- F7：1HP 體重恰 45 kg：rifapentine 列 `bandOverlap:true` 並於 `notes`／`alternatives` 說明表 10-5 分級重疊（採 600 mg）。
+- F8：⚠ `hiv.art` 為具體藥物／類別而未給 `positive` → 視為 HIV 感染者（`hiv.impliedByArt:true`）；`positive:false` 卻給 ART → `ok:false`（欄位 `hiv.positive`）。

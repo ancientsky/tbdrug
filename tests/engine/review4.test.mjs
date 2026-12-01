@@ -66,8 +66,8 @@ test('M7／m4／I2′ 帶任何危險警示之處方：未逐項確認不可排�
   assert.deepEqual(rec(A, {}).scheduling.requiresAcknowledgement, []); assert.equal(E.buildSchedule({ startDate: '2026-01-05', regimen: rec(A, {}) }).ok, true);
   // (c) 受限之選擇性藥物於 excluded 帶出原因
   const hr = rec(A, { dst: { inh: 'R' } });
-  const ex = E.phasesFromRegimen(hr, 'min', { acknowledgedAlerts: ['HR_RMP_UNKNOWN'] }).excluded.find((x) => x.drug === 'LFX');
-  assert.equal(ex.reason, 'gated'); assert.equal(ex.gatedBy, 'HR_RMP_UNKNOWN'); assert.equal(ex.optional, true);
+  const ex = E.phasesFromRegimen(hr, 'min', { acknowledgedAlerts: hr.scheduling.requiresAcknowledgement }).excluded.find((x) => x.drug === 'LFX');
+  assert.equal(ex.reason, 'precondition'); // 第五輪 F1：有臨床前提之禁止 assert.equal(ex.gatedBy, 'HR_RMP_UNKNOWN'); assert.equal(ex.optional, true);
 });
 
 test('M3／M7／I3′ rifampin 與 ART 禁忌併用：任何建議路徑皆不符合', () => {

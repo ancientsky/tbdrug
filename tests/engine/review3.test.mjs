@@ -60,8 +60,8 @@ test('I2／C2／M2／m12 排程守門：未明確選擇者不排入；必要擇�
   // C2：Hr-TB、RMP 未確認 → LFX 不得出現在排程與行事曆
   const hr = rec(P, { dst: { inh: 'R' } });
   const blockedHr = E.phasesFromRegimen(hr, 'min'); // 第四輪 I2′：帶危險警示之處方須逐項確認
-  assert.equal(blockedHr.ok, false); assert.equal(blockedHr.errors[0].code, 'DANGER_ALERT_UNACKNOWLEDGED'); assert.deepEqual(blockedHr.errors[0].alertCodes, ['HR_RMP_UNKNOWN']);
-  const ph = E.phasesFromRegimen(hr, 'min', { acknowledgedAlerts: ['HR_RMP_UNKNOWN'] });
+  assert.equal(blockedHr.ok, false); assert.equal(blockedHr.errors[0].code, 'DANGER_ALERT_UNACKNOWLEDGED'); assert.deepEqual(blockedHr.errors[0].alertCodes, ['HR_RMP_UNKNOWN', 'EXPERT_CONSULT_REQUIRED']);
+  const ph = E.phasesFromRegimen(hr, 'min', { acknowledgedAlerts: hr.scheduling.requiresAcknowledgement });
   assert.equal(ph.ok, true); assert.deepEqual(ph[0].drugs.map((x) => x.drug), ['RMP', 'EMB', 'PZA']);
   assert.ok(ph.excluded.some((x) => x.drug === 'LFX') && ph.excluded.some((x) => x.drug === 'INH'));
   const s = E.buildSchedule({ startDate: '2026-01-05', phases: ph });
@@ -69,7 +69,9 @@ test('I2／C2／M2／m12 排程守門：未明確選擇者不排入；必要擇�
   assert.ok(!/levofloxacin/.test(E.buildIcs({ events: E.scheduleToEvents(s, {}).events }).ics));
   // 即使選擇 LFX，未確認警示前仍不排入；確認後才排入
   assert.equal(E.phasesFromRegimen(hr, 'min', { optional: ['LFX'] }).length, 0); assert.equal(ph.excluded.find((x) => x.drug === 'LFX').gatedBy, 'HR_RMP_UNKNOWN');
-  assert.ok(E.phasesFromRegimen(hr, 'min', { optional: ['LFX'], acknowledgedAlerts: ['HR_RMP_UNKNOWN'] })[0].drugs.some((x) => x.drug === 'LFX'));
+  // 第五輪 F1：確認警示、選擇或專家確認皆不能排入 LFX；須於輸入中證實 RMP 敏感
+  for (const sel of [{ optional: ['LFX'], acknowledgedAlerts: hr.scheduling.requiresAcknowledgement }, { optional: ['LFX'], confirmedByExpert: true }]) assert.ok(!E.phasesFromRegimen(hr, 'min', sel)[0].drugs.some((x) => x.drug === 'LFX'));
+  assert.ok(E.phasesFromRegimen(rec(P, { dst: { inh: 'R', rmp: 'S' } }), 'min')[0].drugs.some((x) => x.drug === 'LFX'));
   // 標準處方：選擇性之 EMB（持續期）預設不排入
   const st = rec(P, { dst: { inh: 'S', rmp: 'S' } });
   for (const q of E.phasesFromRegimen(st, 'min')) assert.ok(q.drugs.every((x) => x.role === 'core'));
@@ -217,7 +219,7 @@ test('m1／m4／m5／m6／m8／m3／m10 次要項目', () => {
   assert.ok(hb.title.includes('rifabutin') && hb.title.includes(hb.regimenCode)); assert.ok(hb.summary.includes('9 個月') && !hb.summary.startsWith('建議 6 個月'));
   assert.ok(rec(P, { dst: { inh: 'R', rmp: 'S' } }).summary.startsWith('建議 6 個月'));
   // m10
-  for (const id of ['SCHED-INTERRUPTION', 'SCHED-DRUG-DAYS', 'DOSE-LFX', 'LTBI-HIV-9H', 'TB-EMB-VISION-RISK', 'TB-OCP', 'FDC-UNSUIT-RENAL', 'TB-PEDS-RETREAT', 'TB-DST-TABLE53', 'DOSE-ADULT-LOWWT', 'TB-HR-TABLE53', 'SCHED-GATE', 'SCHED-PENDING', 'AUD-REFERRAL-MIN-DRUGS', 'AUD-PHASE-ASSUMED']) { assert.equal(E.RULES[id].source, 'TOOL', id); assert.equal(E.RULES[id].cite.tool, true); }
+  for (const id of ['SCHED-INTERRUPTION', 'SCHED-DRUG-DAYS', 'DOSE-LFX', 'LTBI-HIV-9H-CD4', 'TB-EMB-VISION-RISK', 'TB-OCP', 'FDC-UNSUIT-RENAL', 'TB-PEDS-RETREAT', 'TB-DST-TABLE53', 'DOSE-ADULT-LOWWT', 'TB-HR-TABLE53', 'SCHED-GATE', 'SCHED-PENDING', 'AUD-REFERRAL-MIN-DRUGS', 'AUD-PHASE-ASSUMED']) { assert.equal(E.RULES[id].source, 'TOOL', id); assert.equal(E.RULES[id].cite.tool, true); }
 });
 
 test('追加(1) 每個審核發現之 source／cite 與其規則一致', () => {

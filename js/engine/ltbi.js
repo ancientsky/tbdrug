@@ -168,6 +168,9 @@ export function inh3hpDose(w, ageYears) {
   return { perKg, doseMg: Math.min(900, Math.max(50, roundToStep(perKg * w, 50))) };
 }
 
+/** 本工具提示「免疫不全」之 CD4 門檻（指引未定義數值） */
+export const HIV_LOW_CD4 = 200;
+
 function regimenDoses(id, p, trace) {
   const w = p.weightKg;
   const out = { drugs: [], fdc: null, alternatives: [] };
@@ -363,9 +366,10 @@ export function recommendLtbi(patientInput, ctxInput) {
     } else {
       alerts.push(alert('info', 'LTBI_HIV', 'HIV 感染者', '愛滋病毒感染者不論 CD4 高低皆應接受 LTBI 治療；開始 ART 時請依表 9-1 確認與 rifamycin 之交互作用。', cite('第九章', '9.6、表 9-1')));
     }
-    const lowCd4 = isNum(p.hiv.cd4) && p.hiv.cd4 < 200;
+    const lowCd4 = isNum(p.hiv.cd4) && p.hiv.cd4 < HIV_LOW_CD4;
     const poor = !!c.hivPoorControl || lowCd4;
     fire(trace, 'LTBI-HIV-9H', { hivPoorControl: !!c.hivPoorControl, cd4: p.hiv.cd4 }, poor ? '採 INH 處方時可考慮較長的 9H' : '病毒量控制不佳或免疫不全時可考慮 9H');
+    if (lowCd4 && !c.hivPoorControl) fire(trace, 'LTBI-HIV-9H-CD4', { cd4: p.hiv.cd4, threshold: HIV_LOW_CD4 }, 'CD4 <200：視為免疫不全（工具慣例）');
     if (poor) {
       defs.find((d) => d.id === '9H').cautions.push('HIV 病毒量控制不佳或免疫不全：採 INH 處方時可考慮選擇較長的 9H');
       defs.find((d) => d.id === '6H').cautions.push(`HIV 病毒量控制不佳或免疫不全${lowCd4 ? '（CD4 <200；此門檻為本工具之提示，指引未定義數值）' : ''}：可考慮改選 9H`);
