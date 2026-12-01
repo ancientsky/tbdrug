@@ -383,7 +383,6 @@ export default {
         gate,
         h('h3.lt-sub', r.individualize ? '每次參考劑量（需個別化，不可直接開立）' : '每次劑量與顆數'),
         options, altNotes,
-        r.alerts && r.alerts.length ? h('div.stack', h('h3.lt-sub', `${r.id} 劑量警示`), AlertList(r.alerts)) : null,
         h('h3.lt-sub', '療程'),
         facts([
           { k: '頻率', v: FREQ[r.frequency] },
