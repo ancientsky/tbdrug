@@ -425,6 +425,7 @@ export function recommendLtbi(patientInput, ctxInput) {
   res.recommendedIds = res.regimens.filter((r) => r.preferred).map((r) => r.id);
   if (!res.regimens.some((r) => r.eligible)) {
     res.referral = true; res.expertConsult = true;
+    fire(trace, 'LTBI-NO-REGIMEN', { indexDst }, '無適用處方：轉介');
     alerts.push(alert('danger', 'LTBI_NO_REGIMEN', '無適用之建議處方', '依輸入條件，指引所列處方皆不適用；請轉介 TMTC 團隊或專家個別評估，並依表 10-2 定期追蹤胸部 X 光。', C10('表 10-2、10-3')));
   }
   const order = { danger: 0, warning: 1, info: 2, success: 3 };

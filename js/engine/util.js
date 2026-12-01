@@ -1,6 +1,6 @@
 // 共用工具：日期（UTC）、數值、警示、決策軌跡（trace）、病人資料正規化
 // 純函式、無 DOM、瀏覽器與 Node 皆可執行。
-import { RULES } from './rules.js';
+import { RULES, ALERT_RULE } from './rules.js';
 import { table, lookup } from './drugs.js';
 export { table, lookup };
 /** 將使用者輸入安全地放入訊息：非字串或過長者以占位文字取代 */
@@ -63,8 +63,9 @@ export function cite(chapter, ref, quote) {
   if (quote) c.quote = quote;
   return c;
 }
-export function alert(level, code, title, detail, citation = null, source = 'TW') {
-  return { level, code, title, detail, cite: citation, source };
+export function alert(level, code, title, detail, citation = null, source = 'TW', ruleId) {
+  const rid = typeof ruleId === 'string' && Object.prototype.hasOwnProperty.call(RULES, ruleId) ? ruleId : (Object.prototype.hasOwnProperty.call(ALERT_RULE, code) ? ALERT_RULE[code] : null);
+  return { level, code, title, detail, cite: citation, source, ruleId: rid };
 }
 
 /* ---------- 決策軌跡 ---------- */
@@ -185,13 +186,14 @@ export function normalizePatient(input) {
   return { ok: errors.length === 0, errors, patient };
 }
 
+function failTrace(errors) { const t = []; fire(t, 'GEN-INVALID-INPUT', { fields: (Array.isArray(errors) ? errors : []).map((e) => (e && typeof e.field === 'string' ? e.field : '')).slice(0, 20) }, '輸入無效：不輸出結果'); return t; }
 export function failure(errors, extra = {}) {
   return {
     ok: false,
     errors,
     alerts: [alert('danger', 'INVALID_INPUT', '輸入資料不完整或不合理',
-      errors.map((e) => e.message).join('；') + '。未輸出任何劑量或處方，請修正後再試，或個別化評估。', null)],
-    trace: [],
+      errors.map((e) => e.message).join('；') + '。未輸出任何劑量或處方，請修正後再試，或個別化評估。', null, 'TOOL')],
+    trace: failTrace(errors),
     ...extra,
   };
 }

@@ -59,14 +59,16 @@ test('I1／C3／m2 不含 rifamycin 之處方僅限表 5-3 原列；必要擇一
 test('I2／C2／M2／m12 排程守門：未明確選擇者不排入；必要擇一/危險警示未處理 → 不可排程', () => {
   // C2：Hr-TB、RMP 未確認 → LFX 不得出現在排程與行事曆
   const hr = rec(P, { dst: { inh: 'R' } });
-  const ph = E.phasesFromRegimen(hr, 'min');
+  const blockedHr = E.phasesFromRegimen(hr, 'min'); // 第四輪 I2′：帶危險警示之處方須逐項確認
+  assert.equal(blockedHr.ok, false); assert.equal(blockedHr.errors[0].code, 'DANGER_ALERT_UNACKNOWLEDGED'); assert.deepEqual(blockedHr.errors[0].alertCodes, ['HR_RMP_UNKNOWN']);
+  const ph = E.phasesFromRegimen(hr, 'min', { acknowledgedAlerts: ['HR_RMP_UNKNOWN'] });
   assert.equal(ph.ok, true); assert.deepEqual(ph[0].drugs.map((x) => x.drug), ['RMP', 'EMB', 'PZA']);
   assert.ok(ph.excluded.some((x) => x.drug === 'LFX') && ph.excluded.some((x) => x.drug === 'INH'));
   const s = E.buildSchedule({ startDate: '2026-01-05', phases: ph });
   assert.ok(!E.drugsDueOn(s, '2026-01-05').some((x) => x.drug === 'LFX'));
   assert.ok(!/levofloxacin/.test(E.buildIcs({ events: E.scheduleToEvents(s, {}).events }).ics));
   // 即使選擇 LFX，未確認警示前仍不排入；確認後才排入
-  assert.ok(!E.phasesFromRegimen(hr, 'min', { optional: ['LFX'] })[0].drugs.some((x) => x.drug === 'LFX'));
+  assert.equal(E.phasesFromRegimen(hr, 'min', { optional: ['LFX'] }).length, 0); assert.equal(ph.excluded.find((x) => x.drug === 'LFX').gatedBy, 'HR_RMP_UNKNOWN');
   assert.ok(E.phasesFromRegimen(hr, 'min', { optional: ['LFX'], acknowledgedAlerts: ['HR_RMP_UNKNOWN'] })[0].drugs.some((x) => x.drug === 'LFX'));
   // 標準處方：選擇性之 EMB（持續期）預設不排入
   const st = rec(P, { dst: { inh: 'S', rmp: 'S' } });
@@ -84,8 +86,8 @@ test('I2／C2／M2／m12 排程守門：未明確選擇者不排入；必要擇�
   assert.ok(sel.trace.concat(E.phasesFromRegimen(rm, 'min', { choices: { fourth_drug: 'AMK' } }).trace).some((t) => t.ruleId === 'SCHED-GATE'));
   // 危險警示之藥物（兒童透析之針劑）須明確確認
   const hd = rec({ ...km, renal: 'hemodialysis' }, { site: 'cns' });
-  assert.equal(E.buildSchedule({ startDate: '2026-01-05', regimen: hd, selection: { choices: { fourth_drug: 'AMK' } } }).errors[0].code, 'DRUG_GATED');
-  assert.equal(E.buildSchedule({ startDate: '2026-01-05', regimen: hd, selection: { choices: { fourth_drug: 'AMK' }, acknowledgedAlerts: ['PEDS_AG_RENAL'] } }).ok, true);
+  assert.equal(E.buildSchedule({ startDate: '2026-01-05', regimen: hd, selection: { choices: { fourth_drug: 'AMK' } } }).errors[0].code, 'DANGER_ALERT_UNACKNOWLEDGED');
+  assert.equal(E.buildSchedule({ startDate: '2026-01-05', regimen: hd, selection: { choices: { fourth_drug: 'AMK' }, acknowledgedAlerts: hd.scheduling.requiresAcknowledgement } }).ok, true);
   // 需專家確認之不完整處方
   const inc = rec(P, { dst: { inh: 'R', rmp: 'S', fq: 'R' } });
   assert.ok(inc.scheduling.requiresExpertConfirmation.includes('REGIMEN_INCOMPLETE'));
@@ -93,7 +95,7 @@ test('I2／C2／M2／m12 排程守門：未明確選擇者不排入；必要擇�
   assert.equal(E.buildSchedule({ startDate: '2026-01-05', regimen: inc, selection: { confirmedByExpert: true } }).ok, true);
   // m12＋追加：待定階段不排入；不產生完治時/完治後追蹤
   const rr = rec(P, { history: 'relapse', site: 'cns' });
-  const ph2 = E.phasesFromRegimen(rr, 'min');
+  const ph2 = E.phasesFromRegimen(rr, 'min', { acknowledgedAlerts: rr.scheduling.requiresAcknowledgement });
   assert.equal(ph2.length, 1); assert.equal(ph2.partial, true); assert.equal(ph2.excluded[0].reason, 'pending_phase');
   const s2 = E.buildSchedule({ startDate: '2026-01-05', phases: ph2 });
   assert.equal(s2.ok, true); assert.equal(s2.endUndefined, true); assert.equal(s2.partial, true); assert.equal(s2.alerts[0].code, 'SCHEDULE_END_UNDEFINED');
@@ -102,7 +104,7 @@ test('I2／C2／M2／m12 排程守門：未明確選擇者不排入；必要擇�
   assert.equal(fu.alerts[0].code, 'FOLLOWUP_END_UNDEFINED'); assert.ok(fu.events.some((e) => e.label === '回診決定後續處方' && e.date === s2.endDate));
   const fuStd = E.buildFollowUps({ schedule: E.buildSchedule({ startDate: '2026-01-05', regimen: rec(P, {}) }) });
   assert.equal(fuStd.endUndefined, false); assert.ok(fuStd.events.some((e) => e.label === '完治時驗痰')); assert.ok(fuStd.events.some((e) => e.type === 'post'));
-  const ev2 = E.scheduleToEvents(s2, {}); assert.equal(ev2.ok, true); assert.equal(ev2.endUndefined, true); assert.ok(ev2.events.some((e) => e.scope === 'extra' && /回診/.test(e.title)));
+  const ev2 = E.scheduleToEvents(s2, {}); assert.equal(ev2.ok, true); assert.equal(ev2.endUndefined, true); assert.ok(!ev2.events.some((e) => /回診/.test(e.title))); assert.equal(ev2.alerts[0].code, 'SCHEDULE_END_UNDEFINED'); // 第四輪 (a)：回診事件僅由 buildFollowUps 產生一次
 });
 
 test('I3／M3／m7 審核不得比處方建議寬鬆；引擎建議之各擇一選項不得判為不符合', () => {
@@ -130,7 +132,8 @@ test('I4／M1 腎功能規則適用於所有年齡', () => {
     const kid = { ageYears: 6, weightKg: 20, renal };
     for (const d of ['SM', 'KM', 'AMK']) { const x = E.calcDose(d, kid); assert.equal(x.frequency, 'biw_tiw'); assert.equal(x.individualize, true); assert.equal(x.alerts.find((q) => q.code === 'PEDS_AG_RENAL').level, 'danger'); }
     const cs = E.calcDose('CS', kid); assert.equal(cs.individualize, true); assert.equal(cs.alerts.find((q) => q.code === 'PEDS_RENAL').level, 'danger'); assert.ok(cs.trace.some((t) => t.ruleId === 'DOSE-PEDS-RENAL'));
-    for (const d of ['LFX', 'RFB', 'PAS', 'EMB', 'PZA']) assert.ok(E.calcDose(d, kid).alerts.some((q) => q.code === 'PEDS_RENAL'), d);
+    for (const d of ['LFX', 'RFB', 'EMB', 'PZA']) assert.ok(E.calcDose(d, kid).alerts.some((q) => q.code === 'PEDS_RENAL'), d);
+    assert.equal(E.calcDose('PAS', kid).alerts.find((q) => q.code === 'PAS_RENAL').level, 'danger'); assert.equal(E.calcDose('LFX', kid).alerts.find((q) => q.code === 'PEDS_RENAL').level, 'danger');
     for (const d of ['INH', 'RMP', 'MFX', 'TBN', 'LZD']) assert.ok(!E.calcDose(d, kid).alerts.some((q) => q.code === 'PEDS_RENAL'), d);
     const r = rec(kid, { site: 'cns' });
     const amk = r.phases[0].choices[0].options.find((o) => o.drug === 'AMK');
@@ -154,7 +157,7 @@ test('M4／M5／追加(2) LTBI 審核：分級劑量、腎功能 LFX、處方不
   assert.equal(v(al({ ageYears: 40, weightKg: 30 }, '1HP', [{ code: 'INH', doseMg: 300 }, { code: 'RPT', doseMg: 600 }])), 'fail');
   const hdp = { ageYears: 40, weightKg: 60, renal: 'hemodialysis' }, mdr = { ...C, indexDst: 'mdr' };
   const hi = al(hdp, '6FQ', [{ code: 'LFX', doseMg: 1500 }], mdr); assert.equal(v(hi), 'fail'); assert.ok(codes(hi).includes('LTBI_DOSE_OVER_MAX'));
-  assert.equal(v(al(hdp, '6FQ', [{ code: 'LFX', doseMg: 250 }], mdr)), 'caution');
+  assert.equal(v(al(hdp, '6FQ', [{ code: 'LFX', doseMg: 250 }], mdr)), 'fail'); // 第四輪 M5：低於範圍
   const ch = al({ ageYears: 2, weightKg: 14, renal: 'hemodialysis' }, '6FQ', [{ code: 'LFX', doseMg: 1000 }], mdr); assert.equal(v(ch), 'fail');
   assert.equal(v(al({ ageYears: 2, weightKg: 14, renal: 'hemodialysis' }, '6FQ', [{ code: 'LFX', doseMg: 400 }], mdr)), 'fail'); // 28.6 mg/kg > 20×1.25
   // 追加 (2)：12 個月大、10 kg 開立 3HP（不適用）→ 僅回報不適用與替代處方，不以其他處方之劑量比對

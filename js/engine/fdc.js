@@ -37,7 +37,7 @@ export function fdcDose(productCode, patientInput) {
   const unsuit = (ruleId, inputs, reason, level = 'warning') => {
     r.suitable = false; r.reasons.push(reason);
     fire(r.trace, ruleId, inputs, `不適用：${reason}`);
-    r.alerts.push(alert(level, ruleId.replace(/-/g, '_'), `${prod.label} 不適用`, reason, prod.cite, ruleId === 'FDC-UNSUIT-CHILD' ? 'TW' : 'TW'));
+    r.alerts.push(alert(level, ruleId.replace(/-/g, '_'), `${prod.label} 不適用`, reason, prod.cite, 'TW', ruleId));
   };
 
   const whoNote = () => {

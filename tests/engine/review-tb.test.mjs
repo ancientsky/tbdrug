@@ -239,7 +239,7 @@ test('#18 二線藥審核：TBN/CS 以 mg/kg 與最大劑量；CS 500 mg 每週 
   const r = E.normalizePatient({ ...std, renal: 'ccr_lt30' }).patient;
   assert.equal(E.checkDoseAgainstRange('CS', 500, r, {}, 'tiw').status, 'ok');
   assert.equal(E.checkDoseAgainstRange('CS', 250, r, {}, 'daily').status, 'ok');
-  assert.equal(E.checkDoseAgainstRange('CS', 500, r, {}, 'daily').status, 'high');
+  assert.equal(E.checkDoseAgainstRange('CS', 500, r, {}, 'daily').status, 'over_max'); // 第四輪 M4
   const a = aud({ ...std, renal: 'ccr_lt30' }, { intolerant: ['H', 'R', 'B'] }, { items: [I('EMB', 1200, 'tiw'), I('PZA', 1500, 'tiw'), I('CS', 500, 'tiw'), I('LFX', 750, 'tiw')] });
   assert.ok(!a.findings.some((f) => f.actual && /^500 mg 每週 3 次/.test(f.actual) && f.level === 'danger'));
 });

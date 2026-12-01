@@ -145,7 +145,7 @@ test('V5 排程：TB 失落排程不匯出；每月檢查依實際服藥日；�
   assert.ok(evs[1].description.includes('pyrazinamide') && evs[1].description.includes('ethambutol')); assert.deepEqual(evs[1].rrule.byDay, ['MO', 'WE', 'FR']);
   assert.ok(!evs[0].description.includes('pyrazinamide')); assert.ok(evs[0].description.includes('isoniazid'));
   const sm = E.recommendTbRegimen(P, { history: 'relapse', cavitaryOrExtensive: true });
-  const ss = E.buildSchedule({ startDate: '2026-01-01', phases: E.phasesFromRegimen(sm, 'min', { optional: ['SM'] }) });
+  const ss = E.buildSchedule({ startDate: '2026-01-01', phases: E.phasesFromRegimen(sm, 'min', { optional: ['SM'], confirmedByExpert: true }) });
   const smEv = E.scheduleToEvents(ss).events.find((e) => e.scope === 'drug');
   assert.equal(E.expandEventDates(smEv).length, 60); // SM 僅前 2 個月
 });
@@ -174,7 +174,7 @@ test('m1–m12 次要項目', () => {
   assert.ok(codes(aud(bf, { dst: { inh: 'R', rmp: 'S' }, rmpMolecular: 'sensitive' }, { items: [I('RMP', 600), I('EMB', 800), I('PZA', 1000), I('LFX', 750)] })).includes('BREASTFEEDING_FQ'));
   // m9
   const m9 = aud({ ageYears: 40, weightKg: 80 }, { dst: { rmp: 'R' } }, { items: [I('TBN', 500), I('CS', 750), I('LFX', 750), I('LZD', 600), I('PAS', 8000, 'bid_tid')] });
-  assert.ok(!m9.findings.some((f) => f.level === 'danger')); assert.equal(m9.findings.filter((f) => f.code === 'TABLE_CONFORMANT_NOTE').length, 3);
+  assert.deepEqual(m9.findings.filter((f) => f.level === 'danger').map((f) => f.code), ['INSUFFICIENT_DR_REGIMEN']); /* 第四輪：TBN、PAS 無藥敏證實不計入 */ assert.equal(m9.findings.filter((f) => f.code === 'TABLE_CONFORMANT_NOTE').length, 3);
   // m10
   const lz = E.calcDose('LZD', { ageYears: 0.2, weightKg: 2.5 }); assert.equal(lz.inRange, false); assert.equal(lz.individualize, true);
   const pas = E.calcDose('PAS', { ageYears: 0.3, weightKg: 3 }); assert.equal(pas.inRange, false); assert.equal(pas.individualize, true);

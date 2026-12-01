@@ -1,5 +1,7 @@
 // 用藥時程精算：逐劑排程、中斷順延、追蹤檢查事件（4.2、5.1.2、5.1.3、表 10-5）
 import { LTBI_REGIMENS } from './ltbi.js';
+import { RULES } from './rules.js';
+import { FREQ_LABEL } from './drugs.js';
 import { failure, fire, alert, cite, isIsoDate, addDays, addMonths, diffDays, weekday, toEpochDay, DAYS_PER_MONTH, round1, lookup } from './util.js';
 
 const MAX_DAYS = 365 * 8;
@@ -30,9 +32,13 @@ export function buildSchedule(input) {
   const gate = Array.isArray(i.phases) && i.phases.blocked === true && Array.isArray(i.phases.errors) ? i.phases.errors : null;
   if (gate && gate.length) {
     const fl = failure(gate.map((g) => ({ ...g })), { phases: [], blocked: true });
-    fl.alerts = [alert('danger', 'NOT_SCHEDULABLE', '此處方不可直接排入行事曆', gate.map((g) => g.message).join('；') + '。', null, 'TOOL')];
+    fl.alerts = [alert('danger', 'NOT_SCHEDULABLE', '此處方不可直接排入行事曆', gate.map((g) => g.message).join('；') + '。', RULES['SCHED-GATE'].cite, 'TOOL')];
+    fire(fl.trace, 'SCHED-GATE', { blocked: gate.map((g) => g.code) }, '不可排程');
     return fl;
   }
+  const hd = i.hemodialysis === true || (Array.isArray(i.phases) && i.phases.hemodialysis === true) || (Array.isArray(i.dialysisWeekdays) && i.dialysisWeekdays.length > 0);
+  const hdDays = Array.isArray(i.dialysisWeekdays) && i.dialysisWeekdays.length > 0 && i.dialysisWeekdays.length <= 7 && i.dialysisWeekdays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) ? [...new Set(i.dialysisWeekdays)].sort() : null;
+  if (i.dialysisWeekdays != null && !hdDays) errors.push({ field: 'dialysisWeekdays', code: 'INVALID_INPUT', message: 'dialysisWeekdays 需為 0–6（週日＝0）之整數陣列' });
   const partial = Array.isArray(i.phases) && i.phases.partial === true;
   const excluded = Array.isArray(i.phases) && Array.isArray(i.phases.excluded) ? i.phases.excluded : [];
   if (!isIsoDate(i.startDate)) errors.push({ field: 'startDate', code: 'INVALID_INPUT', message: '開始日期格式需為 YYYY-MM-DD' });
@@ -111,7 +117,12 @@ export function buildSchedule(input) {
       let dates = inter ? out.doseDates.filter((x) => tiwDays.includes(weekday(x))) : out.doseDates.slice();
       if (Number.isFinite(d.onlyFirstMonths)) { const lim = Math.round(d.onlyFirstMonths * DAYS_PER_MONTH); const set = new Set(out.doseDates.slice(0, lim)); dates = dates.filter((x) => set.has(x)); }
       if (inter) anyIntermittent = true;
-      out.drugSchedules.push({ drug: d.drug.slice(0, 40), name: (typeof d.name === 'string' && d.name ? d.name : d.drug).slice(0, 80), doseMg: Number.isFinite(d.doseMg) && d.doseMg > 0 ? d.doseMg : null, role: d.role === 'optional' ? 'optional' : 'core', frequency: inter ? 'tiw' : out.frequency, weekdays: inter ? tiwDays : out.weekdays, dates, administrations: dates.length });
+      const mg = Number.isFinite(d.doseMg) && d.doseMg > 0 ? d.doseMg : null;
+      const perDose = d.perDose === true, divided = !perDose && ['bid', 'bid_tid', 'bid_qid'].includes(d.frequency);
+      const dailyTotalMg = mg == null ? null : perDose ? mg * 2 : mg;
+      // 行事曆文字須完整重現給藥方式：每次劑量 × 每日次數、每週頻率
+      const doseText = mg == null ? '' : perDose ? `每次 ${mg} mg，每日 2 次（每日共 ${dailyTotalMg} mg）` : divided ? `每日共 ${mg} mg（${d.frequency === 'bid' ? '分 2 次' : d.frequency === 'bid_tid' ? '分 2–3 次' : '分 2–4 次'}服用）` : inter ? `每次 ${mg} mg，每週 3 次` : out.frequency === 'weekly' ? `每次 ${mg} mg，每週 1 次` : `${mg} mg`;
+      out.drugSchedules.push({ drug: d.drug.slice(0, 40), name: (typeof d.name === 'string' && d.name ? d.name : d.drug).slice(0, 80), doseMg: mg, perDose, timesPerDay: perDose ? 2 : divided ? null : 1, divided, dailyTotalMg, dosingFrequency: typeof d.frequency === 'string' && FREQ_LABEL[d.frequency] ? d.frequency : out.frequency, doseText, role: d.role === 'optional' ? 'optional' : 'core', frequency: inter ? 'tiw' : out.frequency, weekdays: inter ? tiwDays : out.weekdays, dates, administrations: dates.length });
     }
   });
   if (anyIntermittent) fire(trace, 'SCHED-DRUG-DAYS', { tiwWeekdays: tiwDays }, '每週 3 次之藥物於選定星期服用；階段治療日數不變');
@@ -158,10 +169,13 @@ export function buildSchedule(input) {
     mode: ltbi ? 'ltbi' : 'tb', valid: ltbi ? ltbi.valid : !(longest >= 60), ltbi,
     phases, alerts, trace, errors: [],
     partial, endUndefined: partial, excluded,
+    acknowledgedAlerts: Array.isArray(i.phases.acknowledgedAlerts) ? [...i.phases.acknowledgedAlerts] : [],
+    dialysis: hd ? { hemodialysis: true, weekdays: hdDays, note: '透析當天的藥建議於透析後服用（4.7）' } : null,
   };
+  if (hd) { fire(trace, 'DOSE-HD-TIMING', { dialysisWeekdays: hdDays }, '透析當天的藥於透析後服用'); alerts.push(alert('info', 'DIALYSIS_TIMING', '血液透析：透析當天的藥於透析後服用', hdDays ? '已依輸入之透析日於行事曆加註；透析當天的藥建議於透析後吃（4.7）。' : '未提供固定透析日：行事曆每一則提醒皆加註「透析當天的藥建議於透析後吃」（4.7）。', cite('第四章', '4.7'))); }
   if (partial) {
     fire(trace, 'SCHED-PENDING', { excluded: excluded.filter((x) => x.reason === 'pending_phase').map((x) => x.phaseId) }, '待定階段不排入：完治日未定');
-    alerts.unshift(alert('warning', 'SCHEDULE_END_UNDEFINED', '後續階段尚未決定：此排程不含完治日', `本排程僅涵蓋已確定之階段（至 ${endDate}）；後續階段之藥物與長度須依藥敏結果與專家建議決定，${endDate} 並非完治日，請於該日前回診決定後續處方。`, cite('第四章', '4.3')));
+    alerts.unshift(alert('warning', 'SCHEDULE_END_UNDEFINED', '後續階段尚未決定：此排程不含完治日', `本排程僅涵蓋已確定之階段（至 ${endDate}）；後續階段之藥物與長度須依藥敏結果與專家建議決定，${endDate} 並非完治日，請於該日前回診決定後續處方。`, cite('第四章', '4.3'), 'TOOL'));
   }
   if (i.asOf) {
     const taken = allDose.filter((d) => d <= i.asOf).length;
@@ -205,11 +219,20 @@ export function phasesFromRegimen(regimen, durationChoice = 'min', selection) {
     return list.filter((x) => typeof x === 'string');
   };
   const chosen = (c, phId) => { const ch = sel.choices && typeof sel.choices === 'object' ? sel.choices : {}; const v = (c.id && Object.prototype.hasOwnProperty.call(ch, c.id)) ? ch[c.id] : (Object.prototype.hasOwnProperty.call(ch, phId) ? ch[phId] : null); return typeof v === 'string' ? v : null; };
-  const need = ((regimen.scheduling && regimen.scheduling.requiresExpertConfirmation) || []).filter((c) => !acked(c));
+  // I2′（通則）：處方帶有任何危險等級警示 → 每一項皆須明確確認（acknowledgedAlerts）或經專家確認（confirmedByExpert），否則不可排程
+  const dangerAlerts = (Array.isArray(regimen.alerts) ? regimen.alerts : []).filter((x) => x && x.level === 'danger' && typeof x.code === 'string');
+  const mustAck = regimen.scheduling && Array.isArray(regimen.scheduling.requiresAcknowledgement) ? regimen.scheduling.requiresAcknowledgement.filter((c) => typeof c === 'string') : [...new Set(dangerAlerts.map((x) => x.code))];
+  const need = mustAck.filter((c) => !acked(c));
   if (need.length) {
-    const a = (regimen.alerts || []).find((x) => x.code === need[0]);
-    return block('REQUIRES_EXPERT_CONFIRMATION', `此處方帶有需專家確認之危險警示（${a ? a.title : need[0]}）：未經確認不可排入行事曆（selection.confirmedByExpert）`);
+    out.requiresAcknowledgement = need;
+    const titles = need.map((c) => { const a = dangerAlerts.find((x) => x.code === c); return a && typeof a.title === 'string' ? a.title : c; });
+    const expertOnly = ((regimen.scheduling && Array.isArray(regimen.scheduling.requiresExpertConfirmation) ? regimen.scheduling.requiresExpertConfirmation : [])).some((c) => need.includes(c));
+    out.length = 0; out.ok = false; out.blocked = true;
+    out.errors.push({ field: 'selection.acknowledgedAlerts', code: expertOnly ? 'REQUIRES_EXPERT_CONFIRMATION' : 'DANGER_ALERT_UNACKNOWLEDGED', alertCodes: need, message: `此處方帶有 ${need.length} 項危險警示（${titles.join('；')}）：須逐項確認已處理（selection.acknowledgedAlerts）或經專家確認（selection.confirmedByExpert）後才可排入行事曆` });
+    return out;
   }
+  out.acknowledgedAlerts = [...mustAck];
+  out.hemodialysis = !!(regimen.scheduling && regimen.scheduling.hemodialysis === true);
   const errs = [];
   for (const ph of regimen.phases) {
     if (!ph || typeof ph !== 'object' || typeof ph.id !== 'string' || typeof ph.label !== 'string' || !ph.months || typeof ph.months !== 'object' || !Array.isArray(ph.drugs) || (ph.choices != null && !Array.isArray(ph.choices))) return block('INVALID_INPUT', '處方階段資料格式錯誤');
@@ -218,14 +241,14 @@ export function phasesFromRegimen(regimen, durationChoice = 'min', selection) {
     let months = durationChoice === 'max' ? ph.months.max : ph.months.min;
     if (durationChoice && typeof durationChoice === 'object' && Number.isFinite(durationChoice[ph.id])) months = Math.min(ph.months.max, Math.max(ph.months.min, durationChoice[ph.id]));
     if (!Number.isFinite(months) || months <= 0) return block('INVALID_INPUT', '處方階段長度無效');
-    const line = (x, role) => ({ drug: x.drug, name: x.name, doseMg: x.doseMg, frequency: x.frequency, frequencyLabel: x.frequencyLabel, role, ...(x.onlyFirstMonths ? { onlyFirstMonths: x.onlyFirstMonths } : {}) });
+    const line = (x, role) => ({ drug: x.drug, name: x.name, doseMg: x.doseMg, frequency: x.frequency, frequencyLabel: x.frequencyLabel, perDose: x.perDose === true, dailyTotalMg: Number.isFinite(x.dailyTotalMg) ? x.dailyTotalMg : x.doseMg, role, ...(x.onlyFirstMonths ? { onlyFirstMonths: x.onlyFirstMonths } : {}) });
     const drugs = [];
     const wantOpt = optFor(ph.id);
     for (const x of ph.drugs) {
       if (x.role !== 'core' && x.role !== 'optional') continue;
       if (x.contraindicated || x.doseMg == null) { if (x.role === 'core') errs.push({ field: 'regimen', code: 'DRUG_NOT_SCHEDULABLE', message: `${x.name} 無可用劑量（禁忌或需個別化）：不可排程` }); continue; }
       if (x.role === 'optional') {
-        if (!wantOpt.includes(x.drug)) { out.excluded.push({ phaseId: ph.id, drug: x.drug, reason: 'optional_not_selected', message: `${x.name} 為選擇性藥物：未明確選擇，不排入` }); continue; }
+        if (!wantOpt.includes(x.drug)) { out.excluded.push({ phaseId: ph.id, drug: x.drug, reason: x.gatedBy ? 'gated' : 'optional_not_selected', optional: true, ...(x.gatedBy ? { gatedBy: x.gatedBy } : {}), message: x.gatedBy ? `${x.name} 為選擇性藥物且帶有危險警示（${x.gatedBy}）：未選擇且未確認，不排入` : `${x.name} 為選擇性藥物：未明確選擇，不排入` }); continue; }
         if (x.gatedBy && !acked(x.gatedBy)) { out.excluded.push({ phaseId: ph.id, drug: x.drug, reason: 'gated', gatedBy: x.gatedBy, message: `${x.name} 帶有危險警示（${x.gatedBy}）：未確認前不排入` }); continue; }
         drugs.push(line(x, 'optional')); continue;
       }
@@ -238,7 +261,7 @@ export function phasesFromRegimen(regimen, durationChoice = 'min', selection) {
       const o = pick ? usable.find((u) => u.drug === pick) : null;
       if (!o) {
         if (pick) errs.push({ field: 'selection.choices', code: 'INVALID_CHOICE', message: `所選藥物不在「${c.label}」之可用選項內` });
-        else if (c.mandatory !== false) errs.push({ field: 'selection.choices', code: 'CHOICE_REQUIRED', choiceId: c.id || ph.id, options: usable.map((u) => u.drug), message: `「${c.label}」為必要藥物，須先選定其一（selection.choices）才可排程` });
+        else if (c.mandatory !== false) errs.push({ field: 'selection.choices', code: 'CHOICE_REQUIRED', choiceId: c.id || ph.id, phaseId: ph.id, options: usable.map((u) => u.drug), message: `「${c.label}」為必要藥物，須先選定其一（selection.choices）才可排程` });
         continue;
       }
       if (o.gatedBy && !acked(o.gatedBy)) { errs.push({ field: 'selection.choices', code: 'DRUG_GATED', gatedBy: o.gatedBy, message: `${o.name} 帶有危險警示（${o.gatedBy}）：須先處理或明確確認後才可排程` }); continue; }
@@ -257,7 +280,7 @@ export function phasesFromRegimen(regimen, durationChoice = 'min', selection) {
 export function drugsDueOn(schedule, date) {
   if (!schedule || !schedule.ok || !Array.isArray(schedule.phases) || !isIsoDate(date)) return [];
   const out = [];
-  for (const ph of schedule.phases) for (const d of (ph && Array.isArray(ph.drugSchedules) ? ph.drugSchedules : [])) if (d && Array.isArray(d.dates)) if (d.dates.includes(date)) out.push({ phaseId: ph.id, drug: d.drug, name: d.name, doseMg: d.doseMg, role: d.role, frequency: d.frequency });
+  for (const ph of schedule.phases) for (const d of (ph && Array.isArray(ph.drugSchedules) ? ph.drugSchedules : [])) if (d && Array.isArray(d.dates)) if (d.dates.includes(date)) out.push({ phaseId: ph.id, drug: d.drug, name: d.name, doseMg: d.doseMg, role: d.role, frequency: d.frequency, perDose: d.perDose === true, timesPerDay: d.timesPerDay ?? 1, divided: d.divided === true, dailyTotalMg: d.dailyTotalMg ?? d.doseMg, dosingFrequency: d.dosingFrequency || d.frequency, doseText: d.doseText || '' });
   return out;
 }
 /** 由 LTBI 處方代碼產生排程階段 */
@@ -361,7 +384,7 @@ export function buildFollowUps(input) {
   if (endUndefined) {
     push(i.endDate, 'visit', '回診決定後續處方', '已確定之階段至此結束；後續階段之藥物與療程長度須依藥敏結果與專家建議決定（此日並非完治日）', cite('第四章', '4.3'));
     fire(trace, 'SCHED-PENDING', { endDate: i.endDate }, '療程總長未定：不產生完治時及完治後追蹤');
-    fuAlerts.push(alert('warning', 'FOLLOWUP_END_UNDEFINED', '療程總長未定：未產生完治時與完治後追蹤', `此排程僅涵蓋已確定之階段（至 ${i.endDate}），後續階段待定；「完治時驗痰／胸部 X 光」與「完治後追蹤」須待完整療程確定後重新產生。`, cite('第四章', '4.3；第五章 5.1.2、5.1.3')));
+    fuAlerts.push(alert('warning', 'FOLLOWUP_END_UNDEFINED', '療程總長未定：未產生完治時與完治後追蹤', `此排程僅涵蓋已確定之階段（至 ${i.endDate}），後續階段待定；「完治時驗痰／胸部 X 光」與「完治後追蹤」須待完整療程確定後重新產生。`, cite('第四章', '4.3；第五章 5.1.2、5.1.3'), 'TOOL'));
   } else {
     push(addMonths(i.endDate, 6), 'post', '完治後 6 個月追蹤', '胸部 X 光；有呼吸道症狀應驗痰', C5('5.1.3'));
     for (let y = 1; y <= yrs; y++) push(addMonths(i.endDate, 12 * y), 'post', `完治後 ${y} 年追蹤`, '胸部 X 光；有呼吸道症狀應驗痰', C5('5.1.3'));

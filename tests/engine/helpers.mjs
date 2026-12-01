@@ -36,6 +36,7 @@ export function assertAlerts(res) {
     assert.ok(['danger', 'warning', 'info', 'success'].includes(a.level), `bad level ${a.level}`);
     assert.ok(a.code && a.title, 'alert code/title');
     assert.ok(['TW', 'ATS', 'WHO', 'TOOL'].includes(a.source));
+    assert.ok(typeof a.ruleId === 'string' && RULES[a.ruleId], `alert ${a.code} 無有效 ruleId`);
   }
 }
 export const ids = (res) => res.trace.map((t) => t.ruleId);

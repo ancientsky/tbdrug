@@ -147,8 +147,8 @@ test('L12 LTBI 之 LFX 於腎功能不全：不改頻率、標示個別化', () 
   const x = lt({ ageYears: 40, weightKg: 60, renal: 'hemodialysis' }, mdr);
   const g = reg(x, '9FQ'); const l = g.altDrug; // R14：MFX 不需因腎功能調整 → 為主要選項；LFX 為需個別化之替代
   assert.equal(g.drugs[0].drug, 'MFX'); assert.equal(g.drugs[0].doseMg, 400); assert.equal(g.individualize, false); assert.equal(g.primaryFq, 'MFX');
-  assert.equal(l.drug, 'LFX'); assert.equal(l.frequency, 'daily'); assert.equal(l.individualize, true);
-  assert.ok(l.alerts.some((a) => a.code === 'LTBI_FQ_RENAL')); assert.ok(x.alerts.some((a) => a.code === 'LTBI_FQ_RENAL')); assert.ok(!l.notes.join('').includes('每週 3 次'));
+  assert.equal(l.drug, 'LFX'); assert.equal(l.frequency, 'tiw'); assert.equal(l.doseMg, 750); assert.equal(l.individualize, true); // 第四輪 M5：依 6.2.1 3-4 每週 3 次
+  assert.ok(l.alerts.some((a) => a.code === 'LTBI_FQ_RENAL')); assert.ok(x.alerts.some((a) => a.code === 'LTBI_FQ_RENAL')); assert.ok(l.notes.join('').includes('無法照表套用'));
   const r14 = lt({ ageYears: 50, weightKg: 62, renal: 'ccr_lt30' }, mdr);
   assert.equal(reg(r14, '6FQ').drugs[0].drug, 'MFX'); assert.equal(reg(r14, '6FQ').individualize, false);
 });

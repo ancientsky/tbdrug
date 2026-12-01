@@ -216,6 +216,12 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
         const engineOk = E.phasesFromRegimen(rec, 'min', { optional: {}, choices: {}, acknowledgedAlerts: [] }).ok !== false;
         ok(await btn.count() === 1 && (await btn.isDisabled()) === !engineOk, `${L}: schedule button state ≠ engine (${engineOk})`);
         if (!engineOk) ok((await page.locator('.tx-sched-blocked').textContent()).length > 0, `${L}: not-schedulable reasons not shown`);
+        const acks = rec.scheduling?.requiresAcknowledgement || [];
+        if (acks.length && !s.expect?.gated) {
+          for (const c of acks) await page.locator(`label.toggle:has(input[name="tx-ack-${c}"])`).click();
+          const okAck = E.phasesFromRegimen(rec, 'min', { optional: {}, choices: {}, acknowledgedAlerts: acks }).ok !== false;
+          ok((await btn.isDisabled()) === !okAck, `${L}: after acknowledging ${acks} button state ≠ engine (${okAck})`);
+        }
       }
       if (s.expect?.mustChoose) {
         const btn = page.locator('.tx-actions button', { hasText: '排入療程行事曆' });
@@ -272,6 +278,8 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
 
     // persistence + hand-off to schedule/audit through the shared store
     await page.reload();
+    // the shared dev server / concurrently edited engine can transiently fail a module request: retry once
+    if (!(await page.waitForSelector('.tx-code', { timeout: 8000 }).then(() => true, () => false))) { errors.splice(0); await page.reload(); }
     if (!(await page.waitForSelector('.tx-code', { timeout: 8000 }).then(() => true, () => false))) fail(`${L0}: no result after reload → ${errors.join(' ; ')} | ${(await page.locator('#view').innerText()).slice(0, 200)}`);
     ok((await page.inputValue('input[name="weightKg"]')) === '60', `${L0}: inputs not restored after reload`);
     if (vp.name === 'desktop') {

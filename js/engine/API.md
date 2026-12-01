@@ -458,3 +458,43 @@ if (rec.ok && !rec.referral) {
 - `fdcOptions[].complements` 一律取自同階段之藥物列。
 - 來源改標為 TOOL：`SCHED-INTERRUPTION`、`SCHED-DRUG-DAYS`、`DOSE-LFX`、`LTBI-HIV-9H`、`TB-EMB-VISION-RISK`、`TB-OCP`、`FDC-UNSUIT-RENAL`、`TB-PEDS-RETREAT`、`TB-DST-TABLE53`、`DOSE-ADULT-LOWWT`。
 - 強健性：所有查表改用無原型表與 `lookup()`；無效輸入於訊息中顯示為「（無效輸入）」；手工組裝之排程／事件結構不合法時回傳 `ok:false` 或空陣列，不丟例外。`escapeIcsText`/`foldIcsLine` 對非字串回傳空字串。
+
+## 第四輪審查後新增／變更（I2′、I3′、I4′）
+
+⚠ 表示行為改變；其餘為新增欄位。
+
+### I2′ 排程（`schedule.js` `phasesFromRegimen`；`regimen.js` `finalize()`）
+- ⚠ **通則**：處方帶有**任何危險等級（danger）警示** → 未逐項確認不可排程。`regimen.scheduling.requiresAcknowledgement: string[]` 為須確認之警示代碼；以 `selection.acknowledgedAlerts`（須涵蓋每一項）或 `selection.confirmedByExpert:true` 確認。唯一例外：警示完全出自本工具已排除（禁忌／省略、無劑量）之藥物列。
+  - 失敗時 `errors[0] = { code:'DANGER_ALERT_UNACKNOWLEDGED'（含不完整處方時為 'REQUIRES_EXPERT_CONFIRMATION'）, alertCodes:[…], message }`；回傳陣列另帶 `requiresAcknowledgement`。成功時帶 `acknowledgedAlerts`；`buildSchedule` 輸出亦有 `acknowledgedAlerts`。
+  - 例：HIV_ART_AGENT（RMP 併 RPV/DOR/BIC）、HIV_PI（rifabutin 併 DRV/c）、HR_EXTRA、RETREAT_MOLECULAR、FAILURE、PEDS_CONSULT、DURATION_FLOOR、AG_CUMULATIVE、PEDS_RENAL、PEDS_AG_RENAL、HR_RMP_UNKNOWN 皆須確認。
+- 擇一藥物組一律有穩定之 `id`（如 `'fourth_drug'`；無者為 `'<phaseId>_choice<n>'`）；`CHOICE_REQUIRED` 錯誤帶 `choiceId` 與 `phaseId`；`selection.choices` 可用 choiceId 或 phaseId 為鍵。
+- `excluded[]`：受限之選擇性藥物 `reason:'gated'`、`gatedBy:<警示代碼>`、`optional:true`。
+- **給藥方式之重現**：`phases[].drugSchedules[]` 與 `drugsDueOn()` 新增 `perDose`、`timesPerDay`（每次劑量×每日 2 次者為 2；每日總量分次者為 null 且 `divided:true`；其餘 1）、`dailyTotalMg`、`dosingFrequency`（建議端之原始頻率，如 `'bid'`、`'tiw'`、`'biw_tiw'`）、`doseText`。`doseMg` 維持為每次給藥劑量（`perDose`）或每日總量（`divided`）。
+  - `doseText`：`'300 mg'`｜`'每次 125 mg，每日 2 次（每日共 250 mg）'`｜`'每日共 500 mg（分 2 次服用）'`｜`'每次 1200 mg，每週 3 次'`。`scheduleToEvents` 之事件說明以 `<藥名> <doseText>` 呈現。
+  - 手工組裝之階段請於藥物列傳入 `perDose`、`frequency`。
+- **血液透析（4.7）**：`regimen.scheduling.hemodialysis`；`buildSchedule` 新增輸入 `hemodialysis?: boolean`、`dialysisWeekdays?: number[]`（0＝週日），輸出 `dialysis: {hemodialysis:true, weekdays|null, note} | null` 與 info alert `DIALYSIS_TIMING`。`scheduleToEvents`：有透析日 → 各階段加一筆 `scope:'extra'`「透析日——今日的藥請於透析後服用」；無 → 每則用藥提醒之說明加註。
+- ⚠ 「回診決定後續處方」只由 `buildFollowUps` 產生一次；`scheduleToEvents` 不再產生該事件（仍回傳 `endUndefined` 與 alert）。
+- **所有 alert 皆帶 `ruleId`**（存在於 `RULES`）：`alert()` 依匯出之 `ALERT_RULE[code]` 帶入。`failure()` 之 `INVALID_INPUT` → `GEN-INVALID-INPUT`（`source:'TOOL'`，且 `trace` 含該規則）。`NOT_SCHEDULABLE` → `SCHED-GATE`；`SCHEDULE_END_UNDEFINED`／`FOLLOWUP_END_UNDEFINED` → `SCHED-PENDING`（各處 `source:'TOOL'` 一致）。新增規則分類 `RULE_DOMAINS.general`。
+- 同代碼而等級或內容不同之藥物層級警示不再因去重而遺失（例如 EMB 之 warning `PEDS_RENAL` 與 LFX 之 danger `PEDS_RENAL` 並存）。
+
+### I3′ 審核依「病人與處方之事實」（`audit.js`，位於路徑分支之前）
+- ⚠ `FQ_BEFORE_RR_EXCLUDED`（danger）：INH 抗藥且 RMP 未確認敏感而開立 FQ —— 任何建議路徑皆觸發。
+- ⚠ `RMP_WITH_PI`／`RMP_ART_CONTRA`（danger，規則 `AUD-RMP-ART`）：rifampin 併 ritonavir/cobicistat 增強之 ART，或表 9-1 列為不能／不建議者（RPV、DOR、ETR、BIC、EVG/c、DRV/c）—— 與建議處方是否含 rifamycin 無關。
+- ⚠ 建議處方中帶 `gatedBy` 之必要藥物未開立：不再是 `MISSING_DRUG`，改為 warning `DRUG_PENDING_GATE`（規則 `AUD-GATED-PENDING`）。
+- ⚠ RR/MDR 有效藥物計數：僅計藥敏證實敏感者，或未知抗藥之 Group A/B（FQ、LZD、CS）；INH/EMB/PZA 與 Group C 須有藥敏證實。`INSUFFICIENT_DR_REGIMEN` 之 `detail`/`actual` 列出計入與未計入之藥物。
+- ⚠ cycloserine 於 CCr <30：高於「每日 250 mg 或每次 500 mg 每週 3 次」→ `DOSE_OVER_MAX`（`checkDoseAgainstRange` 回傳 `over_max`、`maxMg` 250/500、`renalRule`、`note`）。
+- ⚠ rifabutin 達體重分級劑量之 2 倍 → `very_high`（`bandDoubled:true`）。
+- PAS 於 CCr <30／透析：`NOT_RECOMMENDED_RENAL`（danger，規則 `DOSE-PAS-RENAL`）；`calcDose('PAS')` 之 `PAS_RENAL` 升為 danger，並設 `notRecommendedRenal:true`。
+- `RENAL_INDIVIDUALIZE`（warning）：指引未提供該族群腎功能調整之藥物（兒童之 LFX、CS、針劑）—— 間歇給藥不再被稱為 `FREQ_MISMATCH`。
+- LTBI：`LTBI_LFX_RENAL`（warning）；`auditLtbiPrescription` 輸出新增 `individualized`，`verdictQualifier` 可含「個別化劑量，未能完整檢核」。
+- PAS 之 `'bid_qid'` 頻率於審核視為符合。
+
+### I4′ 腎功能原則（`dosing.js`）
+- ⚠ 兒童 CCr <30／透析：LFX、CS、針劑、PAS 為 danger＋`individualize`（故依 I2′ 須確認才可排程）；EMB、PZA（每週 3 次）與 rifabutin（減半）已依原則調整，為 warning。
+- ⚠ LTBI 之 LFX、成人 CCr <30：`frequency:'tiw'`、750 mg（`maxMg` 1000、`renalRangeMg:[750,1000]`、`individualize:true`、danger `LTBI_FQ_RENAL`，註明表 10-5 之每日劑次無法照表套用）；MFX 仍為主要選項。審核：每週 3 次 750–1000 mg → 需注意；每日給藥且劑量在範圍內 → 需注意；低於範圍或超過最大劑量 → 不符合。
+
+### 其他
+- ⚠ 兒童 EMB 使用超過 2 個月：取 15–17.5 mg/kg 之整顆，否則為不低於 15 mg/kg 之最小 50 mg（<25 kg 為 25 mg）級距（30 kg → 450 mg；55 kg → 850 mg）；新增 `rangeAfter2Months`。
+- ⚠ 成人 prothionamide 預設：≥50 kg 750 mg、<50 kg 500 mg（6.2.3 2-1 之通常劑量；`usualDoseMg:[500,750]`，notes 顯示 mg/kg）。
+- `HR_EXTRA` 文字加註「未經專家確認前，本工具不允許將其排入行事曆」。
+- 新規則：`GEN-INVALID-INPUT`、`DOSE-PAS-RENAL`、`LTBI-NO-REGIMEN`、`AUD-RMP-ART`、`AUD-GATED-PENDING`。匯出新增 `ALERT_RULE`。

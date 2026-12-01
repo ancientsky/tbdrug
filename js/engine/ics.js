@@ -1,6 +1,6 @@
 // iCalendar（RFC 5545）匯出：可匯入 Google 日曆 / Apple 行事曆 / Outlook
 // 時區固定 Asia/Taipei（UTC+8，無日光節約）。
-import { failure, fire, isIsoDate, addDays, diffDays, weekday, toEpochDay } from './util.js';
+import { failure, fire, isIsoDate, addDays, diffDays, weekday, toEpochDay, alert, cite } from './util.js';
 
 const TZID = 'Asia/Taipei';
 const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
@@ -158,13 +158,14 @@ export function scheduleToEvents(schedule, opts) {
     const ds = Array.isArray(ph.drugSchedules) ? ph.drugSchedules : [];
     const same = (d) => d.dates.length === ph.doseDates.length;
     const everyDay = ds.filter(same), partial = ds.filter((d) => !same(d) && d.dates.length);
-    const auto = everyDay.length && !discreet ? everyDay.map((d) => `${d.name}${d.doseMg ? ` ${d.doseMg} mg` : ''}`).join('、') : '';
+    const txt = (d) => `${d.name}${typeof d.doseText === 'string' && d.doseText ? ` ${d.doseText}` : d.doseMg ? ` ${d.doseMg} mg` : ''}`;
+    const auto = everyDay.length && !discreet ? everyDay.map(txt).join('、') : '';
     mk(ph, ph.label, ph.weekdays || [0, 1, 2, 3, 4, 5, 6], detail || auto);
     // 每週 3 次或限期使用之藥物：依 drugSchedules 自動建立獨立提醒
     const groups = {};
     for (const d of partial) (groups[d.dates.join(',')] ||= []).push(d);
     for (const g of Object.values(groups)) {
-      const names = g.map((d) => `${d.name}${d.doseMg ? ` ${d.doseMg} mg` : ''}`).join('、');
+      const names = g.map(txt).join('、');
       mkDates(ph, `${ph.label}：${g[0].frequency === 'tiw' ? '每週 3 次' : '限期'}藥物`, g[0].dates, discreet ? '' : `${names}（${g[0].frequency === 'tiw' ? '每週 3 次' : '僅於此期間使用'}）`, 'drug');
     }
     for (const x of opts.extraWeekdayReminders || []) {
@@ -177,13 +178,16 @@ export function scheduleToEvents(schedule, opts) {
   if (discreet) fire(trace, 'ICS-DISCREET', { discreet: true }, '標題與內容不含疾病及藥名');
   const endUndefined = schedule.endUndefined === true || schedule.partial === true;
   const evAlerts = [];
-  if (endUndefined && isIsoDate(schedule.endDate)) { // 後續階段待定：最後一個服藥日並非完治日，加上回診提醒
-    events.push({
-      uidLocal: `a-${series}-pending-${seq++}`, discreet, title: discreet ? '回診提醒' : `${baseTitle}｜回診決定後續處方`,
-      description: discreet ? '請依約回診。' : '已排定之用藥階段至此結束，後續階段之藥物與療程長度尚待藥敏結果與專家建議決定；此日並非完治日，請回診由醫師決定後續處方，切勿自行停藥。',
-      date: schedule.endDate, time: time || undefined, durationMinutes: opts.durationMinutes || 15, alarmMinutesBefore: alarm, kind: 'visit', phaseId: null, scope: 'extra',
-    });
-    evAlerts.push({ level: 'warning', code: 'SCHEDULE_END_UNDEFINED', title: '後續階段尚未決定：行事曆不含完治日', detail: `提醒僅涵蓋已確定之階段（至 ${schedule.endDate}），並於該日加上回診提醒。`, cite: null, source: 'TOOL' });
+  // 「回診決定後續處方」之事件由 buildFollowUps 產生（僅一處產生，避免同日重複）；此處僅回報旗標與警示
+  if (endUndefined) evAlerts.push(alert('warning', 'SCHEDULE_END_UNDEFINED', '後續階段尚未決定：行事曆不含完治日', `提醒僅涵蓋已確定之階段${isIsoDate(schedule.endDate) ? `（至 ${schedule.endDate}）` : ''}；請一併匯出追蹤事件（buildFollowUps 於該日產生「回診決定後續處方」）。`, cite('第四章', '4.3'), 'TOOL'));
+  // 4.7：血液透析病人透析當天的藥於透析後服用
+  const dial = schedule.dialysis && typeof schedule.dialysis === 'object' && schedule.dialysis.hemodialysis === true ? schedule.dialysis : null;
+  if (dial) {
+    const wd = Array.isArray(dial.weekdays) && dial.weekdays.length && dial.weekdays.every((x) => Number.isInteger(x) && x >= 0 && x <= 6) ? dial.weekdays : null;
+    const NOTE = '透析當天的藥建議於透析後服用。';
+    if (wd) { for (const ph of schedule.phases) mk(ph, `${ph.label}：透析日——今日的藥請於透析後服用`, wd, NOTE, 'extra'); }
+    else for (const e of events) if (e.kind === 'medication') e.description = `${e.description || ''}${e.description ? '\n' : ''}${NOTE}`;
+    fire(trace, 'DOSE-HD-TIMING', { dialysisWeekdays: wd }, wd ? '於透析日加上提醒' : '每則提醒加註');
   }
   return { ok: true, events, endUndefined, alerts: evAlerts, trace, errors: [] };
 }

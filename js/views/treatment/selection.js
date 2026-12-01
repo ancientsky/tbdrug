@@ -42,7 +42,8 @@ export function selectionPanel(rec, sel, onChange) {
     ...(s.requiresChoice || []).flatMap((c) => c.options.map((o) => o.gatedBy)),
     ...(s.optionalDrugs || []).map((o) => o.gatedBy),
   ].filter(Boolean))];
-  const nothing = !(s.requiresChoice?.length || s.optionalDrugs?.length || gatedCodes.length || s.requiresExpertConfirmation?.length);
+  const ackCodes = (s.requiresAcknowledgement || []).filter((c) => !gatedCodes.includes(c));
+  const nothing = !(s.requiresChoice?.length || s.optionalDrugs?.length || gatedCodes.length || ackCodes.length || s.requiresExpertConfirmation?.length);
   if (nothing) return null;
   const acked = (code) => sel.acknowledgedAlerts.includes(code) || sel.confirmedByExpert;
   const parts = [];
@@ -56,6 +57,16 @@ export function selectionPanel(rec, sel, onChange) {
     t.on((v) => { sel.acknowledgedAlerts = v ? [...new Set([...sel.acknowledgedAlerts, code])] : sel.acknowledgedAlerts.filter((x) => x !== code); onChange(true); });
     parts.push(h('div.tx-gate', { dataset: { gate: code } }, h('p.tx-gate-k', icon('lock'), `暫不可使用：${drugs.join('、')}`, ' ', Badge(code, 'danger', 'danger')), t));
   });
+
+  // 1b) 處方層級之危險警示：逐項確認才可排程（引擎 scheduling.requiresAcknowledgement）
+  if (ackCodes.length) {
+    parts.push(h('p.tx-gate-k', icon('danger'), `排程前須逐項確認 ${ackCodes.length} 項危險警示（內容見下方「提醒與警示」）`));
+    ackCodes.forEach((code) => {
+      const t = toggle({ label: `我已確認並處理「${alertTitle(rec, code)}」（${code}）`, name: `tx-ack-${code}`, value: sel.acknowledgedAlerts.includes(code) });
+      t.on((v) => { sel.acknowledgedAlerts = v ? [...new Set([...sel.acknowledgedAlerts, code])] : sel.acknowledgedAlerts.filter((x) => x !== code); onChange(false); });
+      parts.push(h('div.tx-gate', { dataset: { gate: code } }, t));
+    });
+  }
 
   // 2) 必要之擇一藥物
   (s.requiresChoice || []).forEach((c) => {

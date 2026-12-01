@@ -94,7 +94,7 @@ function collect(result) {
     const all = [...ph.drugs, ...ph.choices.flatMap((c) => c.options)];
     for (const d of all) {
       result.trace.push(...d.trace);
-      for (const a of d.alerts) if (!result.alerts.some((x) => x.code === a.code && x.title === a.title)) result.alerts.push(a);
+      for (const a of d.alerts) if (!result.alerts.some((x) => x.code === a.code && x.title === a.title && x.level === a.level && x.detail === a.detail)) result.alerts.push(a); // 同代碼而等級或內容不同者（如各藥之 PEDS_RENAL）皆保留，不得因去重而遺失危險等級
     }
   }
 }
@@ -530,9 +530,19 @@ function finalize(result, p, d, opts = {}) {
     const g = (x.alerts || []).find((a) => a.level === 'danger');
     if (g) x.gatedBy = g.code;
   }
+  for (const ph of result.phases) ph.choices.forEach((c, k) => { if (typeof c.id !== 'string' || !c.id) c.id = `${ph.id}_choice${k + 1}`; });
   result.scheduling = {
     schedulable: result.phases.length > 0 && !result.referral,
-    requiresChoice: result.phases.flatMap((ph) => ph.choices.filter((c) => c.options.length).map((c) => ({ phaseId: ph.id, choiceId: c.id || ph.id, mandatory: c.mandatory !== false, label: c.label, options: c.options.filter((o) => !o.contraindicated && o.doseMg != null).map((o) => ({ drug: o.drug, gatedBy: o.gatedBy || null })) }))),
+    // I2′：凡帶有危險等級警示之處方，須逐一確認（selection.acknowledgedAlerts）或經專家確認後才可排程——通則，不列舉個別警示
+    // 例外僅有一種：警示完全出自「已被本工具排除（禁忌／省略）而不在輸出處方內」之藥物列（例如孕婦之 streptomycin 已標示禁忌且不給藥）
+    requiresAcknowledgement: (() => {
+      const lines = result.phases.flatMap((ph) => [...ph.drugs, ...ph.choices.flatMap((c) => c.options)]);
+      const off = (x) => x.role === 'omitted' || x.contraindicated === true || x.doseMg == null;
+      const inactive = new Set(lines.filter(off).flatMap((x) => x.alerts || [])), active = new Set(lines.filter((x) => !off(x)).flatMap((x) => (x.alerts || []).map((a) => a.code)));
+      return [...new Set(result.alerts.filter((a) => a.level === 'danger' && !(inactive.has(a) && !active.has(a.code))).map((a) => a.code))];
+    })(),
+    hemodialysis: p.renal === 'hemodialysis',
+    requiresChoice: result.phases.flatMap((ph) => ph.choices.filter((c) => c.options.length).map((c) => ({ phaseId: ph.id, choiceId: c.id, mandatory: c.mandatory !== false, label: c.label, options: c.options.filter((o) => !o.contraindicated && o.doseMg != null).map((o) => ({ drug: o.drug, gatedBy: o.gatedBy || null })) }))),
     optionalDrugs: result.phases.flatMap((ph) => ph.drugs.filter((x) => x.role === 'optional' && !x.contraindicated).map((x) => ({ phaseId: ph.id, drug: x.drug, gatedBy: x.gatedBy || null }))),
     gatedDrugs: result.phases.flatMap((ph) => ph.drugs.filter((x) => x.gatedBy && x.role !== 'omitted').map((x) => ({ phaseId: ph.id, drug: x.drug, role: x.role, gatedBy: x.gatedBy }))),
     pendingPhases: result.phases.filter((ph) => ph.pending).map((ph) => ph.id),
@@ -571,7 +581,7 @@ function hrTb(p, d) {
   if (d.dst.emb === 'R' || d.dst.pza === 'R' || d.dst.fq === 'R' || d.intolerant.length) {
     result.expertConsult = true;
     fire(result.trace, 'TB-HR-EXTRA-RES', { emb: d.dst.emb, pza: d.dst.pza, fq: d.dst.fq, intolerant: d.intolerant }, '需專家個人化調整以維持四種有效藥');
-    result.alerts.push(alert('danger', 'HR_EXTRA', 'Hr-TB 合併其他抗藥或藥物無法使用', '如 EMB、PZA 或 FQ 抗藥，或有藥物無法使用，標準 6(H)REZ+LFX 不足；請照會專家進行個人化處方調整以維持四種有效用藥。下列處方僅為標準參考，不可直接套用。', C12('12.3.1')));
+    result.alerts.push(alert('danger', 'HR_EXTRA', 'Hr-TB 合併其他抗藥或藥物無法使用', '如 EMB、PZA 或 FQ 抗藥，或有藥物無法使用，標準 6(H)REZ+LFX 不足；請照會專家進行個人化處方調整以維持四種有效用藥。下列處方僅為標準參考，不可直接套用（未經專家確認前，本工具不允許將其排入行事曆）。', C12('12.3.1')));
   }
   if (p.isChild) { result.expertConsult = true; result.alerts.push(alert('warning', 'HR_CHILD', '兒童抗藥性結核', '若懷疑或確認抗藥性結核菌感染，請照會兒童感染科醫師（參考第十三章）。', cite('第八章', '表 8-1 註*'))); }
   return finalize(result, p, d, { noFdc: true });
