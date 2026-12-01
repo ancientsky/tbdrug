@@ -35,6 +35,16 @@ const MOLECULAR_DST_INDICATIONS = {
 };
 export const MOLECULAR_DST_INDICATION_LABELS = MOLECULAR_DST_INDICATIONS;
 
+/**
+ * assessTbDiagnosis 既有輸入中，已足以確立 3.3.5-3 所列族群者（不需使用者另行勾選 riskFactors）。
+ * 其餘族群（抗藥個案接觸者、高風險地區／高負擔國家、分子檢測 RMP 抗藥、治療 2 個月培養陽性、擬用二線藥、
+ * 畜牧／動物接觸、M. bovis 接觸者、LTBI 治療後發病）在本函式沒有對應的輸入欄位，仍須以 riskFactors 明確提供。
+ */
+export const MOLECULAR_DST_DERIVED_FROM_INPUT = {
+  priorTbTreatment: { key: 'retreatment', label: '曾接受抗結核藥物治療（再治個案：治療失落、失敗及復發）' },
+  reopenedCase: { key: 'retreatment', label: '重開個案（曾通報／治療之個案再次評估，屬再治個案）' },
+};
+
 /** 圖 3-1／3.4.2 使用之症狀門檻說明（指引內部用語不一致，如實呈現）。 */
 export const COUGH_THRESHOLD_NOTE =
   '指引 3.1.1 稱「3 星期以上的慢性咳嗽」，3.4.2 與圖 3-1 以「咳嗽 2～3 星期」為疑似肺結核，第九章對愛滋感染者稱「咳嗽超過 2 週」。本工具以咳嗽滿 2 週即提示評估。';
@@ -79,14 +89,23 @@ export function extrapulmonaryAdvice(site, { ageYears } = {}) {
 }
 
 /** 是否符合快速分子抗藥性檢測之適用族群（3.3.5-3）。 */
-export function molecularDstIndication(riskFactors = []) {
+export function molecularDstIndication(riskFactors = [], derivedInputs = {}) {
   const t = createTracer();
+  if (!Array.isArray(riskFactors)) throw new Error('riskFactors must be an array');
   const unknown = riskFactors.filter((k) => !(k in MOLECULAR_DST_INDICATIONS));
   if (unknown.length) throw new Error(`Unknown molecular DST risk factor: ${unknown.join(', ')}`);
-  const reasons = riskFactors.map((k) => ({ key: k, label: MOLECULAR_DST_INDICATIONS[k] }));
+  const reasons = [...new Set(riskFactors)].map((k) => ({ key: k, label: MOLECULAR_DST_INDICATIONS[k], derivedFrom: [] }));
+  // 由既有輸入推得的族群（例如 priorTbTreatment → 再治個案）
+  for (const [field, m] of Object.entries(MOLECULAR_DST_DERIVED_FROM_INPUT)) {
+    if (!derivedInputs[field]) continue;
+    let r = reasons.find((x) => x.key === m.key);
+    if (!r) { r = { key: m.key, label: MOLECULAR_DST_INDICATIONS[m.key], derivedFrom: [] }; reasons.push(r); }
+    r.derivedFrom.push({ field, label: m.label });
+  }
   const indicated = reasons.length > 0;
-  if (indicated) t.fire('DST-MOLECULAR-INDICATED', { riskFactors }, '應進行快速分子抗藥性檢測（不論痰塗片是否陽性）');
-  return { indicated, reasons, cite: getRule('DST-MOLECULAR-INDICATED').cite, trace: t.trace };
+  if (indicated) t.fire('DST-MOLECULAR-INDICATED', { riskFactors, derived: reasons.filter((r) => r.derivedFrom.length).map((r) => r.derivedFrom.map((d) => d.field)).flat() }, '應進行快速分子抗藥性檢測（不論痰塗片是否陽性）');
+  const cite = { chapter: '第三章', ref: '3.3.5-3、3.4.2 抗藥性診斷原則 2；第四章 4.1、4.3-1' };
+  return { indicated, reasons, derived: reasons.some((r) => r.derivedFrom.length > 0), cite, trace: t.trace };
 }
 
 /**
@@ -359,11 +378,8 @@ export function assessTbDiagnosis(input = {}) {
   }
 
   // 分子抗藥性檢測
-  const molecularDst = molecularDstIndication(i.riskFactors);
+  const molecularDst = molecularDstIndication(i.riskFactors, { priorTbTreatment: i.priorTbTreatment, reopenedCase: i.reopenedCase });
   t.merge(molecularDst.trace);
-  if (molecularDst.indicated && cls !== 'ntm' && cls !== 'unlikely' && cls !== 'insufficient') {
-    alerts.push(alertFromRule('DST-MOLECULAR-INDICATED', 'warning', `符合快速分子抗藥性檢測適用族群：${molecularDst.reasons.map((r) => r.label).join('；')}。不論痰塗片是否陽性，應送驗。`));
-  }
 
   const reporting = reportingAssessment(i, cls, t);
   // 分類不得與個案定義／通報結果矛盾：已符合 2.5 通報條件者，不以「不像肺結核」或「資料不足」作結。
@@ -373,6 +389,10 @@ export function assessTbDiagnosis(input = {}) {
     t.fire('DX-REPORTABLE-OVERRIDE', { workup: cls, basis: reporting.basis.map((b) => b.ruleId) });
     alerts.push(alertFromRule('DX-REPORTABLE-OVERRIDE', 'warning', `依檢驗流程（圖 3-1）之評估為「${workupAssessment.label}」，但已符合通報條件（${reporting.basis.map((b) => b.text).join('；')}）。請通報並完成診斷評估（含取得細菌學與病理證據）；通報後若排除診斷可銷案。`));
     cls = 'reportable_suspect';
+  }
+  // 分子抗藥性檢測警示（以最終分類判定是否現在即應送驗）
+  if (molecularDst.indicated && cls !== 'ntm' && cls !== 'unlikely' && cls !== 'insufficient') {
+    alerts.push(alertFromRule('DST-MOLECULAR-INDICATED', 'warning', `符合快速分子抗藥性檢測適用族群：${molecularDst.reasons.map((r) => r.label).join('；')}。不論痰塗片是否陽性，應儘早送驗（再治個案 INH 抗藥風險約為新病人 2 倍、RMP 約 8 倍）。`));
   }
   if (reporting.required) { t.fire('RPT-REQUIRED', { basis: reporting.basis.map((b) => b.ruleId) }); alerts.unshift(alertFromRule('RPT-REQUIRED', 'danger', reporting.basis.map((b) => b.text).join('；'))); }
 
@@ -389,7 +409,12 @@ export function assessTbDiagnosis(input = {}) {
     coughThresholdNote: COUGH_THRESHOLD_NOTE,
     nextSteps,
     reporting,
-    molecularDst: { indicated: molecularDst.indicated, reasons: molecularDst.reasons, cite: molecularDst.cite },
+    molecularDst: {
+      indicated: molecularDst.indicated, reasons: molecularDst.reasons, derived: molecularDst.derived, cite: molecularDst.cite,
+      // 若最終確定為結核個案才需送驗；分類屬不像肺結核／NTM／資料不足時僅列出族群、不發警示
+      applicableNow: molecularDst.indicated && cls !== 'ntm' && cls !== 'unlikely' && cls !== 'insufficient',
+      note: molecularDst.indicated ? '已符合 3.3.5-3 所列快速分子抗藥性檢測適用族群；一旦診斷為結核病，應儘早送驗。' : '依目前輸入未符合 3.3.5-3 所列族群；其餘族群（抗藥個案接觸者、高風險地區或高負擔國家、分子檢測 RMP 抗藥、治療 2 個月培養仍陽性、擬用二線藥、畜牧／動物接觸、M. bovis 接觸者、LTBI 治療後發病）請以 riskFactors 明確提供。',
+    },
     extrapulmonary,
     alerts: sortAlerts(alerts),
     trace: t.trace,

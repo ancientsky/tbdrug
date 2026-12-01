@@ -56,7 +56,9 @@ result = {
   symptomatic: boolean, coughThresholdNote: string,
   nextSteps: { text, ruleId, cite, source }[],
   reporting: { required:boolean, basis:{ruleId,text,cite}[], note:string },
-  molecularDst: { indicated:boolean, reasons:{key,label}[], cite },
+  molecularDst: { indicated:boolean, reasons:{key,label,derivedFrom:{field,label}[]}[], derived:boolean, applicableNow:boolean, note:string, cite },
+    // indicated：輸入已確立 3.3.5-3 所列任一族群（含由 priorTbTreatment／reopenedCase 推得之「再治個案」）
+    // applicableNow：indicated 且分類非 ntm／unlikely／insufficient（此時才有 DST-MOLECULAR-INDICATED 警示）
   extrapulmonary: null | (extrapulmonaryAdvice 的回傳),
   alerts: Alert[], trace: Trace[], disclaimer: string
 }
@@ -75,7 +77,7 @@ result = {
 |---|---|
 | `interpretSmearNaat(smear, naat)` | 表 3-1 四象限 → `{interpretation, ruleId, cite, source, trace}` |
 | `interpretRifMolecular({first, highRisk?, second?, conventional?, veryLowBacterialLoad?})` | 3.3.5-4；`status`：`presumed_sensitive`｜`resistant`｜`needs_confirmation`｜`discordant`；回傳 `{status,label,nextSteps:string[],alerts,trace}` |
-| `molecularDstIndication(riskFactors[])` | 3.3.5-3 之 11 類適用族群 → `{indicated, reasons, cite, trace}` |
+| `molecularDstIndication(riskFactors[], derivedInputs?)` | 3.3.5-3 之 11 類適用族群 → `{indicated, reasons:{key,label,derivedFrom[]}[], derived, cite, trace}`；`derivedInputs:{priorTbTreatment?, reopenedCase?}` 會推得 `retreatment`（對照表 `MOLECULAR_DST_DERIVED_FROM_INPUT`）。其餘 10 類在 `assessTbDiagnosis` 沒有對應輸入欄位，須以 `riskFactors` 提供 |
 | `extrapulmonaryAdvice(site, {ageYears?})` | 第七章檢體與注意事項 → `{site, known, label, specimens[], notes[], alerts, trace, cite}` |
 | `TB_CLASSIFICATION`, `MOLECULAR_DST_INDICATION_LABELS`, `EXTRAPULMONARY_SITES`, `COUGH_THRESHOLD_NOTE` | 供 UI 產生選單與說明 |
 

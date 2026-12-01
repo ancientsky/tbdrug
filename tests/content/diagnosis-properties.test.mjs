@@ -1,7 +1,7 @@
 // 性質測試：分類／決定不得與通報結果或 danger 警示矛盾；alerts 依 danger→warning→info→success 排序
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessTbDiagnosis, interpretRifMolecular, extrapulmonaryAdvice, EXTRAPULMONARY_SITES, MOLECULAR_DST_INDICATION_LABELS, REASSURING_CLASSIFICATIONS, TB_CLASSIFICATION } from '../../js/diagnosis/tb.js';
+import { molecularDstIndication, MOLECULAR_DST_DERIVED_FROM_INPUT, assessTbDiagnosis, interpretRifMolecular, extrapulmonaryAdvice, EXTRAPULMONARY_SITES, MOLECULAR_DST_INDICATION_LABELS, REASSURING_CLASSIFICATIONS, TB_CLASSIFICATION } from '../../js/diagnosis/tb.js';
 import {
   assessLtbiPathway, interpretIgra, interpretTst, infantContactPlan, ltbiLiverMonitoring, contactInvestigationPlan, riskGroupScreening,
   LTBI_TEST_RESULT_OPTIONS, PRIOR_REGIMEN_OPTIONS, REASSURING_LTBI_DECISIONS, REASSURING_IGRA_FOLLOW_UPS, LTBI_RISK_GROUPS,
@@ -76,6 +76,21 @@ test('property (200,000 random inputs): no reassuring TB classification with a d
     if (input.clinicianDecidesFullCourse) { assert.equal(out.reporting.required, true, ctx()); assert.ok(['confirmed', 'clinical', 'evaluate_tb'].includes(code), `${code}: ${ctx()}`); }
     if (code === 'ntm') assert.ok(input.culture === 'ntm' && input.naat !== 'positive' && !input.pathologyCaseatingGranuloma && !input.clinicianDecidesFullCourse);
     const ids = out.trace.map((t) => t.ruleId); assert.equal(new Set(ids).size, ids.length);
+    // 3.3.5-3：輸入已確立所列族群時，分子抗藥性檢測不得為「未適用」
+    const md = out.molecularDst;
+    const established = input.priorTbTreatment || input.reopenedCase || input.riskFactors.length > 0;
+    assert.equal(md.indicated, !!established, `molecularDst.indicated mismatch: ${ctx()}`);
+    if (input.priorTbTreatment || input.reopenedCase) {
+      const re = md.reasons.find((x) => x.key === 'retreatment');
+      assert.ok(re && re.label, ctx()); assert.equal(md.derived, true);
+      const fields = re.derivedFrom.map((d) => d.field);
+      assert.equal(fields.includes('priorTbTreatment'), !!input.priorTbTreatment); assert.equal(fields.includes('reopenedCase'), !!input.reopenedCase);
+    }
+    for (const k of input.riskFactors) assert.ok(md.reasons.some((x) => x.key === k));
+    assert.equal(new Set(md.reasons.map((x) => x.key)).size, md.reasons.length, 'no duplicate reasons');
+    assert.equal(md.applicableNow, md.indicated && !['ntm', 'unlikely', 'insufficient'].includes(code));
+    assert.equal(out.alerts.some((a) => a.code === 'DST-MOLECULAR-INDICATED'), md.applicableNow, ctx());
+    if (md.indicated) assert.ok(out.trace.some((t) => t.ruleId === 'DST-MOLECULAR-INDICATED')); else assert.match(md.note, /riskFactors/);
   }
   for (const c of Object.keys(TB_CLASSIFICATION)) assert.ok(seen.has(c), `classification ${c} never produced`);
   assert.ok(overridden > 1000, `override exercised ${overridden} times`);
@@ -149,4 +164,32 @@ test('alerts sorted in the remaining diagnosis functions', () => {
   for (const g of [[], ...Object.keys(LTBI_RISK_GROUPS).map((k) => [k]), ['hiv', 'anti_tnf']]) assertSorted(riskGroupScreening(g).alerts, 'riskGroupScreening');
   for (const type of ['pulmonary_culture_mtbc', 'pulmonary_culture_negative', 'extrapulmonary_only', 'culture_pending']) for (const sp of [true, false]) for (const resistance of ['none', 'mdr_rr']) for (const age of [1, 30, 70]) for (const f of [true, false])
     assertSorted(contactInvestigationPlan({ index: { type, smearPositive: sp, naat: f ? 'negative' : 'not_done', resistance, chronicInfectious: f }, contact: { ageYears: age, pregnant: f, household: f } }).alerts, 'contactInvestigationPlan');
+});
+
+test('molecular DST indication is derived from inputs that already establish a listed group (3.3.5-3, 4.3-1)', () => {
+  const base = { cxr: 'high', smear: 'positive', naat: 'positive' };
+  const prior = assessTbDiagnosis({ ...base, priorTbTreatment: true });
+  assert.equal(prior.molecularDst.indicated, true); assert.equal(prior.molecularDst.applicableNow, true);
+  assert.deepEqual(prior.molecularDst.reasons.map((r) => r.key), ['retreatment']);
+  assert.equal(prior.molecularDst.reasons[0].derivedFrom[0].field, 'priorTbTreatment');
+  assert.ok(prior.alerts.some((a) => a.code === 'DST-MOLECULAR-INDICATED' && /儘早送驗/.test(a.detail)));
+  assert.equal(assessTbDiagnosis({ ...base, reopenedCase: true }).molecularDst.indicated, true);
+  // 明確勾選＋推得者不重複
+  const both = assessTbDiagnosis({ ...base, priorTbTreatment: true, reopenedCase: true, riskFactors: ['retreatment', 'bovis_contact'] });
+  assert.deepEqual(both.molecularDst.reasons.map((r) => r.key).sort(), ['bovis_contact', 'retreatment']);
+  assert.equal(both.molecularDst.reasons.find((r) => r.key === 'retreatment').derivedFrom.length, 2);
+  // 新病人、無任何族群
+  const none = assessTbDiagnosis(base);
+  assert.equal(none.molecularDst.indicated, false); assert.equal(none.molecularDst.derived, false); assert.match(none.molecularDst.note, /riskFactors/);
+  // 尚未成為個案時：族群仍列為適用，但不發「現在送驗」警示
+  const early = assessTbDiagnosis({ cxr: 'normal', priorTbTreatment: true });
+  assert.equal(early.molecularDst.indicated, true); assert.equal(early.molecularDst.applicableNow, false);
+  assert.ok(!early.alerts.some((a) => a.code === 'DST-MOLECULAR-INDICATED'));
+  // 獨立函式：維持原簽章，第二參數為選用
+  assert.equal(molecularDstIndication([]).indicated, false);
+  assert.equal(molecularDstIndication([], { priorTbTreatment: true }).indicated, true);
+  assert.equal(molecularDstIndication(['retreatment']).reasons[0].derivedFrom.length, 0);
+  assert.deepEqual(Object.keys(MOLECULAR_DST_DERIVED_FROM_INPUT).sort(), ['priorTbTreatment', 'reopenedCase']);
+  for (const m of Object.values(MOLECULAR_DST_DERIVED_FROM_INPUT)) assert.ok(m.key in MOLECULAR_DST_INDICATION_LABELS && m.label);
+  assert.throws(() => molecularDstIndication('retreatment'));
 });

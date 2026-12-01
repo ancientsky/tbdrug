@@ -158,6 +158,20 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     ok(await page.waitForFunction((n) => document.querySelectorAll('.tab-panel:not([hidden]) .ae-result tbody tr').length === n, rsNoE.steps.length, { timeout: 5000 }).then(() => true, () => false)
       && !(await panel(page).locator('.ae-result tbody').textContent()).includes('EMB'), `${L} 5-2 without EMB: rows ≠ engine (${rsNoE.steps.length})`);
     await label(page, 'input[name="reDrugs-EMB"]');
+    // per-ART rifamycin: ritonavir-boosted PI → rifabutin steps flagged as a tool adaptation
+    await page.selectOption('select[name="reArt"]', 'pi_ritonavir');
+    const rsRfb = E.rechallengeSchedule({ type: 'rash', startDate: '2026-12-01', includePza: true, drugs: ['INH', 'RMP', 'EMB', 'PZA'], patient: { weightKg: 60, ageYears: 40, renal: 'normal', hiv: { positive: true, art: 'pi_ritonavir' } } });
+    if (rsRfb.rifamycin === 'RFB') {
+      ok(await page.waitForFunction(() => (document.querySelector('.tab-panel:not([hidden]) .ae-result tbody')?.textContent || '').includes('RFB'), null, { timeout: 5000 }).then(() => true, () => false), `${L}: rifabutin steps not shown`);
+      ok((await panel(page).locator('.ae-result tbody').textContent()).includes('本工具慣例'), `${L}: rifabutin steps lack 本工具慣例 badge`);
+    }
+    await page.selectOption('select[name="reArt"]', 'drv_cobi');
+    const rsNone = E.rechallengeSchedule({ type: 'rash', startDate: '2026-12-01', includePza: true, drugs: ['INH', 'RMP', 'EMB', 'PZA'], patient: { weightKg: 60, ageYears: 40, renal: 'normal', hiv: { positive: true, art: 'drv_cobi' } } });
+    if (rsNone.ok && rsNone.alerts.some((x) => x.level === 'danger')) {
+      ok(await page.waitForFunction(() => !!document.querySelector('.tab-panel:not([hidden]) .ae-result .ae-verdict.tone-danger'), null, { timeout: 5000 }).then(() => true, () => false), `${L}: no-rifamycin rechallenge not shown as danger`);
+      for (const x of rsNone.alerts) ok(await panel(page).locator(`.ae-result [data-code="${x.code}"]`).count() >= 1, `${L}: rechallenge alert ${x.code} not rendered`);
+    }
+    await page.selectOption('select[name="reArt"]', 'none');
     await checksAt('rechallenge');
     await shot('rechallenge');
 
@@ -165,11 +179,27 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     await tab(page, '其他不良反應');
     await label(page, 'input[name="adrType"][value="uric_acid"]');
     await page.fill('input[name="uricAcid"]', '14');
-    let a = E.assessAdr({ type: 'uric_acid', uricAcid: 14, arthritis: 'none', aki: false });
-    ok(await verdictIs(page, a.actionLabel), `${L} uric 14: expected “${a.actionLabel}”`);
-    ok((await panel(page).locator('.ae-stop').textContent()).includes('PZA'), `${L} uric: stop-drug PZA not listed`);
+    let a = E.assessAdr({ type: 'uric_acid', uricAcid: 14, arthritis: 'none', aki: false, afterHydrationAndDiet: false });
+    ok(await verdictIs(page, a.actionLabel), `${L} uric 14 before measures: expected “${a.actionLabel}”`);
+    ok(a.action === 'stop_drug' || await panel(page).locator('.ae-stop').count() === 0, `${L} uric 14: PZA stop shown before hydration/diet`);
+    await label(page, 'input[name="afterHydrationAndDiet"]');
+    a = E.assessAdr({ type: 'uric_acid', uricAcid: 14, arthritis: 'none', aki: false, afterHydrationAndDiet: true });
+    ok(await verdictIs(page, a.actionLabel), `${L} uric 14 after measures: expected “${a.actionLabel}”`);
+    if (a.stopDrugs?.length) ok((await panel(page).locator('.ae-stop').textContent()).includes('PZA'), `${L} uric: stop-drug PZA not listed`);
     await traceOk(page, L, a.trace);
     await checksAt('adr uric');
+    await label(page, 'input[name="aki"]');
+    a = E.assessAdr({ type: 'uric_acid', uricAcid: 14, arthritis: 'none', aki: true, afterHydrationAndDiet: true });
+    ok(await verdictIs(page, a.actionLabel), `${L} uric + AKI: expected “${a.actionLabel}”`);
+    if (a.alerts.some((x) => x.level === 'danger')) ok(await panel(page).locator('.ae-verdict.tone-danger').count() === 1, `${L} uric + AKI: danger result not shown as danger`);
+    for (const [type, sev] of [['neuropathy', 'severe'], ['flu_like', 'severe']]) {
+      await label(page, `input[name="adrType"][value="${type}"]`);
+      await page.locator(`input[name="severity"][value="${sev}"]`).check({ force: true });
+      a = E.assessAdr({ type, severity: sev });
+      ok(await verdictIs(page, a.actionLabel), `${L} ${type} ${sev}: expected “${a.actionLabel}”`);
+      if (a.alerts.some((x) => x.level === 'danger')) ok(await panel(page).locator('.ae-verdict.tone-danger').count() === 1, `${L} ${type} ${sev}: danger result looks reassuring`);
+    }
+    await page.locator('input[name="severity"][value="mild"]').check({ force: true });
     await label(page, 'input[name="adrType"][value="renal"]');
     await page.fill('input[name="crBase"]', '1.0'); await page.fill('input[name="crNow"]', '1.7');
     a = E.assessAdr({ type: 'renal', creatinineRise: 0.7 });

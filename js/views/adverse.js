@@ -260,7 +260,7 @@ function rechallengeTool(env) {
       hint: regimenDrugs(env.state) ? '已依「結核病處方」帶入之處方預選；只會重新給予勾選之藥物' : '只會重新給予勾選之藥物（未滿 4 歲不列 EMB）' }),
   };
   const fields = Object.values(F);
-  const form = h('div.stack-lg', F.type, formSection('病人與日期', formGrid(F.startDate), formGrid(F.weightKg, F.ageYears), F.renal), F.drugs, formSection('選項', F.includePza, F.discreet));
+  const form = h('div.stack-lg', F.type, formSection('病人與日期', formGrid(F.startDate), formGrid(F.weightKg, F.ageYears), F.renal, F.art), F.drugs, formSection('選項', F.includePza, F.discreet));
   const out = h('div');
   const input = () => ({ type: F.type.value, startDate: F.startDate.value, includePza: F.includePza.value, drugs: F.drugs.value,
     patient: { weightKg: F.weightKg.value, ageYears: F.ageYears.value, renal: F.renal.value,

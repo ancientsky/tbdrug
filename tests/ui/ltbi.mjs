@@ -76,11 +76,13 @@ async function setup(page, s) {
   if (s.pregnant) await sw(page, '懷孕中');
   if (s.hiv) { await sw(page, 'HIV 感染'); await select(page, '抗病毒治療', s.art); }
   if (s.renal) await select(page, '腎功能', s.renal);
+  for (const k of s.comed || []) await choice(page, (E.comedications({ conditions: { [k]: true } }, {})[0] || {}).label);
   if (s.indexDst) await choice(page, DST_LABEL[s.indexDst]);
   if (s.excluded) { await choice(page, '已排除活動性結核病'); await choice(page, '最近 1 個月內胸部'); }
   await settled(page);
   const patient = { weightKg: s.weightKg ?? null, sex: s.sex, pregnant: !!s.pregnant, breastfeeding: false, renal: s.renal || 'normal',
-    hiv: { positive: !!s.hiv, art: s.hiv ? s.art : 'none' }, conditions: { chronicLiverDisease: false, alcoholism: false } };
+    hiv: { positive: !!s.hiv, art: s.hiv ? s.art : 'none' },
+    conditions: { chronicLiverDisease: false, alcoholism: false, ...Object.fromEntries(['anticoagulant', 'transplant', 'epilepsy', 'methadone'].map((k) => [k, (s.comed || []).includes(k)])) } };
   if (s.ageMonths != null) patient.ageMonths = s.ageMonths; else patient.ageYears = s.ageYears;
   const ctx = { indexDst: s.indexDst || 'unknown', activeTbExcluded: !!s.excluded, cxrWithinMonth: !!s.excluded, interactingDrugs: false, tnfBlocker: false, hivPoorControl: false, fqAlternative: false };
   const rec = E.recommendLtbi(patient, ctx);
@@ -204,6 +206,8 @@ const SCENARIOS = [
   { id: 'hiv-insti', label: 'HIV 只填 ART 類別', s: { ageYears: 35, weightKg: 60, hiv: true, art: 'insti', excluded: true }, select: '3HP' },
   { id: 'preg-mdr', label: '孕婦 MDR 接觸者', s: { ageYears: 30, weightKg: 55, sex: 'F', pregnant: true, indexDst: 'mdr', excluded: true } },
   { id: 'renal-mdr', label: '成人 CCr<30 MDR 接觸者', s: { ageYears: 50, weightKg: 62, indexDst: 'mdr', renal: 'ccr_lt30', excluded: true } },
+  { id: 'anticoag', label: '成人併用抗凝血劑', s: { ageYears: 60, weightKg: 70, comed: ['anticoagulant'], excluded: true }, select: '3HP' },
+  { id: 'methadone', label: '成人使用 methadone', s: { ageYears: 38, weightKg: 58, comed: ['methadone'], excluded: true }, select: '4R' },
   { id: 'child-3hr', label: '8 歲 24 kg 選 3HR（RH 可溶錠、調劑）', s: { ageYears: 8, weightKg: 24, excluded: true }, select: '3HR' },
 ];
 
@@ -267,6 +271,17 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
         const g = E.phasesFromLtbiRecommendation(rec, '9FQ', { acknowledgedAlerts: E.phasesFromLtbiRecommendation(rec, '9FQ', {}).requiresAcknowledgement });
         ok(rxT.includes('僅供參考') && g.ok && g[0].drugs.map((d) => d.drug).join() === 'MFX' && (await page.locator('.lt-rx button', { hasText: '排入行事曆' }).count()) === 1, `${label}: MFX prescribable (schedulable after acknowledgement), LFX shown as reference only`);
       }
+      if (sc.s.comed) {
+        const rif = rec.regimens.filter((r) => r.eligible && ['3HP', '1HP', '3HR', '4R'].includes(r.id));
+        ok(rif.length > 0 && rif.every((r) => r.comedicationCaution && !r.preferred) && !rec.recommendedIds.some((x) => ['3HP', '1HP', '3HR', '4R'].includes(x)), `engine: ${label} rifamycin regimens flagged, not preferred`);
+        for (const r of rif) {
+          const b = await page.locator(`.lt-rg .lt-card[data-regimen="${r.id}"] .lt-card-badges`).innerText();
+          ok(b.includes('併用藥物需評估') && !b.includes('建議'), `${label}: ${r.id} card flagged, not preferred`);
+        }
+        ok((await page.locator('.lt-status .alert[data-code="LTBI_COMEDICATION"]').count()) === 1, `${label}: LTBI_COMEDICATION shown`);
+        const gx = E.phasesFromLtbiRecommendation(rec, sc.select, {});
+        ok(!gx.ok && gx.requiresAcknowledgement.includes('COMEDICATION_REVIEW_REQUIRED'), `engine: ${label} ${sc.select} needs COMEDICATION_REVIEW_REQUIRED`);
+      }
       if (sc.s.pregnant && sc.s.indexDst === 'mdr') ok((await page.locator('.lt-status .alert[data-code="LTBI_FQ_PREG"]').count()) === 1 && (await page.locator('.lt-rx').innerText()).includes('懷孕'), `${label}: FQ pregnancy caution`);
       if (['adult', 'mdr', 'infant18m', 'hiv-pi', 'infant-mdr', 'hiv-insti', 'renal-mdr', 'child-3hr', 'hiv-bic'].includes(sc.id)) await shot(sc.id);
     }
@@ -327,7 +342,9 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     await settled(page);
     const rs = E.ltbiResume({ regimenId: '3HP', startDate: '2026-08-01', dosesTaken: 6, lastDoseDate: '2026-09-05', resumeDate: '2026-12-01' });
     const outR = await panel(page).locator('.lt-tool-out').first().innerText();
-    ok(rs.action === 'restart' && outR.includes(rs.actionLabel), `${tag}: resume shows “${rs.actionLabel}”`);
+    ok(rs.action === 'reevaluate_then_restart' && rs.actionAfterEvaluation === 'restart' && outR.includes(rs.actionLabel), `${tag}: resume shows “${rs.actionLabel}”`);
+    const verdicts = await panel(page).locator('.lt-tool-out .lt-verdict').evaluateAll((els) => els.map((e) => e.innerText));
+    ok(verdicts[0] && verdicts[0].includes('先重新評估') && verdicts[1] && verdicts[1].includes('通過再評估後'), `${tag}: re-evaluation leads; restart shown as conditional`);
     ok(outR.includes(`${rs.remainingDoses} 劑`) && outR.includes('2026/11/28'), `${tag}: resume shows remaining doses and deadline`);
     ok(rs.needCxr && outR.includes('胸部 X 光'), `${tag}: resume requires CXR re-evaluation`);
     ok((await panel(page).locator('.lt-strip').first().getAttribute('aria-label')).includes(`已服 ${rs.dosesTaken} 劑、剩餘 ${rs.remainingDoses} 劑`), `${tag}: dose strip text alternative`);
@@ -340,6 +357,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     /* 未提供最後服藥日 → 未檢核合理性 */
     await fill(page, '最後服藥日', ''); await settled(page);
     const noLast = E.ltbiResume({ regimenId: '3HP', startDate: '2026-08-01', dosesTaken: 6, resumeDate: '2026-12-01' });
+    ok(noLast.needCxr === 'unknown' && (await panel(page).locator('.lt-tool-out').first().innerText()).includes('無法判斷是否需先重新評估'), `${tag}: needCxr unknown explained`);
     ok(noLast.ok && noLast.plausibilityChecked === false && (await panel(page).locator('.alert[data-code="PLAUSIBILITY_UNCHECKED"]').count()) === 1, `${tag}: resume without last-dose date says plausibility not checked`);
     /* 已服滿但超過完治期限 */
     await fill(page, '已服劑次', 12); await fill(page, '最後服藥日', '2026-12-01'); await fill(page, '預計接續日', '2026-12-02'); await settled(page);

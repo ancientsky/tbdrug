@@ -71,6 +71,7 @@ const SCENARIOS = [
   { id: 'relapse', name: '復發肺結核（須確認危險警示才可排程）', patient: { ageYears: 40, weightKg: 60 }, disease: { history: 'relapse' }, expect: { ackRequired: true } },
   { id: 'hr-late-high', name: '治療中才得知 Hr-TB、高風險（LFX 待最新分子檢測）', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R', rmp: 'S' }, hrIdentifiedAfterStart: true, hrHighRisk: true }, expect: { lateHigh: 'LFX' } },
   { id: 'hr-late-high-recent-s', name: '同上，最新檢體 rpoB 敏感', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R', rmp: 'S' }, hrIdentifiedAfterStart: true, hrHighRisk: true, rmpMolecularRecent: 'sensitive' } },
+  { id: 'adult-80kg', name: '80 kg 成人（AKT 無理想錠數）', patient: { ageYears: 45, weightKg: 80, sex: 'M' }, disease: {} },
   { id: 'retreat-cavity', name: '復發、開洞（SM 選用）', patient: { ageYears: 45, weightKg: 70 }, disease: { history: 'relapse', cavitaryOrExtensive: true } },
 ];
 
@@ -146,6 +147,12 @@ async function compareFdc(page, rec, L) {
       ok(await card.count() === 1, `${L} ${ph.id}: FDC ${f.product} not listed`);
       if (!await card.count()) continue;
       const text = await card.textContent();
+      const noClean = f.suitable && (f.preferSingleDrugs || f.cleanDefault === false);
+      if (noClean) {
+        ok(await card.getAttribute('data-no-clean') === 'true' && text.includes('無理想錠數') && await card.locator('.tx-fdc-n').count() === 0, `${L} ${ph.id} ${f.product}: no-clean-count FDC presented with a default count`);
+        for (const o of f.tabletOptions || []) ok(await card.locator(`li[data-tablets="${o.tablets}"]`).count() === 1, `${L} ${ph.id} ${f.product}: option ${o.tablets} tablets missing`);
+        continue;
+      }
       ok(text.includes(f.suitable ? '適用' : '不適用') && (f.suitable ? !text.includes('不適用') : true), `${L} ${ph.id} ${f.product}: suitability mismatch`);
       if (f.tablets != null) ok(num(await card.locator('.tx-fdc-n').textContent()) === f.tablets, `${L} ${ph.id} ${f.product}: tablets ≠ ${f.tablets}`);
       for (const r of f.reasons) ok(text.includes(r), `${L} ${ph.id} ${f.product}: reason missing “${r.slice(0, 20)}”`);
@@ -249,6 +256,9 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
         if (rec.alerts.some((a) => a.code === 'HR_LFX_CLOCK')) ok(await page.locator('.tx-verdict .tx-clock').count() === 1, `${L}: LFX clock note not next to duration`);
       }
       if (rec.prescriptionText && !rec.referral) ok((await page.locator('.tx-rxtext').textContent()).includes(rec.prescriptionText), `${L}: prescriptionText not shown`);
+      for (const d of rec.phases.flatMap((ph) => [...ph.drugs, ...ph.choices.flatMap((c) => c.options)]).filter((x) => x.tableDiscrepancy && x.role !== 'omitted')) {
+        ok((await page.locator(`li.tx-drug[data-drug="${d.drug}"] .tx-drug-meta`).first().textContent().catch(() => '')).includes(d.tableDiscrepancy.other), `${L}: tableDiscrepancy for ${d.drug} not shown`);
+      }
       if (s.expect?.mustChoose) {
         const btn = page.locator('.tx-actions button', { hasText: '排入療程行事曆' });
         ok(await btn.isDisabled(), `${L}: schedule enabled before mandatory choice`);

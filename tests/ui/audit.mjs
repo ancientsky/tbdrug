@@ -119,6 +119,7 @@ function compare(L, name, ui, res) {
   const vt = `${res.verdictLabel}${res.verdictQualifier ? `（${res.verdictQualifier}）` : ''}`;
   ok(ui.label === vt, `${L} ${name}: verdict label “${ui.label}” ≠ “${vt}”`);
   ok(ui.qualifier === (res.verdictQualifier || ''), `${L} ${name}: verdict qualifier not shown`);
+  for (const f of res.findings.filter((x) => x.code === 'TABLE_CONFORMANT_NOTE')) ok(!res.findings.some((x) => x.level === 'danger' && x.drug === f.drug), `${L} ${name}: TABLE_CONFORMANT_NOTE beside a danger finding for ${f.drug}`);
   ok(ui.toolBadges === res.findings.filter((f) => f.source === 'TOOL').length, `${L} ${name}: 本工具慣例 badges do not match TOOL findings`);
   ok(JSON.stringify(ui.ruleLinksOk) === JSON.stringify(res.findings.map((f) => (f.ruleId ? `#/rules?id=${encodeURIComponent(f.ruleId)}` : null))), `${L} ${name}: finding rule links do not match ruleId`);
   ok(ui.flagged === res.findings.filter((f) => f.code === 'ITEM_NOT_CHECKED').length, `${L} ${name}: ITEM_NOT_CHECKED must be flagged 未能檢核`);
@@ -388,10 +389,48 @@ const SCENARIOS = [
     expect: 'pass',
   },
   {
-    name: 'akt4-4tabs-80kg',
+    name: 'akt4-4tabs-73kg',
+    ui: async (page) => { await patient(page, { age: 45, weight: 73 }); await addRow(page, { code: 'AKT-4', qty: 4 }); await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6); },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 73, renal: 'normal' }, {}, { items: [{ code: 'AKT-4', tablets: 4 }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
+    expect: 'pass',
+  },
+  {
+    name: 'akt4-4tabs-80kg-component-low', shot: true,
     ui: async (page) => { await patient(page, { age: 45, weight: 80 }); await addRow(page, { code: 'AKT-4', qty: 4 }); await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6); },
     engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 80, renal: 'normal' }, {}, { items: [{ code: 'AKT-4', tablets: 4 }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
-    expect: 'pass',
+    expect: 'caution', code: 'FDC_COMPONENT_LOW',
+    extra: async (page, L) => {
+      const t = await page.locator('.au-finding[data-code="FDC_COMPONENT_LOW"] .au-fb').textContent().catch(() => '');
+      ok(/EMB\s*1,?100 mg\s*13\.8 mg\/kg\s*範圍 15–20 mg\/kg/.test(t) && t.includes('ethambutol 400 mg'), `${L}: component breakdown/suggestion missing → ${t}`);
+      ok((await page.locator('.au-compare tbody tr', { hasText: 'EMB' }).textContent()).includes('需注意') && (await page.locator('.au-compare tbody tr', { hasText: 'INH' }).textContent()).includes('一致'), `${L}: FDC_COMPONENT_LOW should mark only EMB in the comparison table`);
+    },
+  },
+  {
+    name: 'rifater-table-conformant',
+    ui: async (page) => { await patient(page, { age: 45, weight: 55 }); await addRow(page, { code: 'RFT', qty: 5 }); await addRow(page, { code: 'EMB', strength: 400, qty: 2 }); await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6); },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 55, renal: 'normal' }, {}, { items: [{ code: 'RFT', tablets: 5 }, { code: 'EMB', doseMg: 800 }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
+    expect: 'pass', code: 'FDC_BAND_NOTE',
+  },
+  {
+    name: 'methadone-standard',
+    ui: async (page) => {
+      await patient(page, { age: 45, weight: 60 });
+      await form(page).locator('details', { hasText: '共病與用藥狀況' }).locator('summary').click();
+      await form(page).locator('label.choice', { hasText: 'methadone' }).click();
+      await addRow(page, { code: 'AKT-4', qty: 4 }); await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6);
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal', conditions: { methadone: true } }, {}, { items: [{ code: 'AKT-4', tablets: 4 }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
+    expect: 'caution', code: 'COMED_METHADONE',
+  },
+  {
+    name: 'child-renal-qualifier',
+    ui: async (page) => {
+      await patient(page, { age: 8, weight: 25, renal: 'ccr_lt30' });
+      await addRow(page, { code: 'INH', strength: 100, qty: 2.5 }); await addRow(page, { code: 'RMP', strength: 300, qty: 1 }); await addRow(page, { code: 'PZA', strength: 500, qty: 1.5, freq: 'tiw' });
+      await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6);
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 8, weightKg: 25, renal: 'ccr_lt30' }, {}, { items: [{ code: 'INH', doseMg: 250 }, { code: 'RMP', doseMg: 300 }, { code: 'PZA', doseMg: 750, frequency: 'tiw' }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
+    expect: 'fail',
   },
   {
     name: 'ltbi-3hr-rifinah',

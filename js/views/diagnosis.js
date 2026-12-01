@@ -293,7 +293,7 @@ function tbTab(ctx, env) {
       r.workupAssessment && r.workupAssessment.label ? h('p.muted.small', `依檢驗流程之評估：${r.workupAssessment.label}（因已符合通報條件，分類以通報判定為準）`) : null,
       facts([
         { k: '通報', v: rep.required ? '應通報' : '未達通報條件', tone: rep.required ? 'danger' : 'neutral', icon: rep.required ? 'danger' : 'info' },
-        { k: '快速分子抗藥性檢測', v: r.molecularDst.indicated ? '符合適用族群' : '未勾選適用族群', tone: r.molecularDst.indicated ? 'warning' : 'neutral', icon: r.molecularDst.indicated ? 'warning' : 'info' },
+        { k: '快速分子抗藥性檢測', v: r.molecularDst.indicated ? (r.molecularDst.applicableNow === false ? '符合適用族群（確診後應送驗）' : '符合適用族群') : '尚未符合（其餘族群請於「抗藥」步驟勾選）', tone: r.molecularDst.indicated ? 'warning' : 'neutral', icon: r.molecularDst.indicated ? 'warning' : 'info' },
         { k: '疑似症狀', v: r.symptomatic ? '有' : '未填寫', tone: 'neutral', icon: r.symptomatic ? 'check' : 'info' },
       ]),
       sec('下一步（依序）', stepsList(r.nextSteps)),
