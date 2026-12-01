@@ -167,6 +167,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     }
     await page.selectOption('select[name="reArt"]', 'drv_cobi');
     const rsNone = E.rechallengeSchedule({ type: 'rash', startDate: '2026-12-01', includePza: true, drugs: ['INH', 'RMP', 'EMB', 'PZA'], patient: { weightKg: 60, ageYears: 40, renal: 'normal', hiv: { positive: true, art: 'drv_cobi' } } });
+    await page.waitForTimeout(700); // debounced recompute after changing the ART
     if (rsNone.ok && rsNone.alerts.some((x) => x.level === 'danger')) {
       ok(await page.waitForFunction(() => !!document.querySelector('.tab-panel:not([hidden]) .ae-result .ae-verdict.tone-danger'), null, { timeout: 5000 }).then(() => true, () => false), `${L}: no-rifamycin rechallenge not shown as danger`);
       for (const x of rsNone.alerts) ok(await panel(page).locator(`.ae-result [data-code="${x.code}"]`).count() >= 1, `${L}: rechallenge alert ${x.code} not rendered`);

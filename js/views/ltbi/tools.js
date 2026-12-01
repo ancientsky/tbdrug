@@ -90,6 +90,7 @@ export function resumeTool({ ctx, shared, cleanups }) {
       say(`無法評估：${res.errors.map((e) => e.message).join('；')}`);
       return;
     }
+    if (res.action === 'completed' || res.action === 'retreat_full_course') reevalWrap.hidden = true; // 已服滿：不需接續前之重新評估輸入
     mount(out, renderResume(res, { start: start.value, resumeDate: resume.value, info, ctx, shared, interruption }));
     say(`中斷評估：${res.actionLabel}。剩餘 ${res.remainingDoses} 劑，完治期限 ${res.deadlineDate}${res.needCxr === true ? '；中斷超過 1 個月，須先重新評估（身體檢查、臨床評估與 1 個月內胸部 X 光）' : res.needCxr === 'unknown' ? '；未提供最後服藥日，無法判斷是否需胸部 X 光' : ''}。`);
   }
@@ -172,7 +173,7 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
           : late ? `最後服藥日 ${fmt.date(res.projectedEndDate)} 晚於完治期限 ${fmt.date(res.deadlineDate)}；是否視為完治請與診治醫師及衛生單位確認。` : '已服滿療程劑次。' }));
   }
   const rc = res.regimenCheck;
-  if (rc && !rc.eligible && !sw) {
+  if (rc && !rc.eligible && !sw && !retreat) {
     blocks.push(verdict({ tone: 'danger', kicker: '處方不適用', headingLevel: 3, label: `${info.id} 依目前病人條件不適用：不宜直接接續`,
       extra: h('div', h('ul.lt-reasons', rc.reasons.map((x) => h('li', x))), h('p.lt-verdict-sub', rc.eligibleAlternatives.length ? `可改用：${rc.eligibleAlternatives.join('、')}（以「轉換處方」計算剩餘療程）` : '沒有適用的指引處方，請轉介 TMTC 或專家。')) }));
   } else if (rc) {
@@ -213,7 +214,7 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
     blocks.push(res.schedulable === false
       ? h('section.lt-actions.no-print', h('p.lt-ics-title', '接續後的服藥提醒'), h('div.lt-gated', { dataset: { code: res.blockedBy || '' } }, icon('lock'), h('div',
         h('p', h('strong', '目前不提供排程或提醒匯出')),
-        h('p.small', { REEVALUATION_AFTER_GAP_REQUIRED: '須先完成中斷後之重新評估（身體檢查、臨床評估與中斷後 1 個月內胸部 X 光）。', LTBI_REGIMEN_INELIGIBLE: '原處方已不適用於此病人：請先轉換處方。', LTBI_ART_UNSPECIFIED: '請先指定 ART 藥物並確認可與 rifamycin 併用。', LTBI_RETREAT_INDEX_RESISTANT: '原療程因指標個案抗藥而無效：請在「處方建議」開立新處方。' }[res.blockedBy] || '引擎判定此情形不可排程。'))))
+        h('p.small', { REEVALUATION_AFTER_GAP_REQUIRED: '須先完成中斷後之重新評估（身體檢查、臨床評估與中斷後 1 個月內胸部 X 光）。', LTBI_REGIMEN_INELIGIBLE: '原處方已不適用於此病人：請先轉換處方。', LTBI_ART_UNSPECIFIED: '請先指定 ART 藥物並確認可與 rifamycin 併用。', LTBI_RETREAT_INDEX_RESISTANT: '原療程因指標個案抗藥而無效：請在「處方建議」開立新處方。' }[res.blockedBy] || (retreat ? '原療程因指標個案抗藥而無效：請在「處方建議」開立新處方。' : '此情形不可排程。')))))
       : resumeIcs(res, { start, resumeDate, info, ctx, shared, interruption }));
   }
   blocks.push(h('h3.lt-sub', '提醒事項'), AlertList(res.alerts, { empty: '沒有額外提醒。' }), DecisionTrace(res.trace, { title: '決策邏輯', headingLevel: 4 }));
@@ -356,7 +357,8 @@ function renderSwitch(res, target, dosesTaken, shared) {
       verdict({ tone: 'danger', kicker: '先指定 ART 藥物', headingLevel: 3, label: `${res.toId} 含 rifamycin：指定確切的抗愛滋病毒藥物前不可轉換`,
         sub: '同類藥物與 rifamycin 之相容性差異很大；此前提無法以確認略過。',
         extra: h('div.row', Button('前往「抗病毒治療（ART）」欄位', { small: true, icon: 'arrow', onClick: () => shared && shared.openTab && shared.openTab('rx') })) }),
-      AlertList(res.alerts), DecisionTrace(res.trace, { title: '決策邏輯', headingLevel: 4 }));
+      // 不可轉換時不呈現「需再服 N 劑」之比例試算（引擎仍附 SWITCH_PROP），以免看似可開立
+      AlertList(res.alerts.filter((a) => a.code !== 'SWITCH_PROP')), DecisionTrace(res.trace, { title: '決策邏輯', headingLevel: 4 }));
   }
   if (res.schedulable === false && res.blockedBy === 'REEVALUATION_AFTER_GAP_REQUIRED') {
     lead.push(verdict({ tone: 'danger', kicker: '轉換前必做：先重新評估', headingLevel: 3, label: '須先排除活動性結核病，才可開始新處方',
