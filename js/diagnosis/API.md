@@ -19,7 +19,7 @@ type Rule  = { id:string; title:string; domain:string; condition:string; action:
 
 | export | 說明 |
 |---|---|
-| `DIAGNOSIS_RULES: Rule[]`（別名 `RULES`，同一陣列） | 120 條規則。`domain`：`tb-diagnosis`、`tb-reporting`、`tb-dst`、`ltbi-contact`、`ltbi-screening`、`ltbi-test`、`ltbi-pathway`、`ltbi-infant`、`ltbi-special`、`ltbi-monitoring` |
+| `DIAGNOSIS_RULES: Rule[]`（別名 `RULES`，同一陣列） | 121 條規則。`domain`：`tb-diagnosis`、`tb-reporting`、`tb-dst`、`ltbi-contact`、`ltbi-screening`、`ltbi-test`、`ltbi-pathway`、`ltbi-infant`、`ltbi-special`、`ltbi-monitoring` |
 | `getRule(id): Rule` | 找不到會 throw |
 | `findRules({domain?, text?}): Rule[]` | 依 domain 或關鍵字（id、標題、條件、動作、出處）搜尋 |
 | `createTracer(): {trace, fire(id, inputs?, outcome?), merge(trace[])}` | 內部用；`fire` 由目錄帶入 title／when／cite／source，重複規則不重複記錄；`merge` 併入子決策 trace |
@@ -49,6 +49,7 @@ input = {
 }
 result = {
   classification: { code, label },  // 見 TB_CLASSIFICATION
+  discrepancy: null | { figure:string, text:string, cite },  // 圖 3-1 與內文寫法不同時並列兩者
   symptomatic: boolean, coughThresholdNote: string,
   nextSteps: { text, ruleId, cite, source }[],
   reporting: { required:boolean, basis:{ruleId,text,cite}[], note:string },
@@ -101,6 +102,6 @@ result = {
 
 1. 咳嗽門檻：3.1.1「3 星期以上」、3.4.2／圖 3-1「2～3 星期」、第九章「超過 2 週」→ `COUGH_THRESHOLD_NOTE`，工具以滿 2 週提示。
 2. TST 判讀：第十章／表 8-4 為 5／10 mm 二級；第八章 8.3 為 5／10／15 mm 三級 → `interpretTst` 以第十章為主並回傳 `ch8` 結果與差異警示。
-3. 圖 3-1「可能性不高」分支中，塗片陽性／NAAT 陰性之終點為「審慎評估是否為肺結核」，而內文 3.4.2-2-2(1) 為「依 NAAT 結果確認是否為結核分枝桿菌或非結核分枝桿菌」→ `assessTbDiagnosis` 採 `evaluate_ntm`（與表 3-1 一致），`flows.js` 則照圖。
+3. 圖 3-1 非「高度懷疑」分支（可能性不高；或可能性相當低／無明顯異常而仍送檢）中，塗片陽性／NAAT 陰性與塗片陰性／NAAT 陽性之終點皆為「審慎評估是否為肺結核」（註 8）；內文 3.4.2-2-2 與表 3-1 則分別寫「依 NAAT 結果確認是否為結核分枝桿菌或非結核分枝桿菌」與「高度懷疑為肺結核，或可再進行第二次 NAAT」→ `assessTbDiagnosis` 的 `classification` 依圖為 `evaluate_tb`，並以 `DX-FIG31-NONHIGH-DISCORDANT` 警示與回傳欄位 `discrepancy:{figure, text, cite}` 並列內文建議；NTM 鑑別（抑制物、菌種鑑定）與第二次 NAAT 仍列於 `nextSteps`。高度懷疑分支不變（`evaluate_ntm`／`highly_suspected`，`discrepancy:null`）。通報仍依 2.5 獨立判斷。`flows.js` 照圖。
 4. 指引未規定者（如 NAAT 陽性但培養為 NTM；IGRA indeterminate 但無 Nil／mitogen 數值）→ 回傳「指引未訂定」並建議專家諮詢／重新採檢，不自創門檻。
 5. 卡介苗接種史不明：指引僅分「已接種 10 mm／未接種 5 mm」，未規定不明時之標準 → `interpretTst`／`infantContactPlan` 回傳兩種判讀或 `bcg_status_needed`，不自行擇一。

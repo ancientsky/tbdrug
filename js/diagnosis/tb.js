@@ -182,6 +182,18 @@ export function assessTbDiagnosis(input = {}) {
   const nextSteps = [];
   const step = (text, ruleId) => { const r = getRule(ruleId); nextSteps.push({ text, ruleId, cite: r.cite, source: r.source }); };
   let cls;
+  let discrepancy = null;
+  // 圖 3-1：胸部 X 光非「高度懷疑」時（可能性不高；或可能性相當低／無明顯異常而仍送檢，皆匯入同一檢驗方塊），
+  // 塗片與 NAAT 不一致的兩種組合，終點皆為「審慎評估是否為肺結核」（註 8）。
+  const nonHighBranch = ['intermediate', 'low', 'normal'].includes(i.cxr);
+  const noteFigureBranch = (combo) => {
+    t.fire('DX-FIG31-NONHIGH-DISCORDANT', { cxr: i.cxr, smear: i.smear, naat: i.naat }, '依圖 3-1：審慎評估是否為肺結核');
+    const text = combo === 'smear_pos_naat_neg'
+      ? '內文 3.4.2-2-2(1) 與表 3-1：塗片陽性者依 NAAT 結果確認是否為結核分枝桿菌或非結核分枝桿菌——塗片陽性而 NAAT 陰性，應審慎評估是否為非結核分枝桿菌。'
+      : '內文 3.4.2-2-2(2) 與表 3-1：塗片陰性、NAAT 陽性，高度懷疑為肺結核，或可依臨床判斷再進行第二次 NAAT。';
+    discrepancy = { figure: '圖 3-1（肺結核可能性不高分支）：審慎評估是否為肺結核（註 8）', text, cite: getRule('DX-FIG31-NONHIGH-DISCORDANT').cite };
+    alerts.push(alertFromRule('DX-FIG31-NONHIGH-DISCORDANT', 'warning', `圖與內文的寫法不同，兩者並列供參：圖 3-1 於此分支的終點為「審慎評估是否為肺結核」（依「核酸增幅試驗的判讀」並綜合臨床表現及培養結果判斷）。${text}`));
+  };
 
   const symptomatic = hasSymptoms(i);
   if (typeof i.symptoms.coughWeeks === 'number' && i.symptoms.coughWeeks >= 2) {
@@ -213,7 +225,8 @@ export function assessTbDiagnosis(input = {}) {
     cls = 'clinical';
     t.fire('DX-CLINICAL', { clinicianDecidesFullCourse: true }, '臨床診斷之結核個案');
   } else if (i.smear === 'positive' && i.naat === 'negative') {
-    cls = 'evaluate_ntm';
+    cls = nonHighBranch ? 'evaluate_tb' : 'evaluate_ntm';
+    if (nonHighBranch) noteFigureBranch('smear_pos_naat_neg');
     t.fire('DX-SMEARPOS-NAATNEG', { smear: i.smear, naat: i.naat, naatInhibitorChecked: i.naatInhibitorChecked });
     if (!i.naatInhibitorChecked) step('確認 PCR 反應是否含核酸複製抑制物', 'DX-SMEARPOS-NAATNEG');
     step('等待培養與菌種鑑定；必要時可用另一套檢體再次進行 NAAT', 'DX-SMEARPOS-NAATNEG');
@@ -224,7 +237,8 @@ export function assessTbDiagnosis(input = {}) {
       t.fire('DX-REOPEN-EXCLUDE', { reopenedCase: true, culture: i.culture });
       alerts.push(alertFromRule('DX-REOPEN-EXCLUDE', 'info'));
     } else {
-      cls = 'highly_suspected';
+      cls = nonHighBranch ? 'evaluate_tb' : 'highly_suspected';
+      if (nonHighBranch) noteFigureBranch('smear_neg_naat_pos');
       t.fire('DX-SMEARNEG-NAATPOS', { smear: i.smear, naat: i.naat });
       step('可依臨床判斷以另一套檢體進行第二次 NAAT；綜合臨床表現及培養結果確定診斷', 'DX-SMEARNEG-NAATPOS');
     }
@@ -348,6 +362,7 @@ export function assessTbDiagnosis(input = {}) {
 
   return {
     classification: TB_CLASSIFICATION[cls],
+    discrepancy,
     symptomatic,
     coughThresholdNote: COUGH_THRESHOLD_NOTE,
     nextSteps,

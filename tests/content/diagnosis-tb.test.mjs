@@ -44,6 +44,17 @@ const table = [
   [{ cxr: 'high', smear: 'negative', naat: 'negative', antibioticTrial: 'not_improved' }, 'evaluate_tb'],
   [{ cxr: 'intermediate', smear: 'positive', naat: 'positive' }, 'confirmed'],
   [{ cxr: 'intermediate', smear: 'negative', naat: 'negative' }, 'unlikely'],
+  // 圖 3-1「可能性不高」分支：兩種不一致組合之終點皆為「審慎評估是否為肺結核」
+  [{ cxr: 'intermediate', smear: 'positive', naat: 'negative' }, 'evaluate_tb'],
+  [{ cxr: 'intermediate', smear: 'negative', naat: 'positive' }, 'evaluate_tb'],
+  [{ cxr: 'low', smear: 'positive', naat: 'negative' }, 'evaluate_tb'],
+  [{ cxr: 'low', smear: 'negative', naat: 'positive' }, 'evaluate_tb'],
+  [{ cxr: 'normal', smear: 'positive', naat: 'negative' }, 'evaluate_tb'],
+  [{ cxr: 'normal', smear: 'negative', naat: 'positive' }, 'evaluate_tb'],
+  [{ cxr: 'low', smear: 'positive', naat: 'positive' }, 'confirmed'],
+  [{ cxr: 'intermediate', smear: 'positive', naat: 'negative', culture: 'ntm' }, 'ntm'],
+  [{ cxr: 'intermediate', smear: 'negative', naat: 'positive', culture: 'mtbc' }, 'confirmed'],
+  [{ cxr: 'not_done', smear: 'negative', naat: 'positive' }, 'highly_suspected'],
   [{ cxr: 'high', smear: 'positive' }, 'presumptive_smear_positive'],
   [{ cxr: 'normal', smear: 'negative', naat: 'negative', culture: 'mtbc' }, 'confirmed'],
   [{ cxr: 'high', smear: 'positive', naat: 'negative', culture: 'ntm' }, 'ntm'],
@@ -168,4 +179,34 @@ test('exhaustive enum sweep never throws and always classifies', () => {
     count++;
   }
   assert.equal(count, 5 * 3 * 3 * 5 * 3 * 2);
+});
+
+test('fig 3-1 non-high branch: figure endpoint as classification, text advice kept as alert/next step, reporting per 2.5', () => {
+  for (const cxr of ['intermediate', 'low', 'normal']) {
+    const pn = dx({ cxr, smear: 'positive', naat: 'negative' });
+    assert.equal(pn.classification.label, '審慎評估是否為肺結核');
+    assert.ok(fired(pn, 'DX-FIG31-NONHIGH-DISCORDANT') && fired(pn, 'DX-SMEARPOS-NAATNEG'));
+    const al = pn.alerts.find((a) => a.code === 'DX-FIG31-NONHIGH-DISCORDANT');
+    assert.match(al.detail, /圖 3-1/); assert.match(al.detail, /非結核分枝桿菌/); assert.match(al.detail, /3\.4\.2-2-2/);
+    assert.ok(pn.alerts.some((a) => a.code === 'DX-SMEARPOS-NAATNEG'), 'NTM differential still alerted');
+    assert.ok(pn.nextSteps.some((s) => /抑制物/.test(s.text)) && pn.nextSteps.some((s) => /菌種鑑定/.test(s.text)));
+    assert.match(pn.discrepancy.figure, /審慎評估是否為肺結核/); assert.match(pn.discrepancy.text, /非結核分枝桿菌/);
+    assert.equal(pn.reporting.required, false, 'smear+/NAAT− without clinician high suspicion: no 2.5 basis');
+    assert.equal(dx({ cxr, smear: 'positive', naat: 'negative', clinicianDecidesFullCourse: true }).reporting.required, true);
+
+    const np = dx({ cxr, smear: 'negative', naat: 'positive' });
+    assert.equal(np.classification.code, 'evaluate_tb');
+    assert.match(np.discrepancy.text, /高度懷疑為肺結核/); assert.match(np.discrepancy.text, /第二次 NAAT/);
+    assert.ok(np.nextSteps.some((s) => /第二次 NAAT/.test(s.text)));
+    assert.equal(np.reporting.required, true, '2.5-3-1: smear−/NAAT+ with culture not yet available must be notified');
+    assert.ok(np.reporting.basis.some((b) => b.ruleId === 'RPT-SMEARNEG-NAATPOS'));
+    assert.equal(dx({ cxr, smear: 'negative', naat: 'positive', culture: 'pending' }).reporting.required, true);
+    assert.equal(dx({ cxr, smear: 'negative', naat: 'positive', culture: 'negative' }).reporting.required, false);
+  }
+  // 高度懷疑分支維持圖 3-1 原終點，且無差異提示
+  const hi1 = dx({ cxr: 'high', smear: 'positive', naat: 'negative' });
+  assert.equal(hi1.classification.code, 'evaluate_ntm'); assert.equal(hi1.discrepancy, null);
+  const hi2 = dx({ cxr: 'high', smear: 'negative', naat: 'positive' });
+  assert.equal(hi2.classification.code, 'highly_suspected'); assert.equal(hi2.discrepancy, null);
+  assert.equal(dx({ cxr: 'intermediate', smear: 'positive', naat: 'positive' }).discrepancy, null);
 });
