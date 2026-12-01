@@ -87,8 +87,18 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     r = E.assessHepatitis({ context: 'ltbi', altXuln: 5.5, symptomatic: true });
     ok(await verdictIs(page, r.actionLabel), `${L} hep LTBI 5.5×: expected “${r.actionLabel}”`);
     ok(await panel(page).locator('input[name="severeOrJaundice"]').isHidden(), `${L} hep: TB-only toggles visible in LTBI context`);
-    // severe + bilirubin → PZA excluded, then generate table 5-1 schedule from the CTA
+    // abnormal baseline + bilirubin >3 → bilirubinCaution (danger, 本工具慣例), not hepatitis by figure 5-1
     await page.locator('input[name="context"][value="tb"]').check({ force: true });
+    await page.fill('input[name="baseAlt"]', '120'); await page.fill('input[name="alt"]', '200'); await page.fill('input[name="bili"]', '4');
+    r = E.assessHepatitis({ context: 'tb', altXuln: 5, baselineXuln: 3, symptomatic: true, totalBilirubin: 4 });
+    ok(await verdictIs(page, r.actionLabel), `${L} hep abnormal baseline: expected “${r.actionLabel}”`);
+    if (r.bilirubinCaution) {
+      ok(await panel(page).locator('[data-code="HEP_BILI_ABN_BASE"]').count() === 1, `${L} hep: bilirubinCaution alert missing`);
+      ok((await panel(page).locator('[data-code="HEP_BILI_ABN_BASE"]').textContent()).includes('本工具慣例'), `${L} hep: TOOL badge missing on bilirubinCaution`);
+    }
+    for (const a of r.alerts) ok(await panel(page).locator(`[data-code="${a.code}"]`).count() >= 1, `${L} hep: alert ${a.code} not rendered`);
+    await page.fill('input[name="baseAlt"]', ''); await page.fill('input[name="alt"]', '220');
+    // severe + bilirubin → PZA excluded, then generate table 5-1 schedule from the CTA
     await page.fill('input[name="bili"]', '4'); await label(page, 'input[name="severeOrJaundice"]');
     r = E.assessHepatitis({ context: 'tb', altXuln: 5.5, symptomatic: true, totalBilirubin: 4, severeOrJaundice: true });
     ok(await verdictIs(page, r.actionLabel) && r.includePza === false, `${L} hep jaundice: expected “${r.actionLabel}”`);
@@ -128,6 +138,17 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     const evs = parsed.events || parsed;
     ok(dl.suggestedFilename().endsWith('.ics') && Array.isArray(evs) && evs.length === rs.steps.filter((s) => s.drug).length, `${L} 5-2: ics events ${evs?.length} ≠ ${rs.steps.length}`);
     ok(ics.includes('20261201'), `${L} 5-2: ics start date missing`);
+    // privacy mode is ON by default: neutral file name and no disease/drug words anywhere in the file
+    ok(await page.locator('input[name="discreet"]').isChecked(), `${L}: privacy toggle not ON by default`);
+    ok(!/tb|結核|drug/i.test(dl.suggestedFilename()), `${L}: discreet file name not neutral (${dl.suggestedFilename()})`);
+    const banned = /\bTB\b|tbdrug|結核|isoniazid|rifamp|ethambutol|pyrazinamide|\bINH\b|\bRMP\b|\bEMB\b|\bPZA\b|減敏|重新給藥|肝/i;
+    ok(!banned.test(ics), `${L}: discreet .ics leaks “${(ics.match(banned) || [])[0]}”`);
+    await label(page, 'input[name="discreet"]');
+    await page.waitForTimeout(400);
+    const [dl2] = await Promise.all([page.waitForEvent('download'), panel(page).locator('button', { hasText: '下載行事曆' }).click()]);
+    const ics2 = await readFile(await dl2.path(), 'utf8');
+    ok(/INH/.test(ics2), `${L}: non-discreet .ics lacks drug names`);
+    await label(page, 'input[name="discreet"]');
     await checksAt('rechallenge');
     await shot('rechallenge');
 

@@ -3,7 +3,9 @@
 import {
   h, icon, mount, Card, Alert, Button, CopyButton, PrintButton, segmented, createStore, toast,
 } from '../ui/index.js';
-import { recommendTbRegimen } from '../engine/index.js';
+import * as ENG from '../engine/index.js';
+
+const { recommendTbRegimen, rxItemFromDose } = ENG;
 import { buildForm } from './treatment/form.js';
 import { renderResult, textSummary, printHeader, disclaimer, isActive } from './treatment/result.js';
 
@@ -42,10 +44,13 @@ export default {
     }
     function rxItems(rec, disease) {
       const ph = rec.phases[0];
-      return ph ? ph.drugs.filter((d) => isActive(d, disease) && d.role === 'core' && d.doseMg != null).map((d) => ({ code: d.drug, doseMg: d.doseMg, frequency: d.frequency })) : [];
+      return ph ? ph.drugs.filter((d) => isActive(d, disease) && d.role === 'core' && d.doseMg != null).map((d) => (typeof rxItemFromDose === 'function' ? rxItemFromDose(d) : { code: d.drug, doseMg: d.doseMg, frequency: d.frequency })) : [];
     }
+    /* 排程交接：待定階段（pending，無藥物）不可當成服藥階段。 */
+    const forSchedule = (rec) => ({ ...rec, phases: rec.phases.filter((ph) => !ph.pending), pendingPhases: rec.phases.filter((ph) => ph.pending).map((ph) => ({ id: ph.id, label: ph.label, months: ph.months, note: ph.note || null })) });
     function toSchedule() {
-      const { rec, patient, disease } = last;
+      const { rec: full, patient, disease } = last;
+      const rec = forSchedule(full);
       saveInputs({ patient, disease });
       const rx = { ...(ctx.state.get('rx') || {}), regimen: rec, regimenCode: rec.regimenCode, items: rxItems(rec, disease), phaseId: rec.phases[0]?.id || null, source: 'treatment', savedAt: new Date().toISOString() };
       ctx.state.set({ rx, schedule: { ...(ctx.state.get('schedule') || {}), regimen: rec, regimenCode: rec.regimenCode, source: 'treatment' } });
@@ -53,7 +58,8 @@ export default {
       ctx.navigate('/schedule');
     }
     function toAudit() {
-      const { rec, patient, disease } = last;
+      const { rec: full, patient, disease } = last;
+      const rec = forSchedule(full);
       saveInputs({ patient, disease });
       ctx.state.set({ rx: { ...(ctx.state.get('rx') || {}), regimen: rec, regimenCode: rec.regimenCode, items: rxItems(rec, disease), phaseId: rec.phases[0]?.id || null, source: 'treatment', savedAt: new Date().toISOString() } });
       ctx.navigate('/audit');

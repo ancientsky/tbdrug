@@ -54,9 +54,14 @@ const SCENARIOS = [
   { id: 'dialysis', name: '血液透析', patient: { ageYears: 60, weightKg: 55, renal: 'hemodialysis' }, disease: {}, expect: { tiw: ['PZA', 'EMB'] } },
   { id: 'hiv-pi', name: 'HIV 使用蛋白酶抑制劑', patient: { ageYears: 35, weightKg: 62, sex: 'M', hiv: { positive: true, art: 'pi_or_cobi', cd4: 120 } }, disease: {}, expect: { drug: 'RFB' } },
   { id: 'rr', name: 'RMP 抗藥 → 轉介', patient: { ageYears: 35, weightKg: 62 }, disease: { rmpMolecular: 'resistant' }, expect: { referral: true } },
-  { id: 'inh-intol', name: 'INH 不耐（表 5-3）', patient: { ageYears: 50, weightKg: 58 }, disease: { intolerant: ['H'] }, expect: { expert: true } },
-  { id: 'hr-intol-e', name: 'INH 抗藥合併 EMB 不耐（檢視層排除）', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' }, intolerant: ['E'] }, expect: { excluded: ['EMB'], viewIntolerant: true } },
-  { id: 'hiv-drv-cobi-cns', name: 'HIV（DRV/c）合併腦膜炎、INH 不耐', patient: { ageYears: 30, weightKg: 52, sex: 'F', hiv: { positive: true, art: 'drv_cobi', cd4: 40 } }, disease: { site: 'cns', intolerant: ['H'] }, expect: { expert: true } },
+  { id: 'inh-intol', name: 'INH 不耐（表 5-3，SM 限期）', patient: { ageYears: 50, weightKg: 58 }, disease: { intolerant: ['H'] }, expect: { expert: true, limited: 'SM' } },
+  { id: 'hr-intol-e', name: 'INH 抗藥合併 EMB 不耐 → 剩餘藥物不足轉介', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' }, intolerant: ['E'] }, expect: { referral: true } },
+  { id: 'hr-intol-rz', name: 'Hr-TB 合併 R、Z 不耐 → 轉介', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' }, intolerant: ['R', 'Z'] }, expect: { referral: true } },
+  { id: 'preg-intol-hrb', name: '孕婦 H、R、rifabutin 皆不耐 → 轉介', patient: { ageYears: 30, weightKg: 55, sex: 'F', pregnant: true }, disease: { intolerant: ['H', 'R', 'B'] }, expect: { referral: true } },
+  { id: 'relapse-cns', name: '復發＋腦膜炎（待定階段）', patient: { ageYears: 40, weightKg: 60 }, disease: { history: 'relapse', site: 'cns' }, expect: { pending: true, adjunct: 'steroid' } },
+  { id: 'hiv-drv-cobi-h', name: 'HIV（DRV/c）＋INH 不耐', patient: { ageYears: 30, weightKg: 52, sex: 'F', hiv: { positive: true, art: 'drv_cobi', cd4: 40 } }, disease: { intolerant: ['H'] }, expect: { expert: true, drug: 'RFB' } },
+  { id: 'child-cns-intol-e', name: '6 歲腦膜炎、EMB 不耐（處方不變、第四種藥擇一）', patient: { ageYears: 6, weightKg: 20 }, disease: { site: 'cns', intolerant: ['E'] }, expect: { choice: true, adjunct: 'steroid' } },
+  { id: 'hiv-drv-40kg', name: 'HIV（DRV/c）40 kg：rifabutin 112.5 mg 需調劑', patient: { ageYears: 30, weightKg: 40, sex: 'M', hiv: { positive: true, art: 'drv_cobi' } }, disease: {}, expect: { drug: 'RFB' } },
   { id: 'retreat-cavity', name: '復發、開洞（SM 選用）', patient: { ageYears: 45, weightKg: 70 }, disease: { history: 'relapse', cavitaryOrExtensive: true } },
 ];
 
@@ -91,6 +96,10 @@ async function compareSingle(page, rec, disease, L) {
   for (const ph of rec.phases) {
     const scope = page.locator(`.tx-phase[data-phase="${ph.id}"]`);
     ok(await scope.count() === 1, `${L}: phase ${ph.id} not rendered`);
+    if (ph.pending) {
+      ok(await scope.getAttribute('data-pending') === 'true' && await scope.locator('.dose, li.tx-drug').count() === 0 && (await scope.textContent()).includes('處方未定'), `${L} ${ph.id}: pending phase not rendered as undefined prescription`);
+      continue;
+    }
     const shown = await scope.locator(':scope > ul.tx-drugs > li.tx-drug').evaluateAll((els) => els.map((e) => ({
       drug: e.dataset.drug, amount: e.querySelector('.dose-amount')?.textContent || '', gauge: e.querySelector('.dose-gauge-text')?.textContent || '',
       tabs: [...e.querySelectorAll('.dose-tabs li')].map((x) => x.textContent),
@@ -107,10 +116,11 @@ async function compareSingle(page, rec, disease, L) {
         ok(m && Number(m[1]) === d.mgPerKg, `${L} ${ph.id} ${d.drug}: mg/kg shown ${m && m[1]} ≠ engine ${d.mgPerKg}`);
         ok(s.gauge.includes(`${d.rangeMgPerKg[0]}–${d.rangeMgPerKg[1]}`), `${L} ${ph.id} ${d.drug}: range not shown`);
       }
+      if (!d.tablets && !E.DRUGS[d.drug].injectable) ok(s.tabs.some((x) => x.includes('需由藥師調劑')) && !s.tabs.some((x) => /×/.test(x)), `${L} ${ph.id} ${d.drug}: tablets null but no compounding notice (${s.tabs})`);
       if (d.tablets) ok(d.tablets.every((t) => s.tabs.some((x) => x.includes(`${t.strengthMg} mg × ${t.count} 顆`))), `${L} ${ph.id} ${d.drug}: tablets ${JSON.stringify(d.tablets)} not shown (${s.tabs})`);
     }
     const excluded = await scope.locator('li.tx-excluded').evaluateAll((els) => els.map((e) => e.dataset.drug));
-    for (const d of ph.drugs.filter((x) => x.role === 'omitted' || x.contraindicated || intol.has(x.drug))) {
+    for (const d of ph.drugs.filter((x) => x.role === 'omitted' || x.contraindicated || (intol.has(x.drug) && x.role !== 'choice'))) {
       ok(excluded.includes(d.drug), `${L} ${ph.id}: ${d.drug} should be visibly excluded`);
     }
     ok(await scope.locator('li.tx-excluded .dose-amount').count() === 0, `${L} ${ph.id}: excluded line shows a dose`);
@@ -168,7 +178,9 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       if (s.expect?.referral) {
         ok(rec.referral && await page.locator('.dose').count() === 0, `${L}: referral must show no doses`);
         ok(await page.locator('.tx-flags').textContent().then((t) => t.includes('轉介')), `${L}: referral flag missing`);
-        ok(await page.locator('[data-code="DR_REFERRAL"]').count() === 1, `${L}: referral alert missing`);
+        if (rec.referenceCode) ok((await page.locator('.tx-out').textContent()).includes(rec.referenceCode), `${L}: referenceCode ${rec.referenceCode} not shown`);
+        for (const r of rec.removedDrugs || []) ok((await page.locator('.tx-adjust').textContent().catch(() => '')).includes(r.why), `${L}: removal reason for ${r.drug} not shown`);
+        if (rec.insufficientReason) ok((await page.locator('.tx-adjust').textContent()).includes(rec.insufficientReason.slice(0, 15)), `${L}: insufficientReason not shown`);
         ok(await page.locator('.tx-actions button', { hasText: '排入療程行事曆' }).count() === 0, `${L}: schedule action offered for a referral`);
       } else {
         await compareSingle(page, rec, s.disease, L);
@@ -176,7 +188,13 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
         if (s.expect?.adjunct) ok(await page.locator(`[data-adjunct="${s.expect.adjunct}"]`).count() === 1, `${L}: adjunct ${s.expect.adjunct} missing`);
         if (s.expect?.drug) ok(await page.locator(`li.tx-drug[data-drug="${s.expect.drug}"]`).count() >= 1, `${L}: ${s.expect.drug} not prescribed`);
         if (s.expect?.expert) ok((await page.locator('.tx-flags').textContent()).includes('專家'), `${L}: expert-consult flag not conspicuous`);
-        if (s.expect?.viewIntolerant) ok(await page.locator('[data-code="VIEW_INTOLERANT_LISTED"], [data-code="REGIMEN_INCOMPLETE"]').count() >= 1, `${L}: intolerant-drug warning missing`);
+        if (s.expect?.pending) ok(rec.phases.some((ph) => ph.pending) && await page.locator('.tx-phase[data-pending="true"]').count() >= 1, `${L}: pending phase missing`);
+        if (s.expect?.choice) ok(await page.locator('.tx-choice li.tx-drug').count() >= 2, `${L}: fourth-drug choice not shown`);
+        if (s.expect?.limited) {
+          const lim = rec.phases.flatMap((ph) => ph.drugs.filter((d) => d.drug === s.expect.limited && d.onlyFirstMonths));
+          ok(lim.length > 0 && (await page.locator(`li.tx-drug[data-drug="${s.expect.limited}"] .tx-drug-meta`).first().textContent()).includes(`僅前 ${lim[0].onlyFirstMonths} 個月`), `${L}: ${s.expect.limited} not shown as time-limited`);
+          ok((await page.locator('.timeline').textContent()).includes(`${s.expect.limited} 至遲於此停用`), `${L}: time limit not on timeline`);
+        }
         for (const d of s.expect?.tiw || []) ok((await page.locator(`.tx-phase[data-phase="intensive"] li.tx-drug[data-drug="${d}"] .dose-amount`).textContent()).includes('每週 3 次'), `${L}: ${d} not tiw`);
         if (rec.phases.some((ph) => ph.fdcOptions.length)) {
           await setMode(page, 'fdc'); await page.waitForTimeout(150);
@@ -190,7 +208,9 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       const flagsTxt = await page.locator('.tx-flags').textContent().catch(() => '');
       if (rec.expertConsult) ok(flagsTxt.includes('專家'), `${L}: expertConsult flag not shown`);
       if (rec.incomplete) ok(flagsTxt.includes('處方不完整'), `${L}: incomplete flag not shown`);
-      if (rec.alerts.some((x) => x.source && x.source !== 'TW')) ok(await page.locator('.tx-out .badge', { hasText: '補充來源' }).count() > 0, `${L}: 補充來源 badge missing`);
+      if (rec.alerts.some((x) => x.source === 'TOOL') || rec.trace.some((x) => x.source === 'TOOL')) ok((await page.locator('.tx-flags').textContent()).includes('本工具慣例'), `${L}: 本工具慣例 flag missing`);
+      ok(!(await page.locator('.tx-out .cite-chip').allTextContents()).some((t) => /指引.*本工具慣例|本工具慣例.*指引/.test(t)), `${L}: TOOL content labelled as 指引`);
+      if (rec.alerts.some((x) => x.source && !['TW', 'TOOL'].includes(x.source))) ok(await page.locator('.tx-out .badge', { hasText: '補充來源' }).count() > 0, `${L}: 補充來源 badge missing`);
       // decision trace: prominent, keyboard toggle, every rule links to the catalogue
       const trace = page.locator('.tx-trace-card details.trace');
       ok(await trace.count() === 1, `${L}: decision trace missing`);
@@ -217,7 +237,8 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     ok((await page.evaluate(() => document.getElementById('announcer').textContent)).includes('處方建議已更新'), `${L0}: result change not announced`);
 
     // persistence + hand-off to schedule/audit through the shared store
-    await page.reload(); await page.waitForSelector('.tx-code');
+    await page.reload();
+    if (!(await page.waitForSelector('.tx-code', { timeout: 8000 }).then(() => true, () => false))) fail(`${L0}: no result after reload → ${errors.join(' ; ')} | ${(await page.locator('#view').innerText()).slice(0, 200)}`);
     ok((await page.inputValue('input[name="weightKg"]')) === '60', `${L0}: inputs not restored after reload`);
     if (vp.name === 'desktop') {
       await page.locator('.tx-actions button', { hasText: '送去處方審核' }).click();
@@ -225,10 +246,13 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       const st = await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1')));
       ok(st.patient?.weightKg === 60 && Array.isArray(st.rx?.items) && st.rx.items.length > 0, `${L0}: patient context not preserved for audit`);
       await page.goto(`${origin}/index.html#/treatment`); await page.waitForSelector('.tx-code');
+      const rc = SCENARIOS.find((x) => x.id === 'relapse-cns');
+      await setForm(page, rc); await codeIs(page, E.recommendTbRegimen(rc.patient, rc.disease).regimenCode);
       await page.locator('.tx-actions button', { hasText: '排入療程行事曆' }).click();
       await page.waitForFunction(() => location.hash === '#/schedule');
       const st2 = await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1')));
       ok(st2.schedule?.regimen?.regimenCode && st2.rx?.regimen?.phases?.length > 0, `${L0}: regimen not stored for schedule`);
+      ok(!st2.schedule.regimen.phases.some((ph) => ph.pending), `${L0}: pending phase handed to schedule as dosing phase`);
       errors.splice(0); // other views are built concurrently; their errors are not ours
       await page.goto(`${origin}/index.html#/treatment`); await page.waitForSelector('.tx-code');
     }

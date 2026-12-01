@@ -167,3 +167,10 @@
 .tx-adjust { padding: var(--sp-4); border-radius: var(--r-md); background: var(--warning-bg); border: 1.5px solid var(--warning); }
 .tx-adjust-block { display: grid; gap: var(--sp-2); }
 .tx-adjust .tx-sec-title svg { color: var(--warning); }
+.tx-phase-pending { border-style: dashed; border-color: var(--warning); background: var(--warning-bg); }
+.tx-pending { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; }
+.tx-pending svg { flex: none; margin-top: 3px; color: var(--warning); }
+.tx-phase-note { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; color: var(--ink-2); }
+.tx-phase-note svg { flex: none; margin-top: 3px; color: var(--info); }
+.tx-limited { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+.tx-drug .dose-amount { white-space: normal; text-align: end; }

@@ -1,6 +1,14 @@
 // 共用工具：日期（UTC）、數值、警示、決策軌跡（trace）、病人資料正規化
 // 純函式、無 DOM、瀏覽器與 Node 皆可執行。
 import { RULES } from './rules.js';
+import { table, lookup } from './drugs.js';
+export { table, lookup };
+/** 將使用者輸入安全地放入訊息：非字串或過長者以占位文字取代 */
+export function echo(x) {
+  if (typeof x === 'string' && x.length > 0 && x.length <= 40 && !/undefined|NaN|null|\[object|function |Infinity/.test(x)) return x;
+  if (typeof x === 'number' && Number.isFinite(x)) return String(x);
+  return '（無效輸入）';
+}
 
 export const GUIDELINE = Object.freeze({
   id: 'TW-TB-7',
@@ -27,14 +35,14 @@ export function fromEpochDay(n) {
   return Number.isFinite(n) && Math.abs(n) < 5e6 ? new Date(n * 86400000).toISOString().slice(0, 10) : null;
 }
 /** 無效輸入回傳 null（不丟例外） */
-export function addDays(iso, n) { return isIsoDate(iso) && Number.isFinite(n) ? fromEpochDay(toEpochDay(iso) + Math.round(n)) : null; }
+export function addDays(iso, n) { return isIsoDate(iso) && Number.isFinite(n) && Math.abs(n) < 4e6 ? fromEpochDay(toEpochDay(iso) + Math.round(n)) : null; }
 /** b − a（天）；無效輸入回傳 NaN */
 export function diffDays(a, b) { return toEpochDay(b) - toEpochDay(a); }
 /** 0=週日 … 6=週六；無效輸入回傳 NaN */
 export function weekday(iso) { const e = toEpochDay(iso); return Number.isFinite(e) ? ((e % 7) + 11) % 7 : NaN; }
 /** 加上曆月（非 30 天）；月底溢位時取該月最後一天。無效輸入回傳 null */
 export function addMonths(iso, n) {
-  if (!isIsoDate(iso) || !Number.isInteger(n)) return null;
+  if (!isIsoDate(iso) || !Number.isInteger(n) || Math.abs(n) > 12000) return null;
   const [y, m, d] = iso.split('-').map(Number);
   const t = y * 12 + (m - 1) + n;
   const ny = Math.floor(t / 12), nm = t % 12;
@@ -66,7 +74,7 @@ export const firedRuleIds = new Set();
  * 觸發一條規則並寫入 trace。ruleId 必須存在於 RULES，否則丟出錯誤（開發期錯誤）。
  */
 export function fire(trace, ruleId, inputs = {}, outcome = '') {
-  const r = RULES[ruleId];
+  const r = Object.prototype.hasOwnProperty.call(RULES, ruleId) ? RULES[ruleId] : null;
   if (!r) throw new Error(`未登錄的規則：${ruleId}`);
   firedRuleIds.add(ruleId);
   trace.push({
@@ -90,7 +98,7 @@ const CONDITION_KEYS = [
 export const RENAL_VALUES = ['normal', 'ccr_lt30', 'hemodialysis', 'unknown'];
 // 類別值（未指定個別藥物）：insti / nnrti / pi_or_cobi / other；個別藥物：dtg ral bic efv rpv dor etr、pi_ritonavir、drv_cobi、evg_cobi
 export const ART_VALUES = ['none', 'insti', 'pi_or_cobi', 'pi_ritonavir', 'drv_cobi', 'evg_cobi', 'nnrti', 'other', 'dtg', 'ral', 'bic', 'efv', 'rpv', 'dor', 'etr'];
-export const ART_LABEL = Object.freeze({
+export const ART_LABEL = table({
   none: '未使用 ART', insti: '嵌入酶抑制劑（未指定藥物）', nnrti: 'NNRTI（未指定藥物）', pi_or_cobi: '蛋白酶抑制劑或含 cobicistat（未指定）', other: '其他/不明',
   dtg: 'dolutegravir (DTG)', ral: 'raltegravir (RAL)', bic: 'bictegravir (BIC)', efv: 'efavirenz (EFV)', rpv: 'rilpivirine (RPV)', dor: 'doravirine (DOR)', etr: 'etravirine (ETR)',
   pi_ritonavir: 'ritonavir 增強之蛋白酶抑制劑', drv_cobi: 'darunavir/cobicistat (DRV/c)', evg_cobi: 'elvitegravir/cobicistat (EVG/c)',
@@ -99,7 +107,7 @@ export const ART_LABEL = Object.freeze({
  * 表 9-1／9.6：各 ART 與 rifamycin 之併用（'ok' 可併用；'adjust' 需調整劑量；'caution' 資料有限/需監測；'no' 不建議或不能併用；'unspecified' 類別內有可與不可者，須指定藥物；'unknown' 表 9-1 未列）
  * 鍵：rmp＝rifampin、rfb＝rifabutin、hp3＝3HP（每週 rifapentine 900 mg）、hp1＝1HP（每日 rifapentine 600 mg）
  */
-export const ART_RIFAMYCIN = Object.freeze({
+export const ART_RIFAMYCIN = table({
   dtg: { rmp: ['adjust', 'DTG 由 50 mg QD 改為 50 mg BID'], rfb: ['ok', 'DTG 50 mg QD 併用 rifabutin 300 mg QD 不需調整'], hp3: ['ok', '3HP 併用 DTG 50 mg QD：DTG 濃度減少 29%，病毒量仍可維持檢測不到'], hp1: ['caution', '1HP 併用含雙倍劑量 DTG 之處方可維持病毒抑制；國內觀察研究 DTG 50 mg 亦可，惟仍待大型試驗驗證，需監測病毒量'] },
   ral: { rmp: ['adjust', 'RAL 由 400 mg BID 改為 800 mg BID'], rfb: ['ok', '不需調整劑量'], hp3: ['ok', 'RAL 400 mg BID 併用每週 rifapentine 900 mg 不需調整'], hp1: ['no', 'rifapentine 600 mg QD 使 RAL Cmin↓41%，不建議同時使用'] },
   bic: { rmp: ['no', 'BIC AUC↓75%，不建議同時使用'], rfb: ['no', 'BIC AUC↓38%，不建議同時使用'], hp3: ['caution', 'rifapentine 會顯著降低 BIC 濃度；國內觀察研究顯示已穩定控制者治療結束後病毒量未受影響，仍待驗證，需監測病毒量'], hp1: ['caution', 'rifapentine 會顯著降低 BIC 濃度；國內觀察研究顯示已穩定控制者治療結束後病毒量未受影響，仍待驗證，需監測病毒量'] },
@@ -117,8 +125,8 @@ export const ART_RIFAMYCIN = Object.freeze({
 });
 /** 查詢 ART 與 rifamycin 併用：回傳 {status, note}；art 為 'none' 或 HIV 陰性時 status='ok' */
 export function artRifamycin(art, rif) {
-  const row = ART_RIFAMYCIN[art];
-  if (!row || !row[rif]) return { status: 'ok', note: '' };
+  const row = lookup(ART_RIFAMYCIN, art);
+  if (!row || typeof rif !== 'string' || !Object.prototype.hasOwnProperty.call(row, rif)) return { status: 'ok', note: '' };
   return { status: row[rif][0], note: row[rif][1] };
 }
 /** ritonavir 或 cobicistat 增強之 ART（強 CYP3A4 抑制劑）：'pi_or_cobi'（未細分）、'pi_ritonavir'、'drv_cobi'、'evg_cobi' */

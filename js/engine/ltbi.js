@@ -1,12 +1,12 @@
 // 潛伏結核感染（LTBI）：檢驗選擇、處方資格與劑量、中斷接續、處方轉換（第十章、表 8-4、第九章 9.6）
 import { calcDose, pickDose, tabletsFor } from './dosing.js';
 import { FDC_PRODUCTS } from './drugs.js';
-import { normalizePatient, failure, fire, alert, cite, round1, roundToStep, isNum, isIsoDate, addDays, diffDays, isBoostedArt, artRifamycin, ART_LABEL } from './util.js';
+import { normalizePatient, failure, fire, alert, cite, round1, roundToStep, isNum, isIsoDate, addDays, diffDays, isBoostedArt, artRifamycin, ART_LABEL, table, lookup, echo } from './util.js';
 
 const C10 = (ref) => cite('第十章', ref);
 
 /** 表 10-5：處方、劑次與完治期限 */
-export const LTBI_REGIMENS = Object.freeze({
+export const LTBI_REGIMENS = table({
   '3HP': { id: '3HP', name: '3HP（每週 1 次 INH + rifapentine，共 12 次）', months: 3, frequency: 'weekly', intervalDays: 7, doses: 12, deadlineDays: 120, dot: 'required', short: true, drugs: ['INH', 'RPT'] },
   '1HP': { id: '1HP', name: '1HP（每日 1 次 INH + rifapentine，共 28 次）', months: 1, frequency: 'daily', intervalDays: 1, doses: 28, deadlineDays: 40, dot: 'required', short: true, drugs: ['INH', 'RPT'] },
   '3HR': { id: '3HR', name: '3HR（每日 1 次 INH + RMP，共 90 次）', months: 3, frequency: 'daily', intervalDays: 1, doses: 90, deadlineDays: 120, dot: 'required', short: true, drugs: ['INH', 'RMP'] },
@@ -16,7 +16,7 @@ export const LTBI_REGIMENS = Object.freeze({
   '6FQ': { id: '6FQ', name: '6FQ（每日 1 次 LFX 或 MFX，共 180 次）', months: 6, frequency: 'daily', intervalDays: 1, doses: 180, deadlineDays: 240, dot: 'required', short: false, drugs: ['FQ'], tmtcOnly: true },
   '9FQ': { id: '9FQ', name: '9FQ（每日 1 次 LFX 或 MFX，共 270 次）', months: 9, frequency: 'daily', intervalDays: 1, doses: 270, deadlineDays: 365, dot: 'required', short: false, drugs: ['FQ'], tmtcOnly: true },
 });
-export const INDEX_DST = Object.freeze({
+export const INDEX_DST = table({
   susceptible: '全敏感', unknown: '未知/尚無藥敏', inh_r: '單一 INH 抗藥', rmp_r: '單一 RMP 抗藥', mdr: 'MDR-TB（FQ 敏感）', mdr_fq_r: 'MDR-TB 且 FQ 抗藥',
 });
 
@@ -153,15 +153,16 @@ function rmpDaily(p, trace) {
 }
 /** 3HP rifapentine 體重分級；<10 kg 回傳 null */
 export function rpt3hpDose(w) {
-  if (w < 10) return null;
+  if (!isNum(w) || w < 10) return null;
   if (w <= 14.0) return 300;
   if (w <= 25.0) return 450;
   if (w <= 32.0) return 600;
   if (w < 50) return 750;
   return 900;
 }
-export function rpt1hpDose(w) { return w < 35 ? 300 : w < 45 ? 450 : 600; }
+export function rpt1hpDose(w) { return !isNum(w) || w <= 0 ? null : w < 35 ? 300 : w < 45 ? 450 : 600; }
 export function inh3hpDose(w, ageYears) {
+  if (!isNum(w) || w <= 0 || !isNum(ageYears)) return { perKg: null, doseMg: null };
   const perKg = ageYears >= 12 ? 15 : 25;
   return { perKg, doseMg: Math.min(900, Math.max(50, roundToStep(perKg * w, 50))) };
 }
@@ -240,7 +241,7 @@ export function recommendLtbi(patientInput, ctxInput) {
   const c = ctxInput && typeof ctxInput === 'object' ? ctxInput : {};
   const indexDst = c.indexDst == null ? 'unknown' : c.indexDst;
   const errors = [...n.errors];
-  if (!INDEX_DST[indexDst]) errors.push({ field: 'indexDst', code: 'INVALID_INPUT', message: `指標個案藥敏需為 ${Object.keys(INDEX_DST).join(' / ')}` });
+  if (!lookup(INDEX_DST, indexDst)) errors.push({ field: 'indexDst', code: 'INVALID_INPUT', message: `指標個案藥敏需為 ${Object.keys(INDEX_DST).join(' / ')}` });
   if (errors.length) return failure(errors, { regimens: [], recommendedIds: [], referral: false, expertConsult: false, individualize: false });
   const p = n.patient, age = p.ageYears, w = p.weightKg;
   const trace = [], alerts = [];
@@ -437,7 +438,7 @@ export function recommendLtbi(patientInput, ctxInput) {
  */
 export function ltbiResume(input) {
   const i = input || {};
-  const info = LTBI_REGIMENS[i.regimenId];
+  const info = lookup(LTBI_REGIMENS, i.regimenId);
   const errors = [];
   if (!info) errors.push({ field: 'regimenId', code: 'INVALID_INPUT', message: '未知的 LTBI 處方' });
   if (!isIsoDate(i.startDate)) errors.push({ field: 'startDate', code: 'INVALID_INPUT', message: '開始治療日格式需為 YYYY-MM-DD' });
@@ -508,7 +509,7 @@ export function ltbiResume(input) {
 /** 處方轉換：按已服用比例接續（10.4.4-3）；指標對原處方抗藥則重新計算（表 10-3） */
 export function ltbiSwitch(input) {
   const i = input || {};
-  const from = LTBI_REGIMENS[i.fromId], to = LTBI_REGIMENS[i.toId];
+  const from = lookup(LTBI_REGIMENS, i.fromId), to = lookup(LTBI_REGIMENS, i.toId);
   const errors = [];
   if (!from) errors.push({ field: 'fromId', code: 'INVALID_INPUT', message: '未知的原處方' });
   if (!to) errors.push({ field: 'toId', code: 'INVALID_INPUT', message: '未知的新處方' });
@@ -529,10 +530,10 @@ export function ltbiSwitch(input) {
   }
   const trace = [], alerts = [];
   // 各處方所倚賴之藥物；指標個案對其中任一抗藥則原處方視為無效（表 10-3）
-  const RELIES = { '3HP': ['INH', 'RIF'], '1HP': ['INH', 'RIF'], '3HR': ['INH', 'RIF'], '4R': ['RIF'], '6H': ['INH'], '9H': ['INH'], '6FQ': ['FQ'], '9FQ': ['FQ'] };
-  const RESISTED = { inh_r: ['INH'], rmp_r: ['RIF'], mdr: ['INH', 'RIF'], mdr_fq_r: ['INH', 'RIF', 'FQ'] };
+  const RELIES = table({ '3HP': ['INH', 'RIF'], '1HP': ['INH', 'RIF'], '3HR': ['INH', 'RIF'], '4R': ['RIF'], '6H': ['INH'], '9H': ['INH'], '6FQ': ['FQ'], '9FQ': ['FQ'] });
+  const RESISTED = table({ inh_r: ['INH'], rmp_r: ['RIF'], mdr: ['INH', 'RIF'], mdr_fq_r: ['INH', 'RIF', 'FQ'] });
   const idx = i.ctx && typeof i.ctx === 'object' ? i.ctx.indexDst : null;
-  const resisted = RESISTED[idx] || [];
+  const resisted = lookup(RESISTED, idx) || [];
   const fromIneffective = RELIES[from.id].some((x) => resisted.includes(x));
   if (resisted.length && RELIES[to.id].some((x) => resisted.includes(x))) {
     fire(trace, 'LTBI-SWITCH-INELIGIBLE', { toId: to.id, indexDst: idx }, '新處方倚賴指標個案抗藥之藥物：不可轉換');

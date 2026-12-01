@@ -147,9 +147,9 @@ export function ExpectedSummary(res, mode) {
       ['建議處方', `${e.title}${e.regimenCode ? `：${e.regimenCode}` : ''}`],
       e.referenceCode && e.referenceCode !== e.regimenCode ? ['指引原列處方', `${e.referenceCode}（部分藥物因不耐／抗藥／禁忌已移除）`] : null,
       ['審核階段', e.phaseLabel || (rec.referral ? '需轉介：不提供處方' : '—')],
-      ['建議總療程', e.totalMonths ? `${e.totalMonths.min === e.totalMonths.max ? e.totalMonths.min : `${e.totalMonths.min}–${e.totalMonths.max}`} 個月（1 個月以 30 天計）` : '—'],
-      rec.durationFloor ? ['最短療程', h('span', `${rec.durationFloor.months} 個月：`, rec.durationFloor.reasons.map((x) => x.reason).join('；'))] : null,
-      ['療程長度審核', res.durationChecked ? '已檢核' : (rec.referral ? '需轉介，未檢核' : '未檢核（未填預計總療程）')],
+      rec.referral ? null : ['建議總療程', e.totalMonths ? `${e.totalMonths.min === e.totalMonths.max ? e.totalMonths.min : `${e.totalMonths.min}–${e.totalMonths.max}`} 個月（1 個月以 30 天計）` : '—'],
+      rec.durationFloor && !rec.referral ? ['最短療程', h('span', `${rec.durationFloor.months} 個月：`, rec.durationFloor.reasons.map((x) => x.reason).join('；'))] : null,
+      ['療程長度審核', res.durationChecked ? '已檢核' : (rec.referral ? '需轉介，由 TMTC／專家決定' : '未檢核（未填預計總療程）')],
       fdc.length ? ['依體重可用複方', fdc.join('；')] : null,
       rec.referral ? ['說明', '此情境依指引須轉介 TMTC 或由專家設計處方，本工具僅檢核各藥劑量與禁忌。'] : null,
     ]);

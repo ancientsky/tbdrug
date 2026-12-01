@@ -1,8 +1,13 @@
 // 藥物資料（指引第六章表 6-1/6-2/6-3、第八章表 8-2/8-3、第十章）
 // 所有數值皆直接取自指引；勿在此檔做任何推算。
 
+/** 建立無原型之查表物件，避免使用者字串（如 'toString'、'constructor'）命中 Object.prototype */
+export function table(obj) { return Object.freeze(Object.assign(Object.create(null), obj)); }
+/** 僅接受字串鍵之安全查表 */
+export function lookup(tbl, key) { return typeof key === 'string' && Object.prototype.hasOwnProperty.call(tbl, key) ? tbl[key] : undefined; }
+
 /** 頻率代碼 */
-export const FREQ_LABEL = Object.freeze({
+export const FREQ_LABEL = table({
   daily: '每日 1 次',
   tiw: '每週 3 次',
   biw_tiw: '每週 2–3 次',
@@ -16,7 +21,7 @@ export const FREQ_LABEL = Object.freeze({
  * 單方藥物。adult.range/target 單位 mg/kg；max 為每日（每次）最大劑量 mg。
  * strengths 為可得錠劑/膠囊規格（mg）。
  */
-export const DRUGS = Object.freeze({
+export const DRUGS = table({
   INH: {
     code: 'INH', letter: 'H', name: 'isoniazid', zh: '異菸鹼醯胺', line: 1, route: '口服',
     strengths: [100, 300], halfTabletOk: true, strengthNotes: { 300: '300 mg 劑型為公費藥，僅限潛伏結核感染（3HP/1HP）使用' },
@@ -123,19 +128,19 @@ export const DRUGS = Object.freeze({
   },
 });
 
-export const LETTER_TO_DRUG = Object.freeze({
+export const LETTER_TO_DRUG = table({
   H: 'INH', R: 'RMP', B: 'RFB', E: 'EMB', Z: 'PZA', S: 'SM', K: 'KM', Q: 'LFX', T: 'TBN',
 });
 
 /** 成人體重分級（表 6-1）。each: [下限含, 上限不含, mg] */
-export const ADULT_BANDS = Object.freeze({
+export const ADULT_BANDS = table({
   PZA: [[40, 56, 1000], [56, 76, 1500], [76, Infinity, 2000]],
   EMB: [[40, 56, 800], [56, 76, 1200], [76, Infinity, 1600]],
   RFB: [[0, 31, 150], [31, 46, 225], [46, Infinity, 300]],
 });
 
 /** 固定成分複方（表 6-2、6.1.7、表 8-3、表 10-5） */
-export const FDC_PRODUCTS = Object.freeze({
+export const FDC_PRODUCTS = table({
   'AKT-4': {
     code: 'AKT-4', label: 'AKuriT-4 / Trac 4（四合一）', aliases: ['AKuriT-4', 'Trac 4', 'AKT-4'],
     components: { INH: 75, RMP: 150, PZA: 400, EMB: 275 },
@@ -194,5 +199,5 @@ export const FDC_PRODUCTS = Object.freeze({
   },
 });
 
-export function drugInfo(code) { return DRUGS[code] || null; }
-export function fdcInfo(code) { return FDC_PRODUCTS[code] || null; }
+export function drugInfo(code) { return lookup(DRUGS, code) || null; }
+export function fdcInfo(code) { return lookup(FDC_PRODUCTS, code) || null; }

@@ -1,10 +1,10 @@
 // 處方審核（公衛人員用）：比對醫師開立處方與指引建議
-import { DRUGS, FDC_PRODUCTS, FREQ_LABEL } from './drugs.js';
+import { DRUGS, FDC_PRODUCTS, FREQ_LABEL, lookup } from './drugs.js';
 import { calcDose, checkDoseAgainstRange } from './dosing.js';
 import { fdcDose } from './fdc.js';
 import { recommendTbRegimen, normalizeDisease } from './regimen.js';
 import { recommendLtbi, LTBI_REGIMENS } from './ltbi.js';
-import { normalizePatient, failure, fire, cite, isNum, round1 } from './util.js';
+import { normalizePatient, failure, fire, cite, isNum, round1, echo } from './util.js';
 
 const VERDICT_LABEL = { pass: '符合指引', caution: '需注意', fail: '不符合指引' };
 const FREQ_OK = ['daily', 'tiw', 'biw', 'biw_tiw', 'weekly', 'bid', 'bid_tid', 'bid_qid'];
@@ -46,21 +46,21 @@ export function normalizeRxItems(items) {
   items.forEach((it, k) => {
     const code = it && it.code;
     const freq = (it && it.frequency) || (code === 'HP-FDC' ? 'weekly' : 'daily');
-    if (!FREQ_OK.includes(freq)) { errors.push({ field: `items[${k}].frequency`, code: 'INVALID_INPUT', message: `頻率需為 ${FREQ_OK.join(' / ')}` }); return; }
+    if (typeof freq !== 'string' || !FREQ_OK.includes(freq)) { errors.push({ field: `items[${k}].frequency`, code: 'INVALID_INPUT', message: `頻率需為 ${FREQ_OK.join(' / ')}` }); return; }
     const addDrug = (d, mg, src) => {
       if (!drugs[d]) drugs[d] = { drug: d, mg: 0, frequency: freq, sources: [], freqConflict: false };
       if (drugs[d].frequency !== freq) drugs[d].freqConflict = true;
       drugs[d].mg += mg; drugs[d].sources.push(src);
     };
-    if (FDC_PRODUCTS[code]) {
+    if (lookup(FDC_PRODUCTS, code)) {
       const t = it.tablets;
-      if (!isNum(t) || t <= 0 || t > 12 || Math.abs(t * 2 - Math.round(t * 2)) > 1e-9) { errors.push({ field: `items[${k}].tablets`, code: 'INVALID_INPUT', message: `${code} 需輸入每次顆數（0.5 的倍數）` }); return; }
+      if (!isNum(t) || t <= 0 || t > 12 || Math.abs(t * 2 - Math.round(t * 2)) > 1e-9) { errors.push({ field: `items[${k}].tablets`, code: 'INVALID_INPUT', message: `${echo(code)} 需輸入每次顆數（0.5 的倍數）` }); return; }
       fdcs.push({ code, tablets: t, frequency: freq });
       for (const [d, mg] of Object.entries(FDC_PRODUCTS[code].components)) addDrug(d, mg * t, `${code}×${t}`);
-    } else if (DRUGS[code]) {
-      if (!isNum(it.doseMg) || it.doseMg <= 0 || it.doseMg > 20000) { errors.push({ field: `items[${k}].doseMg`, code: 'INVALID_INPUT', message: `${code} 需輸入每次劑量（mg）` }); return; }
+    } else if (lookup(DRUGS, code)) {
+      if (!isNum(it.doseMg) || it.doseMg <= 0 || it.doseMg > 20000) { errors.push({ field: `items[${k}].doseMg`, code: 'INVALID_INPUT', message: `${echo(code)} 需輸入每次劑量（mg）` }); return; }
       addDrug(code, it.doseMg, `${code} ${it.doseMg} mg`);
-    } else errors.push({ field: `items[${k}].code`, code: 'INVALID_INPUT', message: `不支援的藥物/複方代碼：${code}` });
+    } else errors.push({ field: `items[${k}].code`, code: 'INVALID_INPUT', message: `不支援的藥物/複方代碼：${echo(code)}` });
   });
   return { ok: errors.length === 0, errors, drugs, fdcs };
 }
@@ -432,7 +432,7 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
 export function auditLtbiPrescription(patientInput, ctx, rx) {
   const n = normalizePatient(patientInput);
   const r = rx && typeof rx === 'object' ? rx : {};
-  const info = LTBI_REGIMENS[r.regimenId];
+  const info = lookup(LTBI_REGIMENS, r.regimenId);
   // HP 複方未指定頻率時：依處方（1HP 每日；3HP 每週）
   const itemsIn = Array.isArray(r.items) ? r.items.map((it) => (it && it.code === 'HP-FDC' && !it.frequency && info ? { ...it, frequency: info.frequency } : it)) : r.items;
   const norm = normalizeRxItems(itemsIn);

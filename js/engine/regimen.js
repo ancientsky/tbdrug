@@ -2,14 +2,14 @@
 import { LETTER_TO_DRUG, DRUGS } from './drugs.js';
 import { calcDose } from './dosing.js';
 import { fdcOptions } from './fdc.js';
-import { normalizePatient, failure, fire, alert, cite, DAYS_PER_MONTH, round1, isBoostedArt, artRifamycin, ART_LABEL } from './util.js';
+import { normalizePatient, failure, fire, alert, cite, DAYS_PER_MONTH, round1, isBoostedArt, artRifamycin, ART_LABEL, table, lookup } from './util.js';
 
-export const SITES = Object.freeze({
+export const SITES = table({
   pulmonary: '肺結核', lymph: '結核性淋巴腺炎', pleural: '結核性肋膜炎', genitourinary: '生殖泌尿道結核',
   bone_joint: '骨/關節結核', cns: '中樞神經系統結核（含腦膜炎）', abdominal: '腹部結核',
   pericardial: '結核性心包膜炎', miliary: '粟粒性（散播性）結核', other_ep: '其他肺外結核',
 });
-export const HISTORIES = Object.freeze({
+export const HISTORIES = table({
   new: '新病人', relapse: '復發', after_ltfu: '失落再治', after_failure: '失敗再治',
   other_previously_treated: '其他曾接受治療', unknown: '治療史不明',
 });
@@ -22,9 +22,9 @@ export function normalizeDisease(input) {
   const d = input && typeof input === 'object' ? input : {};
   const errors = [];
   const history = d.history == null ? 'new' : d.history;
-  if (!HISTORIES[history]) errors.push({ field: 'history', code: 'INVALID_INPUT', message: `治療史需為 ${Object.keys(HISTORIES).join(' / ')}` });
+  if (!lookup(HISTORIES, history)) errors.push({ field: 'history', code: 'INVALID_INPUT', message: `治療史需為 ${Object.keys(HISTORIES).join(' / ')}` });
   const site = d.site == null ? 'pulmonary' : d.site;
-  if (!SITES[site]) errors.push({ field: 'site', code: 'INVALID_INPUT', message: `部位需為 ${Object.keys(SITES).join(' / ')}` });
+  if (!lookup(SITES, site)) errors.push({ field: 'site', code: 'INVALID_INPUT', message: `部位需為 ${Object.keys(SITES).join(' / ')}` });
   const dstIn = d.dst && typeof d.dst === 'object' ? d.dst : {};
   const dst = {};
   for (const k of ['inh', 'rmp', 'emb', 'pza', 'fq', 'lzd', 'bdq']) {
@@ -46,7 +46,7 @@ export function normalizeDisease(input) {
   return {
     ok: errors.length === 0, errors,
     disease: {
-      history, site, dst, rmpMolecular, intolerant,
+      history: lookup(HISTORIES, history) ? history : 'new', site: lookup(SITES, site) ? site : 'pulmonary', dst, rmpMolecular, intolerant,
       cavitaryOrExtensive: !!d.cavitaryOrExtensive,
       month2CulturePositive: d.month2CulturePositive === true,
       pzaFullIntensive: d.pzaFullIntensive !== false,
@@ -104,6 +104,7 @@ function attachFdc(result, p) {
     if (!(daily.includes('INH') && daily.includes('RMP'))) continue;
     const f = fdcOptions(p, daily, ph.embCtx || {});
     if (f.ok && f.options.length) {
+      for (const o of f.options) o.complements = o.complements.map((c) => ph.drugs.find((x) => x.drug === c.drug && x.role !== 'omitted') || c); // 補充單方一律取自該階段之藥物列，避免兩者不一致
       ph.fdcOptions = f.options;
       fire(result.trace, 'TB-FDC', { phase: ph.id, drugs: daily }, `列出 ${f.options.length} 種複方選項（適用 ${f.options.filter((o) => o.suitable).length} 種）`);
       result.trace.push(...f.trace);
@@ -148,13 +149,16 @@ function commonContext(result, p, d, opts = {}) {
   if (has('TBN')) reasons.push('使用 prothionamide');
   if (reasons.length && (has('INH') || has('CS') || has('TBN'))) {
     const strong = p.pregnant || p.renalImpaired || has('CS');
+    // should：4.6.2（孕婦「應」）、4.7（腎功能不全「應加開」）、6.2.5 2-6（cycloserine「必須」）；recommended：6.2.3 2-5（prothionamide「建議同時補充」）、6.1.1 4-2（孕婦、糖尿病、尿毒症、癲癇、酗酒、營養不良「最好同時投予」）；其餘 4.2-4「可以考慮」
+    const recommended = has('TBN') || c.diabetes || c.uremia || c.epilepsy || c.alcoholism || c.malnutrition;
+    const strength = strong ? 'should' : recommended ? 'recommended' : 'consider';
     let dose = '50 mg/日';
     const parts = [];
     if (csLine) parts.push(`cycloserine ${csLine.doseMg} mg/日 → 每 250 mg 補充 50 mg＝${Math.round(csLine.doseMg / 250 * 50)} mg/日（6.2.5 2-6：必須補充）`);
     if (has('TBN')) parts.push(p.isChild ? `prothionamide：1–2 mg/kg/day（${Math.round(p.weightKg)}–${Math.round(2 * p.weightKg)} mg，通常 10–50 mg/day；6.2.3 2-5）` : 'prothionamide：成人 100 mg/day（6.2.3 2-5）');
     if (parts.length) dose = parts.join('；') + (has('INH') ? '；INH：50 mg/日（4.2-4）' : '');
-    fire(T, 'TB-B6', { reasons, cs: !!csLine, tbn: has('TBN') }, `${strong ? '應' : '可考慮'}給予 pyridoxine：${dose}`);
-    result.adjuncts.push({ id: 'pyridoxine', name: 'pyridoxine（vitamin B6）', dose, strength: strong ? 'should' : 'consider', reasons, cite: C4('4.2-4、4.6.2、4.7；第六章 6.1.1 4-2、6.2.3 2-5、6.2.5 2-6') });
+    fire(T, 'TB-B6', { reasons, cs: !!csLine, tbn: has('TBN') }, `${strength === 'should' ? '應' : strength === 'recommended' ? '建議' : '可考慮'}給予 pyridoxine：${dose}`);
+    result.adjuncts.push({ id: 'pyridoxine', name: 'pyridoxine（vitamin B6）', dose, strength, reasons, cite: C4('4.2-4、4.6.2、4.7；第六章 6.1.1 4-2、6.2.3 2-5、6.2.5 2-6') });
   }
   const fqUsed = result.phases.some((ph) => ph.drugs.some((x) => ['LFX', 'MFX'].includes(x.drug) && x.role !== 'omitted') || ph.choices.some((ch) => ch.options.some((o) => ['LFX', 'MFX'].includes(o.drug))));
   if (p.breastfeeding && fqUsed) {
@@ -381,6 +385,11 @@ function pedsEmbAfter2Months(result, p) {
   });
 }
 function injectableLimits(result) {
+  for (const ph of result.phases) for (const c of ph.choices) for (const o of c.options) {
+    if (!DRUGS[o.drug].injectable || o.doseMg == null) continue;
+    const pm = o.frequency === 'daily' ? 30 : 30 * 2.5 / 7, m = o.onlyFirstMonths || c.months || ph.months.max;
+    o.cumulativeDoseG = { min: round1(o.doseMg * pm * m / 1000), max: round1(o.doseMg * pm * m / 1000) }; o.maxMonthsWithin120g = Math.floor((120000 / (o.doseMg * pm)) * 10) / 10; o.durationLimited = true;
+  }
   for (const ph of result.phases) for (const x of ph.drugs) {
     if (!DRUGS[x.drug].injectable || x.role === 'omitted' || x.doseMg == null) continue;
     const perMonth = x.frequency === 'daily' ? 30 : 30 * 2.5 / 7;
@@ -475,7 +484,14 @@ function codeOfAll(phases) { // 含已移除藥物之原始代碼（供 referenc
 function finalize(result, p, d, opts = {}) {
   boostedSwap(result, p);
   sanitize(result, p, d);
-  const why = insufficientAfterRemoval(result);
+  let why = insufficientAfterRemoval(result);
+  // 必要之「擇一」藥物組已無任何可用選項（m2）
+  if (!why && result.phases.some((ph) => ph.choices.some((c) => c.mandatory !== false && c.options.length === 0))) why = '指引處方中必要之「擇一」藥物已無任何可用選項';
+  // I1：不含 rifamycin（RMP 或 rifabutin）之處方，僅在其為表 5-3 之原列（未經移除藥物）時才輸出
+  if (!why && result.phases.length) {
+    const noRif = result.phases.some((ph) => !ph.pending && !ph.drugs.some((x) => ['RMP', 'RFB'].includes(x.drug) && x.role === 'core' && !x.contraindicated));
+    if (noRif && !(result.category === 'intolerance' && result.tableRow && !result.incomplete)) why = '處方已不含 rifamycin 類（RMP 或 rifabutin），且非表 5-3 所列之處方：不含 rifamycin 之處方療程需 12–18 個月以上並需專家設計';
+  }
   if (why) { toReferral(result, why, p, d); opts = { ...opts, noFdc: true, skipMonitoring: true }; }
   applyFloors(result, p, d);
   pedsEmbAfter2Months(result, p);
@@ -496,6 +512,16 @@ function finalize(result, p, d, opts = {}) {
   commonContext(result, p, d, opts);
   const order = { danger: 0, warning: 1, info: 2, success: 3 };
   result.alerts.sort((a, b) => order[a.level] - order[b.level]);
+  // I2：排程所需之資訊（何者不可直接排入行事曆）
+  const EXPERT_GATES = ['REGIMEN_INCOMPLETE', 'HIV_PI', 'PEDS_LT4_COMPLEX'];
+  result.scheduling = {
+    schedulable: result.phases.length > 0 && !result.referral,
+    requiresChoice: result.phases.flatMap((ph) => ph.choices.filter((c) => c.options.length).map((c) => ({ phaseId: ph.id, choiceId: c.id || null, label: c.label, options: c.options.map((o) => o.drug) }))),
+    optionalDrugs: result.phases.flatMap((ph) => ph.drugs.filter((x) => x.role === 'optional' && !x.contraindicated).map((x) => ({ phaseId: ph.id, drug: x.drug, gatedBy: x.gatedBy || null }))),
+    gatedDrugs: result.phases.flatMap((ph) => ph.drugs.filter((x) => x.gatedBy && x.role !== 'omitted').map((x) => ({ phaseId: ph.id, drug: x.drug, role: x.role, gatedBy: x.gatedBy }))),
+    pendingPhases: result.phases.filter((ph) => ph.pending).map((ph) => ph.id),
+    requiresExpertConfirmation: result.alerts.filter((a) => a.level === 'danger' && EXPERT_GATES.includes(a.code)).map((a) => a.code),
+  };
   return result;
 }
 
@@ -512,7 +538,7 @@ function hrTb(p, d) {
   const rmpConfirmed = d.dst.rmp === 'S' || d.rmpMolecular === 'sensitive';
   if (!rmpConfirmed) {
     result.expertConsult = true;
-    lfx.role = 'optional';
+    lfx.role = 'optional'; lfx.gatedBy = 'HR_RMP_UNKNOWN';
     lfx.roleNote = '尚未確認 RMP 敏感：須先以分子檢測排除 RMP 抗藥後才可加入 LFX';
     result.title = 'INH 抗藥（RMP 藥敏尚未確認）';
     result.summary = 'INH 抗藥但 RMP 敏感性尚未確認：請立即送驗 rpoB 快速分子檢測。確認 RMP 敏感前維持 RMP、EMB、PZA（± INH），不可單獨加上 LFX；確認敏感後採 6 個月 (H)REZ + LFX（自加上 LFX 起算）。若為 RMP 抗藥則依 MDR-TB 轉介 TMTC。';
@@ -537,7 +563,7 @@ function hrTb(p, d) {
 
 /* ---------------- 表 5-3：藥物無法使用 ---------------- */
 // key = 無法使用之一線藥（依 H,R,E,Z 排序）；b=rifabutin 可用時；nb=rifabutin 亦無法使用
-export const TABLE_5_3 = Object.freeze({
+export const TABLE_5_3 = table({
   H: { any: { noDst: '9REZS', dst: '9REZ' } },
   R: { b: { noDst: '2HBEZ/4HB', dst: '2HBEZ/4HB' }, nb: { noDst: '2HEZS/16HEZ', dst: '18HEZ', star: true } },
   E: { any: { noDst: '2HRZ/4HR', dst: '2HRZ/4HR' } },
@@ -573,7 +599,7 @@ export function intoleranceRegimen(q) {
   if (set.some((x) => !['H', 'R', 'E', 'Z', 'B'].includes(x))) return failure([{ field: 'cannotUse', code: 'INVALID_INPUT', message: "cannotUse 需為 'H','R','E','Z','B' 之陣列" }], { found: false });
   const bUnusable = set.includes('B') || q.rifabutinUsable === false;
   const key = ['H', 'R', 'E', 'Z'].filter((x) => set.includes(x)).join('');
-  const row = TABLE_5_3[key];
+  const row = lookup(TABLE_5_3, key);
   if (!key || !row) {
     fire(trace, 'TB-INTOL-UNLISTED', { cannotUse: set }, '表 5-3 未列此組合：需專家個別化/比照 MDR-TB 處理');
     return { ok: true, found: false, key, trace, alerts: [alert('danger', 'INTOL_UNLISTED', '表 5-3 未涵蓋此藥物組合', key ? `無法使用 ${key} 之組合未列於指引表 5-3；請與結核病專家討論或轉介專責醫院（rifamycin 類無法使用時可考慮比照多重抗藥結核病處理）。` : '未指定無法使用之一線藥。', C5('5.3.1、表 5-3'))] };
@@ -598,7 +624,8 @@ function intolerance(p, d) {
   const result = blank('intolerance');
   const dstKnown = d.dst.inh !== 'U' && d.dst.rmp !== 'U';
   const boosted = p.hiv.positive && isBoostedArt(p.hiv.art);
-  const letters = [...new Set([...(d.unusable || d.intolerant), ...(boosted ? ['R'] : [])])];
+  const hr = d.dst.inh === 'R';
+  const letters = [...new Set([...(hr ? ['H'] : []), ...(d.unusable || d.intolerant), ...(boosted ? ['R'] : [])])];
   const q = intoleranceRegimen({ cannotUse: letters, dstKnown });
   result.trace.push(...q.trace);
   result.expertConsult = true;
@@ -607,6 +634,12 @@ function intolerance(p, d) {
     result.alerts.push(alert('warning', 'FIRST_LINE_RESISTANCE', `藥敏顯示對 ${d.resistantLetters.map((L) => INTOL_MAP[L]).join('、')} 抗藥`, '指引 4.5-3：DST 發現對任一個一線抗結核藥物為抗藥，請參考第十二章並與專家討論。第十二章未列 EMB/PZA 單獨抗藥之處方，本工具比照「無法使用該藥」套用表 5-3（工具之處理）；EMB、PZA 之藥敏結果較不穩定（4.5-1），請對照臨床並照會專家。', C4('4.5；第五章 表 5-3')));
   }
   if (boosted) boostedAlert(result, p);
+  const rmpConfirmed = d.dst.rmp === 'S' || d.rmpMolecular === 'sensitive';
+  if (hr) {
+    fire(result.trace, 'TB-HR-TABLE53', { dstInh: 'R', unusable: d.unusable }, 'INH 抗藥合併其他一線藥不可使用：依表 5-3 多藥列');
+    result.alerts.push(alert('warning', 'HR_TABLE53', 'INH 抗藥且另有一線藥不可使用：不適用 6 個月 (H)REZ+LFX', '第十二章之 Hr-TB 處方需 RMP、EMB、PZA 皆可使用；另有藥物不可使用時，本工具將 INH 視為不可使用並依表 5-3 之多藥列（療程 9–18 個月）處理，請照會專家個別化以維持足夠之有效用藥。', C12('12.3.1；第五章 表 5-3')));
+    if (!rmpConfirmed) result.alerts.push(alert('danger', 'HR_RMP_UNKNOWN', 'RMP 敏感性尚未確認：先排除 RMP 抗藥', 'INH 抗藥時加上 fluoroquinolone 前最重要的是排除 RIF 抗藥；若病人其實為 MDR-TB，可能製造 pre-XDR-TB。請立即送驗快速分子抗藥性檢測，結果出來前勿加入 fluoroquinolone。', C12('12.3.1')));
+  }
   if (!q.found) {
     result.referral = true;
     result.title = '藥物無法使用：需專家個別化處方';
@@ -624,16 +657,16 @@ function intolerance(p, d) {
     result.alerts.push(alert('danger', 'REGIMEN_NOT_APPLICABLE', '指引處方無法套用於此病人：不輸出處方，請轉介專家', result.summary, cite('第八章', '表 8-1；第五章 表 5-3')));
     return finalize(result, p, d, { noFdc: true, skipMonitoring: true });
   }
-  result.title = `無法使用 ${q.key}（不良反應${(d.resistantLetters || []).length ? '／抗藥' : ''}${boosted ? '／併用增強型 ART 不可用 RMP' : ''}）${q.variant === 'nb' ? '（rifabutin 亦無法使用）' : ''}：表 5-3 建議處方`;
+  result.title = `無法使用 ${q.key}（${hr ? 'INH 抗藥；' : ''}不良反應${(d.resistantLetters || []).length ? '／抗藥' : ''}${boosted ? '／併用增強型 ART 不可用 RMP' : ''}）${q.variant === 'nb' ? '（rifabutin 亦無法使用）' : ''}：表 5-3 建議處方`;
   result.summary = `${dstKnown ? '藥敏結果已知' : '無藥敏結果'}：${q.code}。此為原則性建議，多無實證依據，請參酌病史與臨床狀況，並建議與結核病專家討論或轉診。`;
   result.notes = q.notes;
   q.parsed.forEach((seg, i) => {
     const drugs = [];
-    for (const L of seg.core) drugs.push(drugLine(LETTER_TO_DRUG[L], p, 'core', L === 'Q' ? 'FQ：levofloxacin 或 moxifloxacin（400 mg/日）擇一' : ''));
+    for (const L of seg.core) { const x = drugLine(LETTER_TO_DRUG[L], p, 'core', L === 'Q' ? 'FQ：levofloxacin 或 moxifloxacin（400 mg/日）擇一' : ''); if (L === 'Q' && hr && !rmpConfirmed) x.gatedBy = 'HR_RMP_UNKNOWN'; drugs.push(x); }
     for (const L of seg.optional) drugs.push(drugLine(LETTER_TO_DRUG[L], p, 'optional', '痰塗片陰轉後即可停止'));
     result.phases.push(mkPhase(q.parsed.length === 1 ? 'full' : `phase${i + 1}`, q.parsed.length === 1 ? '全程' : `第 ${i + 1} 階段`, seg.months, seg.months, drugs));
   });
-  result.regimenCode = q.code; result.referenceCode = q.code;
+  result.regimenCode = q.code; result.referenceCode = q.code; result.tableRow = true;
   result.alerts.push(alert('warning', 'INTOL_EXPERT', '處方調整請與專家討論', '表 5-3 所列處方僅供大方向參考；調整後仍應持續追蹤，及早發現治療效果不佳或抗藥性。使用 FQ 時務必確認處方中有足夠種類的有效藥物。', C5('5.3.1、5.3.2')));
   if (p.isChild || p.pregnant) result.alerts.push(alert('warning', 'INTOL_SPECIAL', '特殊族群', '表 5-3 以成人為對象；兒童或孕婦（針劑、prothionamide 禁忌）須由專家個別化調整。', C5('表 5-3')));
   return finalize(result, p, d);
@@ -673,8 +706,8 @@ function pediatric(p, d) {
   }
   if (d.site === 'cns') {
     const ph1 = mkPhase('intensive', '加強期', 2, 2, [drugLine('INH', p), drugLine('RMP', p), drugLine('PZA', p)]);
-    const opts = ['LFX', 'MFX', 'AMK', 'TBN'].map((c) => drugLine(c, p, 'choice'));
-    ph1.choices.push({ label: '第四種藥物（擇一）', short: '(Q/AG/T)', note: 'levofloxacin 或 moxifloxacin 或 aminoglycoside 或 prothionamide，使用 2 個月', options: opts });
+    const opts = ['LFX', 'MFX', 'AMK', 'TBN'].map((c) => { const o = drugLine(c, p, 'choice'); o.onlyFirstMonths = 2; return o; });
+    ph1.choices.push({ id: 'fourth_drug', mandatory: true, months: 2, label: '第四種藥物（擇一）', short: '(Q/AG/T)', note: 'levofloxacin 或 moxifloxacin 或 aminoglycoside 或 prothionamide，使用 2 個月', options: opts });
     result.phases = [ph1, mkPhase('continuation', '持續期', 10, 10, [drugLine('INH', p), drugLine('RMP', p)])];
     result.title = '兒童結核性腦膜炎：12 個月';
     fire(T, 'TB-PEDS-MENINGITIS', { site: d.site }, '2HRZ+(FQ/AG/TBN) / 10HR');
@@ -857,7 +890,13 @@ export function recommendTbRegimen(patientInput, diseaseInput) {
   const resLetters = [d.dst.emb === 'R' ? 'E' : null, d.dst.pza === 'R' ? 'Z' : null].filter(Boolean);
   d.resistantLetters = resLetters;
   d.unusable = [...new Set([...d.intolerant, ...resLetters])];
-  if (d.dst.inh === 'R') return hrTb(p, d);
+  const boosted0 = p.hiv.positive && isBoostedArt(p.hiv.art);
+  if (d.dst.inh === 'R') {
+    // Hr-TB 且另有一線藥不可使用：視 INH 為不可使用，改走表 5-3 多藥列（HR、HE、HZ、HEZ…），不得輸出 6 個月之 Hr-TB 處方
+    const second = d.unusable.filter((L) => ['R', 'E', 'Z'].includes(L));
+    if (second.length || (boosted0 && d.unusable.includes('B'))) return intolerance(p, d);
+    return hrTb(p, d);
+  }
   // 僅當不可使用之藥物確實在該病人之基礎處方內，才改變處方（M2）
   const beyond = d.unusable.filter((L) => (p.isChild ? !['E', 'Z', 'B'].includes(L) : L !== 'B')); // 兒童之 E/Z 由表 8-1 處理；單獨 B 不影響以 RMP 為主之處方
   const boosted = p.hiv.positive && isBoostedArt(p.hiv.art);

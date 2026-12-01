@@ -288,6 +288,66 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
 
   ok(errors.length === 0, `scenario console errors → ${errors.join(' ; ')}`);
 
+  // 9b. regimen with a pending phase (依藥敏結果與專家建議): never scheduled; completion cannot be projected
+  {
+    const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'relapse', site: 'cns' });
+    ok(reg.phases.some((p) => p.pending), 'engine: relapse + CNS should yield a pending phase');
+    await fresh(page);
+    await page.evaluate((r) => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'treatment', regimen: r, regimenCode: r.regimenCode }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); }, reg);
+    await page.reload(); await page.waitForSelector('.sc-hero-date');
+    const start = await page.inputValue('input[name="start"]');
+    const defined = E.phasesFromRegimen(reg, 'min').filter((_, i) => !reg.phases[i].pending);
+    const sp = E.buildSchedule({ startDate: start, phases: defined });
+    await waitHero(page, sp.endDate, 'pending phase: last dose of the defined part');
+    ok((await page.textContent('.sc-hero')).includes('非完治日'), 'pending phase: hero must not call it the completion date');
+    ok((await page.textContent('.sc-result')).includes('完成日無法推算'), 'pending phase: missing “cannot be projected” notice');
+    ok(await page.locator('fieldset.sc-phase.is-pending').count() === 1 && await page.locator('input[name="p1-months"]').count() === 0, 'pending phase: should be shown without editable doses');
+    eq((await page.$$eval('.sc-summary table [data-iso]', (els) => els.map((e) => e.dataset.iso))), sp.phases.flatMap((p) => [p.startDate, p.endDate]), 'pending phase: only defined phases scheduled');
+    await page.click('.sc-cal [role="tab"]:has-text("時間軸")');
+    ok((await page.textContent('.sc-tlhost')).includes('長度未定'), 'pending phase: timeline lacks the undefined-length segment');
+    const evs = E.parseIcs(await downloadIcs(page));
+    const fuDates = E.buildFollowUps({ schedule: sp, startDate: sp.phases[0].startDate, endDate: sp.endDate, embEndDate: sp.endDate, postTreatmentYears: 3 }).events.filter((e) => e.type !== 'post' && !/^完治/.test(e.label)).map((e) => e.date).sort();
+    eq(evs.filter((e) => e.summary === '回診/檢查提醒').map((e) => e.date).sort(), fuDates, 'pending phase: no completion/post-treatment follow-ups exported');
+    eq([...new Set(evs.filter((e) => e.summary === '服藥提醒').flatMap((e) => E.expandEventDates(e)))].sort(), allDoses(sp), 'pending phase: exported doses = defined part only');
+    await axe(page, 'pending phase');
+  }
+
+  // 9c. time-limited injectable (KM ≤ 4 months within a 6-month phase): listed only for its own period
+  {
+    const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'new', intolerant: ['R', 'B', 'Z'] });
+    await fresh(page);
+    await page.evaluate((r) => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'treatment', regimen: r, regimenCode: r.regimenCode }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); }, reg);
+    await page.reload(); await page.waitForSelector('.sc-hero-date');
+    await setStart(page, '2026-12-01');
+    const sk = E.buildSchedule({ startDate: '2026-12-01', phases: E.phasesFromRegimen(reg, 'min') });
+    await waitHero(page, sk.endDate, 'limited injectable: completion date');
+    const km = sk.phases[0].drugSchedules.find((d) => d.drug === 'KM');
+    ok(km && km.dates.length === 120, 'engine: KM limited to 120 treatment days');
+    const lastKm = km.dates[km.dates.length - 1]; const after = sk.phases[0].doseDates[120];
+    await page.click('.sc-calnav-jump button:has-text("療程開始")');
+    await page.click('.sc-grid td[data-date="2026-12-01"]');
+    ok((await page.textContent('.sc-detail')).includes('KM'), 'limited injectable: KM missing on day 1');
+    for (const [d, want] of [[lastKm, true], [after, false]]) {
+      while (!(await page.locator(`.sc-grid td[data-date="${d}"]`).count())) await page.click('.sc-calnav button[aria-label="下個月"]');
+      await page.click(`.sc-grid td[data-date="${d}"]`);
+      ok((await page.textContent('.sc-detail')).includes('KM') === want, `limited injectable: KM ${want ? 'missing' : 'still listed'} on ${d}`);
+    }
+    ok((await page.textContent('.sc-summary table')).includes('KM 僅前 120 個治療日'), 'limited injectable: phase table should state the KM period');
+  }
+
+  // 9d. resumed LTBI course: original first-dose date is required and anchors the deadline
+  {
+    await fresh(page);
+    await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'ltbi', kind: 'ltbi', regimenId: '3HP', startDate: '2026-12-04', dosesAlreadyTaken: 4 }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); });
+    await page.reload(); await page.waitForSelector('input[name="ltbi-start"]');
+    ok((await page.textContent('.sc-result')).includes('原始第一次服藥日'), 'resumed LTBI: missing original start date not requested');
+    await page.fill('input[name="ltbi-start"]', '2026-10-02');
+    const sr = E.buildSchedule({ startDate: '2026-12-04', phases: E.phasesFromLtbi('3HP', 4), ltbiStartDate: '2026-10-02' });
+    await waitHero(page, sr.endDate, 'resumed LTBI: completion date');
+    eq(await page.getAttribute('.sc-deadline-v', 'data-iso'), sr.ltbi.deadlineDate, 'resumed LTBI: deadline from the original first dose');
+    ok(E.buildSchedule({ startDate: '2026-12-04', phases: E.phasesFromLtbi('3HP', 4) }).errors?.[0]?.code === 'NEEDS_INPUT', 'engine: resumed LTBI without ltbiStartDate should need input');
+  }
+
   // 10. end-to-end: #/ltbi 「排入行事曆」 → #/schedule (shape written by js/views/ltbi.js)
   {
     await fresh(page);

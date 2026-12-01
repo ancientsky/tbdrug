@@ -94,22 +94,33 @@ async function shown(page) {
   return page.evaluate(() => ({
     verdict: document.querySelector('.au-verdict')?.dataset.verdict || null,
     label: document.querySelector('.au-verdict-label')?.textContent || null,
-    findings: [...document.querySelectorAll('.au-finding')].map((li) => ({ code: li.dataset.code, level: li.dataset.level, title: li.querySelector('.au-finding-title').textContent.replace(/^[^：]*：/, '') })),
+    qualifier: document.querySelector('.au-verdict')?.dataset.qualifier || '',
+    findings: [...document.querySelectorAll('.au-finding')].map((li) => { const t = li.querySelector('.au-finding-title').cloneNode(true); t.querySelector('.au-finding-level')?.remove(); t.querySelector('.au-flag')?.remove(); return { code: li.dataset.code, level: li.dataset.level, title: t.textContent }; }),
+    noReference: !!document.querySelector('[data-state="no-reference"]'),
+    drScope: !!document.querySelector('[data-state="dr-scope"]'),
+    toolBadges: [...document.querySelectorAll('.au-finding')].filter((li) => li.querySelector('.au-finding-meta')?.textContent.includes('本工具慣例（非指引條文）')).length,
+    flagged: document.querySelectorAll('.au-finding.is-unchecked .au-flag').length,
     traceCount: document.querySelectorAll('.trace .trace-step').length,
     ruleLinks: document.querySelectorAll('.trace a.rule-link[href^="#/rules?id="]').length,
     table: !!document.querySelector('.au-compare table caption'),
-    supplementary: document.querySelectorAll('.au-finding .badge.tone-accent').length,
+    supplementary: [...document.querySelectorAll('.au-finding .badge.tone-accent')].filter((b) => b.textContent.includes('補充來源')).length,
   }));
 }
 function compare(L, name, ui, res) {
   ok(res.ok, `${L} ${name}: engine returned ok:false (${JSON.stringify(res.errors)})`);
   ok(ui.verdict === res.verdict, `${L} ${name}: verdict shown ${ui.verdict} ≠ engine ${res.verdict}`);
-  ok(ui.label === res.verdictLabel, `${L} ${name}: verdict label “${ui.label}” ≠ “${res.verdictLabel}”`);
+  const vt = `${res.verdictLabel}${res.verdictQualifier ? `（${res.verdictQualifier}）` : ''}`;
+  ok(ui.label === vt, `${L} ${name}: verdict label “${ui.label}” ≠ “${vt}”`);
+  ok(ui.qualifier === (res.verdictQualifier || ''), `${L} ${name}: verdict qualifier not shown`);
+  ok(ui.toolBadges === res.findings.filter((f) => f.source === 'TOOL' || f.cite?.tool).length, `${L} ${name}: 本工具慣例 badges do not match TOOL findings`);
+  ok(ui.flagged === res.findings.filter((f) => f.code === 'ITEM_NOT_CHECKED').length, `${L} ${name}: ITEM_NOT_CHECKED must be flagged 未能檢核`);
+  ok(ui.drScope === (res.findings.some((f) => f.code === 'DR_AUDIT_SCOPE') || !!res.recommendation?.referral) || res.expected.regimenId != null, `${L} ${name}: DR/referral scope notice mismatch`);
   const a = ui.findings.map((f) => `${f.level}:${f.code}:${f.title}`); const b = res.findings.map((f) => `${f.level}:${f.code}:${f.title}`);
   ok(JSON.stringify(a) === JSON.stringify(b), `${L} ${name}: findings differ\n    UI:     ${a.join(' | ')}\n    engine: ${b.join(' | ')}`);
   ok(ui.traceCount === res.trace.length, `${L} ${name}: trace steps ${ui.traceCount} ≠ engine ${res.trace.length}`);
   ok(ui.ruleLinks === res.trace.length, `${L} ${name}: every trace step must deep-link to #/rules?id=`);
-  ok(ui.table, `${L} ${name}: comparison table with caption missing`);
+  const tbReferral = res.expected.regimenId == null && res.recommendation.referral;
+  ok(tbReferral ? (ui.noReference && !ui.table) : ui.table, `${L} ${name}: ${tbReferral ? 'referral should say there is no regimen to compare' : 'comparison table with caption missing'}`);
   ok(ui.supplementary === res.findings.filter((f) => f.source && f.source !== 'TW').length, `${L} ${name}: 補充來源 badges do not match non-TW findings`);
 }
 
@@ -210,6 +221,52 @@ const SCENARIOS = [
     extra: async (page, L) => { const t = await page.locator('.au-totals:visible').textContent(); ok(t.includes('每日 750 mg') && t.includes('12.5 mg/kg/日'), `${L}: bid total should read 每次 375 mg（每日 750 mg）, 12.5 mg/kg/日 → ${t}`); },
   },
   {
+    name: 'rmp-plus-rifabutin',
+    ui: async (page) => { await patient(page, { age: 45, weight: 60 }); await addRow(page, { code: 'AKT-4', qty: 4 }); await addRow(page, { code: 'RFB', strength: 150, qty: 2 }); await fill(page, /^醫師預計總療程/, 6); },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, {}, { items: [{ code: 'AKT-4', tablets: 4 }, { code: 'RFB', doseMg: 300 }], plannedTotalMonths: 6 }),
+    expect: 'fail', code: 'DUPLICATE_CLASS',
+  },
+  {
+    name: 'duplicate-source-no-duration',
+    ui: async (page) => { await patient(page, { age: 45, weight: 60 }); await addRow(page, { code: 'AKT-4', qty: 4 }); await addRow(page, { code: 'INH', strength: 100, qty: 1 }); },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, {}, { items: [{ code: 'AKT-4', tablets: 4 }, { code: 'INH', doseMg: 100 }] }),
+    expect: 'fail', code: 'DUPLICATE_SOURCE',
+  },
+  {
+    name: 'child-meningitis-hrz-only', shot: true,
+    ui: async (page) => { await patient(page, { age: 6, weight: 20 }); await selectByLabel(page, /^結核病部位/, 'cns'); await addRow(page, { code: 'RHZ-DT', qty: 4 }); await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 12); },
+    engine: () => E.auditTbPrescription({ ageYears: 6, weightKg: 20, renal: 'normal' }, { site: 'cns' }, { items: [{ code: 'RHZ-DT', tablets: 4 }], monthOfTreatment: 1, plannedTotalMonths: 12 }),
+    expect: 'fail', code: 'MISSING_CHOICE_DRUG',
+  },
+  {
+    name: 'rr-tb-two-drugs', shot: true,
+    ui: async (page) => { await patient(page, { age: 45, weight: 60 }); await selectByLabel(page, /^RMP 藥敏/, 'R'); await addRow(page, { code: 'LFX', strength: 750, qty: 1 }); await addRow(page, { code: 'LZD', strength: 600, qty: 1 }); },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { dst: { rmp: 'R' } }, { items: [{ code: 'LFX', doseMg: 750 }, { code: 'LZD', doseMg: 600 }] }),
+    expect: 'fail', code: 'DR_AUDIT_SCOPE',
+  },
+  {
+    name: '9fq-emb-5000',
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 45, weight: 60 });
+      await selectByLabel(page, /^指標個案/, 'mdr'); await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await selectByLabel(page, /^醫師開立的 LTBI 處方/, '9FQ');
+      await addRow(page, { code: 'LFX', strength: 750, qty: 1, freq: 'daily' }); await addRow(page, { code: 'EMB', strength: 'mg', qty: 5000, freq: 'daily' });
+      await fill(page, /^預計總劑次/, 270);
+    },
+    engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { indexDst: 'mdr', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '9FQ', items: [{ code: 'LFX', doseMg: 750, frequency: 'daily' }, { code: 'EMB', doseMg: 5000, frequency: 'daily' }], plannedDoses: 270 }),
+    expect: 'fail',
+  },
+  {
+    name: 'ltbi-3hp-no-planned-doses',
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 45, weight: 60 });
+      await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await addRow(page, { code: 'HP-FDC', qty: 3, freq: 'weekly' });
+    },
+    engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '3HP', items: [{ code: 'HP-FDC', tablets: 3, frequency: 'weekly' }] }),
+    expect: null,
+  },
+  {
     name: 'pediatric-conforming',
     ui: async (page) => { await patient(page, { age: 5, weight: 18 }); await addRow(page, { code: 'RHZ-DT', qty: 4 }); await addRow(page, { code: 'EMB', strength: 400, qty: 1 }); await fill(page, /^目前是治療第幾個月/, 1); },
     engine: () => E.auditTbPrescription({ ageYears: 5, weightKg: 18 , renal: 'normal' }, {}, { items: [{ code: 'RHZ-DT', tablets: 4 }, { code: 'EMB', doseMg: 400 }], monthOfTreatment: 1 }),
@@ -217,7 +274,7 @@ const SCENARIOS = [
   },
 ];
 
-const EXAMPLE_VERDICTS = { '符合指引：成人標準處方': 'pass', '劑量不足': 'fail', '複方顆數與體重分級不符': 'fail', '腎功能不全頻率錯誤': 'fail', '符合指引：兒童可溶錠': 'pass', 'LTBI 處方不適用（1 歲用 3HP）': 'fail', '腦膜炎卻只規劃 6 個月': 'fail', 'Hr-TB：未排除 RMP 抗藥即加 LFX': 'fail', '6 kg 嬰兒 MDR 接觸者 LFX 250 mg': 'fail' };
+const EXAMPLE_VERDICTS = { '符合指引：成人標準處方': 'pass', '劑量不足': 'fail', '複方顆數與體重分級不符': 'fail', '腎功能不全頻率錯誤': 'fail', '符合指引：兒童可溶錠': 'pass', 'LTBI 處方不適用（1 歲用 3HP）': 'fail', '腦膜炎卻只規劃 6 個月': 'fail', 'Hr-TB：未排除 RMP 抗藥即加 LFX': 'fail', '6 kg 嬰兒 MDR 接觸者 LFX 250 mg': 'fail', 'RMP 與 rifabutin 同時開立': 'fail', '兒童腦膜炎只開 HRZ': 'fail', '9FQ 合併 EMB 5000 mg': 'fail' };
 
 const browser = await chromium.launch();
 if (shotsDir) await mkdir(shotsDir, { recursive: true });
@@ -257,7 +314,8 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
       if (sc.code) ok(res.findings.some((f) => f.code === sc.code), `${L} ${sc.name}: engine has no ${sc.code}`);
       compare(L, sc.name, await shown(page), res);
       if (sc.extra) await sc.extra(page, L);
-      if ('durationChecked' in res) ok((await page.locator('[data-state="duration-unchecked"]').count()) === (res.durationChecked === false && !res.recommendation.referral ? 1 : 0), `${L} ${sc.name}: duration-not-audited notice does not match durationChecked=${res.durationChecked}`);
+      const wantJump = (res.durationChecked === false && !res.recommendation.referral) ? '填寫預計總療程' : (res.dosesChecked === false ? '填寫預計總劑次' : null);
+      ok((await page.locator('.au-verdict-action button').count()) === (wantJump ? 1 : 0) && (!wantJump || (await page.locator('.au-verdict-action button').textContent()).includes(wantJump)), `${L} ${sc.name}: qualifier jump button mismatch (${wantJump})`);
       if (res.expected && res.expected.eligible === false) ok((await page.locator('.au-alts li').count()) === (res.expected.eligibleAlternatives || []).length, `${L} ${sc.name}: eligible alternatives not all shown`);
       ok(await page.evaluate(() => document.activeElement?.id === 'au-result-h'), `${L} ${sc.name}: focus not moved to the result heading after 查看審核結果`);
       // 播報（去抖動後）
@@ -265,7 +323,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
       // 複製摘要
       await page.getByRole('button', { name: '複製摘要' }).click();
       const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
-      ok(clip.includes(`審核判定：${res.verdictLabel}`) && clip.includes('病審'), `${L} ${sc.name}: copied summary incomplete → ${clip.slice(0, 80)}`);
+      ok(clip.includes(`審核判定：${res.verdictLabel}${res.verdictQualifier ? `（${res.verdictQualifier}）` : ""}`) && clip.includes('病審'), `${L} ${sc.name}: copied summary incomplete → ${clip.slice(0, 80)}`);
       ok(errors.length === 0, `${L} ${sc.name}: console/page errors → ${errors.join(' ; ')}`);
       await pageChecks(sc.name);
       if (shotsDir && sc.shot) await page.screenshot({ path: path.join(shotsDir, `audit-${vp.name}-${scheme}-${sc.name}.png`), fullPage: true });

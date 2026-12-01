@@ -175,3 +175,8 @@ table.sc-grid { width: 100%; border-collapse: separate; border-spacing: 3px; tab
 .sc-invalid h2 { margin: 0; font-size: var(--fs-lg); color: var(--danger); display: flex; gap: var(--sp-2); align-items: center; }
 .sc-invalid p { margin: 0; }
 .sc-export-block { display: grid; gap: var(--sp-2); }
+.sc-phase.is-pending { border-inline-start-style: dashed; border-inline-start-color: var(--line-strong); background: repeating-linear-gradient(135deg, var(--surface-2) 0 10px, var(--surface) 10px 20px); }
+.sc-phase.is-pending .sc-phase-dot { background: var(--line-strong); }
+.sc-phase.is-pending .sc-doses svg { color: var(--warning); }
+.sc-phase.is-pending p { margin: var(--sp-1) 0 0; }
+.sc-summary .table tbody th[scope="row"] { min-width: 7.5em; }

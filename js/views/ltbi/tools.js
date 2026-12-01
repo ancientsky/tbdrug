@@ -1,6 +1,6 @@
 // #/ltbi 工具分頁：中斷與接續（ltbiResume）、轉換處方（ltbiSwitch）、結核病治療等同完成 LTBI（tbTreatmentEquivalent）。
 import {
-  h, mount, fmt, uid, appState, Card, Alert, AlertList, Badge, DecisionTrace, DosePill, Button, numberField, selectField,
+  h, icon, mount, fmt, uid, appState, Card, Alert, AlertList, Badge, DecisionTrace, DosePill, Button, numberField, selectField,
   radioGroup, segmented, toggle, formGrid, dateField, downloadFile,
 } from '../../ui/index.js';
 import * as E from '../../engine/index.js';
@@ -9,6 +9,7 @@ import {
   announcer, watch, tabletFallback, lineNeedsIndividual,
 } from './common.js';
 
+const RESISTANT_DST = ['inh_r', 'rmp_r', 'mdr', 'mdr_fq_r'];
 const store = (key) => (appState.get('ltbi') || {})[key] || {};
 const save = (key, patch) => appState.update('ltbi', { [key]: { ...store(key), ...patch } });
 
@@ -71,7 +72,8 @@ export function resumeTool({ ctx, shared, cleanups }) {
       derived.hidden = true;
       if (dosesTaken == null) { mount(out, waiting('請輸入已服劑次。')); return; }
     }
-    const res = E.ltbiResume({ regimenId: regimen.value, startDate: start.value, dosesTaken, lastDoseDate, resumeDate: resume.value });
+    const inp = shared.rec && shared.inputs ? shared.inputs : null; // 病人條件有效時一併檢核處方是否仍適用
+    const res = E.ltbiResume({ regimenId: regimen.value, startDate: start.value, dosesTaken, lastDoseDate, resumeDate: resume.value, ...(inp ? { patient: inp.patient, ctx: inp.ctx } : {}) });
     if (!res.ok) {
       mount(out, errorBlock(res, byName));
       say(`無法評估：${res.errors.map((e) => e.message).join('；')}`);
@@ -84,6 +86,7 @@ export function resumeTool({ ctx, shared, cleanups }) {
   let t = null; const sched = () => { clearTimeout(t); t = setTimeout(run, 220); };
   cleanups.push(() => clearTimeout(t));
   fields.forEach((f) => watch(f.el, sched));
+  cleanups.push(shared.onRec(() => sched()));
   sync();
   setTimeout(run, 0);
 
@@ -108,12 +111,24 @@ function renderResume(res, { start, resumeDate, info, ctx }) {
         : res.action === 'restart' ? `自 ${fmt.date(resumeDate)} 起需重新服滿完整 ${res.restart.doses} 劑。`
           : late ? `最後服藥日 ${fmt.date(res.projectedEndDate)} 晚於完治期限 ${fmt.date(res.deadlineDate)}；是否視為完治請與診治醫師及衛生單位確認。` : '已服滿療程劑次。' }),
   ];
+  const rc = res.regimenCheck;
+  if (rc && !rc.eligible) {
+    blocks.push(verdict({ tone: 'danger', kicker: '處方不適用', headingLevel: 3, label: `${info.id} 依目前病人條件不適用：不宜直接接續`,
+      extra: h('div', h('ul.lt-reasons', rc.reasons.map((x) => h('li', x))), h('p.lt-verdict-sub', rc.eligibleAlternatives.length ? `可改用：${rc.eligibleAlternatives.join('、')}（以「轉換處方」計算剩餘療程）` : '沒有適用的指引處方，請轉介 TMTC 或專家。')) }));
+  } else if (rc) {
+    blocks.push(h('p.lt-check.small', icon('check'), h('span', `已依「處方建議」分頁的病人條件確認 ${info.id} 仍適用。`)));
+  } else {
+    blocks.push(h('p.lt-check.is-unchecked.small', icon('info'), h('span', '未依病人條件檢核處方是否仍適用（請先在「處方建議」分頁輸入年齡與體重）。')));
+  }
+  if (res.plausibilityChecked === false) {
+    blocks.push(Alert({ level: 'warning', code: 'PLAUSIBILITY_UNCHECKED', title: '未能檢核已服劑次與日期是否相符', detail: '沒有最後服藥日，無法確認輸入的已服劑次是否合理，也無法判斷中斷是否超過 1 個月。請補上最後服藥日，或改用「由中斷開始日推算」。' }));
+  }
   if (res.needCxr) {
     blocks.push(verdict({ tone: 'danger', kicker: '接續前必做', label: '中斷超過 1 個月：再評估以排除活動性結核病', headingLevel: 3,
       extra: h('ul.lt-checklist', ['身體檢查與臨床評估（症狀詢問）', '最近 1 個月內的胸部 X 光', '排除活動性結核病後才可接續或重啟'].map((x) => h('li', x))) }));
   }
   blocks.push(facts([
-    { k: '已服／總劑次', v: `${res.dosesTaken} / ${res.totalDoses} 劑` },
+    { k: '已服／總劑次', v: `${res.dosesTaken} / ${res.totalDoses} 劑`, sub: res.plausibilityChecked ? '已與日期核對' : '未與日期核對', tone: res.plausibilityChecked ? null : 'warning' },
     { k: '剩餘劑次', v: `${res.remainingDoses} 劑` },
     { k: '完治期限', v: fmt.date(res.deadlineDate), sub: `開始日起 ${res.deadlineDays} 天內`, icon: 'calendar' },
     { k: '距期限剩餘', v: daysLeft > 0 ? `${daysLeft} 天` : '已過期限', sub: daysLeft > 0 ? `自 ${fmt.date(resumeDate)} 起算（含當日）` : `已超過 ${-daysLeft + 1} 天`, tone: daysLeft > 0 ? null : 'danger' },
@@ -173,7 +188,15 @@ export function switchTool({ ctx, shared, cleanups }) {
   const from = selectField({ label: '原處方', name: 'fromId', options: regimenOptions(), value: s.fromId || '9H', required: true });
   const taken = numberField({ label: '原處方已服劑次', name: 'dosesTaken', unit: '劑', min: 0, max: 270, integer: true, required: true, value: s.dosesTaken ?? null });
   const to = selectField({ label: '新處方', name: 'toId', options: regimenOptions(), value: s.toId || '4R', required: true });
-  const resist = toggle({ label: '指標個案對原處方抗藥', name: 'indexResistantToOriginal', value: !!s.indexResistantToOriginal, hint: '是：不採計已服比例，新處方須完成完整療程（表 10-3）' });
+  const resist = toggle({ label: '指標個案對原處方抗藥（藥敏細節未知）', name: 'indexResistantToOriginal', value: !!s.indexResistantToOriginal, hint: '僅在「處方建議」分頁的指標個案藥敏未指明抗藥時使用；是：不採計已服比例，新處方須完成完整療程（表 10-3）' });
+  const dstNote = h('p.lt-check.small', { hidden: true });
+  // 指標個案藥敏已指明抗藥時，由引擎依藥敏判定；隱藏手動開關以免兩者矛盾
+  function syncResist(dstKey) {
+    const derived = RESISTANT_DST.includes(dstKey);
+    resist.el.hidden = derived;
+    dstNote.hidden = !derived;
+    if (derived) mount(dstNote, icon('info'), h('span', `依「處方建議」分頁之指標個案藥敏「${E.INDEX_DST[dstKey]}」判定原處方是否失效與新處方是否可用（表 10-3）。`));
+  }
   const out = h('div.lt-tool-out');
   const fields = [from, taken, to, resist];
   const byName = { fromId: from, dosesTaken: taken, toId: to };
@@ -186,18 +209,25 @@ export function switchTool({ ctx, shared, cleanups }) {
     if (bad.length) { mount(out, invalidBlock(bad)); return; }
     if (taken.value == null) { mount(out, waiting('請輸入原處方已服劑次。')); return; }
     const inp = shared.rec && shared.inputs ? shared.inputs : null; // 病人條件有效時由引擎一併檢核新處方適用性
-    const res = E.ltbiSwitch({ fromId: from.value, dosesTaken: taken.value, toId: to.value, indexResistantToOriginal: !!resist.value, ...(inp ? { patient: inp.patient, ctx: inp.ctx } : {}) });
-    if (!res.ok && res.targetCheck) {
+    const dstKey = shared.inputs ? shared.inputs.ctx.indexDst : null;
+    const dstSaysResistant = RESISTANT_DST.includes(dstKey);
+    syncResist(dstKey);
+    const res = E.ltbiSwitch({ fromId: from.value, dosesTaken: taken.value, toId: to.value, indexResistantToOriginal: !dstSaysResistant && !!resist.value,
+      ...(inp ? { patient: inp.patient, ctx: inp.ctx } : dstKey ? { ctx: { indexDst: dstKey } } : {}) });
+    const refused = !res.ok && (res.errors || []).some((e) => e.code === 'INELIGIBLE_TARGET');
+    if (refused) {
       const tc = res.targetCheck;
+      const reasons = tc && !tc.eligible && tc.reasons.length ? tc.reasons : res.errors.map((e) => e.message);
+      const alts = tc ? tc.eligibleAlternatives.filter((x) => x !== from.value) : [];
       mount(out, h('div.stack',
-        verdict({ tone: 'danger', kicker: '不可轉換', label: `${to.value} 依目前病人條件不適用`, headingLevel: 3, extra: h('ul.lt-reasons', tc.reasons.map((x) => h('li', x))) }),
-        tc.eligibleAlternatives && tc.eligibleAlternatives.length ? h('p', '此病人適用的處方：', tc.eligibleAlternatives.filter((x) => x !== from.value).map((x, i) => [i ? '、' : '', h('strong', x)])) : h('p', '此病人沒有適用的指引處方，請轉介 TMTC 或專家。'),
+        verdict({ tone: 'danger', kicker: '不可轉換', label: `${to.value} 不可作為轉換目標`, headingLevel: 3, extra: h('ul.lt-reasons', reasons.map((x) => h('li', x))) }),
+        tc ? (alts.length ? h('p', '此病人適用的處方：', alts.map((x, i) => [i ? '、' : '', h('strong', x)])) : h('p', '此病人沒有適用的指引處方，請轉介 TMTC 或專家。')) : null,
         DecisionTrace(res.trace, { title: '決策邏輯', headingLevel: 4 })));
       say(`${to.value} 依目前病人條件不適用，未輸出轉換劑次。`);
       return;
     }
     if (!res.ok) { mount(out, errorBlock(res, byName)); say(`無法試算：${res.errors.map((e) => e.message).join('；')}`); return; }
-    mount(out, renderSwitch(res, res.targetCheck));
+    mount(out, renderSwitch(res, res.targetCheck, taken.value));
     say(`轉換試算：${res.fromId} 已完成 ${Math.round(res.proportionCompleted * 1000) / 10}%，改 ${res.toId} 需再服 ${res.remainingDoses} 劑（共 ${res.toTotalDoses} 劑）。`);
   }
   let t = null; const sched = () => { clearTimeout(t); t = setTimeout(run, 220); };
@@ -209,27 +239,31 @@ export function switchTool({ ctx, shared, cleanups }) {
   return h('div.lt-pane.lt-pane-tool',
     Card({ title: '轉換處方', icon: 'arrow', subtitle: '因副作用等原因換處方時，按已服用比例接續新處方（10.4.4-3）。', class: 'lt-form-card' },
       h('form.lt-form', { novalidate: true, 'aria-label': '轉換處方條件', onsubmit: (e) => { e.preventDefault(); run(); } },
-        formGrid(from, taken, to), resist)),
+        formGrid(from, taken, to), resist, dstNote)),
     Card({ title: '試算結果', icon: 'calendar', class: 'lt-result-card' }, disclaimer(), out),
     equivalentTool({ ctx, cleanups }));
 }
 
-function renderSwitch(res, target) {
+function renderSwitch(res, target, dosesTaken) {
   const toInfo = E.LTBI_REGIMENS[res.toId]; const fromInfo = E.LTBI_REGIMENS[res.fromId];
   const pct = Math.round(res.proportionCompleted * 1000) / 10;
   const days = res.remainingDoses > 0 ? (res.remainingDoses - 1) * toInfo.intervalDays + 1 : 0;
+  const full = res.alerts.some((a) => a.code === 'SWITCH_RESIST');
   const blocks = [
-    verdict({ tone: res.remainingDoses === 0 ? 'success' : 'info', kicker: `${res.fromId} → ${res.toId}`, headingLevel: 3,
-      label: res.remainingDoses === 0 ? '已完成等量療程，無須再服' : `改用 ${res.toId} 後需再服 ${res.remainingDoses} 劑`,
-      sub: `共 ${res.toTotalDoses} 劑之 ${res.remainingDoses} 劑（${FREQ[res.frequency]}）` }),
+    full ? verdict({ tone: 'warning', kicker: `${res.fromId} → ${res.toId}・完整療程（表 10-3）`, headingLevel: 3,
+      label: `改用 ${res.toId} 須服完整 ${res.toTotalDoses} 劑`,
+      sub: `指標個案對原處方 ${res.fromId} 倚賴的藥物抗藥，原處方視為無效：已服劑次不採計，${res.toId} 需從第 1 劑重新完成（${FREQ[res.frequency]}）。` })
+      : verdict({ tone: res.remainingDoses === 0 ? 'success' : 'info', kicker: `${res.fromId} → ${res.toId}`, headingLevel: 3,
+        label: res.remainingDoses === 0 ? '已完成等量療程，無須再服' : `改用 ${res.toId} 後需再服 ${res.remainingDoses} 劑`,
+        sub: `共 ${res.toTotalDoses} 劑之 ${res.remainingDoses} 劑（${FREQ[res.frequency]}）` }),
     facts([
-      { k: '原處方完成比例', v: `${pct}%`, sub: `${Math.round(res.proportionCompleted * fromInfo.doses)} / ${fromInfo.doses} 劑` },
+      { k: '原處方完成比例', v: full ? '不採計' : `${pct}%`, sub: full ? '指標個案抗藥：原處方無效' : `${Math.round(res.proportionCompleted * fromInfo.doses)} / ${fromInfo.doses} 劑`, tone: full ? 'warning' : null },
       { k: '新處方剩餘劑次', v: `${res.remainingDoses} / ${res.toTotalDoses} 劑` },
       { k: '頻率', v: FREQ[res.frequency] },
       { k: '不中斷最短需時', v: `${days} 天`, sub: `約 ${fmt.num(days / 30, 1)} 個月` },
     ]),
     h('div.grid-2',
-      h('div', h('h3.lt-sub', `原處方 ${res.fromId}`), doseStrip({ taken: Math.round(res.proportionCompleted * fromInfo.doses), total: fromInfo.doses, label: `原處方 ${res.fromId}` })),
+      h('div', h('h3.lt-sub', `原處方 ${res.fromId}`), doseStrip({ taken: full ? dosesTaken : Math.round(res.proportionCompleted * fromInfo.doses), total: fromInfo.doses, label: `原處方 ${res.fromId}`, takenWord: full ? '已服（不採計）' : '已服' })),
       h('div', h('h3.lt-sub', `新處方 ${res.toId}`), doseStrip({ taken: res.toTotalDoses - res.remainingDoses, total: res.toTotalDoses, label: `新處方 ${res.toId}`, takenWord: '依比例折算完成' }))),
   ];
   if (target && target.eligible) {

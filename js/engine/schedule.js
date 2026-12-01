@@ -1,6 +1,6 @@
 // 用藥時程精算：逐劑排程、中斷順延、追蹤檢查事件（4.2、5.1.2、5.1.3、表 10-5）
 import { LTBI_REGIMENS } from './ltbi.js';
-import { failure, fire, alert, cite, isIsoDate, addDays, addMonths, diffDays, weekday, toEpochDay, DAYS_PER_MONTH, round1 } from './util.js';
+import { failure, fire, alert, cite, isIsoDate, addDays, addMonths, diffDays, weekday, toEpochDay, DAYS_PER_MONTH, round1, lookup } from './util.js';
 
 const MAX_DAYS = 365 * 8;
 const FREQS = ['daily', 'tiw', 'weekly'];
@@ -41,7 +41,7 @@ export function buildSchedule(input) {
     else if (diffDays(x.from, x.to) < 0) errors.push({ field: `interruptions[${k}]`, code: 'INVALID_INPUT', message: '中斷區間結束日不可早於起始日' });
   });
   if (i.asOf != null && !isIsoDate(i.asOf)) errors.push({ field: 'asOf', code: 'INVALID_INPUT', message: 'asOf 格式需為 YYYY-MM-DD' });
-  const ltbiPhase = Array.isArray(i.phases) ? i.phases.find((ph) => ph && ph.ltbiRegimenId && LTBI_REGIMENS[ph.ltbiRegimenId]) : null;
+  const ltbiPhase = Array.isArray(i.phases) ? i.phases.find((ph) => ph && ph.ltbiRegimenId && lookup(LTBI_REGIMENS, ph.ltbiRegimenId)) : null;
   if (ltbiPhase && ltbiPhase.dosesAlreadyTaken > 0 && !isIsoDate(i.ltbiStartDate)) errors.push({ field: 'ltbiStartDate', code: 'NEEDS_INPUT', message: '已服過部分劑次之 LTBI 接續排程，須提供原始第一次服藥日（ltbiStartDate），才能依表 10-5 計算完治期限' });
   if (ltbiPhase && isIsoDate(i.ltbiStartDate) && isIsoDate(i.startDate) && diffDays(i.ltbiStartDate, i.startDate) < 0) errors.push({ field: 'ltbiStartDate', code: 'INVALID_INPUT', message: '原始第一次服藥日不可晚於本次排程開始日' });
   if (errors.length) return failure(errors, { phases: [] });
@@ -118,7 +118,7 @@ export function buildSchedule(input) {
   const totalOff = merged.reduce((s, [a, b]) => s + Math.max(0, Math.min(b, toEpochDay(endDate)) - Math.max(a, startE) + 1), 0);
   let ltbi = null;
   if (ltbiPhase) {
-    const info = LTBI_REGIMENS[ltbiPhase.ltbiRegimenId];
+    const info = lookup(LTBI_REGIMENS, ltbiPhase.ltbiRegimenId);
     // 表 10-5 完治期限「自開始治療日至完成治療日」：以第一個實際服藥日起算（已服過劑次者請以 ltbiStartDate 傳入原始首次服藥日）
     const origStart = isIsoDate(i.ltbiStartDate) ? i.ltbiStartDate : (phases[0].startDate || i.startDate);
     const deadlineDate = addDays(origStart, info.deadlineDays - 1);
@@ -185,7 +185,7 @@ export function drugsDueOn(schedule, date) {
 }
 /** 由 LTBI 處方代碼產生排程階段 */
 export function phasesFromLtbi(regimenId, dosesAlreadyTaken = 0) {
-  const info = LTBI_REGIMENS[regimenId];
+  const info = lookup(LTBI_REGIMENS, regimenId);
   if (!info) return [];
   const taken = Number.isInteger(dosesAlreadyTaken) && dosesAlreadyTaken > 0 ? dosesAlreadyTaken : 0;
   const doses = info.doses - taken;
@@ -215,14 +215,14 @@ export function buildFollowUps(input) {
   if (!isIsoDate(i.endDate)) errors.push({ field: 'endDate', code: 'INVALID_INPUT', message: '完成日期格式需為 YYYY-MM-DD' });
   if (!errors.length && diffDays(i.startDate, i.endDate) < 0) errors.push({ field: 'endDate', code: 'INVALID_INPUT', message: '完成日期不可早於開始日期' });
   for (const k of ['embEndDate', 'conversionDate']) if (i[k] != null && !isIsoDate(i[k])) errors.push({ field: k, code: 'INVALID_INPUT', message: `${k} 格式需為 YYYY-MM-DD` });
-  if (i.ltbiRegimenId != null && !LTBI_REGIMENS[i.ltbiRegimenId]) errors.push({ field: 'ltbiRegimenId', code: 'INVALID_INPUT', message: '未知的 LTBI 處方' });
+  if (i.ltbiRegimenId != null && !lookup(LTBI_REGIMENS, i.ltbiRegimenId)) errors.push({ field: 'ltbiRegimenId', code: 'INVALID_INPUT', message: '未知的 LTBI 處方' });
   if (errors.length) return failure(errors, { events: [] });
   const trace = [], ev = [];
   const C5 = (r) => cite('第五章', r);
   const push = (date, type, label, detail, c) => { if (date && !ev.some((e) => e.date === date && e.type === type)) ev.push({ date, type, label, detail, cite: c, source: 'TW' }); };
   const within = (d) => d <= i.endDate;
   if (i.ltbiRegimenId) { // LTBI：每月回診；6FQ/9FQ 心電圖；未完成治療者第 12 個月胸部 X 光
-    const info = LTBI_REGIMENS[i.ltbiRegimenId];
+    const info = lookup(LTBI_REGIMENS, i.ltbiRegimenId);
     const C10 = (r) => cite('第十章', r);
     for (let n = 30; ; n += 30) { const d = addDays(i.startDate, n); if (d > i.endDate) break; push(d, 'visit', 'LTBI 治療每月回診', '評估服藥副作用與肝炎症狀、是否發病（症狀、必要時胸部 X 光/驗痰）；兒童每次回診測量體重並調整劑量', C10('10.2.6、10.3.2-4')); }
     push(i.endDate, 'visit', 'LTBI 療程完成回診', '確認服滿劑次與完治期限', C10('表 10-5'));

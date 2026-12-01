@@ -1,7 +1,7 @@
 // 固定成分複方製劑（6.1.7、表 6-2、表 8-3）
-import { DRUGS, FDC_PRODUCTS } from './drugs.js';
+import { DRUGS, FDC_PRODUCTS, lookup } from './drugs.js';
 import { calcDose } from './dosing.js';
-import { normalizePatient, failure, fire, alert, cite, round1 } from './util.js';
+import { normalizePatient, failure, fire, alert, cite, round1, echo } from './util.js';
 
 function componentCheck(drug, mg, p) {
   const d = DRUGS[drug];
@@ -24,8 +24,8 @@ function componentCheck(drug, mg, p) {
  * @returns {{ok, product, label, tablets, suitable, bandConformant, reasons, components, notes, alerts, trace}}
  */
 export function fdcDose(productCode, patientInput) {
-  const prod = FDC_PRODUCTS[productCode];
-  if (!prod) return failure([{ field: 'product', code: 'UNKNOWN_PRODUCT', message: `不支援的複方代碼：${productCode}` }], { product: productCode });
+  const prod = lookup(FDC_PRODUCTS, productCode);
+  if (!prod) return failure([{ field: 'product', code: 'UNKNOWN_PRODUCT', message: `不支援的複方代碼：${echo(productCode)}` }], { product: typeof productCode === 'string' ? productCode.slice(0, 40) : null });
   const n = normalizePatient(patientInput);
   if (!n.ok) return failure(n.errors, { product: productCode });
   const p = n.patient, w = p.weightKg;
@@ -117,7 +117,7 @@ export function fdcOptions(patientInput, drugCodes, ctx = {}) {
   const n = normalizePatient(patientInput);
   if (!n.ok) return failure(n.errors, { options: [] });
   const p = n.patient;
-  const want = new Set(Array.isArray(drugCodes) ? drugCodes.filter((d) => DRUGS[d] && d !== 'RPT') : []);
+  const want = new Set(Array.isArray(drugCodes) ? drugCodes.filter((d) => lookup(DRUGS, d) && d !== 'RPT') : []);
   ctx = ctx && typeof ctx === 'object' ? ctx : {};
   const out = { ok: true, options: [], alerts: [], trace: [] };
   for (const s of SETS) {

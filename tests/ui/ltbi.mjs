@@ -246,6 +246,12 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
       }
       await common(label);
       if (sc.s.hiv && sc.s.art === 'insti') ok((await page.locator('.lt-status .alert[data-code="LTBI_ART_UNSPECIFIED"]').count()) === 1, `${label}: category-only ART → LTBI_ART_UNSPECIFIED`);
+      if (sc.id === 'renal-mdr') {
+        const fq = rec.regimens.find((r) => r.id === '9FQ');
+        ok(fq.drugs[0].drug === 'MFX' && !fq.individualize && fq.altDrug.drug === 'LFX' && fq.altDrug.individualize, 'engine: CCr<30 → MFX primary, LFX individualize');
+        const rxT = await page.locator('.lt-rx').innerText();
+        ok(rxT.includes('僅供參考') && (await page.locator('.lt-rx button', { hasText: '排入行事曆' }).count()) === 1, `${label}: MFX prescribable, LFX shown as reference only`);
+      }
       if (sc.s.pregnant && sc.s.indexDst === 'mdr') ok((await page.locator('.lt-status .alert[data-code="LTBI_FQ_PREG"]').count()) === 1 && (await page.locator('.lt-rx').innerText()).includes('懷孕'), `${label}: FQ pregnancy caution`);
       if (['adult', 'mdr', 'infant18m', 'hiv-pi', 'infant-mdr', 'hiv-insti', 'renal-mdr', 'child-3hr', 'hiv-bic'].includes(sc.id)) await shot(sc.id);
     }
@@ -303,6 +309,11 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     ok(await panel(page).locator('.lt-ics-msg .alert[data-code="LTBI_SCHEDULE_INVALID"]').count() === 1, `${tag}: invalid LTBI course → no reminders, reason shown`);
     await common(`${tag} resume`);
     await shot('resume');
+    ok((await panel(page).locator('.lt-check').first().innerText()).includes('仍適用'), `${tag}: resume shows regimen check from engine`);
+    /* 未提供最後服藥日 → 未檢核合理性 */
+    await fill(page, '最後服藥日', ''); await settled(page);
+    const noLast = E.ltbiResume({ regimenId: '3HP', startDate: '2026-08-01', dosesTaken: 6, resumeDate: '2026-12-01' });
+    ok(noLast.ok && noLast.plausibilityChecked === false && (await panel(page).locator('.alert[data-code="PLAUSIBILITY_UNCHECKED"]').count()) === 1, `${tag}: resume without last-dose date says plausibility not checked`);
     /* 已服滿但超過完治期限 */
     await fill(page, '已服劑次', 12); await fill(page, '最後服藥日', '2026-12-01'); await fill(page, '預計接續日', '2026-12-02'); await settled(page);
     const late = E.ltbiResume({ regimenId: '3HP', startDate: '2026-08-01', dosesTaken: 12, lastDoseDate: '2026-12-01', resumeDate: '2026-12-02' });
@@ -332,13 +343,33 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     const swBad = E.ltbiSwitch({ fromId: '9H', dosesTaken: 90, toId: '6FQ', patient: switchPatient.patient, ctx: switchPatient.ctx });
     const outBad = await panel(page).locator('.lt-tool-out').first().innerText();
     ok(!swBad.ok && swBad.errors[0].code === 'INELIGIBLE_TARGET' && outBad.includes('不可轉換') && !outBad.includes('需再服'), `${tag}: switch to ineligible target refused`);
-    await select(page, '新處方', '4R'); await settled(page);
+    await select(page, '原處方', '6H'); await fill(page, '原處方已服劑次', 60); await select(page, '新處方', '3HP');
+    await sw(page, '指標個案對原處方抗藥'); await settled(page);
+    const swFlag = E.ltbiSwitch({ fromId: '6H', dosesTaken: 60, toId: '3HP', indexResistantToOriginal: true, patient: switchPatient.patient, ctx: switchPatient.ctx });
+    const outFlag = await panel(page).locator('.lt-tool-out').first().innerText();
+    ok(!swFlag.ok && outFlag.includes('不可轉換') && outFlag.includes(swFlag.errors[0].message.slice(0, 20)) && !outFlag.includes('需再服'), `${tag}: switch 6H→3HP flagged resistant → refused`);
+    await sw(page, '指標個案對原處方抗藥');
+    await select(page, '原處方', '9H'); await fill(page, '原處方已服劑次', 90); await select(page, '新處方', '4R'); await settled(page);
     /* tbTreatmentEquivalent */
     await choice(page, '含 RMP + PZA'); await fill(page, '已治療月數', 2); await settled(page);
     const eqr = E.tbTreatmentEquivalent({ combination: 'RZ', months: 2 });
     ok(eqr.equivalent && (await page.locator('.lt-equiv-card').innerText()).includes('等同已完成 LTBI 治療'), `${tag}: TB-treatment equivalence`);
     await common(`${tag} switch`);
     await shot('switch');
+    /* 指標 RMP 抗藥：4R → 9H 不採計已服，完整 270 劑；手動抗藥開關隱藏 */
+    await fresh(page);
+    await setup(page, { ageYears: 40, weightKg: 62, indexDst: 'rmp_r', excluded: true });
+    const rP = lastSetup;
+    await page.getByRole('tab', { name: '轉換處方' }).click();
+    await select(page, '原處方', '4R'); await fill(page, '原處方已服劑次', 60); await select(page, '新處方', '9H'); await settled(page);
+    const swR = E.ltbiSwitch({ fromId: '4R', dosesTaken: 60, toId: '9H', patient: rP.patient, ctx: rP.ctx });
+    const outR2 = await panel(page).locator('.lt-tool-out').first().innerText();
+    ok(swR.ok && swR.remainingDoses === 270 && outR2.includes('須服完整 270 劑') && outR2.includes('表 10-3'), `${tag}: switch 4R→9H with RMP-resistant index → full 270 doses`);
+    ok(await panel(page).locator('label.toggle', { hasText: '指標個案對原處方抗藥' }).isHidden(), `${tag}: manual resistance toggle hidden when index DST specifies resistance`);
+    await select(page, '新處方', '3HR'); await settled(page);
+    ok((await panel(page).locator('.lt-tool-out').first().innerText()).includes('不可轉換'), `${tag}: target relying on resisted drug refused`);
+    await common(`${tag} switch rmp_r`);
+    await shot('switch-rmpr');
     await context.close();
   }
 }

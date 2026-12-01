@@ -198,7 +198,8 @@ export function followUpsToEvents(followUps, opts) {
 
 /** 簡易 ICS 解析（供測試與匯入預覽）：回傳 VEVENT 陣列 */
 export function parseIcs(text) {
-  const unfolded = String(text).replace(/\r\n[ \t]/g, '').split(/\r\n|\n/);
+  if (typeof text !== 'string') return [];
+  const unfolded = text.replace(/\r\n[ \t]/g, '').split(/\r\n|\n/);
   const events = [];
   let cur = null, inAlarm = false;
   for (const line of unfolded) {

@@ -1,6 +1,6 @@
 // 單方藥物劑量計算（第六章表 6-1/6-3、第八章表 8-2、4.7 腎功能、第九章 rifabutin）
-import { DRUGS, ADULT_BANDS, FREQ_LABEL } from './drugs.js';
-import { normalizePatient, failure, fire, alert, cite, round1, isNum, isBoostedArt } from './util.js';
+import { DRUGS, ADULT_BANDS, FREQ_LABEL, lookup } from './drugs.js';
+import { normalizePatient, failure, fire, alert, cite, round1, isNum, isBoostedArt, echo } from './util.js';
 
 const C6 = (ref) => cite('第六章', ref);
 const C8 = (ref) => cite('第八章', ref);
@@ -247,6 +247,12 @@ function aminoglycoside(r, p, code) {
     r.doseMg = pk.doseMg; r.basis = 'peds_mgkg';
     fire(r.trace, 'DOSE-PEDS-OTHER', { drug: code, weightKg: w }, `${d.name} ${r.doseMg} mg qd IM`);
     applyRangeAlerts(r, w, pk, C8('表 8-2'));
+    if (p.renalImpaired) { // I4：腎功能規則適用於所有年齡；兒童不得輸出無警示之每日針劑
+      setFreq(r, 'biw_tiw'); r.individualize = true;
+      fire(r.trace, 'DOSE-AG-RENAL', { drug: code, renal: p.renal, weightKg: w, child: true }, `${r.doseMg} mg，每週 2–3 次（兒童：需個別化）`);
+      r.notes.push('腎功能不全：頻率改為每週 2–3 次（6.1.5 2-5／6.2.2 2-5，成人之調整方式）；兒童未有專屬建議，須會診兒童感染科/腎臟科個別化。');
+      r.alerts.push(alert('danger', 'PEDS_AG_RENAL', `兒童腎功能不全使用 ${d.name}：不可每日給藥，須專家個別化`, '腎功能不全時 aminoglycoside 需改為每週 2–3 次（第六章），且表 12-1 註 a 建議腎功能不全時避免使用；指引未提供兒童腎功能不全之調整方式。請會診兒童感染科/腎臟科，評估改用其他藥物或以血中濃度監測個別化。', C6(code === 'SM' ? '6.1.5 2-5；表 12-1 註 a' : '6.2.2 2-5；表 12-1 註 a')));
+    }
   } else if (p.renalImpaired) {
     const range = code === 'SM' ? [12, 18] : [12, 15];
     r.targetMgPerKg = 15; r.rangeMgPerKg = range;
@@ -440,8 +446,8 @@ function pedsFirstLine(r, p, code, ctx) {
  */
 export function calcDose(drugCode, patientInput, ctx) {
   ctx = ctx && typeof ctx === 'object' ? ctx : {};
-  if (!DRUGS[drugCode] || drugCode === 'RPT') {
-    return failure([{ field: 'drug', code: 'UNKNOWN_DRUG', message: `不支援的藥物代碼：${drugCode}（rifapentine 請使用 LTBI 模組）` }], { drug: drugCode });
+  if (!lookup(DRUGS, drugCode) || drugCode === 'RPT') {
+    return failure([{ field: 'drug', code: 'UNKNOWN_DRUG', message: `不支援的藥物代碼：${echo(drugCode)}（rifapentine 請使用 LTBI 模組）` }], { drug: typeof drugCode === 'string' ? drugCode.slice(0, 40) : null });
   }
   const n = normalizePatient(patientInput);
   if (!n.ok) return failure(n.errors, { drug: drugCode });
@@ -460,9 +466,20 @@ export function calcDose(drugCode, patientInput, ctx) {
   else if (['SM', 'KM', 'AMK'].includes(drugCode)) aminoglycoside(r, p, drugCode);
   else if (drugCode === 'LFX') levofloxacin(r, p, ctx);
   else simpleSecondLine(r, p, drugCode, ctx);
+  // I4：凡成人需因腎功能調整之藥物，兒童亦必須有對應之調整或警示（共同後處理）
+  if (p.isChild && p.renalImpaired && RENAL_ADJUSTED.includes(drugCode) && !r.contraindicated && !r.alerts.some((a) => PEDS_RENAL_CODES.includes(a.code))) {
+    r.individualize = true;
+    const severe = drugCode === 'CS';
+    fire(r.trace, 'DOSE-PEDS-RENAL', { drug: drugCode, renal: p.renal }, '兒童腎功能不全：指引之調整以成人為對象，需個別化');
+    r.alerts.push(alert(severe ? 'danger' : 'warning', 'PEDS_RENAL', '兒童腎功能不全需會診專家', `${r.name} 於成人 CCr <30 mL/min 時需調整劑量或頻率（第六章），指引未提供兒童之調整方式；此處所列為腎功能正常兒童之劑量，請會診兒童感染科/腎臟科個別化劑量與頻率。`, C6('第六章各藥物腎功能調整；第四章 4.7')));
+  }
   renalCommon(r, p);
   return finish(r, w);
 }
+
+/** 成人於 CCr <30 mL/min 需調整劑量或頻率之藥物（第六章、4.7） */
+export const RENAL_ADJUSTED = Object.freeze(['EMB', 'PZA', 'SM', 'KM', 'AMK', 'LFX', 'CS', 'RFB', 'PAS']);
+const PEDS_RENAL_CODES = ['PEDS_RENAL', 'PEDS_AG_RENAL'];
 
 /** 本工具自訂之過量分級門檻：高於 mg/kg 上限 25% 以上視為「明顯過量」（非指引文字）。 */
 export const OVERDOSE_MARGIN = 1.25;
@@ -512,11 +529,11 @@ export function checkDoseAgainstRange(drugCode, doseMg, patient, ctx, frequency)
     if (v < 7.5 - 0.05 && rxDaily < 1000) { out.status = 'low'; return out; }
     if (v > 10 + 0.05 && inAbs && rxDaily > 500) {
       if (rxDaily === 750 && v <= 15 + 0.05) { out.note = `750 mg 為指引 6.2.1 所述「通常」劑量；換算 ${round1(v)} mg/kg 高於表 6-3 之 7.5–10 mg/kg。`; out.tableConformant = true; return out; }
-      out.status = 'high'; return out; // 仍在 500–1000 mg 絕對範圍內：不列為明顯過量
+      out.status = rxDaily > 750 && v > 15 + 0.05 ? 'very_high' : 'high'; return out; // 500–1000 mg 絕對範圍內；惟高於通常劑量且 >15 mg/kg（表 6-3 上限之 1.5 倍）列為明顯過量（本工具分級）
     }
     return out;
   }
-  const usual = adult && !pn.renalImpaired && ['TBN', 'CS', 'PAS'].includes(drugCode) ? DRUGS[drugCode].adult.fixedRangeMg : null;
+  const usual = adult && (!pn.renalImpaired || drugCode === 'TBN' || drugCode === 'PAS') && ['TBN', 'CS', 'PAS'].includes(drugCode) ? DRUGS[drugCode].adult.fixedRangeMg : null;
   if (usual && rxDaily >= usual[0] && rxDaily <= usual[1]) { // 6.2.3 2-1、6.2.5 2-1 之「通常」每日劑量；PAS 見表 12-1（8–12 g/day）
     if (range && (v < range[0] - 0.05 || v > range[1] + 0.05)) { out.tableConformant = true; out.note = `在指引所列通常每日劑量（${usual[0]}–${usual[1]} mg）內；換算 ${round1(v)} mg/kg 在 mg/kg 範圍之外。`; }
     else if (!range) { out.tableConformant = true; out.note = `在指引所列每日劑量範圍（${usual[0]}–${usual[1]} mg）內。`; }

@@ -176,8 +176,6 @@ export default {
         : h('p.muted', '本情境無額外必要檢查；仍依常規追蹤（見「療程與行事曆」）。');
 
       const sp = r.supplementary;
-      // 外部引用：kit 的 citeLabel 會加「指引」前綴，暫以 engine 提供的 cite.label（純字串）呈現
-      const extCite = (c) => (c ? (c.label || `${c.chapter} ${c.ref}`) : null);
       const notice = sp?.notice || '';
       const supp = sp || atsAlerts.length ? h('section.ir-supp', { 'aria-labelledby': 'ir-supp-h' },
         h('div.ir-supp-head',
@@ -192,7 +190,7 @@ export default {
         suppExtras(sp),
         sp ? h('p.ir-supp-line', h('span.ir-supp-k', 'ATS/CDC/IDSA 2016 的作法：'), Badge(SUPP_LABEL[sp.action] || sp.action, 'accent'), h('strong', sp.label)) : null,
         sp?.requiredTests?.length ? [h('h3.ir-sub', 'ATS 另建議的檢查'), h('ul.ir-tests', sp.requiredTests.map((t) => h('li', icon('check'), h('span', t))))] : null,
-        h('ul.alert-list', atsAlerts.map((a) => h('li', Alert({ ...a, detail: notice && typeof a.detail === 'string' ? a.detail.replace(notice, '').trim() : a.detail, cite: extCite(a.cite) }, { headingLevel: 3 })))),
+        h('ul.alert-list', atsAlerts.map((a) => h('li', Alert({ ...a, detail: notice && typeof a.detail === 'string' ? a.detail.replace(notice, '').trim() : a.detail, cite: a.cite }, { headingLevel: 3 })))),
         h('p.small.muted', '不作為本工具的主要建議；與臺灣指引不同時，以臺灣指引及診治醫師判斷為準，必要時提出病例審查。')) : null;
 
       mount(resultHost,
@@ -259,7 +257,8 @@ export default {
       h('ul.ir-ex-list', EXAMPLES.map((ex) => h('li', Button(ex.label, { small: true, onClick: () => {
         Object.assign(m, DEFAULTS, ex.v); S.set({ ...m }); buildForm(); compute();
         ctx.announce(`已載入範例：${ex.label}。${lastSay || ''}`);
-        resultHost.querySelector('.ir-verdict-label')?.scrollIntoView({ block: 'nearest' });
+        // 捲到結果卡片頂端（html 的 scroll-padding-top 會避開固定頂欄），不讓表單控制項半遮在頂欄下
+        resultHost.querySelector('.ir-card')?.scrollIntoView({ block: 'start' });
       } })))));
 
     container.append(h('div.ir.stack-lg',

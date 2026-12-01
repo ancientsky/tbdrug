@@ -77,7 +77,7 @@ export const CONDITION_OPTIONS = [
   { value: 'chronicLiverDisease', label: '慢性肝病' }, { value: 'peripheralNeuropathy', label: '周邊神經病變' },
   { value: 'gout', label: '痛風' }, { value: 'visualImpairment', label: '視力障礙' }, { value: 'anticoagulant', label: '使用口服抗凝血劑' },
   { value: 'transplant', label: '器官移植' }, { value: 'epilepsy', label: '癲癇' }, { value: 'psychiatric', label: '精神疾病' },
-  { value: 'hearingImpairment', label: '聽力障礙' }, { value: 'myastheniaGravis', label: '重症肌無力' },
+  { value: 'hearingImpairment', label: '聽力障礙' }, { value: 'myastheniaGravis', label: '重症肌無力' }, { value: 'uremia', label: '尿毒症' },
 ];
 export const INTOLERANT_OPTIONS = [
   { value: 'H', label: 'INH' }, { value: 'R', label: 'RMP' }, { value: 'E', label: 'EMB' }, { value: 'Z', label: 'PZA' }, { value: 'B', label: 'rifabutin' },
@@ -132,6 +132,25 @@ export const EXAMPLES = [
       mode: 'ltbi', patient: adult({ age: 4, ageUnit: 'm', weightKg: 6, sex: 'M' }),
       ltbi: { indexDst: 'mdr', activeTbExcluded: true, cxrWithinMonth: true },
       ltbiRx: { regimenId: '6FQ', rows: [row('LFX', 1, { strength: 250 })], plannedDoses: 180, dot: 'yes' },
+    },
+  },
+  {
+    id: 'rif2', label: 'RMP 與 rifabutin 同時開立', tone: 'danger',
+    desc: '60 kg 新病人，AKuriT-4 4 錠，又另開 rifabutin 300 mg（同類重複）。',
+    state: { mode: 'tb', patient: adult(), disease: {}, tbRx: { rows: [row('AKT-4', 4), row('RFB', 2)], month: 1, planned: 6 } },
+  },
+  {
+    id: 'peds-cns', label: '兒童腦膜炎只開 HRZ', tone: 'danger',
+    desc: '6 歲 20 kg 結核性腦膜炎，RHZ 可溶錠 4 錠，缺第四種藥物（擇一）。',
+    state: { mode: 'tb', patient: adult({ age: 6, weightKg: 20, sex: 'F' }), disease: { site: 'cns' }, tbRx: { rows: [row('RHZ-DT', 4)], month: 1, planned: 12 } },
+  },
+  {
+    id: 'fq-emb', label: '9FQ 合併 EMB 5000 mg', tone: 'danger',
+    desc: 'MDR-TB 接觸者 60 kg，9FQ：levofloxacin 750 mg＋ethambutol 5000 mg 每日。',
+    state: {
+      mode: 'ltbi', patient: adult(),
+      ltbi: { indexDst: 'mdr', activeTbExcluded: true, cxrWithinMonth: true },
+      ltbiRx: { regimenId: '9FQ', rows: [row('LFX', 1, { strength: 750 }), row('EMB', 5000, { strength: 'mg' })], plannedDoses: 270, dot: 'yes' },
     },
   },
   {

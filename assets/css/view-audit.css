@@ -224,3 +224,20 @@
 .au-alts li { margin-bottom: var(--sp-1); }
 .au-alts .badge { margin-inline-start: 6px; vertical-align: 1px; }
 .cite-chip.is-external { border-style: dotted; }
+
+/* 未檢核限定語、未能檢核、抗藥性範圍 */
+.au-verdict-qual { display: inline; font-size: var(--fs-lg); color: var(--ink); font-weight: 800; margin-inline-start: 2px; }
+.au-verdict.is-qualified { border-style: dashed; border-inline-start-style: solid; }
+.au-verdict-unchecked { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: var(--sp-2); padding: 0 8px; border-radius: var(--r-pill); background: var(--surface); color: var(--warning); border: 1.5px solid var(--warning); }
+.au-verdict-unchecked svg { width: 14px; height: 14px; }
+.au-verdict-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px dashed var(--line-strong); }
+.au-verdict-action p { margin: 0; font-size: var(--fs-sm); flex: 1 1 14em; }
+.au-finding.is-unchecked { border: 2px dashed var(--warning); border-inline-start: 5px solid var(--warning); background: var(--warning-bg); }
+.au-flag { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: var(--sp-2); padding: 0 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); background: var(--surface); color: var(--warning); border: 1.5px solid var(--warning); vertical-align: 1px; }
+.au-flag svg { width: 14px; height: 14px; }
+.au-scope { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-sm); background: var(--accent-soft); border: 2px solid var(--accent); color: var(--ink); }
+.au-scope > svg { width: 26px; height: 26px; color: var(--accent); }
+.au-scope p { margin: 0; font-size: var(--fs-sm); }
+.au-scope .au-scope-title { font-weight: 800; font-size: var(--fs-md); margin-bottom: 2px; }
+.au-noref { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-sm); background: var(--surface-2); border: 1px dashed var(--line-strong); font-size: var(--fs-sm); }
+.au-noref svg { width: 18px; height: 18px; margin-top: 3px; color: var(--info); }

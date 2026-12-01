@@ -11,7 +11,7 @@ import {
 } from './audit/catalog.js';
 import { RowEditor, rowToItem } from './audit/rows.js';
 import {
-  VerdictBanner, FindingsSection, ComparisonTable, ExpectedSummary, OtherAlerts, Trace, summaryText, rxLine, DISCLAIMER, GROUPS,
+  VerdictBanner, verdictText, FindingsSection, ComparisonTable, ExpectedSummary, OtherAlerts, Trace, summaryText, rxLine, DISCLAIMER, GROUPS,
 } from './audit/report.js';
 
 /* 本機保存（僅臨床條件與處方內容，不含任何個人識別資料）；clearAllData() 會一併清除。 */
@@ -439,7 +439,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     show(resultView(res, tb), res);
     const n = GROUPS.map((g) => `${g.short} ${res.findings.filter((f) => f.level === g.level).length} 項`).join('、');
     const key = `${res.verdict}|${res.findings.map((f) => f.code).join(',')}`;
-    if (!quiet && key !== lastKey) sayResult(`審核結果：${res.verdictLabel}。${n}。`);
+    if (!quiet && key !== lastKey) sayResult(`審核結果：${verdictText(res)}。${n}。`);
     lastKey = key;
   }
 
@@ -490,20 +490,39 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       h('div.print-only.au-print-head',
         h('p.au-print-title', `處方審核報告（${tb ? '活動性結核病' : '潛伏結核感染'}）`),
         h('p', `審核日期：${fmt.date(date)}・依據：衛生福利部疾病管制署《結核病診治指引》第七版・本報告不含病人識別資料`)),
-      VerdictBanner(res),
+      VerdictBanner(res, { action: qualifierAction(res, tb) }),
       h('p.au-note', icon('info'), '偏離指引不一定是錯誤：可能有未輸入的臨床理由。請與主治醫師或病審委員討論後再下結論。'),
-      tb && res.durationChecked === false && !res.recommendation.referral ? h('div.au-unchecked.no-print', { dataset: { state: 'duration-unchecked' } },
-        icon('calendar'),
-        h('div', h('p.au-unchecked-title', '療程長度尚未審核'),
-          h('p', `未填「醫師預計總療程」，因此沒有檢核療程是否足夠${res.recommendation.durationFloor ? `（此情境最短 ${res.recommendation.durationFloor.months} 個月）` : ''}。若處方單或病歷有寫，請補上。`)),
-        Button('填寫預計總療程', { small: true, icon: 'arrow', onClick: () => X.planned.focus() })) : null,
+      drScope(res, tb),
       sec('審核發現', FindingsSection(res.findings, 4)),
-      sec('醫師處方 vs 指引建議', ExpectedSummary(res, tb ? 'tb' : 'ltbi'), ComparisonTable(res, tb ? 'tb' : 'ltbi')),
+      sec('醫師處方 vs 指引建議', ExpectedSummary(res, tb ? 'tb' : 'ltbi'),
+        tb && res.recommendation.referral
+          ? h('p.au-noref', { dataset: { state: 'no-reference' } }, icon('info'), '此情境指引要求轉介 TMTC 或由專家個別設計處方，沒有可供逐項比對的指引處方；上方「審核發現」僅列出各藥劑量、禁忌與藥物種類等基本檢核。')
+          : ComparisonTable(res, tb ? 'tb' : 'ltbi')),
       (() => { const o = OtherAlerts(res); return o ? sec('其他指引提醒', o) : null; })(),
       h('section.au-sec.print-only', h('h3.au-sec-title', '審核輸入摘要'),
         KeyValue([['病人條件', inputLines().join('；')], ['處方內容', items.map(rxLine).join('；')]])),
       sec('決策邏輯', h('p.small.muted', '依序列出本次審核觸發的每一條規則、使用的資料與出處；點「查看規則」可在決策邏輯頁查詢。'), Trace(res)),
       h('p.print-only.au-print-disclaimer', DISCLAIMER));
+  }
+
+  /** 判定限定語（未檢核）→ 橫幅內的補填按鈕 */
+  function qualifierAction(res, tb) {
+    if (!res.verdictQualifier) return null;
+    if (tb && res.durationChecked === false && !res.recommendation.referral) {
+      const floor = res.recommendation.durationFloor;
+      return [h('p', `未填「醫師預計總療程」，因此未檢核療程是否足夠${floor ? `（此情境最短 ${floor.months} 個月）` : ''}。`), Button('填寫預計總療程', { small: true, icon: 'arrow', onClick: () => X.planned.focus() })];
+    }
+    if (!tb && res.dosesChecked === false) return [h('p', '未填「預計總劑次」，因此未檢核劑次是否足夠。'), Button('填寫預計總劑次', { small: true, icon: 'arrow', onClick: () => L.plannedDoses.focus() })];
+    return null;
+  }
+  /** 抗藥性／轉介情境：說明本工具的檢核範圍 */
+  function drScope(res, tb) {
+    const scope = res.findings.find((f) => f.code === 'DR_AUDIT_SCOPE');
+    if (!tb || (!scope && !res.recommendation.referral)) return null;
+    return h('div.au-scope', { dataset: { state: 'dr-scope' } },
+      icon('people'),
+      h('div', h('p.au-scope-title', scope ? '抗藥性結核病：處方設計屬 TMTC 團隊權責' : '此情境需轉介專家／TMTC'),
+        h('p', scope ? scope.detail : '指引要求此情境由 TMTC 團隊或專家設計處方。', ' 本工具只做劑量、禁忌、重複用藥與藥物種類數等基本檢核，不判定處方組成是否恰當；請以 TMTC／專家意見為準。')));
   }
 
   function jumpList(list) {

@@ -32,6 +32,8 @@ const EXCL = [
   { value: 'activeTbExcluded', label: '已排除活動性結核病', description: '症狀詢問、身體檢查' },
   { value: 'cxrWithinMonth', label: '最近 1 個月內胸部 X 光無活動性結核病' },
 ];
+/** 非臺灣指引之來源標示（與 kit CiteChip 一致）：TOOL＝本工具慣例，其他＝補充來源 */
+const srcNote = (src, l, r) => (!src || src === 'TW' ? '' : src === 'TOOL' ? `${l}本工具慣例（非指引條文）${r}` : `${l}補充來源：${E.SOURCE_LABEL?.[src] || src}${r}`);
 const ERR_FIELD = { ageYears: 'age', ageMonths: 'ageMonths', weightKg: 'weight', pregnant: 'pregnant', sex: 'sex', indexDst: 'dst', renal: 'renal', 'hiv.art': 'art' };
 
 export default {
@@ -221,8 +223,9 @@ export default {
         blocks.push(verdict({ tone: 'warning', kicker: '需與專家討論', headingLevel: 3, label: '開立前請與專家（愛滋病專科、TMTC 等）討論',
           extra: flagTitles.length ? h('ul.lt-checklist', flagTitles.map((t) => h('li', t))) : null }));
       }
-      if (rec.individualize) {
-        const ids = rec.regimens.filter((r) => r.eligible && r.individualize).map((r) => r.id);
+      const indivIds = rec.regimens.filter((r) => r.eligible && r.individualize).map((r) => r.id);
+      if (rec.individualize && indivIds.length) {
+        const ids = indivIds;
         blocks.push(verdict({ tone: 'danger', kicker: '劑量需個別化', headingLevel: 3, label: `${ids.join('、')} 的劑量需個別化，不可直接開立`, sub: '請由 TMTC／專家確認劑量；本頁對這些處方只顯示參考劑量，不提供排程與行事曆匯出。' }));
       }
       const p = lastInputs.patient;
@@ -278,7 +281,7 @@ export default {
           h('ul.lt-card-doses', { 'aria-label': '每次劑量' },
             r.drugs.map((d) => h('li', { dataset: { drug: d.drug, doseMg: String(d.doseMg) } }, h('strong', `${d.drug} ${fmt.mg(d.doseMg)}`, ' ', flags(d)), h('span.muted', tabletShort(d)))),
             usesFdc ? h('li.lt-or', { dataset: { fdc: String(r.fdc.tablets), product: r.fdc.product } }, h('strong', `或 ${fdcName(r.fdc)} ${r.fdc.tablets} 顆`), h('span.muted', fdcComponents(r.fdc))) : null,
-            r.altDrug ? h('li.lt-or', { dataset: { drug: r.altDrug.drug, doseMg: String(r.altDrug.doseMg) } }, h('strong', `或 ${r.altDrug.drug} ${fmt.mg(r.altDrug.doseMg)}`, ' ', flags(r.altDrug)), h('span.muted', tabletShort(r.altDrug))) : null),
+            r.altDrug ? h('li.lt-or', { dataset: { drug: r.altDrug.drug, doseMg: String(r.altDrug.doseMg) } }, h('strong', `${lineNeedsIndividual(r.altDrug) ? '替代（僅供參考）' : '或'} ${r.altDrug.drug} ${fmt.mg(r.altDrug.doseMg)}`, ' ', flags(r.altDrug)), h('span.muted', tabletShort(r.altDrug))) : null),
           h('dl.lt-card-meta',
             h('div', h('dt', '療程'), h('dd', `${r.months} 個月`)),
             h('div', h('dt', '完治期限'), h('dd', `${r.deadlineDays} 天內`, deadline ? h('span.lt-date', fmt.date(deadline)) : null)),
@@ -336,7 +339,8 @@ export default {
       } else {
         options = h('div.stack', singles,
           r.fdc ? Alert({ level: 'info', code: 'FDC', title: `可使用 ${fdcName(r.fdc)}`, detail: r.fdc.note, cite: r.cite }) : null,
-          r.altDrug ? h('div.stack', h('p.lt-or-label', h('span', '或改用')), h('div.lt-doses', pill(r.altDrug, '擇一'))) : null);
+          r.altDrug ? h('div.stack', h('p.lt-or-label', h('span', lineNeedsIndividual(r.altDrug) ? `替代藥物 ${r.altDrug.drug}：僅供參考（需個別化，不可直接開立）` : '或改用')),
+            h('div.lt-doses.lt-ref', { class: lineNeedsIndividual(r.altDrug) ? 'is-ref' : '' }, pill(r.altDrug, '擇一'))) : null);
       }
       const gate = gated ? verdict({ tone: r.individualize ? 'danger' : 'warning', headingLevel: 3,
         kicker: r.individualize ? '劑量需個別化' : '需指定 ART 藥物',
@@ -346,7 +350,7 @@ export default {
       const fu = start && sched && sched.ok ? E.buildFollowUps({ startDate: start, endDate: sched.endDate, ltbiRegimenId: r.id, lftMonthly: lft }) : null;
       const fuTable = fu && fu.ok && fu.events.length ? Disclosure({ summary: `回診與追蹤檢查（${fu.events.length} 項，將一併匯出至行事曆）`, icon: 'calendar' }, h('div.lt-fu', DataTable({
         caption: `回診與追蹤檢查（${fu.events.length} 項）`, rowHeader: 'date',
-        columns: [{ key: 'date', label: '日期', render: (e) => fmt.date(e.date) }, { key: 'label', label: '項目' }, { key: 'detail', label: '說明' }],
+        columns: [{ key: 'date', label: '日期', render: (e) => fmt.date(e.date) }, { key: 'label', label: '項目' }, { key: 'detail', label: '說明' }, { key: 'cite', label: '出處', render: (e) => h('span.lt-cites', CiteChip(e.cite, e.source)) }],
         rows: fu.events,
       }))) : null;
       const altList = r.alternatives.filter((a) => !(r.altDrug && a.startsWith(`或 ${r.altDrug.name}`)));
@@ -377,7 +381,7 @@ export default {
         h('div.print-only', KeyValue([
           ['病人條件', patientSummary()],
           ['指標個案', E.INDEX_DST[lastInputs.ctx.indexDst]],
-          ['提醒事項', rec.alerts.length ? h('ul', rec.alerts.map((a) => h('li', `${a.level === 'danger' ? '重要' : a.level === 'warning' ? '注意' : '說明'}：${a.title}${a.source && a.source !== 'TW' ? '（補充來源）' : ''}`))) : '無'],
+          ['提醒事項', rec.alerts.length ? h('ul', rec.alerts.map((a) => h('li', `${a.level === 'danger' ? '重要' : a.level === 'warning' ? '注意' : '說明'}：${a.title}${srcNote(a.source, '（', '）')}`))) : '無'],
         ])),
         !excluded ? Alert({ level: 'danger', code: 'EXCLUDE_ACTIVE_TB', title: '開始治療前必須先排除活動性結核病', detail: '請完成症狀詢問、身體檢查與最近 1 個月內胸部 X 光；本處方僅在排除活動性結核病後適用。', cite: { chapter: '第十章', ref: '10.2.2、10.4.4-1' }, source: 'TW' }) : null,
         gate,
@@ -437,7 +441,7 @@ export default {
       const phases = E.phasesFromLtbi(r.id);
       appState.set({
         ltbi: { ...(appState.get('ltbi') || {}), regimenId: r.id, startDate: start },
-        schedule: { ...(appState.get('schedule') || {}), source: 'ltbi', kind: 'ltbi', regimenId: r.id, regimenName: r.name, startDate: start, phases, dosesAlreadyTaken: 0, updatedAt: todayIso() },
+        schedule: { ...(appState.get('schedule') || {}), source: 'ltbi', kind: 'ltbi', regimenId: r.id, regimenName: r.name, startDate: start, ltbiStartDate: start, phases, dosesAlreadyTaken: 0, updatedAt: todayIso() },
       });
       toast(`已將 ${r.id} 排入療程與行事曆`);
       ctx.navigate('/schedule');
@@ -489,7 +493,7 @@ export default {
         `頻率：${FREQ[r.frequency]}；總劑次 ${r.doses} 劑；療程 ${r.months} 個月；${r.dotLabel}`,
         start && sched && sched.ok ? `開始 ${start}；不中斷預計完成 ${sched.endDate}；完治期限 ${sched.ltbi ? sched.ltbi.deadlineDate : E.addDays(start, r.deadlineDays - 1)}（${r.deadlineDays} 天內）` : `完治期限：第一個實際服藥日起 ${r.deadlineDays} 天內`,
         ...r.cautions.map((x) => `注意：${x}`),
-        ...rec.alerts.map((a) => `提醒（${a.level === 'danger' ? '重要' : a.level === 'warning' ? '注意' : '說明'}）：${a.title}${a.source && a.source !== 'TW' ? '［補充來源］' : ''}`),
+        ...rec.alerts.map((a) => `提醒（${a.level === 'danger' ? '重要' : a.level === 'warning' ? '注意' : '說明'}）：${a.title}${srcNote(a.source, '［', '］')}`),
         ...rec.adjuncts.map((a) => `可考慮併用：${a.name}（${a.reasons.join('；')}）`),
         `出處：《結核病診治指引》第七版 ${r.cite.chapter} ${r.cite.ref}`,
         '本摘要為臨床決策輔助，開立前請依臨床判斷確認。',

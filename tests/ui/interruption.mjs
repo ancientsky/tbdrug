@@ -67,6 +67,10 @@ async function check(page, name, input) {
   ok(count.includes(String(r.trace.length)), `${name}: trace count “${count}” ≠ ${r.trace.length}`);
   const ruleLinks = await page.$$eval('.ir-card .trace a.rule-link', (a) => a.map((x) => x.getAttribute('href')));
   ok(JSON.stringify(ruleLinks) === JSON.stringify(r.trace.map((t) => `#/rules?id=${encodeURIComponent(t.ruleId)}`)), `${name}: trace rule links do not match engine trace`);
+  // Taiwan alerts in the main card = engine alerts with source TW (minus the one repeating the verdict text); none from ATS
+  const shownCodes = (await page.$$eval('.ir-card .alert[data-code]', (els) => els.map((e) => e.dataset.code))).sort();
+  const wantCodes = r.alerts.filter((a) => (a.source || 'TW') !== 'ATS' && a.detail !== r.taiwan.detail).map((a) => a.code).sort();
+  ok(JSON.stringify(shownCodes) === JSON.stringify(wantCodes), `${name}: main-card alerts ${shownCodes} ≠ engine ${wantCodes}`);
   const main = await page.textContent('.ir-card .ir-verdict');
   if (r.supplementary) {
     ok(await page.locator('.ir-supp h2', { hasText: '補充參考（非台灣指引）' }).count() === 1, `${name}: supplementary block missing`);

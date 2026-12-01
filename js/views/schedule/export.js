@@ -14,11 +14,11 @@ const ALARMS = [
 const FU_ALARMS = [{ value: 'none', label: '不另設提醒' }, { value: 360, label: '前一天 18:00 提醒' }, { value: 900, label: '前一天 09:00 提醒' }];
 
 /** 依匯出選項把排程轉成 IcsEvent[]（全部交給 engine）。 */
-export function buildExportEvents({ sched, fuEvents, opts, phaseDetails, extraWeekdayReminders, seriesId }) {
+export function buildExportEvents({ sched, fuEvents, opts, seriesId }) {
   const events = []; const trace = []; const errors = [];
   const alarm = opts.alarm === 'none' ? null : Number(opts.alarm);
   if (opts.meds) {
-    const r = scheduleToEvents(sched, { time: opts.time, alarmMinutesBefore: alarm, discreet: opts.discreet, phaseDetails: opts.discreet ? undefined : phaseDetails, extraWeekdayReminders, seriesId });
+    const r = scheduleToEvents(sched, { time: opts.time, alarmMinutesBefore: alarm, discreet: opts.discreet, seriesId });
     if (r.ok) { events.push(...r.events); trace.push(...r.trace); } else errors.push(...r.errors);
   }
   if (opts.fu && fuEvents?.length) {
@@ -35,7 +35,7 @@ function recurrenceText(ev) {
 }
 
 /**
- * createExporter({ store }) → { el, update({ sched, fuEvents, kind, phaseDetails, extraWeekdayReminders }) }
+ * createExporter({ store }) → { el, update({ sched, fuEvents, kind, seriesId, pending }) }
  * 選項保存在 store.get('ex')。
  */
 export function createExporter({ store, announce }) {
@@ -80,26 +80,29 @@ export function createExporter({ store, announce }) {
 
   function current() {
     if (!ctx) return { events: [], trace: [], errors: [] };
-    return buildExportEvents({ sched: ctx.sched, fuEvents: ex.fu ? ctx.fuEvents : [], opts: ex, phaseDetails: ctx.phaseDetails, extraWeekdayReminders: ctx.extraWeekdayReminders, seriesId: ctx.seriesId });
+    return buildExportEvents({ sched: ctx.sched, fuEvents: ex.fu ? ctx.fuEvents : [], opts: ex, seriesId: ctx.seriesId });
   }
 
   function draw() {
     if (!ctx) return;
     const okTime = time.validate();
-    if (ctx.block) {
-      dlBtn.disabled = true; countLine.textContent = '不匯出';
-      mount(preview, h('div.sc-export-block', Alert({ level: 'danger', title: ctx.block.title, detail: ctx.block.detail })));
-      mount(traceHost); return;
-    }
     const { events, trace, errors } = current();
     dlBtn.disabled = !events.length || !okTime;
     if (!okTime) { mount(preview, Alert({ level: 'warning', title: '提醒時間格式不正確', detail: '請輸入 HH:MM（例如 08:00）。' })); countLine.textContent = ''; mount(traceHost); return; }
-    if (errors.length) { dlBtn.disabled = true; mount(preview, AlertList(errors.map((e) => ({ level: 'danger', code: e.code, title: '無法產生事件', detail: e.message })))); countLine.textContent = '不匯出'; mount(traceHost); return; }
+    if (errors.length) {
+      // engine 對無效排程（LTBI 超過完治期限／TB 連續中斷 ≥60 天）拒絕匯出；此處補上給使用者的說明
+      const TITLE = { LTBI_SCHEDULE_INVALID: '此 LTBI 排程無法於完治期限內完成，不匯出服藥提醒', TB_SCHEDULE_INVALID: '連續中斷 ≥ 2 個月（失落），不匯出服藥提醒' };
+      const HOW = { LTBI_SCHEDULE_INVALID: '請按上方「重新開始完整療程」或改用新的開始日重新排程，再匯出。', TB_SCHEDULE_INVALID: '請先在「中斷與例外」完成評估，依再治原則重新排程後再匯出。' };
+      dlBtn.disabled = true; countLine.textContent = '不匯出';
+      mount(preview, h('div.sc-export-block', errors.map((e) => Alert({ level: 'danger', code: e.code, title: TITLE[e.code] || '無法產生事件', detail: [e.message, HOW[e.code]].filter(Boolean) }))));
+      mount(traceHost); return;
+    }
     if (!events.length) { mount(preview, h('p.muted', '請至少勾選一項要匯出的內容。')); countLine.textContent = '沒有可匯出的事件'; mount(traceHost); return; }
     const occ = events.reduce((s, e) => s + expandEventDates(e).length, 0);
     countLine.textContent = `共 ${events.length} 個事件、${occ} 次提醒`;
     const meds = events.filter((e) => e.kind === 'medication'); const fus = events.filter((e) => e.kind === 'followup');
     mount(preview,
+      ctx.pending ? Alert({ level: 'warning', title: '只匯出已定處方的階段', detail: '其後階段之處方與長度未定（依藥敏結果與專家建議），不產生提醒；處方確定後請更新排程並重新匯出。' }) : null,
       h('p.sc-preview-sum', Badge(`${events.length} 個事件`, 'primary', 'calendar'), ' ', Badge(`${occ} 次提醒`, null, 'check'),
         ex.discreet ? Badge('隱私模式', 'success', 'lock') : Badge('標題含疾病／藥名', 'warning', 'warning')),
       meds.length ? group('服藥提醒', meds) : null,
