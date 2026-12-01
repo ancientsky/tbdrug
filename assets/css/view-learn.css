@@ -606,3 +606,4 @@ fieldset.ln-options { padding: 0; margin: 0; }
 @media print {
   .ln-progress, .ln-tabs > .tabs-list, .ln-actions, .ln-rail, .ln-tl-controls { display: none !important; }
 }
+@media (max-width: 520px) { .ln-scene-title, .ln-q-title { font-size: var(--fs-lg); } }

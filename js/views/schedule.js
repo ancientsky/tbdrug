@@ -310,7 +310,7 @@ export default {
     /* ───────── 計算與呈現 ───────── */
     function enginePhases() {
       if (model.kind === 'ltbi') {
-        return E.phasesFromLtbi(model.ltbiId, Number(model.ltbiTaken) || 0).map((p) => ({ ...p, ...(p.frequency === 'weekly' && model.ltbiWeekday !== 'auto' ? { weekdays: [Number(model.ltbiWeekday)] } : {}) }));
+        return E.phasesFromLtbi(model.ltbiId, Number(model.ltbiTaken) || 0).map((p) => ({ ...p, label: `${p.ltbiRegimenId} 療程`, ...(p.frequency === 'weekly' && model.ltbiWeekday !== 'auto' ? { weekdays: [Number(model.ltbiWeekday)] } : {}) }));
       }
       return model.phases.map((p) => ({ id: p.id, label: p.label, doses: dosesOf(p), frequency: 'daily', drugs: engineDrugs(p, model.renal) }));
     }
@@ -500,7 +500,8 @@ export default {
 
       const invalidCode = sched.mode === 'ltbi' ? 'LTBI_SCHEDULE_INVALID' : null;
       const headAlert = !sched.valid ? sched.alerts.find((a) => a.code === invalidCode) : null;
-      const alerts = sched.alerts.filter((a) => a !== headAlert);
+      const cxrAlert = !sched.valid && sched.mode === 'ltbi' ? sched.alerts.find((a) => a.code === 'LTBI_CXR') : null;
+      const alerts = sched.alerts.filter((a) => a !== headAlert && a !== cxrAlert);
       const longGap = sched.longestInterruptionDays >= 14 && model.kind === 'tb';
       const trace = [...sched.trace, ...(fu?.trace || [])];
 
@@ -511,7 +512,7 @@ export default {
         invalidPanel = h('section.sc-invalid', { 'aria-labelledby': 'sc-invalid-h' },
           h('h2#sc-invalid-h', icon('danger'), '此排程無效：須重啟 LTBI 治療'),
           headAlert ? Alert(headAlert) : null,
-          ltbi.needCxr ? Alert({ level: 'danger', title: '重啟前須排除活動性結核病', detail: `中斷 ${ltbi.longestGapDays} 天（超過 1 個月）：${ltbi.cxrBeforeResumeDate ? `${fmt.date(ltbi.cxrBeforeResumeDate)} 恢復服藥前，` : ''}須再做身體檢查、臨床評估與 1 個月內的胸部 X 光。`, cite: { chapter: '第十章', ref: '10.4.4-1、10.4.4-5' } }) : null,
+          cxrAlert ? Alert(cxrAlert) : null,
           h('div.row',
             Button(`以 ${shortDate(resume)} 重新開始完整療程`, { icon: 'calendar', variant: 'primary', onClick: () => {
               model.start = resume; model.interruptions = []; model.month = null; model.selected = null;
