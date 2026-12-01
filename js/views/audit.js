@@ -207,6 +207,12 @@ function buildView({ say, sayResult, prefilled, onReset }) {
   };
   const L = {
     regimenId: selectField({ label: '醫師開立的 LTBI 處方', name: 'regimenId', options: LTBI_OPTIONS, value: s.ltbiRx.regimenId }),
+    courseType: selectField({ label: '療程類型', name: 'courseType', required: true, value: s.ltbiRx.courseType || '', hint: '必選。用來判斷預計劑次應為完整療程或剩餘劑次',
+      options: [{ value: '', label: '請選擇療程類型' }, { value: 'new', label: '新療程（從第 1 劑開始）' }, { value: 'resume', label: '接續原處方（中斷後繼續）' }, { value: 'switch', label: '由其他 LTBI 處方轉換' }, { value: '__unknown', label: '不清楚（劑次只能部分檢核）' }] }),
+    dosesAlreadyTaken: numberField({ label: '原處方已服劑次', name: 'dosesAlreadyTaken', unit: '劑', integer: true, value: s.ltbiRx.dosesAlreadyTaken, hint: '接續時填寫，用來計算剩餘劑次' }),
+    switchFrom: selectField({ label: '原本的 LTBI 處方', name: 'switchFrom', options: LTBI_OPTIONS, value: s.ltbiRx.switchFrom || '6H' }),
+    switchDoses: numberField({ label: '原處方已服劑次', name: 'switchDoses', unit: '劑', integer: true, value: s.ltbiRx.switchDoses, hint: '轉換處方時填寫，依指引按比例換算剩餘劑次' }),
+    switchResistant: toggle({ label: '因指標個案對原處方藥物抗藥而轉換', name: 'switchResistant', value: !!s.ltbiRx.switchResistant, hint: '此時新處方須服完整療程' }),
     plannedDoses: numberField({ label: '預計總劑次', name: 'plannedDoses', unit: '劑', integer: true, value: s.ltbiRx.plannedDoses, hint: '不清楚可留空' }),
     pyridoxine: segmented({ label: '是否併用 pyridoxine（維生素 B6）', name: 'ltbiPyridoxine', options: TRI, value: s.ltbiRx.pyridoxine || 'unknown', hint: '選「沒有」時才會檢核是否應併用' }),
     dot: segmented({ label: '是否加入都治（DOPT）', name: 'dot', options: [{ value: 'yes', label: '是' }, { value: 'no', label: '否' }, { value: 'unknown', label: '不清楚' }], value: s.ltbiRx.dot }),
@@ -239,6 +245,8 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       h('div.au-grid-4', D.dstInh.el, D.dstRmp.el, D.dstEmb.el, D.dstPza.el), formGrid(D.rmpMolecular), hrWrap),
     D.intolerant,
     Disclosure({ summary: '進階條件（選填）', icon: 'more' }, h('div.stack', D.severe.el, D.month2CulturePositive.el, D.pzaFullIntensive.el)));
+  const resumeWrap = h('div.au-course', formGrid(L.dosesAlreadyTaken));
+  const switchWrap = h('div.au-course', formGrid(L.switchFrom, L.switchDoses), L.switchResistant.el);
   const ltbiContext = formSection('2. 接觸者與檢查',
     formGrid(C.indexDst),
     h('div.au-toggles', C.activeTbExcluded.el, C.cxrWithinMonth.el),
@@ -251,7 +259,8 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     formGrid(X.phaseId, X.month, X.planned), injWrap, X.pyridoxine,
     Disclosure({ summary: '治療反應不佳時的調整（選填）', icon: 'more' }, h('div.stack', X.poorResponse.el, addedWrap)));
   const ltbiRx = formSection('3. 醫師處方',
-    formGrid(L.regimenId),
+    formGrid(L.regimenId, L.courseType),
+    resumeWrap, switchWrap,
     h('fieldset.form-section.au-sub', h('legend', '處方藥品（每列一項）'), ltbiRows.el, totalsLtbi),
     formGrid(L.plannedDoses), L.pyridoxine, L.dot);
 
@@ -331,6 +340,10 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     }
     const rx = { regimenId: L.regimenId.value, items };
     if (L.plannedDoses.value != null) rx.plannedDoses = L.plannedDoses.value;
+    const ct = L.courseType.value;
+    if (ct === 'new' || ct === 'resume' || ct === 'switch') rx.courseType = ct;
+    if (ct === 'resume' && L.dosesAlreadyTaken.value != null) rx.dosesAlreadyTaken = L.dosesAlreadyTaken.value;
+    if (ct === 'switch' && L.switchDoses.value != null) rx.switchFrom = { regimenId: L.switchFrom.value, dosesTaken: L.switchDoses.value, ...(L.switchResistant.value ? { indexResistantToOriginal: true } : {}) };
     const dot = triBool(L.dot.value); if (dot !== undefined) rx.dot = dot;
     const lb6 = triBool(L.pyridoxine.value); if (lb6 !== undefined) rx.pyridoxine = lb6;
     return { rx, rowIndex };
@@ -345,6 +358,8 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     P.art.el.closest('.au-art').hidden = P.hiv.value !== 'pos';
     artClassNote.hidden = !['insti', 'nnrti', 'pi_or_cobi', 'other'].includes(P.art.value);
     C.hivPoorControl.el.hidden = P.hiv.value !== 'pos';
+    resumeWrap.hidden = L.courseType.value !== 'resume';
+    switchWrap.hidden = L.courseType.value !== 'switch';
     addedWrap.hidden = !X.poorResponse.value;
     hrWrap.hidden = D.dstInh.value !== 'R';
     injWrap.hidden = !tbRows.rows.some((r) => DRUGS[r.code]?.injectable);
@@ -393,17 +408,17 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       disease: Object.fromEntries(Object.entries(D).map(([k, f]) => [k, f.value])),
       tbRx: { rows: tbRows.rows, phaseId: wantPhase, month: X.month.value, planned: X.planned.value, injectableMonths: X.injectableMonths.value, pyridoxine: X.pyridoxine.value, poorResponse: X.poorResponse.value, addedDrugs: X.addedDrugs.value },
       ltbi: Object.fromEntries(Object.entries(C).map(([k, f]) => [k, f.value])),
-      ltbiRx: { rows: ltbiRows.rows, regimenId: L.regimenId.value, plannedDoses: L.plannedDoses.value, dot: L.dot.value, pyridoxine: L.pyridoxine.value },
+      ltbiRx: { rows: ltbiRows.rows, regimenId: L.regimenId.value, plannedDoses: L.plannedDoses.value, dot: L.dot.value, pyridoxine: L.pyridoxine.value, courseType: L.courseType.value, dosesAlreadyTaken: L.dosesAlreadyTaken.value, switchFrom: L.switchFrom.value, switchDoses: L.switchDoses.value, switchResistant: L.switchResistant.value },
     });
   }
 
   /* ───────── 審核 ───────── */
-  const numberFields = [P.age, P.weightKg, X.month, X.planned, X.injectableMonths, L.plannedDoses];
+  const numberFields = [P.age, P.weightKg, X.month, X.planned, X.injectableMonths, L.plannedDoses, L.dosesAlreadyTaken, L.switchDoses];
   const FIELD_BY_ENGINE = {
     ageYears: P.age, ageMonths: P.age, weightKg: P.weightKg, sex: P.sex, pregnant: P.pregnant, breastfeeding: P.breastfeeding, renal: P.renal, 'hiv.art': P.art, 'hiv.positive': P.hiv, 'hiv.cd4': P.hiv, rmpMolecularRecent: D.rmpMolecularRecent,
     history: D.history, site: D.site, rmpMolecular: D.rmpMolecular, intolerant: D.intolerant,
     'dst.inh': D.dstInh, 'dst.rmp': D.dstRmp, 'dst.emb': D.dstEmb, 'dst.pza': D.dstPza,
-    monthOfTreatment: X.month, plannedTotalMonths: X.planned, injectableMonths: X.injectableMonths, plannedDoses: L.plannedDoses, regimenId: L.regimenId, indexDst: C.indexDst,
+    monthOfTreatment: X.month, plannedTotalMonths: X.planned, injectableMonths: X.injectableMonths, plannedDoses: L.plannedDoses, regimenId: L.regimenId, indexDst: C.indexDst, courseType: L.courseType, dosesAlreadyTaken: L.dosesAlreadyTaken, switchFrom: L.switchDoses, 'switchFrom.dosesTaken': L.switchDoses, 'switchFrom.regimenId': L.switchFrom,
   };
   const fieldName = (f) => (f.el.querySelector('.field-label, legend')?.textContent || '').replace(/＊/g, '').trim();
   let engineMarked = new Set();
@@ -433,6 +448,8 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     if (P.age.value == null) missing.push({ label: '年齡', focus: () => P.age.focus() });
     if (P.weightKg.value == null) missing.push({ label: '體重', focus: () => P.weightKg.focus() });
     if (!rx.items.length) missing.push({ label: '至少一項處方藥品', focus: () => editor.focusRow(0, 'code') });
+    if (isMode('ltbi') && !L.courseType.value) missing.push({ label: '療程類型（可選「不清楚」）', focus: () => L.courseType.focus() });
+    if (isMode('ltbi') && L.courseType.value === 'switch' && L.switchDoses.value == null) missing.push({ label: '原處方已服劑次', focus: () => L.switchDoses.focus() });
     if (isMode('tb') && !X.phaseId.value) missing.push({ label: '治療階段（可選「不清楚」）', focus: () => X.phaseId.focus() });
     if (isMode('tb') && X.phaseId.value === '__month' && X.month.value == null) missing.push({ label: '目前是治療第幾個月', focus: () => X.month.focus() });
     rx.items.forEach((it, k) => { if ((it.tablets ?? it.doseMg) == null) missing.push({ label: `第 ${rowIndex[k] + 1} 項的每次數量`, focus: () => editor.focusRow(rowIndex[k]) }); });
@@ -508,6 +525,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       out.push(`指標個案藥敏：${labelOf(INDEX_DST_OPTIONS, c.indexDst)}`);
       out.push(c.activeTbExcluded && c.cxrWithinMonth ? '已排除活動性結核病（含 1 個月內胸部 X 光）' : '尚未確認排除活動性結核病');
       out.push(`處方：${rx.regimenId}`);
+      out.push(`療程類型：${L.courseType.input.selectedOptions[0]?.textContent || '未選'}${rx.dosesAlreadyTaken != null ? `（已服 ${rx.dosesAlreadyTaken} 劑）` : ''}${rx.switchFrom ? `（由 ${rx.switchFrom.regimenId} 已服 ${rx.switchFrom.dosesTaken} 劑轉換）` : ''}`);
       if (rx.plannedDoses != null) out.push(`預計 ${rx.plannedDoses} 劑次`);
       if (rx.dot !== undefined) out.push(`都治：${rx.dot ? '是' : '否'}`);
       if (rx.pyridoxine !== undefined) out.push(`B6：${rx.pyridoxine ? '有' : '沒有'}`);

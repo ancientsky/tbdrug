@@ -265,3 +265,4 @@
 .au-art-note { margin: var(--sp-1) 0 0; display: flex; gap: 6px; align-items: flex-start; font-size: var(--fs-sm); color: var(--warning); font-weight: 600; }
 .au-art-note svg { width: 16px; height: 16px; margin-top: 3px; flex: none; }
 .au-noref-wrap { display: grid; gap: var(--sp-2); justify-items: start; }
+.au-course { padding: var(--sp-3); border-radius: var(--r-sm); border: 1px dashed var(--line-strong); display: grid; gap: var(--sp-3); }

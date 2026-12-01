@@ -246,3 +246,6 @@ table.sc-grid { width: 100%; border-collapse: separate; border-spacing: 3px; tab
 .sc-adjuncts h3 { display: flex; align-items: center; gap: var(--sp-2); }
 .sc-adjuncts ul { margin: 0; padding-inline-start: 1.2em; font-size: var(--fs-sm); display: grid; gap: 4px; }
 .sc-adjuncts .badge { margin-inline-start: var(--sp-2); }
+.sc-reeval { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); padding: var(--sp-3); border: 2px solid var(--warning); border-radius: var(--r-sm); background: var(--warning-bg); }
+.sc-reeval-k { margin: 0; display: flex; gap: var(--sp-2); align-items: flex-start; font-size: var(--fs-sm); font-weight: 700; }
+.sc-reeval-k svg { width: 18px; height: 18px; margin-top: 3px; color: var(--warning); flex: none; }

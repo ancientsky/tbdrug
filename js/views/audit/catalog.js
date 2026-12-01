@@ -132,7 +132,7 @@ export const EXAMPLES = [
     state: {
       mode: 'ltbi', patient: adult({ age: 4, ageUnit: 'm', weightKg: 6, sex: 'M' }),
       ltbi: { indexDst: 'mdr', activeTbExcluded: true, cxrWithinMonth: true },
-      ltbiRx: { regimenId: '6FQ', rows: [row('LFX', 1, { strength: 250 })], plannedDoses: 180, dot: 'yes' },
+      ltbiRx: { regimenId: '6FQ', courseType: 'new', rows: [row('LFX', 1, { strength: 250 })], plannedDoses: 180, dot: 'yes' },
     },
   },
   {
@@ -151,7 +151,7 @@ export const EXAMPLES = [
     state: {
       mode: 'ltbi', patient: adult(),
       ltbi: { indexDst: 'mdr', activeTbExcluded: true, cxrWithinMonth: true },
-      ltbiRx: { regimenId: '9FQ', rows: [row('LFX', 1, { strength: 750 }), row('EMB', 5000, { strength: 'mg' })], plannedDoses: 270, dot: 'yes' },
+      ltbiRx: { regimenId: '9FQ', courseType: 'new', rows: [row('LFX', 1, { strength: 750 }), row('EMB', 5000, { strength: 'mg' })], plannedDoses: 270, dot: 'yes' },
     },
   },
   {
@@ -170,7 +170,7 @@ export const EXAMPLES = [
     state: {
       mode: 'ltbi', patient: adult({ age: 12, ageUnit: 'm', weightKg: 10, sex: 'F' }),
       ltbi: { indexDst: 'susceptible', activeTbExcluded: true, cxrWithinMonth: true },
-      ltbiRx: { regimenId: '3HP', rows: [row('INH', 250, { strength: 'mg', freq: 'weekly' }), row('RPT', 2, { freq: 'weekly' })], plannedDoses: 12, dot: 'yes' },
+      ltbiRx: { regimenId: '3HP', courseType: 'new', rows: [row('INH', 250, { strength: 'mg', freq: 'weekly' }), row('RPT', 2, { freq: 'weekly' })], plannedDoses: 12, dot: 'yes' },
     },
   },
 ];

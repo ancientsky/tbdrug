@@ -91,6 +91,8 @@ async function condition(page, label) {
 }
 async function submit(page) {
   // 治療階段為必選：測試依情境選「依治療月份判斷」（有填月份）或「不清楚」（engine 不給 phaseId／monthOfTreatment）
+  const course = form(page).locator('select[name="courseType"]');
+  if (await course.isVisible() && (await course.inputValue()) === '') await course.selectOption('__unknown'); // engine: no courseType
   const phase = form(page).locator('select[name="phaseId"]');
   if (await phase.isVisible() && (await phase.inputValue()) === '') {
     const month = await fieldByLabel(page, /^目前是治療第幾個月/).locator('input').inputValue();
@@ -543,6 +545,53 @@ const SCENARIOS = [
     },
     engine: () => E.auditLtbiPrescription({ ageYears: 30, weightKg: 60, sex: 'F', pregnant: true, renal: 'normal' }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '6H', items: [{ code: 'INH', doseMg: 300, frequency: 'daily' }], plannedDoses: 180, pyridoxine: false }),
     expect: 'caution', code: 'B6_MISSING',
+  },
+  {
+    name: 'ltbi-4r-resume-remainder-76',
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 45, weight: 60 });
+      await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await selectByLabel(page, /^醫師開立的 LTBI 處方/, '4R'); await selectByLabel(page, /^療程類型/, 'resume'); await fill(page, /^原處方已服劑次/, 44);
+      await addRow(page, { code: 'RMP', strength: 300, qty: 2, freq: 'daily' }); await fill(page, /^預計總劑次/, 76);
+    },
+    engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '4R', items: [{ code: 'RMP', doseMg: 600, frequency: 'daily' }], plannedDoses: 76, courseType: 'resume', dosesAlreadyTaken: 44 }),
+    expect: null, code: 'LTBI_COUNT_REMAINDER',
+    extra: async (page, L) => { ok(await page.locator('.au-finding[data-code="LTBI_COUNT_SHORT"]').count() === 0, `${L}: resumed remainder must not be a count failure`); },
+  },
+  {
+    name: 'ltbi-4r-76-course-unknown',
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 45, weight: 60 });
+      await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await selectByLabel(page, /^醫師開立的 LTBI 處方/, '4R'); await selectByLabel(page, /^療程類型/, '__unknown');
+      await addRow(page, { code: 'RMP', strength: 300, qty: 2, freq: 'daily' }); await fill(page, /^預計總劑次/, 76);
+    },
+    engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '4R', items: [{ code: 'RMP', doseMg: 600, frequency: 'daily' }], plannedDoses: 76 }),
+    expect: 'caution', code: 'LTBI_COUNT_SHORT',
+    extra: async (page, L) => { ok(((await page.locator('.au-verdict').getAttribute('data-qualifier')) || '').length > 0, `${L}: unknown course type must carry a qualifier`); },
+  },
+  {
+    name: 'ltbi-4r-76-new-course',
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 45, weight: 60 });
+      await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await selectByLabel(page, /^醫師開立的 LTBI 處方/, '4R'); await selectByLabel(page, /^療程類型/, 'new');
+      await addRow(page, { code: 'RMP', strength: 300, qty: 2, freq: 'daily' }); await fill(page, /^預計總劑次/, 76);
+    },
+    engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '4R', items: [{ code: 'RMP', doseMg: 600, frequency: 'daily' }], plannedDoses: 76, courseType: 'new' }),
+    expect: 'fail', code: 'LTBI_COUNT_SHORT',
+  },
+  {
+    name: 'ltbi-switch-6h-to-4r',
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 45, weight: 60 });
+      await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await selectByLabel(page, /^醫師開立的 LTBI 處方/, '4R'); await selectByLabel(page, /^療程類型/, 'switch');
+      await selectByLabel(page, /^原本的 LTBI 處方/, '6H'); await fill(page, /^原處方已服劑次/, 90);
+      await addRow(page, { code: 'RMP', strength: 300, qty: 2, freq: 'daily' }); await fill(page, /^預計總劑次/, 60);
+    },
+    engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '4R', items: [{ code: 'RMP', doseMg: 600, frequency: 'daily' }], plannedDoses: 60, courseType: 'switch', switchFrom: { regimenId: '6H', dosesTaken: 90 } }),
+    expect: null,
   },
   {
     name: 'pediatric-conforming',
