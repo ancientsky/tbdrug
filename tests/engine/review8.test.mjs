@@ -61,6 +61,7 @@ test('M1 fuzz：凡可排程者，每一選擇、每一階段之可開立必要�
   for (let i = 0; i < 3000; i++) {
     const p = rp(), d = rd(), r = rec(p, d), tag = JSON.stringify({ p, d });
     if (!r.ok) continue;
+    if (r.pendingPrecondition && r.pendingPrecondition.kind === 'art_agent_specified') { assert.equal(r.phases.length, 0, tag); continue; }
     if (r.pendingPrecondition) {
       pend++; assert.equal(r.phases.length, 0, tag); assert.equal(r.fqPrecondition.satisfied, false, tag);
       const core = r.referencePhases[0].drugs.filter((x) => x.role === 'core' && !x.pendingPrecondition && E.calcDose(x.drug, p).doseMg != null).map((x) => S(x.drug, p));
@@ -195,8 +196,8 @@ test('M5 ART × rifamycin：處方建議與重新給藥共用 hivRifamycinAdvice
   assert.deepEqual(E.hivRifamycinAdvice({ positive: false, art: 'none' }, { RMP: true }).items, []); assert.equal(E.hivRifamycinAdvice({ positive: true, art: 'other' }, { RMP: true }).items[0].alert.code, 'HIV_ART_UNSPECIFIED'); assert.deepEqual(E.hivRifamycinAdvice(null, null, null).items, []);
   // m6：ltbiSwitch 以警示（非僅文字）呈現
   const sw = E.ltbiSwitch({ fromId: '9H', toId: '4R', dosesTaken: 30, patient: { ageYears: 28, weightKg: 55, hiv: { positive: true, art: 'nnrti' }, conditions: { anticoagulant: true } }, ctx: C });
-  assert.equal(sw.ok, true); assert.deepEqual(sw.alerts.slice(0, 2).map((a) => `${a.level}:${a.code}`), ['danger:LTBI_ART_UNSPECIFIED', 'warning:LTBI_COMEDICATION']);
-  assert.deepEqual(E.ltbiSwitch({ fromId: '4R', toId: '9H', dosesTaken: 30, patient: { ageYears: 28, weightKg: 55, conditions: { anticoagulant: true } }, ctx: C }).alerts.map((a) => a.code), ['SWITCH_PROP']);
+  assert.equal(sw.ok, true); assert.deepEqual(sw.alerts.slice(0, 2).map((a) => `${a.level}:${a.code}`), ['danger:LTBI_ART_UNSPECIFIED', 'warning:LTBI_COMEDICATION']); assert.equal(sw.schedulable, false);
+  assert.deepEqual(E.ltbiSwitch({ fromId: '4R', toId: '9H', dosesTaken: 30, lastDoseDate: '2026-02-01', resumeDate: '2026-02-03', patient: { ageYears: 28, weightKg: 55, conditions: { anticoagulant: true } }, ctx: C }).alerts.map((a) => a.code), ['SWITCH_PROP', 'SWITCH_DEADLINE']);
 });
 
 test('m1 requiredAcknowledgements(regimen, selection)：清單依實際選擇計算，且每一項皆確實被守門', () => {

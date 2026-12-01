@@ -211,7 +211,9 @@ function rifabutin(r, p) {
     r.maxMg = r.doseMg;
     fire(r.trace, 'DOSE-RFB-PI', { art: p.hiv.art, child: p.isChild }, `rifabutin 減半為 ${r.doseMg} mg 每日 1 次`);
     r.notes.push('併用含 ritonavir/cobicistat 之抗愛滋病毒藥物：rifabutin 劑量減為原劑量之 1/2（成人 150 mg 每日 1 次）。');
-    r.alerts.push(alert('warning', 'RFB_DRVC', 'rifabutin 與 DRV/c、EVG/c 指引表列「不建議同時使用」',
+    // n2：文字依病人實際之 ART——需合併 ritonavir 之蛋白酶抑制劑不引用 DRV/c、EVG/c 之敘述
+    if (p.hiv.art === 'pi_ritonavir') r.alerts.push(alert('warning', 'RFB_DRVC', 'rifabutin 併用需合併 ritonavir 之蛋白酶抑制劑：此類 ART 處方已不推薦', '9.3.1：必須使用以蛋白酶抑制劑為主之藥物組合時，rifampin 須更換為 rifabutin，且 rifabutin 減為原劑量 1/2（150 mg 每日 1 次）。表 9-1 註一：需合併 ritonavir 之蛋白酶抑制劑處方已不推薦。請與愛滋病專科醫師討論改用嵌入酶抑制劑（DTG/RAL）組合。', cite('第九章', '9.3.1、表 9-1 註一')));
+    else r.alerts.push(alert('warning', 'RFB_DRVC', 'rifabutin 與 DRV/c、EVG/c 指引表列「不建議同時使用」',
       '表 9-1 與表 9-2 註二：rifabutin 與 cobicistat-boosted darunavir（Prezcobix）或 EVG/c 併用時，指引不建議同時使用；需合併 ritonavir 之蛋白酶抑制劑處方亦已不推薦。請與愛滋病專科醫師討論改用嵌入酶抑制劑（DTG/RAL）組合。', cite('第九章', '表 9-1、表 9-2 註二')));
   }
   if (p.renalImpaired) {
@@ -294,8 +296,11 @@ function levofloxacin(r, p, ctx) {
     else if (!pk.inRange) { applyRangeAlerts(r, w, pk, cite('第十章', '表 10-5')); r.individualize = true; }
   } else if (p.isChild) {
     const pd = p.ageYears < 5 ? d.peds.lt5y : d.peds.ge5y;
-    r.targetMgPerKg = pd.target; r.rangeMgPerKg = pd.range; r.maxMg = pd.max;
-    const pk = pickDose(w, pd.target, pd.range, pedsStep('LFX', w), pd.max);
+    // n11：表 8-2「未滿 5 歲：7.5-10 mg/kg bid」未另列最大劑量；本工具採較低之解讀——每日總量不超過 5 歲以上之每日最大劑量 750 mg（每次 ≤375 mg）
+    const capDose = pd.bid ? pd.max / 2 : pd.max;
+    r.targetMgPerKg = pd.target; r.rangeMgPerKg = pd.range; r.maxMg = capDose; r.maxDailyMg = pd.max;
+    const pk = pickDose(w, pd.target, pd.range, pedsStep('LFX', w), capDose);
+    if (pd.bid) r.notes.push('表 8-2 對未滿 5 歲之 levofloxacin 未列最大劑量：本工具以每日總量 750 mg（每次 375 mg）為上限——此為工具採較保守之解讀。');
     r.doseMg = pk.doseMg; r.basis = 'peds_mgkg';
     if (pd.bid) { setFreq(r, 'bid'); r.frequencyLabel = '每日 2 次（每次劑量）'; r.notes.push('未滿 5 歲：每次 7.5–10 mg/kg，每日 2 次（表列為每次劑量）。'); }
     fire(r.trace, 'DOSE-PEDS-OTHER', { drug: 'LFX', ageYears: round1(p.ageYears), weightKg: w }, `LFX ${r.doseMg} mg${pd.bid ? ' bid' : ' qd'}`);
@@ -324,7 +329,7 @@ function levofloxacin(r, p, ctx) {
     fire(r.trace, 'LTBI-FQ-RENAL', { renal: p.renal, child: p.isChild }, p.isChild ? '第十章未提供腎功能調整，兒童亦無第六章之調整：需個別化（TMTC）' : '依 6.2.1 3-4 每週 3 次 750–1000 mg；需個別化（TMTC）');
     r.alerts.push(alert('danger', 'LTBI_FQ_RENAL', '腎功能不全使用 LFX 作 LTBI 治療：需 TMTC 個別化', p.isChild
       ? '第十章 6FQ/9FQ 未提供腎功能不全之調整，第六章之 LFX 腎功能調整亦以成人為對象；此處所列為腎功能正常兒童之劑量，請由 TMTC 團隊與兒童腎臟科個別化（可考慮 moxifloxacin，其不需因腎功能調整）。'
-      : '第十章 6FQ/9FQ 以每日給藥 180/270 劑次計算，未提供腎功能不全之調整；第六章 6.2.1 3-4 之通則為 CCr <30 mL/min 時 LFX 改每週 3 次、每次 750–1000 mg。本工具依該通則列出每週 3 次之劑量，但表 10-5 之每日劑次因此無法照表套用，療程須由 TMTC 團隊個別化決定（建議優先考慮 moxifloxacin，其不需因腎功能調整）。', cite('第十章', '10.4.3-6、10.2.6；第六章 6.2.1 3-4')));
+      : '第十章 6FQ/9FQ 以每日給藥 180/270 劑次計算，未提供腎功能不全之調整；第六章 6.2.1 3-4 之通則為 CCr <30 mL/min 時 LFX 改每週 3 次、每次 750–1000 mg，但表 10-5 之每日劑次因此無法照表套用。本工具所列之 levofloxacin 用法僅供參考、不提供排程；可排程之選項為 moxifloxacin（不需因腎功能調整），levofloxacin 之療程須由 TMTC 團隊個別化決定。', cite('第十章', '10.4.3-6、10.2.6；第六章 6.2.1 3-4')));
   } else if (p.renalImpaired && p.isChild) {
     r.individualize = true;
     r.alerts.push(alert('danger', 'PEDS_RENAL', '兒童腎功能不全需會診專家', '指引之腎功能調整（LFX 於 CCr <30 mL/min 改每週 3 次）以成人為對象，兒童未提供調整方式；請會診兒童感染科/腎臟科個別化劑量與頻率。', C6('6.2.1 3-4；第四章 4.7')));
@@ -354,9 +359,12 @@ function simpleSecondLine(r, p, code, ctx) {
   }
   if (code === 'LZD') {
     if (p.isChild) {
-      r.targetMgPerKg = 10; r.rangeMgPerKg = [10, 10]; r.maxMg = 600;
-      r.doseMg = Math.min(600, Math.max(10, Math.round(10 * w / 10) * 10)); r.basis = 'peds_mgkg';
-      r.inRange = r.doseMg === 600 || Math.abs(r.doseMg / w - 10) <= 0.5;
+      // n11：表 8-2「<12 歲：10 mg/kg (600 mg) bid」之 600 mg 未明示為每次或每日上限；表 13-2 與成人劑量皆為每日 600 mg → 本工具採較低者：每日總量 ≤600 mg（每日 2 次者每次 ≤300 mg）
+      const cap = p.ageYears < 12 ? 300 : 600;
+      r.targetMgPerKg = 10; r.rangeMgPerKg = [10, 10]; r.maxMg = cap; r.maxDailyMg = 600;
+      r.doseMg = Math.min(cap, Math.max(10, Math.round(10 * w / 10) * 10)); r.basis = 'peds_mgkg';
+      r.inRange = r.doseMg === cap || Math.abs(r.doseMg / w - 10) <= 0.5;
+      if (p.ageYears < 12 && r.doseMg === cap) r.notes.push('表 8-2 之「(600 mg)」未明示為每次或每日上限：本工具以每日總量 600 mg（每次 300 mg，每日 2 次）為上限——此為工具採較保守之解讀。');
       if (!r.inRange) { r.individualize = true; r.alerts.push(alert('warning', 'DOSE_NOT_PRACTICAL', 'linezolid 無法以整數劑量精確給藥', `體重 ${round1(w)} kg：10 mg/kg＝${round1(10 * w)} mg，四捨五入後 ${r.doseMg} mg 為 ${round1(r.doseMg / w)} mg/kg；請由藥師調劑並個別化。`, C8('表 8-2'))); }
       if (p.ageYears < 12) { setFreq(r, 'bid'); r.frequencyLabel = '每日 2 次（每次劑量）'; }
       fire(r.trace, 'DOSE-PEDS-OTHER', { drug: 'LZD', ageYears: round1(p.ageYears), weightKg: w }, `LZD ${r.doseMg} mg ${p.ageYears < 12 ? 'bid' : 'qd'}`);
@@ -515,6 +523,7 @@ export function calcDose(drugCode, patientInput, ctx) {
     fire(r.trace, 'DOSE-FQ-MG', { drug: drugCode }, '重症肌無力：使用 FQ 需謹慎監測');
     r.alerts.push(alert('warning', 'FQ_MYASTHENIA', `重症肌無力病人使用 ${r.name} 需謹慎監測`, 'Fluoroquinolones 會阻斷神經肌肉傳遞，已有報告會誘發重症肌無力，雖然病例不多，使用時需謹慎監測（6.2.1 6-3）。', C6('6.2.1 6-3')));
   }
+  if (p.renalUnknown && RENAL_ADJUSTED.includes(drugCode) && !r.contraindicated && isNum(r.doseMg)) { r.renalAssumedNormal = true; r.notes.push('腎功能不明：此為「腎功能正常時之劑量」；CCr <30 mL/min 或透析時須調整（4.7），請先確認腎功能。'); } // n3
   if (p.weightExtremeForAge && !r.contraindicated) { // m11
     fire(r.trace, 'GEN-WEIGHT-FOR-AGE', { ageYears: round1(p.ageYears), weightKg: w, confirmed: p.weightConfirmed }, '體重相對於年齡為極端值（已確認）：照常計算並警示');
     r.alerts.push(alert('warning', 'WEIGHT_EXTREME_FOR_AGE', '體重相對於年齡為極端值（已由使用者確認）', `體重 ${w} 公斤超出本工具對此年齡之合理範圍（${p.weightExtremeForAge.min}–${p.weightExtremeForAge.max} 公斤；工具自訂之提醒門檻）。劑量已依輸入之體重計算並受每日最大劑量限制；極端體重時依體重計算之劑量可能不適當，請再次核對並考慮個別化。`, null, 'TOOL'));

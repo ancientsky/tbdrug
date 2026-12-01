@@ -2,7 +2,22 @@ import * as E from '../../js/engine/index.js';
 import { WEIRD, CALLS } from './robust-helpers.mjs';
 const bad = {};
 export const unsorted = {};
+export const contradictions = {}; // I5（通則）：同一結果物件中，危險警示不得與成功訊息或令人安心之行動／標示並存
+export const leaks = {}; // 使用者可見文字不得含程式識別字
+const REASSURE_ACTION = /^(continue|may_stop)$/, REASSURE_LABEL = /^可於完治期限內完成|^已服滿療程劑次$|不必停藥|可繼續原處方|^可接續/;
+const LEAK = /\b(ltbi[A-Z]\w+|phasesFrom\w+|calcDose|buildSchedule|recommend(Tb|Ltbi)\w*|audit(Tb|Ltbi)\w+|reevaluatedAfterGap|reevaluationCxrDate|weightConfirmed|dosesAlreadyTaken|pendingPrecondition|expertConsult|confirmedByExpert|acknowledgedAlerts|courseType|lastDoseDate|resumeDate|indexDst|[a-z]{3,}[A-Z][a-z]+[A-Z][A-Za-z]*)\b|\b[A-Z]{3,}_[A-Z_]{3,}\b/;
+const TEXT_KEYS = ['title', 'detail', 'message', 'actionLabel', 'summary', 'prescriptionText', 'label', 'description', 'situation', 'background', 'roleNote', 'note'];
+const LIST_KEYS = ['notes', 'steps', 'reasons', 'cautions', 'alternatives'];
 function walk(o, fn, seen = new Set(), depth = 0) { if (!o || typeof o !== 'object' || seen.has(o) || depth > 12) return; seen.add(o);
+  if (!Array.isArray(o)) {
+    if (Array.isArray(o.alerts) && o.alerts.every((a) => a && typeof a === 'object') && o.alerts.some((a) => a.level === 'danger')) {
+      if (o.alerts.some((a) => a.level === 'success')) contradictions[fn] = 'success+danger: ' + o.alerts.map((a) => a.level + ':' + a.code).join(',');
+      if (typeof o.action === 'string' && REASSURE_ACTION.test(o.action)) contradictions[fn + '/action'] = o.action + ' | ' + o.alerts.filter((a) => a.level === 'danger').map((a) => a.code).join(',');
+      if (typeof o.actionLabel === 'string' && REASSURE_LABEL.test(o.actionLabel)) contradictions[fn + '/label'] = o.actionLabel;
+    }
+    for (const k of TEXT_KEYS) if (typeof o[k] === 'string' && !('ruleId' in o && k === 'label' && false)) { const m = o[k].match(LEAK); if (m && m[0] !== 'hasOwnProperty' && !(k === 'label' && typeof o.type === 'string')) leaks[`${fn}.${k}:${m[0]}`] = o[k].slice(Math.max(0, m.index - 20), m.index + 40); }
+    for (const k of LIST_KEYS) if (Array.isArray(o[k])) for (const t of o[k]) if (typeof t === 'string') { const m = t.match(LEAK); if (m) leaks[`${fn}.${k}:${m[0]}`] = t.slice(Math.max(0, m.index - 20), m.index + 40); }
+  }
   if (Array.isArray(o.alerts) && o.alerts.every((a) => a && typeof a === 'object')) { const ORD = { danger: 0, warning: 1, info: 2, success: 3 }; const lv = o.alerts.map((a) => (a ? ORD[a.level] : 9)); if (!lv.every((v, k) => k === 0 || lv[k - 1] <= v)) unsorted[fn] = o.alerts.map((a) => a.level + ':' + a.code).join(','); }
   if (!Array.isArray(o) && typeof o.level === 'string' && typeof o.code === 'string' && 'detail' in o && !('expected' in o)) { if (!o.ruleId || !E.RULES[o.ruleId]) bad[o.code] = fn; }
   for (const k of Object.keys(o)) walk(o[k], fn, seen, depth + 1); }
@@ -25,4 +40,5 @@ for (const id of Object.keys(E.LTBI_REGIMENS)) for (const [dt, ld, rd] of [[6, '
     for (const d of [{ dst: { inh: 'R', rmp: 'S', emb: 'R' }, hrIdentifiedAfterStart: true }, { dst: { inh: 'R' }, intolerant: ['E'] }, { dst: { inh: 'R', rmp: 'S' } }, { site: 'cns' }, { site: 'miliary', dst: { inh: 'R', rmp: 'S' }, rmpMolecular: 'sensitive' }]) { walk(E.recommendTbRegimen(p, d), 'rec8'); walk(E.auditTbPrescription(p, d, { items: [{ code: 'RMP', doseMg: 600 }, { code: 'PZA', doseMg: 1500 }, { code: 'LFX', doseMg: 750 }, { code: 'TBN', doseMg: 500 }], pyridoxine: false }), 'aud8'); }
     for (const t of ['hepatitis', 'rash']) walk(E.rechallengeSchedule({ type: t, patient: p, startDate: '2026-01-01' }), 'rech8'); }
 }
+for (const [id, r] of Object.entries(E.RULES)) for (const k of ['title', 'condition', 'action']) if (typeof r[k] === 'string') { const m = r[k].match(LEAK); if (m) leaks[`RULES.${id}.${k}:${m[0]}`] = r[k].slice(Math.max(0, m.index - 20), m.index + 40); }
 export default bad;

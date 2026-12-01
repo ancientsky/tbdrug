@@ -256,7 +256,7 @@ test('A1–A7 審核介面回報', () => {
   assert.equal(E.normalizePatient({ ageYears: 5, ageMonths: 6, weightKg: 18 }).ok, false);
   // A7
   const ru = E.recommendTbRegimen({ ageYears: 40, weightKg: 60, renal: 'unknown' }, {});
-  assert.ok(ru.alerts.some((x) => x.code === 'RENAL_UNKNOWN' && x.level === 'warning')); assert.equal(ru.phases[0].drugs.find((x) => x.drug === 'EMB').frequency, 'daily');
+  assert.ok(ru.alerts.some((x) => x.code === 'RENAL_UNKNOWN' && x.level === 'danger')); assert.equal(ru.phases[0].drugs.find((x) => x.drug === 'EMB').frequency, 'daily');
   const au = E.auditTbPrescription({ ageYears: 40, weightKg: 60, renal: 'unknown' }, {}, { items: [{ code: 'AKT-4', tablets: 4 }], plannedTotalMonths: 6 });
   assert.equal(au.verdict, 'caution'); assert.equal(au.findings.filter((f) => f.code.includes('RENAL_UNKNOWN')).length, 1);
 });

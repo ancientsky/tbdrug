@@ -3,8 +3,8 @@ import { DRUGS, FDC_PRODUCTS, FREQ_LABEL, lookup } from './drugs.js';
 import { calcDose, checkDoseAgainstRange, RENAL_ADJUSTED } from './dosing.js';
 import { fdcDose } from './fdc.js';
 import { recommendTbRegimen, normalizeDisease, MIN_CORE_DRUGS, fqPrecondition, pyridoxineAdjunct } from './regimen.js';
-import { recommendLtbi, LTBI_REGIMENS } from './ltbi.js';
-import { RULES } from './rules.js';
+import { recommendLtbi, LTBI_REGIMENS, ltbiPyridoxine } from './ltbi.js';
+import { RULES, ALERT_RULE } from './rules.js';
 import { normalizePatient, failure, fire, cite, isNum, round1, echo, artRifamycin, ART_LABEL, comedications, rmpResistant } from './util.js';
 
 const VERDICT_LABEL = { pass: '符合指引', caution: '需注意', fail: '不符合指引' };
@@ -95,6 +95,7 @@ function comedicationFindings(F, T, p, rif, ctx) {
  */
 const DRUG_ALERT_COVERED = { EMB_LT4: ['EMB_LT4'], PEDS_RENAL: ['RENAL_INDIVIDUALIZE'], PEDS_AG_RENAL: ['RENAL_INDIVIDUALIZE'], LTBI_FQ_RENAL: ['RENAL_INDIVIDUALIZE', 'LTBI_LFX_RENAL'], PAS_RENAL: ['NOT_RECOMMENDED_RENAL'], FQ_PREGNANCY: ['LTBI_FQ_PREG'] };
 export function drugAlertFindings(F, T, drugs, p, ctx) {
+  const perDrug = new Map(), patientLevel = new Map();
   for (const x of drugs) {
     if (!DRUGS[x] || x === 'RPT') continue;
     const c0 = calcDose(x, p, ctx || {});
@@ -104,9 +105,30 @@ export function drugAlertFindings(F, T, drugs, p, ctx) {
       const mine = F.filter((f) => f.drug === x);
       if (mine.some((f) => f.code === 'CONTRAINDICATED' || (Array.isArray(f.alertCodes) && f.alertCodes.includes(a.code))) || F.some((f) => ((DRUG_ALERT_COVERED[a.code] || []).includes(f.code) && (f.drug === x || !f.drug)) || f.code === a.code || f.code === `REC_ALERT_${a.code}`)) continue;
       fire(T, 'AUD-DRUG-ALERT', { drug: x, alert: a.code }, '處方建議端對此藥之警示：列為需注意');
-      F.push({ ...finding('warning', `DRUG_ALERT_${a.code}`, `${DRUGS[x].name}：${a.title}`, a.detail, null, null, a.cite, a.source, { drug: x }), alertCodes: [a.code] });
+      // 追加(1)：與藥物無關（屬病人層級）之警示——例如年齡別體重——整張處方只列一次
+      if (PATIENT_LEVEL_ALERTS.includes(a.code)) { if (!patientLevel.has(a.code)) patientLevel.set(a.code, { a, drugs: [] }); patientLevel.get(a.code).drugs.push(x); continue; }
+      if (!perDrug.has(x)) perDrug.set(x, []);
+      perDrug.get(x).push(a);
     }
   }
+  // 同一藥物之多項警示合併為一項發現（每一藥物、每一規則至多一項）
+  for (const [x, list] of perDrug) F.push({ ...finding('warning', `DRUG_ALERT_${list[0].code}`, `${DRUGS[x].name}：${list.map((a) => a.title).join('；')}`, list.map((a) => a.detail).join(' '), null, null, list[0].cite, list[0].source, { drug: x }), alertCodes: list.map((a) => a.code) });
+  for (const [code, v] of patientLevel) F.push({ ...finding('warning', `DRUG_ALERT_${code}`, v.a.title, `${v.a.detail}（適用於本處方之所有依體重計算之藥物：${v.drugs.join('、')}）`, null, null, v.a.cite, v.a.source), alertCodes: [code] });
+}
+const PATIENT_LEVEL_ALERTS = ['WEIGHT_EXTREME_FOR_AGE'];
+/** 追加(2)：REC_ALERT_／DRUG_ALERT_ 類之轉述發現，於已有專屬發現（相同之警示代碼、其涵蓋之發現、或同一規則）時不重複列出 */
+function dedupeFindings(F) {
+  const under = (f) => (typeof f.code === 'string' && /^(REC_ALERT_|DRUG_ALERT_)/.test(f.code) ? f.code.replace(/^(REC_ALERT_|DRUG_ALERT_)/, '') : null);
+  for (let k = F.length - 1; k >= 0; k--) {
+    const g = F[k], u = under(g); if (!u) continue;
+    const codesU = Array.isArray(g.alertCodes) ? g.alertCodes : [u];
+    const dup = F.some((f, j) => { if (j === k) return false; const uf = under(f);
+      if (!uf) return f.level !== 'info' && codesU.every((c) => f.code === c || ((DRUG_ALERT_COVERED[c] || []).includes(f.code) && (!g.drug || !f.drug || f.drug === g.drug)) || (ALERT_RULE[c] && f.ruleId === ALERT_RULE[c] && (!g.drug || !f.drug || f.drug === g.drug)));
+      // 同一警示同時有 REC_ALERT 與 DRUG_ALERT：保留指名藥物之 DRUG_ALERT
+      return g.code.startsWith('REC_ALERT_') && f.code.startsWith('DRUG_ALERT_') && Array.isArray(f.alertCodes) && f.alertCodes.includes(u); });
+    if (dup) F.splice(k, 1);
+  }
+  return F;
 }
 function stampFindings(F) {
   // 同一藥物已有「不符合」之發現時，不得再附「符合指引表列用法」之註記
@@ -121,6 +143,7 @@ function stampFindings(F) {
     if (f.source !== rule.source) { f.guidelineCite = f.cite; f.cite = rule.cite; f.source = rule.source; }
     else if (!f.cite) f.cite = rule.cite;
   }
+  dedupeFindings(F);
   return F;
 }
 function verdictOf(findings) {
@@ -285,13 +308,15 @@ function fdcFindings(F0, T, fdcs, p) {
     if (ref.tablets === daily || (ref.altTablets && ref.altTablets === daily)) {
       fire(T, 'AUD-FDC-BAND-OK', inputs, '顆數符合體重分級');
       if (f.frequency !== 'bid') for (const d of Object.keys(prod.components)) bandOk.add(d);
-      const off = ref.tablets === daily ? ref.components.filter((c) => !c.inRange || c.overMax) : [];
+      const off = ref.tablets === daily ? ref.components.filter((c) => (!c.inRange || c.overMax) && c.grade !== 'low') : [];
+      // 追加(3)：文字須與分級一致——逐一說明各成分為何可接受或偏低
+      const why = (c) => (c.overMax ? `高於單方最大劑量 ${c.maxMg} mg（表列顆數，屬指引複方與單方之差異）` : c.belowRange && c.maxMg != null && c.mg >= c.maxMg ? `換算低於 mg/kg 範圍，但已達單方每日上限 ${c.maxMg} mg，故可接受` : c.grade === 'slightly_low' ? '略低於範圍（5% 以內）' : c.aboveRange ? '高於 mg/kg 範圍但未超過單方最大劑量' : c.belowRange ? '低於範圍' : '在範圍內');
       if (ref.tablets !== daily && ref.altNote) F.push(finding(ref.altOverMax ? 'warning' : 'info', 'FDC_BAND_NOTE', `${prod.label}：採表 6-2「可考慮」之顆數`, ref.altNote + '請確認已評估肝腎功能與耐受性。', `${ref.tablets} 錠（可考慮 ${ref.altTablets} 錠）`, `${daily} 錠`, prod.cite));
       // Maj4：複方成分與單方採同一分級。表列顆數而成分高於單方最大劑量（指引自身之差異，如 Rifater 之 INH）→ 提示；成分明顯低於範圍 → 需注意並指名成分
       const comps = ref.tablets === daily ? ref.components : (ref.altComponents || []);
       const lowC = comps.filter((c) => c.grade === 'low');
-      if (lowC.length) { fire(T, 'AUD-FDC-COMPONENT-LOW', { ...inputs, low: lowC.map((c) => c.drug) }, '複方顆數符合分級，但成分明顯低於單方範圍'); F.push(finding('warning', 'FDC_COMPONENT_LOW', `${prod.label}：${lowC.map((c) => c.name).join('、')} 明顯低於劑量範圍`, `每日 ${daily} 錠符合表列體重分級，但 ${lowC.map((c) => `${c.name} ${c.mg} mg（${c.mgPerKg} mg/kg；範圍 ${c.rangeMgPerKg[0]}–${c.rangeMgPerKg[1]} mg/kg）`).join('、')}；此為指引複方分級與單方劑量之差異，劑量不足會增加治療失敗與抗藥風險——請考慮改以單方依體重開立，或另補該成分之單方。`, '各成分落在單方 mg/kg 範圍', `${daily} 錠`, prod.cite)); }
-      if (off.length) F.push(finding('info', 'FDC_BAND_NOTE', `${prod.label}：顆數符合指引體重分級`, '此顆數符合表列體重分級，但下列成分與單方劑量範圍/最大劑量不一致（指引內部差異，請依臨床判斷）：' + off.map((c) => `${c.name} ${c.mg} mg（${c.mgPerKg} mg/kg${c.overMax ? `，高於單方最大劑量 ${c.maxMg} mg` : ''}）`).join('、') + '。', `${ref.tablets} 錠`, `${daily} 錠`, prod.cite));
+      if (lowC.length) { fire(T, 'AUD-FDC-COMPONENT-LOW', { ...inputs, low: lowC.map((c) => c.drug) }, '複方顆數符合分級，但成分明顯低於單方範圍'); F.push(finding('warning', 'FDC_COMPONENT_LOW', `${prod.label}：${lowC.map((c) => c.name).join('、')} 明顯低於劑量範圍`, `每日 ${daily} 錠符合表列體重分級，但 ${lowC.map((c) => `${c.name} ${c.mg} mg（${c.mgPerKg} mg/kg；範圍 ${c.rangeMgPerKg[0]}–${c.rangeMgPerKg[1]} mg/kg）低於範圍${c.maxMg != null ? `且未達單方每日上限 ${c.maxMg} mg` : ''}`).join('、')}；此為指引複方分級與單方劑量之差異，劑量不足會增加治療失敗與抗藥風險——請考慮改以單方依體重開立，或另補該成分之單方。`, '各成分落在單方 mg/kg 範圍', `${daily} 錠`, prod.cite)); }
+      if (off.length) F.push(finding('info', 'FDC_BAND_NOTE', `${prod.label}：顆數符合指引體重分級`, '此顆數符合表列體重分級；下列成分之換算劑量不在單方之 mg/kg 範圍內，逐項說明如下（指引複方分級與單方劑量之差異，請依臨床判斷）：' + off.map((c) => `${c.name} ${c.mg} mg（${c.mgPerKg} mg/kg）——${why(c)}`).join('；') + '。', `${ref.tablets} 錠`, `${daily} 錠`, prod.cite));
     } else {
       fire(T, 'AUD-FDC-BAND-MISMATCH', { ...inputs, expectedTablets: ref.tablets }, '顆數與體重分級不符');
       F.push(finding('warning', 'FDC_BAND_MISMATCH', `${prod.label} 顆數與體重分級不符`, `體重 ${round1(p.weightKg)} kg 依指引應為每日 ${ref.tablets} 錠${ref.altTablets ? `（${ref.altTablets} 錠亦可）` : ''}；各成分是否仍在容許範圍另見下列逐項檢查。`, `${ref.tablets} 錠`, `${daily} 錠`, prod.cite));
@@ -795,6 +820,11 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
   if (reg.eligible && (p.pregnant || p.breastfeeding) && info.tmtcOnly) { surfaced.push('FQ_PREG'); F.push(finding('warning', 'LTBI_FQ_PREG', '懷孕/哺乳婦女使用 6FQ/9FQ：需 TMTC 個別評估', reg.cautions.filter((x) => /懷孕|哺乳/.test(x)).join('；'), null, null, cite('第十章', '10.2.4；第六章 6.2.1 3-3'))); }
   if (fdcBand) F.push(finding('info', 'LTBI_FDC_BAND', '以二合一複方依體重給藥（表 10-5 註**）', `${reg.fdc.label} 每日 ${reg.fdc.tablets} 錠符合複方之體重分級（${reg.fdc.note}）；各成分換算之 mg/kg 可能與表 10-5 單方之數值略有差異，屬指引表間之差異。`, null, null, cite('第十章', '表 10-5 註**；第六章 表 6-2'), 'TW', { product: reg.fdc.product }));
   if (reg.eligible && reg.artUnlisted) { surfaced.push('ART_UNLISTED'); F.push(finding('warning', 'LTBI_ART_UNLISTED', `${ART_LABEL[p.hiv.art] || 'ART'} 與 rifampin 之併用未列於表 9-1`, reg.cautions.join('；') || '表 9-1 未列此藥物與 rifampin 之交互作用，請與愛滋病專科醫師確認。', null, null, cite('第九章', '表 9-1、9.6'))); }
+  { // n7：pyridoxine（rx.pyridoxine：true 已開立／false 未開立／未提供）
+    const b6 = names.includes('INH') ? ltbiPyridoxine(p) : null;
+    if (b6 && r.pyridoxine === false) { fire(T, 'AUD-B6-MISSING', { reasons: b6.reasons, strength: b6.strength, context: 'ltbi' }, '未開立 pyridoxine'); F.push(finding(b6.strength === 'recommended' ? 'warning' : 'info', 'B6_MISSING', '含 INH 之處方未併用 pyridoxine', `${b6.reasons.join('；')}。`, 'pyridoxine（劑量依臨床）', '未開立', b6.cite)); }
+    else if (b6 && r.pyridoxine == null) { fire(T, 'AUD-B6-MISSING', { reasons: b6.reasons, stated: false, context: 'ltbi' }, '未註明是否併用 pyridoxine'); F.push(finding('info', 'B6_CHECK', '含 INH 之處方：請確認是否併用 pyridoxine', `${b6.reasons.join('；')}。本次審核未註明是否已開立。`, 'pyridoxine（劑量依臨床）', '未註明', b6.cite)); }
+  }
   drugAlertFindings(F, T, names, p, { indication: 'ltbi' });
   const comedNotes = comedicationFindings(F, T, p, { RMP: names.includes('RMP'), RFB: false, RPT: names.includes('RPT'), INH: names.includes('INH') }, { rptDaily: info.id === '1HP', interactingDrugs: !!(ctx && ctx.interactingDrugs) });
   if (surfaced.length) fire(T, 'AUD-REC-ALERT', { alerts: surfaced }, '列為需注意');

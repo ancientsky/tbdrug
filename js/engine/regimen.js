@@ -1,6 +1,6 @@
 // 活動性結核病處方建議（第四、五、七、八、九、十二章）
 import { LETTER_TO_DRUG, DRUGS } from './drugs.js';
-import { calcDose } from './dosing.js';
+import { calcDose, RENAL_ADJUSTED } from './dosing.js';
 import { fdcOptions } from './fdc.js';
 import { RULES } from './rules.js';
 import { normalizePatient, failure, fire, alert, cite, DAYS_PER_MONTH, round1, isBoostedArt, artRifamycin, ART_LABEL, table, lookup, comedications, rifamycinForArt, hivRifamycinAdvice, rmpStatus, rmpResistant } from './util.js';
@@ -219,7 +219,10 @@ function commonContext(result, p, d, opts = {}) {
   }
   if (p.renalUnknown) {
     fire(T, 'TB-RENAL-UNKNOWN', { renal: p.renal }, '以腎功能正常之劑量輸出；須先確認 CCr');
-    A.push(alert('warning', 'RENAL_UNKNOWN', '腎功能不明：以下劑量以腎功能正常計算，請先確認 CCr', 'CCr <30 mL/min 或透析時，EMB、PZA、levofloxacin 須改為每週 3 次，針劑改每週 2–3 次，rifabutin 減半，cycloserine 減量，且不可使用含 PZA/EMB 之複方；INH 應加開 pyridoxine。治療前應檢查 BUN、creatinine（無法取得 CCr 時可用 eGFR 公式估算）。', C4('4.7；第五章 5.1.2-5')));
+    // n3（I4′）：處方含須依腎功能調整之藥物而腎功能不明 → 危險等級，排程前須確認已檢查腎功能（4.7）；所列為腎功能正常時之劑量
+    const renalDrugs = [...new Set(result.phases.flatMap((ph) => [...ph.drugs, ...ph.choices.flatMap((ch) => ch.options)]).filter((x) => x.role !== 'omitted' && !x.contraindicated && x.doseMg != null && RENAL_ADJUSTED.includes(x.drug)).map((x) => x.drug))];
+    result.renalAssumedNormal = renalDrugs.length > 0;
+    A.push(alert(renalDrugs.length ? 'danger' : 'warning', 'RENAL_UNKNOWN', renalDrugs.length ? `腎功能不明：${renalDrugs.join('、')} 所列為「腎功能正常時之劑量」，排程前須先確認 CCr` : '腎功能不明：以下劑量以腎功能正常計算，請先確認 CCr', 'CCr <30 mL/min 或透析時，EMB、PZA、levofloxacin 須改為每週 3 次，針劑改每週 2–3 次，rifabutin 減半，cycloserine 減量，且不可使用含 PZA/EMB 之複方；INH 應加開 pyridoxine。治療前應檢查 BUN、creatinine（無法取得 CCr 時可用 eGFR 公式估算）。', C4('4.7；第五章 5.1.2-5')));
   }
   if (p.renalImpaired) {
     fire(T, 'TB-RENAL', { renal: p.renal }, 'INH、RMP 不變並加開 pyridoxine；EMB、PZA 劑量不變、每週 3 次；不開立含 PZA 複方');
@@ -261,6 +264,7 @@ function hivContext(result, p, d) {
   // M5：ART × rifamycin 之警示由共用函式 hivRifamycinAdvice() 產生（重新給藥流程亦同）
   for (const it of hivRifamycinAdvice(p.hiv, { RMP: hasRmp, RFB: hasRfb }).items) {
     if (it.ruleId === 'TB-HIV-ART-AGENT' && result.artReviewRequired) continue;
+    if (it.alert.code === 'HIV_PI') continue; // 由 boostedAlert() 於換藥時加入
     if (it.expertConsult) result.expertConsult = true;
     fire(T, it.ruleId, it.inputs, it.outcome);
     A.push(it.alert);
@@ -371,7 +375,7 @@ function durationFloors(p, d, category) {
   const out = [];
   if (d.site === 'cns') out.push({ months: 12, maxMonths: 18, reason: '中樞神經系統結核：12–18 個月', cite: cite('第七章', '7.9、表 7-1') });
   if (d.site === 'bone_joint') out.push({ months: 9, maxMonths: 12, reason: '骨結核：9–12 個月', cite: cite('第七章', '7.9、表 7-1') });
-  if (p.hiv.positive) out.push({ months: d.site === 'cns' ? 12 : 9, reason: d.site === 'cns' ? 'HIV 感染合併神經系統結核：12 個月' : 'HIV 感染：9 個月', cite: cite('第九章', '9.3.2') });
+  if (p.hiv.positive) out.push({ months: d.site === 'cns' ? 12 : 9, ...(p.isChild && d.site !== 'cns' ? { maxMonths: 12 } : {}), reason: p.isChild && d.site !== 'cns' ? 'HIV 感染兒童：9–12 個月（表 8-1）' : d.site === 'cns' ? 'HIV 感染合併神經系統結核：12 個月' : 'HIV 感染：9 個月', cite: cite('第九章', '9.3.2') });
   // m2：兒童嚴重肺外結核（粟粒性、腎結核等；表 8-1 註††）——藥物敏感時為 9–12 個月，Hr-TB／表 5-3 路徑亦不得短於此
   if (p.isChild && d.site !== 'cns' && d.site !== 'bone_joint' && (['miliary', 'genitourinary'].includes(d.site) || (d.severe && d.site !== 'pulmonary'))) out.push({ months: 9, maxMonths: 12, reason: '兒童嚴重肺外結核（粟粒性結核、腎結核等）：9–12 個月', cite: cite('第八章', '表 8-1') });
   if (category !== 'hr_tb') {
@@ -465,9 +469,10 @@ function injectableLimits(result) {
 function boostedAlert(result, p) {
   result.expertConsult = true;
   if (result.alerts.some((a) => a.code === 'HIV_PI')) return;
-  fire(result.trace, 'TB-HIV-ART-PI-RFB', { art: p.hiv.art, category: result.category }, '依 9.3.1 以 rifabutin（原劑量 1/2）取代 RMP，但表 9-1/9-2 註二不建議 DRV/c、EVG/c 與 rifabutin 併用：需與愛滋病專科討論');
-  result.alerts.push(alert('danger', 'HIV_PI', 'ritonavir/cobicistat 增強之 ART：指引前後不一致，處方需與愛滋病專科醫師共同決定',
-    '第九章 9.3.1 內文：「必須使用以蛋白酶抑制劑為主的藥物組合時，此時 rifampin 必須隨同更換為 rifabutin」，且 rifabutin 劑量減為原劑量 1/2（150 mg 每日 1 次）。但表 9-1 與表 9-2 註二：「Rifabutin 和 cobicistat-boosted darunavir…rifabutin 濃度增加，但是 DRV/c 濃度下降，因此並不建議同時使用」，EVG/c 併用 rifabutin 亦「不建議同時使用」；表 9-1 註一並指出需合併 ritonavir 之蛋白酶抑制劑處方已不推薦。下列以 rifabutin 取代 RMP 之處方僅依 9.3.1 內文列出，不可視為標準處方；請優先與愛滋病專科醫師討論將 ART 轉換為嵌入酶抑制劑（DTG 50 mg BID 或 RAL 800 mg BID 併用 rifampin）。', cite('第九章', '9.3.1、表 9-1、表 9-2 註二')));
+  const it = hivRifamycinAdvice(p.hiv, { RFB: true }).items.find((x) => x.alert.code === 'HIV_PI'); // n2：警示由共用函式產生（重新給藥流程逐字相同）
+  if (!it) return;
+  fire(result.trace, it.ruleId, { ...it.inputs, category: result.category }, it.outcome);
+  result.alerts.push(it.alert);
 }
 /** 表 9-1／9.3.1：併用之 ART 使 rifampin 不能／不建議使用（增強型 PI/cobicistat、RPV、DOR、ETR、BIC） */
 const noRmp = (p) => !rifamycinForArt(p.hiv).rmpAllowed;
@@ -491,7 +496,8 @@ function boostedSwap(result, p) {
 }
 /** 類固醇等依部位之輔助治療（表 7-1、7.9；8.4-5）：適用於所有輸出處方之類別 */
 function siteAdjuncts(result, p, d) {
-  if (!result.phases.length || result.adjuncts.some((a) => a.id === 'steroid')) return;
+  // n4：類固醇等與處方組成無關之輔助治療，於所有結果型態（含轉介、待檢驗結果、須先檢視 ART）皆列出
+  if (result.adjuncts.some((a) => a.id === 'steroid')) return;
   const T = result.trace;
   if (p.isChild) {
     const C8 = cite('第八章', '8.4-5');
@@ -559,6 +565,23 @@ function toPendingPrecondition(result, why, fqPre, p, d) {
   result.alerts.push(alert('danger', 'REGIMEN_PENDING_PRECONDITION', '待排除 RMP 抗藥：暫不輸出可排程之處方，過渡期用藥請照會專家', result.summary, cite(p.isChild ? '第十三章' : '第十二章', p.isChild ? '13.3.1；第十二章 12.3.1' : '12.3.1；第五章 表 5-3')));
   void d;
 }
+/** n1：僅輸入抗愛滋病毒藥物之類別 → 待指定藥物；保留指引原列處方作為參考（不含劑量） */
+function toPendingArt(result, p, d) {
+  const refCode = codeOf(result.phases);
+  const hasRmp = result.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RMP' && x.role !== 'omitted'));
+  const referencePhases = result.phases.map((ph) => ({ id: ph.id, label: ph.label, months: { ...ph.months }, drugs: [...ph.drugs.filter((x) => x.role !== 'omitted' && !x.contraindicated).map((x) => ({ drug: x.drug, name: x.name, role: x.role, pendingPrecondition: ['RMP', 'RFB'].includes(x.drug) })), ...ph.choices.flatMap((c) => c.options.map((o) => ({ drug: o.drug, name: o.name, role: 'choice', pendingPrecondition: false })))] }));
+  const why = `僅輸入抗愛滋病毒藥物之類別（${ART_LABEL[p.hiv.art]}）：同類藥物與 rifampin、rifabutin 之相容性不同，無法決定 rifamycin`;
+  toReferral(result, why, p, d);
+  result.alerts = result.alerts.filter((a) => a.code !== 'REGIMEN_NOT_APPLICABLE');
+  result.alerts = result.alerts.filter((x) => x.code !== 'HIV_PI'); // 未輸出以 rifabutin 取代之處方：不保留針對該處方之警示
+  result.referenceCode = refCode; result.referencePhases = referencePhases; result.artSpecificationRequired = true;
+  result.pendingPrecondition = { kind: 'art_agent_specified', neededTest: '輸入病人實際使用之抗愛滋病毒藥物（藥名）', message: why, reason: why };
+  result.regimenCode = '—（待指定抗愛滋病毒藥物，暫不輸出處方）';
+  result.title = `${result.title.replace(/——無法輸出處方：需專家個別化$/, '')}——待指定抗愛滋病毒藥物：暫不輸出可排程之處方`;
+  result.summary = `${why}。請輸入確切之抗愛滋病毒藥物後重新產生建議；指定前本工具不輸出處方與劑量（此前提無法以確認略過）。結核病治療不應因此延誤：請立即與愛滋病專科醫師確認病人之 ART。未受此限制時之指引處方為 ${refCode}。`;
+  for (const it of hivRifamycinAdvice(p.hiv, { RMP: hasRmp, RFB: !hasRmp }, { tail: '是否可用 rifampin 或 rifabutin 取決於實際使用之藥物；請輸入確切之抗愛滋病毒藥物後重新產生建議，並與愛滋病專科醫師共同決定處方。指定前本工具不輸出可排程之處方（此前提無法以確認略過）。' }).items) { if (it.alert.code === 'HIV_PI') continue; fire(result.trace, it.ruleId, it.inputs, it.outcome); result.alerts.push(it.alert); }
+  void d;
+}
 function toReferral(result, why, p, d) {
   const ref = result.referenceCode || codeOfAll(result.phases);
   fire(result.trace, 'TB-REGIMEN-INSUFFICIENT', { category: result.category, removed: (result.removedDrugs || []).map((r) => r.drug), referenceCode: ref }, '不輸出處方與劑量：轉介專家/TMTC');
@@ -611,7 +634,15 @@ function finalize(result, p, d, opts = {}) {
     const noRif = result.phases.some((ph) => !ph.pending && !ph.drugs.some((x) => ['RMP', 'RFB'].includes(x.drug) && x.role === 'core' && !x.contraindicated));
     if (noRif && !(result.category === 'intolerance' && result.tableRow && !result.incomplete)) why = '處方已不含 rifamycin 類（RMP 或 rifabutin），且非表 5-3 所列之處方：不含 rifamycin 之處方療程需 12–18 個月以上並需專家設計';
   }
+  // n12：兩種藥物之表列處方（如無法使用 PZA 之 9HR(E)）另適用部位／HIV 之療程下限 → 指引未提供此組合，不以「延長之兩種藥物處方」代替：轉介專家
+  if (!why && result.phases.length && ['hr_tb', 'intolerance'].includes(result.category)) {
+    const fl = durationFloors(p, d, result.category), need = fl.reduce((m, f) => Math.max(m, f.months), 0);
+    const tot = result.phases.reduce((t, ph) => t + ph.months.min, 0);
+    if (tot < need && prescribableCoreCount(result.phases[0]) < MIN_CORE_DRUGS.firstPhase) { why = `指引所列處方（${codeOf(result.phases)}）僅含兩種必要藥物，而此病人另適用較長之療程下限（${fl.map((f) => f.reason).join('；')}）：指引未提供此組合之處方，本工具不以延長之兩種藥物處方代替`; result.twoDrugRowWithFloor = true; }
+  }
   if (why && !result.artReviewRequired) { toReferral(result, why, p, d); opts = { ...opts, noFdc: true, skipMonitoring: true }; }
+  // n1：僅輸入 ART 類別而處方含 rifamycin → 臨床前提（須指定藥物），比照 pendingPrecondition 不輸出可排程之處方
+  else if (!why && result.phases.length && p.hiv.positive && rifamycinForArt(p.hiv).classOnly && result.phases.some((ph) => ph.drugs.some((x) => ['RMP', 'RFB'].includes(x.drug) && x.role !== 'omitted' && !x.contraindicated))) { toPendingArt(result, p, d); opts = { ...opts, noFdc: true, skipMonitoring: true }; }
   else if (!why && fqAny) { const short = prescribableShortfall(result); if (short) { toPendingPrecondition(result, short, fqPre, p, d); opts = { ...opts, noFdc: true, skipMonitoring: true }; } }
   applyFloors(result, p, d);
   pedsEmbAfter2Months(result, p);

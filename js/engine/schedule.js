@@ -66,6 +66,21 @@ export function buildSchedule(input) {
   const ltbiGated = !!ltbiPhase && ltbiPhase.gate === LTBI_GATE;
   const ltbiManual = !!ltbiPhase && !ltbiGated && i.ltbiManual === true;
   if (ltbiPhase && !ltbiGated && !ltbiManual) errors.push({ field: 'phases', code: 'LTBI_GATE_REQUIRED', message: '潛伏結核感染治療之排程須由處方建議結果產生（以確認已排除活動性結核病、處方適用於此病人且危險警示已確認）；如確需手動排程，須明示採用手動模式，行事曆將不含藥物與劑量並附聲明' });
+  // L1：LTBI 之非全新療程（已服過劑次、重啟、轉換處方）須通過與 ltbiResume 相同之 ltbiReevaluation()；不得於中斷長度不明時回報「不需重新評估」
+  let ltbiRv = null, ltbiCourse = 'new';
+  if (ltbiPhase && !errors.length) {
+    const takenL = Number.isInteger(ltbiPhase.dosesAlreadyTaken) && ltbiPhase.dosesAlreadyTaken > 0 ? ltbiPhase.dosesAlreadyTaken : 0;
+    ltbiCourse = ['resume', 'restart', 'switch'].includes(ltbiPhase.courseType) ? ltbiPhase.courseType : ['restart', 'switch'].includes(i.ltbiCourseType) ? i.ltbiCourseType : takenL > 0 ? 'resume' : 'new';
+    if (ltbiCourse !== 'new') {
+      const src = (ltbiPhase.interruption && typeof ltbiPhase.interruption === 'object' ? ltbiPhase.interruption : null) || (i.ltbiInterruption && typeof i.ltbiInterruption === 'object' ? i.ltbiInterruption : {});
+      if (src.resumeDate != null && src.resumeDate !== i.startDate) errors.push({ field: 'startDate', code: 'INVALID_INPUT', message: `中斷資訊之接續日（${String(src.resumeDate).slice(0, 10)}）與本次排程開始日（${i.startDate}）不一致：請以接續日作為排程開始日` });
+      else {
+        ltbiRv = ltbiReevaluation({ lastDoseDate: src.lastDoseDate ?? undefined, resumeDate: i.startDate, reevaluatedAfterGap: src.reevaluatedAfterGap === true, reevaluationCxrDate: src.reevaluationCxrDate ?? undefined, courseType: ltbiCourse, ...(ltbiCourse === 'resume' && isIsoDate(i.ltbiStartDate) ? { startDate: i.ltbiStartDate, dosesTaken: takenL, regimenId: ltbiPhase.ltbiRegimenId } : {}) });
+        if (ltbiRv.errors.length) errors.push(...ltbiRv.errors);
+        else if (ltbiRv.required !== false && !ltbiRv.satisfied) errors.push({ field: 'ltbiInterruption', code: 'REEVALUATION_AFTER_GAP_REQUIRED', message: ltbiRv.message });
+      }
+    }
+  }
   if (errors.length) return failure(errors, { phases: [] });
 
   const trace = [], alerts = [];
@@ -156,16 +171,21 @@ export function buildSchedule(input) {
     const deadlineDate = addDays(origStart, info.deadlineDays - 1);
     let maxGap = 0, gapFrom = null, gapTo = null;
     for (let k = 1; k < allDose.length; k++) { const g = diffDays(allDose[k - 1], allDose[k]); if (g > maxGap) { maxGap = g; gapFrom = allDose[k - 1]; gapTo = allDose[k]; } }
-    const valid = diffDays(endDate, deadlineDate) >= 0;
-    const needCxr = maxGap > 30;
-    ltbi = { regimenId: info.id, deadlineDays: info.deadlineDays, originalStartDate: origStart, deadlineDate, valid, action: valid ? 'continue' : 'restart', slackDays: diffDays(endDate, deadlineDate), longestGapDays: maxGap, needCxr, cxrBeforeResumeDate: needCxr ? gapTo : null };
-    fire(trace, 'SCHED-LTBI-DEADLINE', { regimenId: info.id, endDate, deadlineDate, longestGapDays: maxGap }, valid ? `可於完治期限 ${deadlineDate} 前完成` : `完成日 ${endDate} 超過完治期限 ${deadlineDate}：需重啟治療`);
+    // 轉換處方後之療程：10.4.4-3 僅規定按已服用比例接續，完治天數以疾管署「LTBI 轉換處方試算表」為準；表 10-5 之完治期限係就單一處方而言，指引未訂轉換後之期限 → 本工具不套用（TOOL）
+    const switched = ltbiCourse === 'switch';
+    const valid = switched ? true : diffDays(endDate, deadlineDate) >= 0;
+    const priorGap = !!ltbiRv && ltbiRv.required !== false; // 排程開始前之中斷已超過 1 個月（或無法判定）且已完成重新評估（否則已於驗證階段擋下）
+    const needCxr = maxGap > 30 || priorGap;
+    ltbi = { regimenId: info.id, deadlineDays: info.deadlineDays, originalStartDate: origStart, deadlineDate: switched ? null : deadlineDate, deadlineApplies: !switched, valid, action: valid ? 'continue' : 'restart', slackDays: switched ? null : diffDays(endDate, deadlineDate), longestGapDays: maxGap, needCxr, cxrBeforeResumeDate: maxGap > 30 ? gapTo : null, courseType: ltbiCourse, reevaluation: ltbiRv ? { required: ltbiRv.required, satisfied: ltbiRv.satisfied, gapDays: ltbiRv.gapDays, maxGapDays: ltbiRv.maxGapDays } : null };
+    if (priorGap) alerts.push(alert('info', 'LTBI_REEVALUATED', '已完成中斷後之重新評估', ltbiRv.message, cite('第十章', '10.4.4-1、10.4.4-5')));
+    if (switched) alerts.push(alert('warning', 'LTBI_SWITCH_DEADLINE', '轉換處方後之完治期限：請以疾管署試算表為準', '10.4.4-3：轉換後處方按已服用比例接續服用滿該處方之療程，轉換處方完治天數之計算請使用疾管署「LTBI 轉換處方試算表」或結核病追蹤管理系統。表 10-5 之完治期限係就單一處方而言，指引未另訂轉換後之完治期限；本工具因此不對轉換後之排程判定是否逾期（此為本工具之處理），請以試算表之結果為準。', cite('第十章', '10.4.4-3、表 10-5'), 'TOOL'));
+    fire(trace, 'SCHED-LTBI-DEADLINE', { regimenId: info.id, endDate, deadlineDate, longestGapDays: maxGap, courseType: ltbiCourse }, switched ? '轉換處方：完治期限以疾管署試算表為準，本工具不判定' : valid ? `可於完治期限 ${deadlineDate} 前完成` : `完成日 ${endDate} 超過完治期限 ${deadlineDate}：需重啟治療`);
     if (!valid) {
       alerts.push(alert('danger', 'LTBI_SCHEDULE_INVALID', '此排程無法於 LTBI 完治期限內完成：應重啟治療', `${info.id} 應於開始治療後 ${info.deadlineDays} 天內（${deadlineDate} 前）服滿 ${info.doses} 劑次；依目前中斷情形最快 ${endDate} 才能服滿。依 10.4.4-5 應重啟治療（自接續日重新計算完整療程），本排程不可作為服藥提醒匯出；請以接續日為新的開始日重新排程，或與醫師討論轉換處方。`, cite('第十章', '10.4.4-5、表 10-5')));
-    } else if (allMissed.length) {
+    } else if (allMissed.length && !switched) {
       alerts.push(alert('info', 'LTBI_SCHEDULE_OK', '中斷後仍可於完治期限內完成', `漏服 ${allMissed.length} 劑次，順延後預計 ${endDate} 完成，完治期限 ${deadlineDate}（餘裕 ${ltbi.slackDays} 天）。`, cite('第十章', '10.4.4-5、表 10-5')));
     }
-    if (needCxr) alerts.push(alert('danger', 'LTBI_CXR', '中斷超過 1 個月：接續前須排除活動性結核病', `${gapFrom} 至 ${gapTo} 間中斷 ${maxGap} 天；接續（或重啟）前務必再做身體檢查、臨床評估與 1 個月內的胸部 X 光。`, cite('第十章', '10.4.4-1、10.4.4-5')));
+    if (maxGap > 30) alerts.push(alert('danger', 'LTBI_CXR', '中斷超過 1 個月：接續前須排除活動性結核病', `${gapFrom} 至 ${gapTo} 間中斷 ${maxGap} 天；接續（或重啟）前務必再做身體檢查、臨床評估與 1 個月內的胸部 X 光。`, cite('第十章', '10.4.4-1、10.4.4-5')));
   }
   if (allMissed.length) {
     fire(trace, 'SCHED-INTERRUPTION', { missedDoses: allMissed.length, longestInterruptionDays: longest }, `漏服 ${allMissed.length} 劑，完成日順延 ${diffDays(ideal, endDate)} 天`);
@@ -260,7 +280,7 @@ export function phasesFromRegimen(regimen, durationChoice = 'min', selection) {
   out.ok = false; out.errors = []; out.excluded = []; out.partial = false; out.blocked = true; out.pendingDrugs = []; out.pendingPhases = [];
   const block = (code, message) => { out.length = 0; out.ok = false; out.blocked = true; out.errors.push({ field: 'regimen', code, message }); return out; };
   if (!regimen || typeof regimen !== 'object' || !regimen.ok) return block('INVALID_INPUT', '需傳入有效的處方建議結果');
-  if (regimen.referral || !Array.isArray(regimen.phases) || !regimen.phases.length) return block('REGIMEN_NOT_SCHEDULABLE', '本工具未輸出此病人之處方（需轉介／專家個別化）：無法排程');
+  if (regimen.referral || !Array.isArray(regimen.phases) || !regimen.phases.length) return block('REGIMEN_NOT_SCHEDULABLE', regimen.pendingPrecondition && typeof regimen.pendingPrecondition.neededTest === 'string' ? `本工具暫不輸出此病人之處方：尚待「${regimen.pendingPrecondition.neededTest.slice(0, 120)}」；取得並更新資料後請重新產生建議，過渡期間之用藥請照會專家。目前無法排程` : '本工具未輸出此病人之處方（需轉介／專家個別化）：無法排程');
   const sel = selection && typeof selection === 'object' ? selection : {};
   const expert = sel.confirmedByExpert === true;
   const ack = new Set(Array.isArray(sel.acknowledgedAlerts) ? sel.acknowledgedAlerts.filter((x) => typeof x === 'string') : []);
@@ -366,9 +386,21 @@ export function phasesFromLtbiRecommendation(recommendation, regimenId, selectio
   if (active) return block('context', 'ACTIVE_TB_NOT_EXCLUDED', '尚未確認已排除活動性結核病（症狀、身體檢查與 1 個月內胸部 X 光）：不可排入潛伏結核感染治療之用藥提醒；此前提須於評估資料中完成，無法以確認略過');
   if (!reg.eligible) return block('regimenId', 'LTBI_REGIMEN_INELIGIBLE', `${info.id} 不適用於此病人：${(Array.isArray(reg.reasons) ? reg.reasons : []).filter((x) => typeof x === 'string').join('；') || '不符合適用條件'}`, { eligibleAlternatives: rec.regimens.filter((x) => x && x.eligible).map((x) => x.id) });
   const sel = selection && typeof selection === 'object' ? selection : {};
-  // 中斷後接續／重啟（10.4.4-1、10.4.4-5）：中斷超過 1 個月或無法判定者，須有「中斷後」之重新評估（含胸部 X 光）才可排程；治療前之排除不算，亦不可以確認略過
-  if (sel.interruption != null) {
-    const rv = ltbiReevaluation(sel.interruption);
+  // n1：僅輸入 ART 類別而處方含 rifamycin → 臨床前提（須指定藥物），不可以確認或專家確認略過
+  if (reg.needsArtSpecification === true) return block('patient.hiv.art', 'LTBI_ART_UNSPECIFIED', `僅輸入抗愛滋病毒藥物之類別：${info.id} 含 rifamycin，同類藥物與 rifamycin 之相容性差異很大；請輸入確切之抗愛滋病毒藥物後重新產生建議，指定前不可排入行事曆（此前提無法以確認略過）`);
+  // L1（10.4.4-1、10.4.4-5）：非「全新療程之第一劑」——已服過劑次之接續、重啟、轉換後之處方——排程前必須提供中斷資訊並通過 ltbiReevaluation()；
+  // 未提供者視為「無法判定」而不可排程；治療前之排除不算，亦不可以確認略過
+  const taken0 = Number.isInteger(sel.dosesAlreadyTaken) && sel.dosesAlreadyTaken > 0 ? sel.dosesAlreadyTaken : 0;
+  if (info.doses - taken0 <= 0) return block('selection.dosesAlreadyTaken', 'LTBI_ALREADY_COMPLETED', '已服滿此處方之劑次：無剩餘劑次可排程');
+  if (sel.courseType != null && !['new', 'resume', 'restart', 'switch'].includes(sel.courseType)) return block('selection.courseType', 'INVALID_INPUT', '療程類型需為新療程、接續、重啟或轉換處方');
+  const courseType = sel.courseType && sel.courseType !== 'new' ? sel.courseType : taken0 > 0 ? 'resume' : 'new';
+  let interruption = null;
+  if (courseType !== 'new' || sel.interruption != null) {
+    if (sel.interruption == null) return block('selection.interruption', 'REEVALUATION_AFTER_GAP_REQUIRED', `此排程為${courseType === 'restart' ? '重啟' : courseType === 'switch' ? '轉換處方後' : '已服過部分劑次而接續'}之療程：須提供最後服藥日與接續日，以判定中斷是否超過 1 個月；中斷超過 1 個月或無法判定者，須先完成中斷後之重新評估（身體檢查、臨床評估與 1 個月內胸部 X 光）才可排程（10.4.4-1、10.4.4-5）。此前提無法以確認略過`);
+    if (typeof sel.interruption !== 'object') return block('selection.interruption', 'INVALID_INPUT', '中斷資訊格式錯誤');
+    const src = sel.interruption;
+    interruption = { lastDoseDate: src.lastDoseDate ?? null, resumeDate: src.resumeDate ?? null, reevaluatedAfterGap: src.reevaluatedAfterGap === true, reevaluationCxrDate: src.reevaluationCxrDate ?? null };
+    const rv = ltbiReevaluation({ lastDoseDate: src.lastDoseDate ?? undefined, resumeDate: src.resumeDate, reevaluatedAfterGap: src.reevaluatedAfterGap, reevaluationCxrDate: src.reevaluationCxrDate ?? undefined, courseType, ...(courseType === 'resume' && isIsoDate(src.startDate) ? { startDate: src.startDate, dosesTaken: taken0, regimenId: info.id } : {}) });
     out.reevaluation = rv;
     if (rv.errors.length) return block('selection.interruption', 'INVALID_INPUT', rv.errors.map((e) => e.message).join('；'));
     if (rv.required !== false && !rv.satisfied) return block('selection.interruption', 'REEVALUATION_AFTER_GAP_REQUIRED', rv.message);
@@ -385,7 +417,7 @@ export function phasesFromLtbiRecommendation(recommendation, regimenId, selectio
   const usedDrugs = lines.map((x) => x.drug);
   const lineAlerts = lines.flatMap((x) => (Array.isArray(x.alerts) ? x.alerts : []));
   const dangers = [...alerts.filter((a) => a.level === 'danger' && (!Array.isArray(a.regimenIds) || a.regimenIds.includes(info.id)) && (!a.drug || usedDrugs.includes(a.drug))), ...(Array.isArray(reg.alerts) ? reg.alerts : []).filter((a) => a && a.level === 'danger'), ...lineAlerts.filter((a) => a && a.level === 'danger')];
-  const needExpert = rec.expertConsult === true || reg.individualize === true || reg.needsArtSpecification === true || lines.some((x) => x.individualize === true);
+  const needExpert = rec.expertConsult === true || reg.individualize === true || lines.some((x) => x.individualize === true);
   const needComed = reg.comedicationCaution === true; // Maj9：併用與 rifamycin 交互作用之藥物 → 排程前須確認已評估
   const mustAck = [...new Set([...dangers.map((a) => a.code), ...(needExpert ? ['EXPERT_CONSULT_REQUIRED'] : []), ...(needComed ? ['COMEDICATION_REVIEW_REQUIRED'] : [])])];
   const expert = sel.confirmedByExpert === true;
@@ -402,7 +434,7 @@ export function phasesFromLtbiRecommendation(recommendation, regimenId, selectio
   out.push({
     // 階段名稱由實際排入之藥物產生（不沿用含「LFX 或 MFX」等之通稱）
     id: info.id, label: `${info.id}（${lines.map((x) => x.name).join(' + ')}，${info.frequency === 'weekly' ? '每週 1 次' : '每日 1 次'}，共 ${info.doses} 次）`, doses, frequency: info.frequency === 'weekly' ? 'weekly' : 'daily', ltbiRegimenId: info.id, deadlineDays: info.deadlineDays, totalDoses: info.doses, dosesAlreadyTaken: taken,
-    gate: LTBI_GATE,
+    gate: LTBI_GATE, courseType, interruption,
     drugs: lines.map((x) => ({ drug: x.drug, name: x.name, doseMg: x.doseMg, frequency: x.frequency, frequencyLabel: x.frequencyLabel, perDose: x.perDose === true, dailyTotalMg: x.doseMg, role: 'core' })),
   });
   out.ok = true; out.blocked = false; out.acknowledgedAlerts = mustAck;
@@ -440,7 +472,7 @@ export function buildFollowUps(input) {
   if (!isIsoDate(i.startDate)) errors.push({ field: 'startDate', code: 'INVALID_INPUT', message: '開始日期格式需為 YYYY-MM-DD' });
   if (!isIsoDate(i.endDate)) errors.push({ field: 'endDate', code: 'INVALID_INPUT', message: '完成日期格式需為 YYYY-MM-DD' });
   if (!errors.length && diffDays(i.startDate, i.endDate) < 0) errors.push({ field: 'endDate', code: 'INVALID_INPUT', message: '完成日期不可早於開始日期' });
-  for (const k of ['embEndDate', 'conversionDate']) if (i[k] != null && !isIsoDate(i[k])) errors.push({ field: k, code: 'INVALID_INPUT', message: `${k} 格式需為 YYYY-MM-DD` });
+  for (const k of ['embEndDate', 'conversionDate']) if (i[k] != null && !isIsoDate(i[k])) errors.push({ field: k, code: 'INVALID_INPUT', message: `${k === 'embEndDate' ? 'EMB 停藥日' : '痰陰轉日'}格式需為 YYYY-MM-DD` });
   if (i.ltbiRegimenId != null && !lookup(LTBI_REGIMENS, i.ltbiRegimenId)) errors.push({ field: 'ltbiRegimenId', code: 'INVALID_INPUT', message: '未知的 LTBI 處方' });
   if (errors.length) return failure(errors, { events: [] });
   const trace = [], ev = [];

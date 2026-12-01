@@ -115,7 +115,7 @@ test('Maj5 重新給藥：依 ART 決定 rifamycin；處方為 rifabutin 時重�
   const own = R({ patient: A, drugs: ['INH', 'RFB', 'EMB', 'PZA'] }); assert.equal(own.rifamycin, 'RFB'); assert.ok(own.steps.some((s) => s.drug === 'RFB')); assert.ok(own.notes.some((n) => n.includes('rifabutin')));
   const std = R({ patient: A }); assert.equal(std.rifamycin, 'RMP'); assert.deepEqual(std.alerts.map((a) => a.code), []); assert.ok(std.notes.some((n) => n.includes('成功重新使用 INH 及 RMP')));
   assert.deepEqual(E.rifamycinForArt({ positive: true, art: 'rpv' }), { rmpAllowed: false, rfbAllowed: true, classOnly: false }); assert.deepEqual(E.rifamycinForArt({ positive: true, art: 'bic' }), { rmpAllowed: false, rfbAllowed: false, classOnly: false }); assert.deepEqual(E.rifamycinForArt({ positive: false, art: 'none' }), { rmpAllowed: true, rfbAllowed: true, classOnly: false });
-  for (const art of E.ART_VALUES) { const want = E.rifamycinForArt({ positive: true, art }), r = rec({ ...A, hiv: { positive: true, art } }, {}), rc = E.rechallengeSchedule({ type: 'rash', startDate: '2026-01-01', patient: { ...A, hiv: { positive: true, art } } }); assert.equal(rc.rifamycin, want.classOnly ? null : want.rmpAllowed ? 'RMP' : want.rfbAllowed ? 'RFB' : null, art); assert.equal(r.referral === true, !want.rmpAllowed && !want.rfbAllowed, art); }
+  for (const art of E.ART_VALUES) { const want = E.rifamycinForArt({ positive: true, art }), r = rec({ ...A, hiv: { positive: true, art } }, {}), rc = E.rechallengeSchedule({ type: 'rash', startDate: '2026-01-01', patient: { ...A, hiv: { positive: true, art } } }); assert.equal(rc.rifamycin, want.classOnly ? null : want.rmpAllowed ? 'RMP' : want.rfbAllowed ? 'RFB' : null, art); assert.equal(r.referral === true, want.classOnly || (!want.rmpAllowed && !want.rfbAllowed), art); }
 });
 
 test('Maj6／Maj7 不良反應：急性腎功能惡化、尿酸之條件、嚴重度不得輸出「不必停藥」', () => {
@@ -143,7 +143,8 @@ test('Maj8 LTBI 中斷後接續：需重新評估時行動不得為單純接續�
   const u = E.ltbiResume({ regimenId: '3HP', startDate: '2026-01-05', dosesTaken: 6, resumeDate: '2026-03-12' });
   assert.equal(u.needCxr, 'unknown'); assert.equal(u.alerts.find((a) => a.code === 'LTBI_GAP_UNKNOWN').level, 'warning'); assert.ok(!u.alerts.some((a) => a.level === 'success'));
   const ok = E.ltbiResume({ regimenId: '3HP', startDate: '2026-01-05', dosesTaken: 6, lastDoseDate: '2026-02-09', resumeDate: '2026-02-16' });
-  assert.equal(ok.action, 'continue'); assert.equal(ok.alerts.find((a) => a.code === 'LTBI_CONTINUE').level, 'success');
+  assert.equal(ok.action, 'continue'); assert.equal(ok.alerts.find((a) => a.code === 'LTBI_CONTINUE').level, 'info'); assert.ok(ok.alerts.some((a) => a.code === 'RESUME_UNCHECKED')); // 第九輪 n9：未提供病人資料 → 未檢核，不得有成功訊息
+  assert.equal(E.ltbiResume({ regimenId: '3HP', startDate: '2026-01-05', dosesTaken: 6, lastDoseDate: '2026-02-09', resumeDate: '2026-02-16', patient: A, ctx: C }).alerts.find((a) => a.code === 'LTBI_CONTINUE').level, 'success');
   // 所有匯出函式：alerts 依 danger→warning→info→success 排序（含巢狀）；且皆帶有效 ruleId
   assert.deepEqual(unsorted, {}); assert.deepEqual(alertsWithoutRule, {});
   const ORD = { danger: 0, warning: 1, info: 2, success: 3 };

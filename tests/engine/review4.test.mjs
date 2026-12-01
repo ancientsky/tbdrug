@@ -56,7 +56,8 @@ test('M2／I2′ 行事曆完整重現給藥方式（每次劑量 × 每日次�
 });
 
 test('M7／m4／I2′ 帶任何危險警示之處方：未逐項確認不可排程', () => {
-  for (const art of ['pi_ritonavir', 'pi_or_cobi', 'insti', 'nnrti', 'other']) {
+  for (const art of ['pi_or_cobi', 'insti', 'nnrti', 'other']) { const r = rec({ ...A, hiv: { positive: true, art } }, {}); assert.equal(r.pendingPrecondition.kind, 'art_agent_specified', art); for (const sel of [undefined, { confirmedByExpert: true, acknowledgedAlerts: r.alerts.map((a) => a.code) }]) { const s = E.buildSchedule({ startDate: '2026-01-05', regimen: r, selection: sel }); assert.equal(s.ok, false); assert.equal(s.errors[0].code, 'REGIMEN_NOT_SCHEDULABLE'); } } // 第九輪 n1：僅輸入 ART 類別 → 前提（不可以確認略過）
+  for (const art of ['pi_ritonavir']) {
     const r = rec({ ...A, hiv: { positive: true, art } }, {});
     assert.ok(r.scheduling.requiresAcknowledgement.length > 0, art);
     const s = E.buildSchedule({ startDate: '2026-01-05', regimen: r });
@@ -226,6 +227,10 @@ test('ART × rifamycin：引擎不建議其審核會判為不符合之組合（�
       assert.equal(r.referral, true, tag); assert.equal(r.phases.length, 0, tag); assert.equal(r.artReviewRequired, true, tag);
       const al0 = r.alerts.find((x) => x.code === 'HIV_ART_NO_RIFAMYCIN'); assert.equal(al0.level, 'danger'); assert.ok(al0.detail.includes('表 9-1') && al0.detail.includes('愛滋病專科'), tag); assert.equal(al0.ruleId, 'TB-HIV-ART-NO-RIFAMYCIN');
       assert.equal(E.phasesFromRegimen(r).ok, false); assert.ok(r.referenceCode, tag);
+      continue;
+    }
+    if (E.CLASS_ONLY_ART.includes(art)) { // 第九輪 n1：僅輸入類別 → 待指定藥物，不輸出可排程之處方
+      assert.equal(r.referral, true, tag); assert.equal(r.phases.length, 0); assert.equal(r.pendingPrecondition.kind, 'art_agent_specified'); assert.equal(r.alerts.find((x) => x.code === 'HIV_ART_UNSPECIFIED').level, 'danger'); assert.equal(E.phasesFromRegimen(r, 'min', { confirmedByExpert: true, choices: { fourth_drug: 'MFX' } }).ok, false, tag); assert.ok(r.referencePhases.length > 0);
       continue;
     }
     assert.equal(r.referral, false, tag); assert.ok(rifs.length > 0 && rifs.every((x) => x === expect[art]), `${tag}: ${rifs}`);

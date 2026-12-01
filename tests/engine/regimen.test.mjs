@@ -114,12 +114,12 @@ test('HIV：9 個月、神經系統 12 個月以上、PI 改 rifabutin、INSTI �
   assert.deepEqual(h.totalMonths, { min: 9, max: 9 }); assert.ok(h.alerts.find((a) => a.code === 'HIV_ART_TIMING').detail.includes('2 週內'));
   const hc = rec(adult(62, { hiv: { positive: true, art: 'dtg', cd4: 300 } }), { site: 'cns' });
   assert.deepEqual(hc.totalMonths, { min: 12, max: 18 }); assert.ok(hasAlert(hc, 'HIV_INSTI'));
-  const pi = rec(adult(62, { hiv: { positive: true, art: 'pi_or_cobi' } }));
+  const pi = rec(adult(62, { hiv: { positive: true, art: 'pi_ritonavir' } }));
   assert.ok(!pi.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RMP')));
   const rfb = pi.phases[0].drugs.find((x) => x.drug === 'RFB');
   assert.equal(rfb.doseMg, 150); assert.equal(pi.phases[0].fdcOptions.length, 0);
   assert.ok(pi.adjuncts.some((a) => a.id === 'pyridoxine'));
-  const piKid = rec(child(8, 25, { hiv: { positive: true, art: 'pi_or_cobi' } }));
+  const piKid = rec(child(8, 25, { hiv: { positive: true, art: 'pi_ritonavir' } }));
   assert.ok(hasAlert(piKid, 'HIV_PI')); assert.ok(!piKid.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RMP'))); assert.equal(piKid.phases[0].drugs.find((x) => x.drug === 'RFB').individualize, true);
   assert.ok(hasAlert(rec(adult(62, { hiv: { positive: true, art: 'nnrti' } })), 'HIV_ART_UNSPECIFIED'));
 });
@@ -161,7 +161,7 @@ test('兒童（表 8-1）', () => {
   assert.ok(!men.phases.some((ph) => ph.drugs.some((x) => x.drug === 'EMB')));
   const sev = rec(child(10, 30), { site: 'bone_joint' });
   assert.deepEqual(sev.totalMonths, { min: 9, max: 12 }); assert.deepEqual(drugsOf(sev.phases[1]), ['INH', 'RMP']);
-  const hiv = rec(child(10, 30, { hiv: { positive: true, art: 'insti' } }));
+  const hiv = rec(child(10, 30, { hiv: { positive: true, art: 'dtg' } }));
   assert.deepEqual(hiv.totalMonths, { min: 9, max: 12 }); assert.deepEqual(drugsOf(hiv.phases[1]), ['INH', 'RMP', 'EMB']);
   assert.equal(hiv.phases[1].drugs.find((x) => x.drug === 'EMB').targetMgPerKg, 15);
   const noZ = rec(child(10, 30), { intolerant: ['Z'] });

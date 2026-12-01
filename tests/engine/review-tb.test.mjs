@@ -20,7 +20,7 @@ test('#1 療程下限適用於表 5-3 與 Hr-TB 路徑，審核亦同', () => {
   assert.equal(a.durationFloor.months, 12);
   assert.ok(rec(std, { site: 'cns', dst: { inh: 'R', rmp: 'S' } }).totalMonths.min >= 12);
   assert.ok(rec(std, { site: 'bone_joint', dst: { inh: 'R', rmp: 'S' } }).totalMonths.min >= 9);
-  assert.ok(rec({ ...std, hiv: { positive: true, art: 'insti' } }, { intolerant: ['E'] }).totalMonths.min >= 9);
+  assert.ok(rec({ ...std, hiv: { positive: true, art: 'dtg' } }, { intolerant: ['E'] }).totalMonths.min >= 9);
   assert.ok(rec(std, { cavitaryOrExtensive: true, intolerant: ['E'] }).totalMonths.min >= 9);
   assert.ok(rec(std, { intolerant: ['R'], site: 'bone_joint' }).totalMonths.min >= 9);
   const rx = { items: [I('INH', 300), I('RMP', 600), I('PZA', 1500)], monthOfTreatment: 1, plannedTotalMonths: 6 };
@@ -128,7 +128,7 @@ test('#8 兒童 rifabutin 併用 PI：依體重劑量減半，不為固定 150 m
 });
 
 test('#9 boosted PI/cobicistat：不視為標準處方；審核為需注意', () => {
-  for (const art of ['pi_or_cobi', 'pi_ritonavir']) { // DRV/c、EVG/c 自第四輪起不輸出處方（表 9-1：rifabutin 亦不建議）
+  for (const art of ['pi_ritonavir']) { // 第九輪 n1：僅輸入類別（pi_or_cobi）改為待指定藥物；DRV/c、EVG/c 自第四輪起不輸出處方（表 9-1：rifabutin 亦不建議）
     const p = { ...std, hiv: { positive: true, art } };
     const r = rec(p, {});
     assert.equal(r.expertConsult, true);
@@ -219,7 +219,7 @@ test('#15 #16 FDC 邊界與表 6-1（<50 kg）', () => {
 });
 
 test('#17 兒童 EMB 超過 2 個月改 15 mg/kg（含複方補充單方）', () => {
-  const hiv = rec({ ageYears: 10, weightKg: 30, hiv: { positive: true, art: 'insti' } }, {});
+  const hiv = rec({ ageYears: 10, weightKg: 30, hiv: { positive: true, art: 'dtg' } }, {});
   assert.equal(hiv.phases[1].drugs.find((x) => x.drug === 'EMB').targetMgPerKg, 15);
   const hr = rec({ ageYears: 10, weightKg: 30 }, { dst: { inh: 'R', rmp: 'S' }, rmpMolecular: 'sensitive' });
   const e = hr.phases[0].drugs.find((x) => x.drug === 'EMB');

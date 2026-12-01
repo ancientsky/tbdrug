@@ -83,7 +83,7 @@ test('禁忌與特殊族群', () => {
   assert.notEqual(kidAdultFdc.verdict, 'pass');
   const pi = tb(adult(62, { hiv: { positive: true, art: 'pi_or_cobi' } }), {}, { phaseId: 'intensive', plannedTotalMonths: 9, items: [S('INH', 300), S('RMP', 600), S('PZA', 1500), S('EMB', 1200)] });
   assert.equal(pi.verdict, 'fail'); assert.ok(codes(pi).includes('RMP_WITH_PI'));
-  const piOk = tb(adult(62, { hiv: { positive: true, art: 'pi_or_cobi' } }), {}, { phaseId: 'intensive', plannedTotalMonths: 9, pyridoxine: true, items: [S('INH', 300), S('RFB', 150), S('PZA', 1500), S('EMB', 1200)] });
+  const piOk = tb(adult(62, { hiv: { positive: true, art: 'pi_ritonavir' } }), {}, { phaseId: 'intensive', plannedTotalMonths: 9, pyridoxine: true, items: [S('INH', 300), S('RFB', 150), S('PZA', 1500), S('EMB', 1200)] });
   assert.equal(piOk.verdict, 'caution'); assert.ok(codes(piOk).includes('REC_ALERT_HIV_PI')); // 表 9-1/9-2 註二與 9.3.1 不一致 → 需注意
   const rfb = tb(adult(62), {}, { phaseId: 'intensive', items: [S('INH', 300), S('RFB', 300), S('PZA', 1500), S('EMB', 1200)] });
   assert.equal(rfb.verdict, 'caution'); assert.ok(codes(rfb).includes('RFB_FOR_RMP'));

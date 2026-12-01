@@ -677,3 +677,28 @@ if (rec.ok && !rec.referral) {
 - `drReferral()` 內說明「傳統藥敏與分子檢測結果不一致」之方向（需指出何者敏感、何者抗藥）。
 - `adult()`／`pediatric()` 之 `hrKnownS`（INH、RMP 傳統藥敏皆敏感才可停用 EMB——問的是「兩藥之藥敏」，非 RMP 單獨之狀態）。
 - 再治病人之 `RETREAT_MOLECULAR`（是否已送驗分子檢測之提醒）。
+
+## 第九輪審查後新增／變更
+
+### LTBI 中斷、重啟、轉換（L1、L2、n8、n9）
+
+- **`ltbiReevaluation(input)`**（`ltbi.js`；呼叫處：`ltbiResume()`、`ltbiSwitch()`、`schedule.js` 之 `phasesFromLtbiRecommendation()` 與 `buildSchedule()`）。新增輸入 `startDate`、`dosesTaken`、`regimenId`、`courseType`；新增輸出 `maxGapDays`。未提供最後服藥日時，以「開始日＋（已服劑次−1）×給藥間隔」推算最早可能之最後服藥日：可能之最長中斷 ≤30 天 → `required:false`；否則 `'unknown'`（須重新評估）。胸部 X 光日期須晚於（最早可能之）最後服藥日；劑次與日期不合理 → `errors[{code:'IMPLAUSIBLE_INPUT'}]`。重新評估之註記代表身體檢查、臨床評估與胸部 X 光三項皆已完成。
+- **`phasesFromLtbiRecommendation(rec, id, selection)`**：`selection.courseType`（`'new'｜'resume'｜'restart'｜'switch'`；`dosesAlreadyTaken>0` 時預設為 `'resume'`）。非 `'new'` 者**必須**提供 `selection.interruption {lastDoseDate?, resumeDate, reevaluatedAfterGap?, reevaluationCxrDate?, startDate?}`；未提供或未通過 → `REEVALUATION_AFTER_GAP_REQUIRED`（不可以確認略過）。回傳之階段物件帶 `courseType`、`interruption`。僅輸入 ART 類別而處方含 rifamycin → `LTBI_ART_UNSPECIFIED`（不可以確認略過）。
+- **`buildSchedule()`（LTBI）**：非全新療程一律重新呼叫 `ltbiReevaluation()`（以 `ltbiStartDate`、已服劑次與排程開始日推算）；未通過 → `ok:false`、`REEVALUATION_AFTER_GAP_REQUIRED`。`interruption.resumeDate` 須等於 `startDate`。手動模式可傳 `ltbiInterruption`、`ltbiCourseType`。`ltbi` 新增 `courseType`、`reevaluation`、`deadlineApplies`；轉換處方（`'switch'`）不套用表 10-5 之完治期限（`deadlineDate:null`、`valid:true`，附警示 `LTBI_SWITCH_DEADLINE`，TOOL）——10.4.4-3 以疾管署試算表為準，指引未訂轉換後之期限。
+- **`ltbiSwitch()`**：新增輸入 `lastDoseDate`、`resumeDate`、`reevaluatedAfterGap`、`reevaluationCxrDate`；新增輸出 `reevaluation`、`schedulable`、`blockedBy`、`deadline{applies:false, source:'TOOL', note}`；警示 `LTBI_CXR`／`SWITCH_GAP_UNKNOWN`／`LTBI_REEVALUATED`／`SWITCH_DEADLINE`。
+- **`ltbiResume()`**：已服滿而指標個案對該處方所倚賴之藥物抗藥 → `action:'retreat_full_course'`、`retreatWith[{regimenId, doses}]`、危險警示 `LTBI_RETREAT_INDEX_RESISTANT`（10.4.4-4、表 10-3），無成功訊息。已服滿而因其他原因不適用（如其後輸入之 ART）→ 維持 `'completed'`，附 `LTBI_COMPLETED_REVIEW`（warning）與 `reviewNeeded:true`。未提供 `patient` → `eligibilityChecked:false`、`RESUME_UNCHECKED`（info），不帶成功訊息。未提供最後服藥日時另以接續日檢核劑次之合理性。
+
+### 其他
+
+- **n1**：僅輸入 ART 類別（`CLASS_ONLY_ART`）而處方含 rifamycin——TB 處方建議回傳 `referral:true`、`pendingPrecondition{kind:'art_agent_specified'}`、`artSpecificationRequired:true`、`referencePhases`；LTBI 閘門、`ltbiSwitch()`（`schedulable:false`）、`ltbiResume()`（`specify_art_first`）、重新給藥（不列 rifamycin 步驟）一致。`LTBI_ART_UNSPECIFIED` 警示帶 `regimenIds`（含 rifamycin 之處方）。
+- **n2**：`HIV_PI` 警示由 `hivRifamycinAdvice()` 產生，處方建議與重新給藥逐字相同；`RFB_DRVC` 之文字依實際之 ART。
+- **n3**：腎功能不明且處方含 `RENAL_ADJUSTED` 藥物 → `RENAL_UNKNOWN` 為危險等級（排程前須確認）、`result.renalAssumedNormal`；各藥 `calcDose()` 帶 `renalAssumedNormal:true` 與「腎功能正常時之劑量」之說明。
+- **n4**：類固醇等輔助治療於轉介、待檢驗結果、待指定 ART、須先檢視 ART 之結果亦列於 `adjuncts`。
+- **n5**：efavirenz 與 3HP／1HP 之敘述僅引用 9.6 與表 9-1 註一；可併用（`ok`）而有說明者亦列入該處方之 `cautions`。
+- **n6**：兒童 Hr-TB／表 5-3 路徑合併 HIV → 9–12 個月（表 8-1）。
+- **n7**：`auditLtbiPrescription(…, { pyridoxine?: boolean })`；`ltbiPyridoxine(patient)`（建議與審核共用）→ `B6_MISSING`／`B6_CHECK`。
+- **n10**：`LTBI_FQ_RENAL` 於結果層對僅供參考之 LFX 為 warning（`referenceOnly:true`）；待檢驗結果之 `REGIMEN_NOT_SCHEDULABLE` 訊息指出所待之資料；使用者可見文字與規則目錄不含程式識別字（`tests/engine/alert-scan.mjs` 之 `leaks`）。
+- **n11**：分次給藥者 `maxMg` 為每次上限、`maxDailyMg` 為每日上限：兒童未滿 5 歲 LFX 每次 ≤375 mg（每日 ≤750 mg）、未滿 12 歲 LZD 每次 ≤300 mg（每日 ≤600 mg）——表 8-2 未明示，本工具採較低之解讀並於 `notes` 說明。
+- **n12**：兩種必要藥物之表列處方另適用部位／HIV 之療程下限 → `referral:true`、`twoDrugRowWithFloor:true`（不輸出延長之兩種藥物處方）。
+- **審核發現去重**：同一藥物之多項轉述警示合併為一項 `DRUG_ALERT_<第一個代碼>`（`alertCodes[]`）；病人層級之警示（年齡別體重）整張處方一項（`drug:null`）；`REC_ALERT_`／`DRUG_ALERT_` 於已有非 info 之專屬發現（相同代碼、其涵蓋之發現或同一規則）時不列。`AUD-COMEDICATION` 下之不同併用藥、`DUPLICATE_CLASS`／`DUPLICATE_SOURCE` 為不同問題，仍各自列出。複方成分說明逐一註明「已達單方每日上限」或「低於範圍」。
+- **通則檢查**（`tests/engine/alert-scan.mjs`）：`contradictions`（危險警示不與成功訊息／安心之行動或標示並存）、`unsorted`、`leaks`、預設匯出（警示皆有規則）對所有匯出函式之結果作深層掃描。

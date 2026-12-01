@@ -140,6 +140,11 @@ export function hivRifamycinAdvice(hiv, has = {}, opts = {}) {
     items.push({ ruleId: 'TB-HIV-INSTI-DOUBLE', inputs: { art }, outcome: '併用 RMP：DTG 50 mg BID、RAL 800 mg BID', expertConsult: false,
       alert: alert('warning', 'HIV_INSTI', '嵌入酶抑制劑與 RMP 併用需加倍劑量', '表 9-2：併用 rifampin 時 DTG 建議劑量由 50 mg QD 改為 50 mg BID、RAL 由 400 mg BID 改為 800 mg BID；若改用 rifabutin 300 mg QD 則 DTG、RAL 皆不需調整劑量。ART 劑量之調整請由愛滋病專科醫師執行並追蹤病毒量。', cite('第九章', '9.3.1、表 9-2')) });
   }
+  if (isBoostedArt(art) && hasRfb) {
+    items.push({ ruleId: 'TB-HIV-ART-PI-RFB', inputs: { art }, outcome: '依 9.3.1 以 rifabutin（原劑量 1/2）取代 RMP，但表 9-1/9-2 註二不建議 DRV/c、EVG/c 與 rifabutin 併用：需與愛滋病專科討論', expertConsult: true,
+      alert: alert('danger', 'HIV_PI', 'ritonavir/cobicistat 增強之 ART：指引前後不一致，處方需與愛滋病專科醫師共同決定',
+    '第九章 9.3.1 內文：「必須使用以蛋白酶抑制劑為主的藥物組合時，此時 rifampin 必須隨同更換為 rifabutin」，且 rifabutin 劑量減為原劑量 1/2（150 mg 每日 1 次）。但表 9-1 與表 9-2 註二：「Rifabutin 和 cobicistat-boosted darunavir…rifabutin 濃度增加，但是 DRV/c 濃度下降，因此並不建議同時使用」，EVG/c 併用 rifabutin 亦「不建議同時使用」；表 9-1 註一並指出需合併 ritonavir 之蛋白酶抑制劑處方已不推薦。下列以 rifabutin 取代 RMP 之處方僅依 9.3.1 內文列出，不可視為標準處方；請優先與愛滋病專科醫師討論將 ART 轉換為嵌入酶抑制劑（DTG 50 mg BID 或 RAL 800 mg BID 併用 rifampin）。', cite('第九章', '9.3.1、表 9-1、表 9-2 註二')) });
+  }
   if (base.classOnly && (hasRmp || hasRfb || opts.always)) {
     const note = { insti: '嵌入酶抑制劑中，DTG、RAL 可併用 rifampin（需加倍劑量）或 rifabutin（不需調整）；bictegravir 與 rifampin、rifabutin 皆不建議併用；EVG/c 不能併用 rifampin、亦不建議併用 rifabutin。', nnrti: '非核苷酸反轉錄酶抑制劑中，rilpivirine、doravirine、etravirine 皆不能／不建議與 rifampin 併用；併用 rifabutin 時 rilpivirine 需調整為 50 mg QD、doravirine 需調整為 100 mg 每日 2 次、etravirine 可維持 rifabutin 300 mg QD。', other: '本工具無法判定此 ART 與 rifampin、rifabutin 之交互作用。', pi_or_cobi: 'DRV/c、EVG/c 與 rifampin、rifabutin 皆不建議併用（表 9-1、表 9-2 註二）；需合併 ritonavir 之蛋白酶抑制劑依 9.3.1 改用 rifabutin 並減為 150 mg 每日 1 次（惟此類 ART 已不推薦，表 9-1 註一）。' }[art];
     const tail = opts.tail || `${subject}${hasRmp ? '含 rifampin' : '含 rifabutin'}，是否可用取決於實際使用之藥物；請輸入確切之 ART 藥物後重新產生建議，並與愛滋病專科醫師共同決定處方。未指定前本工具不允許將此處方排入行事曆。`;
@@ -197,7 +202,7 @@ export const ART_RIFAMYCIN = table({
   dtg: { rmp: ['adjust', 'DTG 由 50 mg QD 改為 50 mg BID'], rfb: ['ok', 'DTG 50 mg QD 併用 rifabutin 300 mg QD 不需調整'], hp3: ['ok', '3HP 併用 DTG 50 mg QD：DTG 濃度減少 29%，病毒量仍可維持檢測不到'], hp1: ['caution', '1HP 併用含雙倍劑量 DTG 之處方可維持病毒抑制；國內觀察研究 DTG 50 mg 亦可，惟仍待大型試驗驗證，需監測病毒量'] },
   ral: { rmp: ['adjust', 'RAL 由 400 mg BID 改為 800 mg BID'], rfb: ['ok', '不需調整劑量'], hp3: ['ok', 'RAL 400 mg BID 併用每週 rifapentine 900 mg 不需調整'], hp1: ['no', 'rifapentine 600 mg QD 使 RAL Cmin↓41%，不建議同時使用'] },
   bic: { rmp: ['no', 'BIC AUC↓75%，不建議同時使用'], rfb: ['no', 'BIC AUC↓38%，不建議同時使用'], hp3: ['caution', 'rifapentine 會顯著降低 BIC 濃度；國內觀察研究顯示已穩定控制者治療結束後病毒量未受影響，仍待驗證，需監測病毒量'], hp1: ['caution', 'rifapentine 會顯著降低 BIC 濃度；國內觀察研究顯示已穩定控制者治療結束後病毒量未受影響，仍待驗證，需監測病毒量'] },
-  efv: { rmp: ['unknown', '表 9-1 未列（國內已無 efavirenz）'], rfb: ['unknown', '表 9-1 未列'], hp3: ['ok', '9.6：3HP 可併用 2 NRTI + EFV 600 mg'], hp1: ['ok', '9.6：1HP 可併用 2 NRTI + EFV 600 mg'] },
+  efv: { rmp: ['unknown', '表 9-1 未列（國內已無 efavirenz）'], rfb: ['unknown', '表 9-1 未列'], hp3: ['ok', '9.6：收納案例數不多之單組臨床試驗輔以藥物濃度監測，顯示 3HP 可以併用兩種核苷酸反轉錄酶抑制劑加上 EFV（600 mg）；表 9-1 註一：臺灣藥品市場已無 efavirenz'], hp1: ['ok', '9.6：根據藥物動力學研究和臨床觀察研究，1HP 可以併用兩種核苷酸反轉錄酶抑制劑加上 EFV（600 mg）；表 9-1 註一：臺灣藥品市場已無 efavirenz'] },
   rpv: { rmp: ['no', 'RPV AUC↓80%，兩者不能併用'], rfb: ['adjust', 'RPV 劑量由 25 mg QD 調整至 50 mg QD'], hp3: ['no', 'RPV 濃度↓，兩者不能併用'], hp1: ['no', 'RPV 濃度↓，兩者不能併用'] },
   dor: { rmp: ['no', 'DOR AUC↓88%，兩者不能併用'], rfb: ['adjust', 'DOR 由 100 mg QD 增加至 100 mg 每日 2 次；rifabutin 不需改變劑量'], hp3: ['no', 'DOR 濃度↓，兩者不能併用'], hp1: ['no', 'DOR 濃度↓，兩者不能併用'] },
   etr: { rmp: ['no', '可能大幅降低 ETR 濃度，不建議併用'], rfb: ['ok', '可維持 rifabutin 300 mg QD（若 ETR 合併 darunavir/ritonavir 則不應選用 rifabutin）'], hp3: ['no', '可能大幅降低 ETR 濃度，不建議同時使用'], hp1: ['no', '可能大幅降低 ETR 濃度，不建議同時使用'] },
@@ -206,7 +211,7 @@ export const ART_RIFAMYCIN = table({
   pi_ritonavir: { rmp: ['no', '所有蛋白酶抑制劑都不建議和 rifampin 併用'], rfb: ['caution', '9.3.1：rifabutin 減為 150 mg QD；惟表 9-1 註一：需合併 ritonavir 之蛋白酶抑制劑處方已不推薦'], hp3: ['no', '9.6/10.2.4：使用蛋白酶抑制劑者 rifapentine 會影響愛滋治療'], hp1: ['no', '9.6/10.2.4：使用蛋白酶抑制劑者 rifapentine 會影響愛滋治療'] },
   pi_or_cobi: { rmp: ['no', '所有蛋白酶抑制劑及 cobicistat 增強藥物都不建議和 rifampin 併用'], rfb: ['caution', '9.3.1 內文建議 rifabutin 150 mg QD，但表 9-1/9-2 註二不建議 DRV/c、EVG/c 與 rifabutin 併用'], hp3: ['no', '使用蛋白酶抑制劑/cobicistat 者不建議'], hp1: ['no', '使用蛋白酶抑制劑/cobicistat 者不建議'] },
   insti: { rmp: ['unspecified', 'DTG、RAL 可併用但需加倍劑量；BIC、EVG/c 不建議/不能併用'], rfb: ['unspecified', 'DTG、RAL 不需調整；BIC、EVG/c 不建議'], hp3: ['unspecified', 'DTG、RAL 可併用；BIC 資料有限；EVG/c 不建議'], hp1: ['unspecified', 'RAL、EVG/c 不建議；DTG、BIC 資料有限'] },
-  nnrti: { rmp: ['unspecified', 'RPV、DOR、ETR 皆不能/不建議與 rifampin 併用'], rfb: ['unspecified', 'RPV、DOR 需調整劑量；ETR 可併用'], hp3: ['unspecified', 'RPV、DOR、ETR 不能/不建議；EFV 可併用'], hp1: ['unspecified', 'RPV、DOR、ETR 不能/不建議；EFV 可併用'] },
+  nnrti: { rmp: ['unspecified', 'RPV、DOR、ETR 皆不能/不建議與 rifampin 併用'], rfb: ['unspecified', 'RPV、DOR 需調整劑量；ETR 可併用'], hp3: ['unspecified', 'RPV、DOR、ETR 不能/不建議；EFV（600 mg）依 9.6 所引小型研究可併用（國內已無此藥）'], hp1: ['unspecified', 'RPV、DOR、ETR 不能/不建議；EFV（600 mg）依 9.6 所引研究可併用（國內已無此藥）'] },
   other: { rmp: ['unspecified', '請指定 ART 藥物並查表 9-1'], rfb: ['unspecified', '請指定 ART 藥物並查表 9-1'], hp3: ['unspecified', '請指定 ART 藥物並查表 9-1'], hp1: ['unspecified', '請指定 ART 藥物並查表 9-1'] },
 });
 /** 查詢 ART 與 rifamycin 併用：回傳 {status, note}；art 為 'none' 或 HIV 陰性時 status='ok' */

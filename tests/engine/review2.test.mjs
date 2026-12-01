@@ -211,11 +211,14 @@ test('R2 ltbiSwitch：指標對原處方抗藥時新處方為完整療程', () =
 test('R7/R8/R16 LTBI 排程與輸入要求', () => {
   const r7 = E.buildSchedule({ startDate: '2024-04-01', ltbiManual: true, phases: E.phasesFromLtbi('3HP', 6) });
   assert.equal(r7.ok, false); assert.equal(r7.errors[0].field, 'ltbiStartDate'); assert.equal(r7.errors[0].code, 'NEEDS_INPUT');
-  const okS = E.buildSchedule({ startDate: '2024-04-01', ltbiStartDate: '2024-01-01', ltbiManual: true, phases: E.phasesFromLtbi('3HP', 6) });
+  // 第九輪 L1：已服過劑次之排程須提供中斷資訊（未提供者視為無法判定而不可排程）
+  { const blocked = E.buildSchedule({ startDate: '2024-04-01', ltbiStartDate: '2024-01-01', ltbiManual: true, phases: E.phasesFromLtbi('3HP', 6) }); assert.equal(blocked.ok, false); assert.equal(blocked.errors[0].code, 'REEVALUATION_AFTER_GAP_REQUIRED'); }
+  const okS = E.buildSchedule({ startDate: '2024-04-01', ltbiStartDate: '2024-01-01', ltbiManual: true, ltbiInterruption: { lastDoseDate: '2024-03-25' }, phases: E.phasesFromLtbi('3HP', 6) });
   assert.equal(okS.ltbi.deadlineDate, E.addDays('2024-01-01', 119)); assert.equal(okS.valid, false);
-  assert.equal(E.buildSchedule({ startDate: '2024-02-12', ltbiStartDate: '2024-01-01', ltbiManual: true, phases: E.phasesFromLtbi('3HP', 6) }).valid, true);
+  assert.equal(E.buildSchedule({ startDate: '2024-02-12', ltbiStartDate: '2024-01-01', ltbiManual: true, phases: E.phasesFromLtbi('3HP', 6) }).valid, true); // 依已服劑次推算之最長中斷（7 天）≤30 天：不需中斷資訊
   const r8 = E.infantContactPlan({ ageDaysAtExposure: 60, tst1Mm: 7 }); assert.equal(r8.ok, false); assert.deepEqual(r8.needsInput, ['bcgVaccinated']);
-  const noLast = E.ltbiResume({ regimenId: '3HP', startDate: '2024-02-20', dosesTaken: 1, resumeDate: '2024-02-20' });
+  assert.equal(E.ltbiResume({ regimenId: '3HP', startDate: '2024-02-20', dosesTaken: 1, resumeDate: '2024-02-20' }).ok, false); // 第九輪 n8：接續日當天尚不可能已服 1 劑
+  const noLast = E.ltbiResume({ regimenId: '3HP', startDate: '2024-02-20', dosesTaken: 1, resumeDate: '2024-04-20' });
   assert.equal(noLast.ok, true); assert.equal(noLast.plausibilityChecked, false); assert.ok(noLast.alerts.some((a) => a.code === 'LTBI_GAP_UNKNOWN' && a.title.includes('未能檢核')));
   const chk = E.ltbiResume({ regimenId: '3HP', startDate: '2024-02-20', dosesTaken: 3, lastDoseDate: '2024-03-05', resumeDate: '2024-03-12', patient: { ageYears: 28, weightKg: 55, sex: 'F', pregnant: true }, ctx: ok });
   assert.equal(chk.regimenCheck.eligible, false); assert.ok(chk.alerts.some((a) => a.code === 'LTBI_REGIMEN_INELIGIBLE' && a.level === 'danger'));
