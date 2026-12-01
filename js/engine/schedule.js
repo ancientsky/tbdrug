@@ -237,7 +237,26 @@ export function phasesFromRegimen(regimen, durationChoice = 'min', selection) {
   const chosen = (c, phId) => { const ch = sel.choices && typeof sel.choices === 'object' ? sel.choices : {}; const v = (c.id && Object.prototype.hasOwnProperty.call(ch, c.id)) ? ch[c.id] : (Object.prototype.hasOwnProperty.call(ch, phId) ? ch[phId] : null); return typeof v === 'string' ? v : null; };
   // I2′（通則）：處方帶有任何危險等級警示 → 每一項皆須明確確認（acknowledgedAlerts）或經專家確認（confirmedByExpert），否則不可排程
   const dangerAlerts = (Array.isArray(regimen.alerts) ? regimen.alerts : []).filter((x) => x && x.level === 'danger' && typeof x.code === 'string');
-  const mustAck = regimen.scheduling && Array.isArray(regimen.scheduling.requiresAcknowledgement) ? regimen.scheduling.requiresAcknowledgement.filter((c) => typeof c === 'string') : [...new Set([...dangerAlerts.map((x) => x.code), ...(regimen.expertConsult === true ? ['EXPERT_CONSULT_REQUIRED'] : [])])];
+  let mustAck = regimen.scheduling && Array.isArray(regimen.scheduling.requiresAcknowledgement) ? regimen.scheduling.requiresAcknowledgement.filter((c) => typeof c === 'string') : [...new Set([...dangerAlerts.map((x) => x.code), ...(regimen.expertConsult === true ? ['EXPERT_CONSULT_REQUIRED'] : [])])];
+  { // 僅與「未被選擇之藥物選項」有關之警示（未選之選擇性藥物、未選之擇一選項）不需確認
+    const live = (x) => x && typeof x === 'object' && x.role !== 'omitted' && !x.contraindicated && x.doseMg != null;
+    const same = (a, b) => a && b && a.code === b.code && a.title === b.title && a.detail === b.detail;
+    const sched = [], unsched = [];
+    for (const ph of regimen.phases) {
+      if (!ph || !Array.isArray(ph.drugs) || ph.pending) continue;
+      const wantO = optFor(ph.id);
+      for (const x of ph.drugs) { if (!live(x)) continue; (x.role === 'core' || (x.role === 'optional' && wantO.includes(x.drug)) ? sched : unsched).push(x); }
+      for (const c of Array.isArray(ph.choices) ? ph.choices : []) { if (!c || !Array.isArray(c.options)) continue; const pk = chosen(c, ph.id); for (const o of c.options) { if (!live(o)) continue; (pk ? (o.drug === pk ? sched : unsched) : sched).push(o); } }
+    }
+    const lineAlerts = (arr) => arr.flatMap((x) => (Array.isArray(x.alerts) ? x.alerts : []));
+    const sA = lineAlerts(sched), uA = lineAlerts(unsched);
+    const regimenLevel = dangerAlerts.filter((a) => ![...sA, ...uA].some((q) => same(q, a)));
+    mustAck = mustAck.filter((c) => {
+      if (c === 'EXPERT_CONSULT_REQUIRED') return regimen.expertConsult === true || sched.some((x) => x.individualize === true);
+      if (regimenLevel.some((a) => a.code === c) || sA.some((a) => a.code === c && a.level === 'danger')) return true;
+      return !uA.some((a) => a.code === c); // 僅出自未排入之選項 → 不需確認
+    });
+  }
   const need = mustAck.filter((c) => !acked(c));
   if (need.length) {
     out.requiresAcknowledgement = need;

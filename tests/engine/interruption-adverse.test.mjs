@@ -84,11 +84,11 @@ test('肝炎定義（圖 5-1）邊界', () => {
 test('其他不良反應（5.2.1）', () => {
   const a = (x) => { const r = assessAdr(x); assertClean(r); assertTrace(r); return r; };
   assert.equal(a({ type: 'uric_acid', uricAcid: 13 }).action, 'continue');
-  assert.equal(a({ type: 'uric_acid', uricAcid: 13.1 }).action, 'stop_drug');
+  assert.equal(a({ type: 'uric_acid', uricAcid: 13.1, afterHydrationAndDiet: true }).action, 'stop_drug'); assert.equal(a({ type: 'uric_acid', uricAcid: 13.1 }).action, 'recheck_after_measures');
   assert.deepEqual(a({ type: 'uric_acid', uricAcid: 9, arthritis: 'severe' }).stopDrugs, ['PZA']);
-  assert.ok(a({ type: 'uric_acid', uricAcid: 14 }).steps.join('').includes('allopurinol'));
+  assert.ok(a({ type: 'uric_acid', uricAcid: 14, afterHydrationAndDiet: true }).steps.join('').includes('allopurinol'));
   assert.ok(ids(a({ type: 'uric_acid', uricAcid: 9, arthritis: 'mild' })).includes('ADR-ARTHRALGIA'));
-  assert.equal(a({ type: 'uric_acid', uricAcid: 9, aki: true }).action, 'stop_drug');
+  assert.equal(a({ type: 'uric_acid', uricAcid: 9, aki: true }).action, 'stop_all'); /* 第七輪 Maj6：5.2.2-7 */
   assert.equal(a({ type: 'renal', creatinineRise: 0.5 }).action, 'continue');
   assert.equal(a({ type: 'renal', creatinineRise: 0.6 }).action, 'stop_all');
   assert.deepEqual(a({ type: 'vision', severity: 'mild' }).stopDrugs, ['EMB']);

@@ -32,6 +32,7 @@ export function assertTrace(res, { allowEmpty = false } = {}) {
   }
 }
 export function assertAlerts(res) {
+  { const ORD = { danger: 0, warning: 1, info: 2, success: 3 }; const lv = (res.alerts || []).map((a) => ORD[a.level]); assert.ok(lv.every((v, k) => k === 0 || lv[k - 1] <= v), 'alerts 未依 danger→warning→info→success 排序: ' + (res.alerts || []).map((a) => a.level).join(',')); }
   for (const a of res.alerts || []) {
     assert.ok(['danger', 'warning', 'info', 'success'].includes(a.level), `bad level ${a.level}`);
     assert.ok(a.code && a.title, 'alert code/title');

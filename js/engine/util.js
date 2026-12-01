@@ -97,6 +97,16 @@ const CONDITION_KEYS = [
   'hearingImpairment', 'myastheniaGravis', 'uremia', 'methadone',
 ];
 /**
+ * 共用：依併用之 ART 決定可用之 rifamycin（表 9-1、表 9-2 註二、9.3.1）——處方建議（regimen.js）與重新給藥流程（adverse.js）皆以此為準。
+ * @returns {{rmpAllowed:boolean, rfbAllowed:boolean}}
+ */
+export function rifamycinForArt(hiv) {
+  if (!hiv || !hiv.positive) return { rmpAllowed: true, rfbAllowed: true };
+  const rmpNo = isBoostedArt(hiv.art) || artRifamycin(hiv.art, 'rmp').status === 'no';
+  const rfbNo = artRifamycin(hiv.art, 'rfb').status === 'no';
+  return { rmpAllowed: !rmpNo, rfbAllowed: !rfbNo };
+}
+/**
  * 共用：病人「確有使用」而會與 rifamycin 交互作用之併用藥物（4.2-5、4.2-6、10.2.4）。
  * 處方建議（TB、LTBI）、LTBI 排程守門與審核皆以此為準。
  * @returns {Array<{key:string, label:string, note:string}>}

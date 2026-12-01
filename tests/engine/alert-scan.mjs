@@ -1,7 +1,9 @@
 import * as E from '../../js/engine/index.js';
 import { WEIRD, CALLS } from './robust-helpers.mjs';
 const bad = {};
+export const unsorted = {};
 function walk(o, fn, seen = new Set(), depth = 0) { if (!o || typeof o !== 'object' || seen.has(o) || depth > 12) return; seen.add(o);
+  if (Array.isArray(o.alerts) && o.alerts.every((a) => a && typeof a === 'object')) { const ORD = { danger: 0, warning: 1, info: 2, success: 3 }; const lv = o.alerts.map((a) => (a ? ORD[a.level] : 9)); if (!lv.every((v, k) => k === 0 || lv[k - 1] <= v)) unsorted[fn] = o.alerts.map((a) => a.level + ':' + a.code).join(','); }
   if (!Array.isArray(o) && typeof o.level === 'string' && typeof o.code === 'string' && 'detail' in o && !('expected' in o)) { if (!o.ruleId || !E.RULES[o.ruleId]) bad[o.code] = fn; }
   for (const k of Object.keys(o)) walk(o[k], fn, seen, depth + 1); }
 for (const [n, fn] of Object.entries(CALLS)) for (const v of WEIRD) { try { walk(fn(v), n); } catch (e) {} }
@@ -15,4 +17,5 @@ for (const t of ['uric_acid', 'renal', 'vision', 'rash', 'gi', 'cytopenia', 'neu
 for (const t of ['hepatitis', 'rash']) walk(E.rechallengeSchedule({ type: t, patient: P[1], startDate: '2026-01-01' }), 'rech');
 walk(E.tstInterpret({ indurationMm: 7, bcgVaccinated: true }), 'tst'); for (const r of ['positive', 'negative', 'indeterminate']) for (const a of [3, 30]) for (const w of [2, 10]) walk(E.igraInterpret({ result: r, ageYears: a, weeksSinceExposureEnd: w, isContact: true }), 'igra');
 walk(E.infantContactPlan({ ageDaysAtExposure: 10, bcgVaccinated: false }), 'inf'); walk(E.ltbiTestSelection({ ageYears: 3, isContact: true }), 'sel');
+for (const id of Object.keys(E.LTBI_REGIMENS)) for (const [dt, ld, rd] of [[6, '2026-02-09', '2026-03-12'], [3, undefined, '2026-02-01'], [2, '2026-01-12', '2026-01-20'], [E.LTBI_REGIMENS[id].doses, '2027-01-01', '2027-02-01']]) walk(E.ltbiResume({ regimenId: id, startDate: '2026-01-05', dosesTaken: dt, lastDoseDate: ld, resumeDate: rd }), 'resume');
 export default bad;

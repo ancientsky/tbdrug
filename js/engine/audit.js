@@ -5,7 +5,7 @@ import { fdcDose } from './fdc.js';
 import { recommendTbRegimen, normalizeDisease, MIN_CORE_DRUGS, fqPrecondition } from './regimen.js';
 import { recommendLtbi, LTBI_REGIMENS } from './ltbi.js';
 import { RULES } from './rules.js';
-import { normalizePatient, failure, fire, cite, isNum, round1, echo, artRifamycin, ART_LABEL } from './util.js';
+import { normalizePatient, failure, fire, cite, isNum, round1, echo, artRifamycin, ART_LABEL, comedications } from './util.js';
 
 const VERDICT_LABEL = { pass: '符合指引', caution: '需注意', fail: '不符合指引' };
 const FREQ_OK = ['daily', 'tiw', 'biw', 'biw_tiw', 'weekly', 'bid', 'bid_tid', 'bid_qid'];
@@ -38,7 +38,7 @@ export const FINDING_RULE = Object.freeze({
   DOSE_OVER_MAX: 'AUD-DOSE-OVERMAX', DOSE_VERY_HIGH: 'AUD-DOSE-VERYHIGH', DOSE_HIGH: 'AUD-DOSE-HIGH', DOSE_SLIGHTLY_LOW: 'AUD-DOSE-SLIGHTLY-LOW', DOSE_LOW: 'AUD-DOSE-LOW',
   TABLE_CONFORMANT_NOTE: 'AUD-DOSE-OK', DOSE_DIFF: 'AUD-DOSE-OK', EMB_LT4: 'AUD-EMB-LT4',
   FREQ_CONFLICT: 'AUD-FREQ', FREQ_SHOULD_DIVIDE: 'AUD-FREQ', FREQ_SPLIT: 'AUD-FREQ', FREQ_MISMATCH: 'AUD-FREQ',
-  FDC_UNSUITABLE: 'AUD-FDC-UNSUITABLE', HP_FDC_MISUSE: 'AUD-FDC-UNSUITABLE', FDC_BAND_NOTE: 'AUD-FDC-BAND-OK', FDC_BAND_MISMATCH: 'AUD-FDC-BAND-MISMATCH',
+  FDC_UNSUITABLE: 'AUD-FDC-UNSUITABLE', HP_FDC_MISUSE: 'AUD-FDC-UNSUITABLE', FDC_BAND_NOTE: 'AUD-FDC-BAND-OK', FDC_COMPONENT_LOW: 'AUD-FDC-COMPONENT-LOW', FDC_BAND_MISMATCH: 'AUD-FDC-BAND-MISMATCH',
   INTOLERANT_DRUG_PRESCRIBED: 'AUD-UNUSABLE-DRUG', RESISTANT_DRUG_PRESCRIBED: 'AUD-UNUSABLE-DRUG',
   NEEDS_EXPERT_REVIEW: 'AUD-REFERRAL', PHASE_NOT_DEFINED: 'AUD-REFERRAL', FIRST_LINE_IN_RR: 'AUD-RMP-IN-RR',
   INSUFFICIENT_DR_REGIMEN: 'AUD-DR-MIN-DRUGS', DR_AUDIT_SCOPE: 'AUD-DR-MIN-DRUGS', SINGLE_SECOND_LINE_IN_RR: 'AUD-SINGLE-ADD', SINGLE_DRUG_ADDITION: 'AUD-SINGLE-ADD',
@@ -46,7 +46,7 @@ export const FINDING_RULE = Object.freeze({
   RFB_FOR_RMP: 'AUD-RIF-SUBST', RMP_WITH_PI: 'AUD-RMP-ART', RMP_ART_CONTRA: 'AUD-RMP-ART', RFB_ART_CONTRA: 'AUD-RMP-ART', DRUG_PENDING_GATE: 'AUD-GATED-PENDING', NOT_RECOMMENDED_RENAL: 'DOSE-PAS-RENAL', RENAL_INDIVIDUALIZE: 'DOSE-PEDS-RENAL', LTBI_LFX_RENAL: 'LTBI-FQ-RENAL', RMP_FOR_RFB: 'AUD-RIF-SUBST', MISSING_DRUG: 'AUD-MISSING-DRUG', PZA_PROLONGED: 'AUD-PZA-PROLONGED', EXTRA_DRUG: 'AUD-EXTRA-DRUG',
   FQ_BEFORE_RR_EXCLUDED: 'AUD-HR-FQ-UNCONFIRMED', DURATION_NOT_CHECKED: 'AUD-DURATION-UNCHECKED', DURATION_SHORT: 'AUD-DURATION-SHORT', DURATION_LONG: 'AUD-DURATION-LONG',
   HIGH_DOSE_INH_HR: 'AUD-HR-HIGH-INH', AG_CUMULATIVE: 'AUD-AG-CUMULATIVE', EMB_AFTER_2_MONTHS: 'AUD-PEDS-EMB-2M', BREASTFEEDING_FQ: 'AUD-BREASTFEED-FQ',
-  RENAL_UNKNOWN: 'AUD-RENAL-UNKNOWN', MONOTHERAPY: 'AUD-MONO', B6_MISSING: 'AUD-B6-MISSING', PHASE_NOT_SPECIFIED: 'AUD-PHASE-ASSUMED', EXPERT_CONSULT: 'AUD-REC-ALERT', ART_DOSE_ADJUST: 'AUD-COMEDICATION', ART_INTERACTION: 'AUD-COMEDICATION', COMED_ANTICOAGULANT: 'AUD-COMEDICATION', COMED_TRANSPLANT: 'AUD-COMEDICATION', COMED_INTERACTING: 'AUD-COMEDICATION', COMED_OCP: 'AUD-COMEDICATION', INH_IN_HR: 'AUD-HR-INH', LTBI_ART_UNLISTED: 'AUD-COMEDICATION',
+  RENAL_UNKNOWN: 'AUD-RENAL-UNKNOWN', MONOTHERAPY: 'AUD-MONO', B6_MISSING: 'AUD-B6-MISSING', PHASE_NOT_SPECIFIED: 'AUD-PHASE-ASSUMED', EXPERT_CONSULT: 'AUD-REC-ALERT', ART_DOSE_ADJUST: 'AUD-COMEDICATION', ART_INTERACTION: 'AUD-COMEDICATION', COMED_ANTICOAGULANT: 'AUD-COMEDICATION', COMED_TRANSPLANT: 'AUD-COMEDICATION', COMED_INTERACTING: 'AUD-COMEDICATION', COMED_ANTIEPILEPTIC: 'AUD-COMEDICATION', COMED_METHADONE: 'AUD-COMEDICATION', COMED_OCP: 'AUD-COMEDICATION', INH_IN_HR: 'AUD-HR-INH', LTBI_ART_UNLISTED: 'AUD-COMEDICATION',
   LTBI_INELIGIBLE: 'AUD-LTBI-INELIGIBLE', ACTIVE_TB_NOT_EXCLUDED: 'AUD-LTBI-ACTIVE-TB', LTBI_MISSING: 'AUD-LTBI-DRUGSET', LTBI_EXTRA: 'AUD-LTBI-DRUGSET', LTBI_FQ: 'AUD-LTBI-DRUGSET', LTBI_FQ_COMPANION: 'AUD-LTBI-DRUGSET',
   ITEM_NOT_CHECKED: 'AUD-LTBI-COMPANION', LTBI_FDC_BAND: 'AUD-LTBI-DOSE', LTBI_DOSE_HIGH: 'AUD-LTBI-DOSE', LTBI_DOSE_LOW: 'AUD-LTBI-DOSE', LTBI_DOSE_SLIGHTLY_LOW: 'AUD-LTBI-DOSE', LTBI_DOSE_VERY_HIGH: 'AUD-LTBI-DOSE', LTBI_DOSE_OVER_MAX: 'AUD-LTBI-DOSE',
   LTBI_DOSE_INDIVIDUALIZE: 'AUD-LTBI-DOSE', LTBI_DOSE_DIFF: 'AUD-LTBI-DOSE', LTBI_FREQ: 'AUD-LTBI-FREQ', LTBI_COUNT_SHORT: 'AUD-LTBI-COUNT', LTBI_COUNT_LONG: 'AUD-LTBI-COUNT', DOSES_NOT_CHECKED: 'AUD-LTBI-COUNT', LTBI_DOT: 'AUD-LTBI-DOT',
@@ -72,14 +72,20 @@ function comedicationFindings(F, T, p, rif, ctx) {
     }
     notes.push('本工具無法得知抗愛滋病毒藥物之實際處方與劑量');
   }
-  if (p.conditions.anticoagulant) { push('warning', 'COMED_ANTICOAGULANT', `使用口服抗凝血劑併用 ${names}`, 'RMP 會影響 warfarin 及 NOAC 之功能（rifapentine 同為 CYP450 誘導劑）；rifabutin 對抗凝血劑代謝影響較低。請確認已通知開立抗凝血劑之醫師並追蹤凝血功能／血栓與出血風險。', cite('第四章', '4.2-5、4.2-6'), first); notes.push('本工具無法得知抗凝血劑之處方'); }
-  if (p.conditions.transplant) { push('warning', 'COMED_TRANSPLANT', `器官移植服用抗排斥藥併用 ${names}`, 'rifamycin 類會降低抗排斥藥濃度：不需刻意避開 RMP/rifabutin，但應依抗排斥藥之血清濃度調整劑量，並與器官移植專家、感染科醫師及結核病專家共同討論。', cite('第四章', '4.2-6'), first); notes.push('本工具無法得知抗排斥藥之處方'); }
-  if (ctx && ctx.interactingDrugs) { push('warning', 'COMED_INTERACTING', `併用易與 rifamycin 交互作用之藥物（${names}）`, '如 coumadin、methadone、phenytoin 等：RMP 及 RPT 活化 CYP450 會使併用藥濃度偏低，若併用藥療效不足可能危及生命時要格外謹慎；請確認已評估並調整。', cite('第十章', '10.2.4'), first); notes.push('本工具無法得知併用藥物之處方'); }
+  // 病人確有使用之交互作用藥物：與處方建議共用 comedications()
+  const CODE = { anticoagulant: 'COMED_ANTICOAGULANT', transplant: 'COMED_TRANSPLANT', antiepileptic: 'COMED_ANTIEPILEPTIC', methadone: 'COMED_METHADONE', other: 'COMED_INTERACTING' };
+  for (const cm of comedications(p, ctx)) {
+    push('warning', CODE[cm.key], `併用${cm.label}與 ${names}`, `${cm.note}請確認已評估並調整／監測。`, cm.key === 'anticoagulant' || cm.key === 'transplant' ? cite('第四章', '4.2-5、4.2-6') : cite('第十章', '10.2.4；第六章 6.1.2'), first);
+    notes.push(`本工具無法得知${cm.label}之處方`);
+  }
   if (p.sex === 'F' && !p.pregnant && p.ageYears >= 12 && p.ageYears <= 50) { push('info', 'COMED_OCP', '生育年齡婦女使用 rifamycin：口服避孕藥易失敗', '開立 RMP 時提醒：口服避孕藥容易失敗，建議改採其他方法避孕（4.6.1）。年齡範圍 12–50 歲為本工具之提示慣例。', cite('第四章', '4.6.1'), first); } // 僅為提示：不加 verdictQualifier（限定語保留給病人確有使用之交互作用藥物）
   return [...new Set(notes)];
 }
 /** 審核共同收尾：每個發現標上 ruleId，且 source／cite 與該規則一致（規則為本工具慣例者，原指引出處保留於 guidelineCite） */
 function stampFindings(F) {
+  // 同一藥物已有「不符合」之發現時，不得再附「符合指引表列用法」之註記
+  const bad = new Set(F.filter((f) => f.level === 'danger' && f.drug).map((f) => f.drug));
+  for (let k = F.length - 1; k >= 0; k--) if (F[k].code === 'TABLE_CONFORMANT_NOTE' && bad.has(F[k].drug)) F.splice(k, 1);
   for (const f of F) {
     const id = FINDING_RULE[f.code];
     const rule = id ? RULES[id] : null;
@@ -247,8 +253,11 @@ function fdcFindings(F0, T, fdcs, p) {
       if (f.frequency !== 'bid') for (const d of Object.keys(prod.components)) bandOk.add(d);
       const off = ref.tablets === daily ? ref.components.filter((c) => !c.inRange || c.overMax) : [];
       if (ref.tablets !== daily && ref.altNote) F.push(finding(ref.altOverMax ? 'warning' : 'info', 'FDC_BAND_NOTE', `${prod.label}：採表 6-2「可考慮」之顆數`, ref.altNote + '請確認已評估肝腎功能與耐受性。', `${ref.tablets} 錠（可考慮 ${ref.altTablets} 錠）`, `${daily} 錠`, prod.cite));
-      const recLevel = (ref.alerts || []).some((a) => a.code === 'FDC_BAND_OUTRANGE' && a.level === 'warning') ? 'warning' : 'info'; // 審核不得比處方建議端寬鬆
-      if (off.length) F.push(finding(recLevel, 'FDC_BAND_NOTE', `${prod.label}：顆數符合指引體重分級`, '此顆數符合表列體重分級，但下列成分與單方劑量範圍/最大劑量不一致（指引內部差異，請依臨床判斷）：' + off.map((c) => `${c.name} ${c.mg} mg（${c.mgPerKg} mg/kg${c.overMax ? `，高於單方最大劑量 ${c.maxMg} mg` : ''}）`).join('、') + '。', `${ref.tablets} 錠`, `${daily} 錠`, prod.cite));
+      // Maj4：複方成分與單方採同一分級。表列顆數而成分高於單方最大劑量（指引自身之差異，如 Rifater 之 INH）→ 提示；成分明顯低於範圍 → 需注意並指名成分
+      const comps = ref.tablets === daily ? ref.components : (ref.altComponents || []);
+      const lowC = comps.filter((c) => c.grade === 'low');
+      if (lowC.length) { fire(T, 'AUD-FDC-COMPONENT-LOW', { ...inputs, low: lowC.map((c) => c.drug) }, '複方顆數符合分級，但成分明顯低於單方範圍'); F.push(finding('warning', 'FDC_COMPONENT_LOW', `${prod.label}：${lowC.map((c) => c.name).join('、')} 明顯低於劑量範圍`, `每日 ${daily} 錠符合表列體重分級，但 ${lowC.map((c) => `${c.name} ${c.mg} mg（${c.mgPerKg} mg/kg；範圍 ${c.rangeMgPerKg[0]}–${c.rangeMgPerKg[1]} mg/kg）`).join('、')}；此為指引複方分級與單方劑量之差異，劑量不足會增加治療失敗與抗藥風險——請考慮改以單方依體重開立，或另補該成分之單方。`, '各成分落在單方 mg/kg 範圍', `${daily} 錠`, prod.cite)); }
+      if (off.length) F.push(finding('info', 'FDC_BAND_NOTE', `${prod.label}：顆數符合指引體重分級`, '此顆數符合表列體重分級，但下列成分與單方劑量範圍/最大劑量不一致（指引內部差異，請依臨床判斷）：' + off.map((c) => `${c.name} ${c.mg} mg（${c.mgPerKg} mg/kg${c.overMax ? `，高於單方最大劑量 ${c.maxMg} mg` : ''}）`).join('、') + '。', `${ref.tablets} 錠`, `${daily} 錠`, prod.cite));
     } else {
       fire(T, 'AUD-FDC-BAND-MISMATCH', { ...inputs, expectedTablets: ref.tablets }, '顆數與體重分級不符');
       F.push(finding('warning', 'FDC_BAND_MISMATCH', `${prod.label} 顆數與體重分級不符`, `體重 ${round1(p.weightKg)} kg 依指引應為每日 ${ref.tablets} 錠${ref.altTablets ? `（${ref.altTablets} 錠亦可）` : ''}；各成分是否仍在容許範圍另見下列逐項檢查。`, `${ref.tablets} 錠`, `${daily} 錠`, prod.cite));
@@ -538,7 +547,7 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
   if (surfaced.length) fire(T, 'AUD-REC-ALERT', { alerts: surfaced }, '列為需注意');
   const comedNotes = comedicationFindings(F, T, p, { RMP: antiTb.includes('RMP'), RFB: antiTb.includes('RFB'), RPT: false }, {});
   // n3：處方建議端標示需個別化之劑量（如成人 <30 kg、腎功能不全之兒童）→ 審核須帶限定語
-  const individualized = antiTb.some((x) => x !== 'RPT' && DRUGS[x] && calcDose(x, p, ctx).individualize === true);
+  const individualized = antiTb.some((x) => { if (x === 'RPT' || !DRUGS[x]) return false; const c0 = calcDose(x, p, ctx); return c0.individualize === true || (c0.alerts || []).some((q) => ['PEDS_RENAL', 'PEDS_AG_RENAL'].includes(q.code)); }); // 含兒童腎功能不全（指引之調整以成人為對象）
   if (phaseAssumed) {
     fire(T, 'AUD-PHASE-ASSUMED', { phaseId: r.phaseId ?? null, monthOfTreatment: month }, `未指定治療階段：以「${phase.label}」審核`);
     F.push(finding('info', 'PHASE_NOT_SPECIFIED', '未指定治療階段或治療月份', `本次以「${phase.label}」之處方審核；若病人已進入後續階段，藥物組成之判定可能不同（例如持續期仍用四種藥）。請指定治療階段或治療第幾個月後重新審核。`, '指定治療階段／月份', '未指定', cite('第四章', '4.2')));

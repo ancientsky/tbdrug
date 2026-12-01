@@ -127,7 +127,7 @@ test('M5 LTBI 6FQ/9FQ 之 LFX 於腎功能不全：依 6.2.1 3-4，每週 3 次�
 test('M6／I4′ RENAL_ADJUSTED × 年齡 × 適應症：建議、排程、審核採同一腎功能原則', () => {
   const kid = { ageYears: 12, weightKg: 35, renal: 'hemodialysis' }, d = { dst: { inh: 'R', rmp: 'S' }, rmpMolecular: 'sensitive' };
   const r = rec(kid, d), lfx = r.phases[0].drugs.find((x) => x.drug === 'LFX');
-  assert.equal(lfx.individualize, true); assert.equal(lfx.gatedBy, 'PEDS_RENAL'); assert.ok(r.scheduling.requiresAcknowledgement.includes('PEDS_RENAL')); assert.equal(E.buildSchedule({ startDate: '2026-01-05', regimen: r }).ok, false);
+  assert.equal(lfx.individualize, true); assert.equal(lfx.gatedBy, 'PEDS_RENAL'); assert.ok(r.scheduling.requiresAcknowledgement.includes('PEDS_RENAL')); assert.equal(E.buildSchedule({ startDate: '2026-01-05', regimen: r, selection: { optional: ['LFX'] } }).ok, false); // 第七輪：僅未選之選項有警示時不需確認；選用 LFX 則須確認
   const items = (f) => r.phases[0].drugs.filter((x) => x.role === 'core' || x.drug === 'LFX').map((x) => (x.drug === 'LFX' ? { code: 'LFX', doseMg: x.doseMg, frequency: f } : E.rxItemFromDose(x))); // 第六輪 M2：兒童 Hr-TB 之 LFX 為選擇性
   for (const f of ['tiw', 'daily']) { const a = aud(kid, d, { plannedTotalMonths: 6, items: items(f) }); assert.equal(a.verdict, 'caution', f); assert.ok(codes(a).includes('RENAL_INDIVIDUALIZE')); assert.ok(!JSON.stringify(a.findings).includes('不採間歇給藥')); assert.ok(!codes(a).includes('FREQ_MISMATCH')); }
   for (const renal of ['ccr_lt30', 'hemodialysis']) for (const [age, w] of [[2, 12], [8, 25], [15, 50], [40, 60], [75, 48]]) for (const ind of ['tb', 'ltbi']) for (const drug of E.RENAL_ADJUSTED) {

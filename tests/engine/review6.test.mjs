@@ -126,9 +126,10 @@ test('M6／n7 LTBI 排程守門與行事曆劑量文字', () => {
   assert.equal(gi.errors[0].code, 'LTBI_REGIMEN_INELIGIBLE'); assert.ok(gi.errors[0].eligibleAlternatives.length > 0);
   // 危險警示／個別化須確認
   const hd = E.recommendLtbi({ ageYears: 50, weightKg: 60, renal: 'hemodialysis' }, { ...C, indexDst: 'mdr' });
-  const g1 = E.phasesFromLtbiRecommendation(hd, '6FQ', { drug: 'LFX' }); assert.equal(g1.ok, false); assert.equal(g1.errors[0].code, 'DANGER_ALERT_UNACKNOWLEDGED'); assert.ok(g1.errors[0].alertCodes.includes('LTBI_FQ_RENAL'));
+  const g1 = E.phasesFromLtbiRecommendation(hd, '6FQ', { drug: 'LFX' }); assert.equal(g1.ok, false); assert.equal(g1.errors[0].code, 'LTBI_DRUG_NOT_SCHEDULABLE'); // 第七輪 Maj10：腎功能不全之 LFX 每週 3 次僅供參考，不可排程
   assert.ok(!/selection|acknowledged|[A-Z]{3,}_[A-Z_]{3,}/.test(g1.errors[0].message));
-  const g2 = E.phasesFromLtbiRecommendation(hd, '6FQ', { drug: 'LFX', acknowledgedAlerts: g1.requiresAcknowledgement }); assert.equal(g2.ok, true); assert.equal(g2[0].drugs[0].frequency, 'tiw');
+  assert.equal(E.phasesFromLtbiRecommendation(hd, '6FQ', { drug: 'LFX', confirmedByExpert: true }).ok, false);
+  const g2 = E.phasesFromLtbiRecommendation(hd, '6FQ', { confirmedByExpert: true }); assert.equal(g2.ok, true); assert.equal(g2[0].drugs[0].drug, 'MFX'); assert.ok(g2[0].label.includes('moxifloxacin') && !g2[0].label.includes('LFX'));
   assert.equal(E.phasesFromLtbiRecommendation(hd, '6FQ', { drug: 'XYZ' }).errors[0].code, 'INVALID_CHOICE');
   assert.equal(E.phasesFromLtbiRecommendation(r, '3HP', { dosesAlreadyTaken: 12 }).errors[0].code, 'LTBI_ALREADY_COMPLETED');
   // 未守門：須明示手動模式；手動模式不含藥物／劑量並附聲明
@@ -162,7 +163,7 @@ test('n1／n3／n8／n9 LTBI 1HP 45 kg、個別化限定語、AKT ≥71 kg、Rif
   const ex = rec({ ageYears: 40, weightKg: 60 }, { intolerant: ['Z'] }); assert.ok(aud({ ageYears: 40, weightKg: 60 }, { intolerant: ['Z'] }, { plannedTotalMonths: 9, items: ex.phases[0].drugs.filter((x) => x.role === 'core').map(E.rxItemFromDose) }).verdictQualifier.includes('需專家討論'));
   assert.equal(aud({ ageYears: 40, weightKg: 60, sex: 'M' }, {}, { phaseId: 'intensive', plannedTotalMonths: 6, items: rec({ ageYears: 40, weightKg: 60 }, {}).phases[0].drugs.map(E.rxItemFromDose) }).verdictQualifier, null);
   // n8(i)
-  for (const w of [71, 75, 90, 120]) for (const code of ['AKT-4', 'AKT-3']) {
+  for (const w of [71, 75]) for (const code of ['AKT-4', 'AKT-3']) { // 更高體重見第七輪 Maj4 之測試
     const f = E.fdcDose(code, { ageYears: 40, weightKg: w }); assert.equal(f.tablets, 4); assert.equal(f.altTablets, 5); assert.ok(f.altNote.includes('可考慮投與每日 5 錠'));
     const ph = code === 'AKT-4' ? 'intensive' : 'continuation';
     const a4 = aud({ ageYears: 40, weightKg: w, sex: 'M' }, {}, { phaseId: ph, plannedTotalMonths: 6, items: [{ code, tablets: 4 }] }); assert.equal(a4.verdict, 'pass', `${code} ${w}`);

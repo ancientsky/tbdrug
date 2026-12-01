@@ -83,7 +83,7 @@ test('L7/S5 LTBI 排程：完治期限與 >1 個月胸部 X 光；無效排程�
   // 與 ltbiResume 一致
   const start = '2026-01-05';
   const r = E.ltbiResume({ regimenId: '3HP', startDate: start, dosesTaken: 3, lastDoseDate: '2026-01-19', resumeDate: '2026-03-30' });
-  assert.equal(r.action, 'restart'); assert.equal(r.needCxr, true); assert.equal(r.deadlineDate, s.ltbi.deadlineDate);
+  assert.equal(r.action, 'reevaluate_then_restart'); assert.equal(r.needCxr, true); assert.equal(r.deadlineDate, s.ltbi.deadlineDate);
   // 開始即中斷：期限自第一個實際服藥日起算
   const late = E.buildSchedule({ startDate: '2026-01-01', ltbiManual: true, phases: E.phasesFromLtbi('1HP'), interruptions: [{ from: '2026-01-01', to: '2026-01-10' }] });
   assert.equal(late.ltbi.originalStartDate, '2026-01-11'); assert.equal(late.ltbi.deadlineDate, E.addDays('2026-01-11', 39));
@@ -223,7 +223,7 @@ test('L14/L15 LTBI 肝炎 AST 警示；嬰兒 BCG 建議；benzbromarone 出處'
   assert.ok(!E.assessHepatitis({ context: 'ltbi', altXuln: 2, astXuln: 2 }).astWarning);
   const inf = E.infantContactPlan({ ageDaysAtExposure: 200, bcgVaccinated: false, tst1Mm: 3, tst1AfterExposureEnd8w: true });
   assert.equal(inf.action, 'stop'); assert.ok(inf.steps.some((s) => s.includes('接種 BCG')));
-  const u = E.assessAdr({ type: 'uric_acid', uricAcid: 14 });
+  const u = E.assessAdr({ type: 'uric_acid', uricAcid: 14, afterHydrationAndDiet: true });
   assert.ok(u.steps.some((s) => s.includes('benzbromarone') && s.includes('6.1.3')));
 });
 

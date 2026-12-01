@@ -143,21 +143,21 @@ test('中斷接續：期限內可完成→接續；否則重啟；>1 個月需 C
   const a = ltbiResume({ regimenId: '3HR', startDate: s, dosesTaken: 60, lastDoseDate: '2026-03-01', resumeDate: '2026-03-21' });
   assert.equal(a.action, 'continue'); assert.equal(a.remainingDoses, 30); assert.equal(a.projectedEndDate, '2026-04-19'); assert.equal(a.deadlineDate, addDays(s, 119)); assert.equal(a.needCxr, false);
   const b = ltbiResume({ regimenId: '3HR', startDate: s, dosesTaken: 60, lastDoseDate: '2026-03-01', resumeDate: '2026-04-05' });
-  assert.equal(b.action, 'restart'); assert.equal(b.needCxr, true); assert.equal(b.restart.doses, 90);
+  assert.equal(b.action, 'reevaluate_then_restart'); assert.equal(b.actionAfterEvaluation, 'restart'); assert.equal(b.needCxr, true); assert.equal(b.restart.doses, 90);
   // 邊界：恰好於期限當天完成
   const c = ltbiResume({ regimenId: '4R', startDate: s, dosesTaken: 100, lastDoseDate: '2026-04-10', resumeDate: addDays(s, 140) });
-  assert.equal(c.projectedEndDate, addDays(s, 159)); assert.equal(c.action, 'continue'); assert.equal(c.slackDays, 0);
+  assert.equal(c.projectedEndDate, addDays(s, 159)); assert.equal(c.action, 'reevaluate_then_continue'); assert.equal(c.actionAfterEvaluation, 'continue'); /* 第七輪 Maj8：中斷逾 1 個月須先重新評估 */ assert.equal(c.slackDays, 0);
   const d = ltbiResume({ regimenId: '4R', startDate: s, dosesTaken: 100, lastDoseDate: '2026-04-10', resumeDate: addDays(s, 141) });
-  assert.equal(d.action, 'restart');
+  assert.equal(d.action, 'reevaluate_then_restart');
   // 3HP 每週
   const e = ltbiResume({ regimenId: '3HP', startDate: s, dosesTaken: 8, lastDoseDate: '2026-02-19', resumeDate: '2026-03-12' });
   assert.equal(e.projectedEndDate, addDays('2026-03-12', 21)); assert.equal(e.action, 'continue');
   const f = ltbiResume({ regimenId: '3HP', startDate: s, dosesTaken: 4, lastDoseDate: '2026-01-22', resumeDate: '2026-03-20' });
-  assert.equal(f.action, 'restart'); assert.equal(f.needCxr, true);
+  assert.equal(f.action, 'reevaluate_then_restart'); assert.equal(f.needCxr, true);
   const g = ltbiResume({ regimenId: '1HP', startDate: s, dosesTaken: 28, resumeDate: '2026-02-01' });
   assert.equal(g.action, 'completed');
   const gap31 = ltbiResume({ regimenId: '9H', startDate: s, dosesTaken: 30, lastDoseDate: '2026-01-30', resumeDate: '2026-03-02' });
-  assert.equal(gap31.gapDays, 31); assert.equal(gap31.needCxr, true); assert.equal(gap31.action, 'continue');
+  assert.equal(gap31.gapDays, 31); assert.equal(gap31.needCxr, true); assert.equal(gap31.action, 'reevaluate_then_continue');
   const gap30 = ltbiResume({ regimenId: '9H', startDate: s, dosesTaken: 30, lastDoseDate: '2026-01-30', resumeDate: '2026-03-01' });
   assert.equal(gap30.needCxr, false);
   for (const bad of [{}, { regimenId: '3HR', startDate: 'x', dosesTaken: 1, resumeDate: s }, { regimenId: '3HR', startDate: s, dosesTaken: 91, resumeDate: s }, { regimenId: '3HR', startDate: s, dosesTaken: -1, resumeDate: s }, { regimenId: '3HR', startDate: s, dosesTaken: 1.5, resumeDate: s }, { regimenId: '3HR', startDate: s, dosesTaken: 1, resumeDate: '2025-12-31' }, { regimenId: '3HR', startDate: s, dosesTaken: 1, resumeDate: '2026-02-30' }]) assert.equal(ltbiResume(bad).ok, false);

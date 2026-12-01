@@ -25,15 +25,17 @@ function randomPatient() {
 }
 function randomDisease() {
   const R = () => pick(['U', 'U', 'S', 'S', 'S', 'R']);
-  return {
+  const out = {
     history: pick(['new', 'new', 'new', 'relapse', 'after_ltfu', 'after_failure', 'other_previously_treated', 'unknown']),
     site: pick(['pulmonary', 'pulmonary', 'pulmonary', 'lymph', 'pleural', 'genitourinary', 'bone_joint', 'cns', 'abdominal', 'pericardial', 'miliary', 'other_ep']),
     cavitaryOrExtensive: chance(0.3), month2CulturePositive: chance(0.2), pzaFullIntensive: !chance(0.15), severe: chance(0.2), bilateralCavities: chance(0.1),
     dst: chance(0.5) ? {} : { inh: R(), rmp: chance(0.85) ? pick(['U', 'S']) : 'R', emb: chance(0.9) ? 'U' : 'R', pza: chance(0.9) ? 'U' : 'R', fq: chance(0.9) ? 'U' : 'R', lzd: chance(0.95) ? 'U' : 'R', bdq: chance(0.95) ? 'U' : 'R' },
     rmpMolecular: pick(['not_done', 'not_done', 'sensitive', 'sensitive', 'resistant']),
     intolerant: chance(0.8) ? [] : [...new Set([pick(['H', 'R', 'E', 'Z']), pick(['H', 'R', 'E', 'Z', 'B'])])],
-    hrIdentifiedAfterStart: chance(0.2), hrHighRisk: chance(0.3),
+    hrIdentifiedAfterStart: chance(0.2), hrHighRisk: chance(0.3), rmpMolecularRecent: pick(['not_done', 'not_done', 'sensitive', 'sensitive', 'resistant']),
   };
+  if (!(out.dst && out.dst.inh === 'R')) out.hrIdentifiedAfterStart = false; // 「治療中才得知 INH 抗藥」須有 INH 抗藥（與 INH 敏感並存為矛盾輸入，另有專測）
+  return out;
 }
 const allDrugLines = (r) => r.phases.flatMap((ph) => [...ph.drugs, ...ph.choices.flatMap((c) => c.options)]);
 
@@ -46,6 +48,16 @@ test('fuzz：活動性結核病處方不變量（6000 例）', () => {
     assert.equal(r.ok, true, tag);
     assertClean(r, 'rec'); assertTrace(r); assertAlerts(r);
     assert.ok(typeof r.regimenCode === 'string' && r.regimenCode.length > 0, tag);
+    { // ---- C1（跨路徑）：審核與處方建議共用 fqPrecondition()；含 FQ 之處方「因 RMP 抗藥未排除而不符合」若且唯若前提未滿足 ----
+      const pn = E.normalizePatient(p).patient, dn = E.normalizeDisease(d).disease, pre = E.fqPrecondition(pn, dn);
+      const fa = E.auditTbPrescription(p, d, { monthOfTreatment: 1, items: [{ code: 'EMB', doseMg: 800 }, { code: 'PZA', doseMg: 1000 }, { code: 'LFX', doseMg: 500 }] });
+      assert.equal(fa.ok, true, tag);
+      assert.equal(fa.findings.some((x) => x.code === 'FQ_BEFORE_RR_EXCLUDED'), pre.required && !pre.satisfied, `C1 審核與 fqPrecondition 不一致（${r.category}）: ${tag}`);
+      if (!r.referral) {
+        assert.deepEqual(r.fqPrecondition, pre, tag);
+        for (const x of allDrugLines(r)) if (['LFX', 'MFX'].includes(x.drug) && x.role !== 'omitted' && !x.contraindicated) assert.equal(x.gateKind === 'precondition', pre.required && !pre.satisfied, `C1 FQ 閘門與 fqPrecondition 不一致（${r.category}／${x.role}）: ${tag}`);
+      }
+    }
     if (r.referral) { referrals++; assert.equal(r.phases.length, 0, tag); assert.ok(r.alerts.some((a) => a.level === 'danger'), tag); continue; }
     n++;
     assert.ok(r.phases.length >= 1, tag);
@@ -155,18 +167,25 @@ test('fuzz：活動性結核病處方不變量（6000 例）', () => {
       const sc = r.scheduling;
       const lines = allDrugLines(r);
       const off = (x) => x.role === 'omitted' || x.contraindicated === true || x.doseMg == null;
-      const inactive = new Set(lines.filter(off).flatMap((x) => x.alerts)), activeCodes = new Set(lines.filter((x) => !off(x)).flatMap((x) => x.alerts.map((q) => q.code)));
+      const inactive = new Set(lines.filter(off).flatMap((x) => x.alerts)), activeCodes = new Set(lines.filter((x) => !off(x)).flatMap((x) => x.alerts.filter((q) => q.level === 'danger').map((q) => q.code)));
       const needExpert = r.expertConsult === true || lines.some((x) => !off(x) && x.individualize === true);
       const dangerCodes = [...new Set([...r.alerts.filter((q) => q.level === 'danger' && !(inactive.has(q) && !activeCodes.has(q.code))).map((q) => q.code), ...(needExpert ? ['EXPERT_CONSULT_REQUIRED'] : [])])]; // 獨立於引擎之計算（含 F9：需專家討論／個別化者）
       assert.deepEqual([...sc.requiresAcknowledgement].sort(), [...dangerCodes].sort(), 'I2′ requiresAcknowledgement: ' + tag);
       const needChoice = sc.requiresChoice.some((c) => c.mandatory);
+      // 未做任何選擇時實際須確認者（獨立計算）：處方層級之危險警示 ∪ 必要藥物／擇一選項之危險警示 ∪（需專家討論或上述藥物需個別化）
+      const sameA = (a, b) => a.code === b.code && a.title === b.title && a.detail === b.detail;
+      const liveLines = r.phases.filter((q) => !q.pending).flatMap((q) => [...q.drugs.filter((x) => !off(x) && x.role === 'core'), ...q.choices.flatMap((c) => c.options.filter((x) => !off(x)))]);
+      const optLines = r.phases.filter((q) => !q.pending).flatMap((q) => q.drugs.filter((x) => !off(x) && x.role === 'optional'));
+      const regLevel = r.alerts.filter((q) => q.level === 'danger' && !lines.some((x) => x.alerts.some((z) => sameA(z, q)))).map((q) => q.code);
+      const needed0 = [...new Set([...regLevel, ...liveLines.flatMap((x) => x.alerts.filter((z) => z.level === 'danger').map((z) => z.code)), ...(r.expertConsult === true || liveLines.some((x) => x.individualize === true) ? ['EXPERT_CONSULT_REQUIRED'] : [])])].filter((c) => dangerCodes.includes(c));
       const ph0 = E.phasesFromRegimen(r, dur);
       const s0 = E.buildSchedule({ startDate: '2026-01-01', phases: ph0 });
       assert.equal(s0.ok, E.buildSchedule({ startDate: '2026-01-01', regimen: r, durationChoice: dur }).ok, tag);
-      if (dangerCodes.length || needChoice) { // 未確認／未選擇 → 不可排程，且說明原因
+      for (const c of dangerCodes) if (!needed0.includes(c)) assert.ok(optLines.some((x) => x.alerts.some((z) => z.code === c)) || c === 'EXPERT_CONSULT_REQUIRED', `僅未選用之選擇性藥物之警示可免確認 ${c}: ${tag}`);
+      if (needed0.length || needChoice) { // 未確認／未選擇 → 不可排程，且說明原因
         assert.equal(ph0.ok, false, 'I2′ 應不可排程: ' + tag); assert.equal(ph0.length, 0); assert.equal(s0.ok, false, tag);
         assert.ok(s0.errors.length && s0.errors.every((e) => typeof e.message === 'string' && e.message.length > 5 && !/selection|acknowledgedAlerts|confirmedByExpert|[A-Z]{3,}_[A-Z_]+/.test(e.message)), 'F9 訊息不得含程式欄位名稱/代碼: ' + JSON.stringify(s0.errors.map((e) => e.message)) + tag); assert.equal(E.scheduleToEvents(s0).ok, false);
-        if (dangerCodes.length) { assert.deepEqual([...s0.errors[0].alertCodes].sort(), [...dangerCodes].sort(), tag); const part = E.phasesFromRegimen(r, dur, { acknowledgedAlerts: dangerCodes.slice(1), choices: Object.fromEntries(sc.requiresChoice.map((c) => [c.choiceId, c.options[0].drug])) }); assert.equal(part.ok, false, 'I2′ 僅確認部分警示仍不可排程: ' + tag); }
+        if (needed0.length) { assert.deepEqual([...s0.errors[0].alertCodes].sort(), [...needed0].sort(), tag); const part = E.phasesFromRegimen(r, dur, { acknowledgedAlerts: needed0.slice(1), choices: Object.fromEntries(sc.requiresChoice.map((c) => [c.choiceId, c.options[0].drug])) }); assert.equal(part.ok, false, 'I2′ 僅確認部分警示仍不可排程: ' + tag); }
       }
       const selection = { acknowledgedAlerts: dangerCodes, choices: {} };
       for (const c of sc.requiresChoice) { assert.ok(typeof c.choiceId === 'string' && c.choiceId.length > 0, tag); selection.choices[chance(0.5) ? c.choiceId : c.phaseId] = pick(c.options).drug; }
@@ -175,7 +194,13 @@ test('fuzz：活動性結核病處方不變量（6000 例）', () => {
       const hdDays = p.renal === 'hemodialysis' && chance(0.5) ? [1, 3, 5] : undefined;
       const s1 = E.buildSchedule({ startDate: '2026-01-01', phases: ph1, dialysisWeekdays: hdDays });
       assert.equal(s1.ok, true, tag); assertClean(s1);
-      assert.ok(dangerCodes.every((c) => s1.acknowledgedAlerts.includes(c)), 'I2′ 已排程之處方仍有未確認之危險警示: ' + tag);
+      { // 已排程之藥物列與處方層級之危險警示皆已確認（僅出自未選用選項者不需確認）
+        const schedDrugs = new Set(s1.phases.flatMap((q) => q.drugSchedules.map((x) => `${q.id}:${x.drug}`)));
+        const lineOf = r.phases.flatMap((ph) => [...ph.drugs, ...ph.choices.flatMap((c) => c.options)].map((x) => ({ x, on: schedDrugs.has(`${ph.id}:${x.drug}`) })));
+        const isLine = (q) => lineOf.some(({ x }) => x.alerts.some((z) => z.code === q.code && z.title === q.title && z.detail === q.detail));
+        for (const q of r.alerts.filter((z) => z.level === 'danger')) { const onSched = lineOf.some(({ x, on }) => on && x.alerts.some((z) => z.code === q.code && z.level === 'danger')); if ((!isLine(q) && !(inactive.has(q) && !activeCodes.has(q.code))) || onSched) assert.ok(s1.acknowledgedAlerts.includes(q.code), `I2′ 已排程之處方仍有未確認之危險警示 ${q.code}: ${tag}`); }
+        if (r.expertConsult) assert.ok(s1.acknowledgedAlerts.includes('EXPERT_CONSULT_REQUIRED'), tag);
+      }
       const pending = r.phases.filter((q) => q.pending).map((q) => q.id);
       assert.ok(!ph1.some((q) => pending.includes(q.id)), 'I2′ 待定階段被排入: ' + tag);
       const preGated = r.phases.flatMap((q) => q.drugs.filter((x) => x.gateKind === 'precondition' && !off(x) && ['core', 'optional'].includes(x.role)).map((x) => x.drug));
@@ -225,7 +250,13 @@ test('fuzz：活動性結核病處方不變量（6000 例）', () => {
         for (const sel of sels) {
           const sx = E.buildSchedule({ startDate: '2026-01-01', regimen: r, durationChoice: dur, selection: sel });
           assert.equal(sx.ok, true, 'F1 選擇後應可排程: ' + JSON.stringify(sx.errors) + tag);
-          assert.ok(!sx.phases.some((q) => q.drugSchedules.some((x) => preGated.includes(x.drug) && r.phases.find((y) => y.id === q.id).drugs.some((z) => z.drug === x.drug && z.gateKind === 'precondition'))), 'F1 有臨床前提之藥物被排入: ' + JSON.stringify(sel) + tag);
+          { // C1：FQ 可排入 ⟺ fqPrecondition 已滿足（或不適用）
+            const fqScheduled = sx.phases.some((q) => q.drugSchedules.some((x) => ['LFX', 'MFX'].includes(x.drug)));
+            const preOk = !(r.fqPrecondition.required && !r.fqPrecondition.satisfied);
+            if (fqScheduled) assert.ok(preOk, 'C1 前提未滿足而 FQ 被排入: ' + JSON.stringify(sel) + tag);
+            const fqOffered = r.phases.some((q) => !q.pending && ([...q.drugs.filter((x) => x.role === 'core' || (x.role === 'optional' && (sel.optional || []).includes(x.drug))), ...q.choices.flatMap((c) => c.options.filter((o) => o.drug === (sel.choices || {})[c.id]))].some((x) => ['LFX', 'MFX'].includes(x.drug) && !x.contraindicated && x.doseMg != null)));
+            if (preOk && fqOffered) assert.ok(fqScheduled, 'C1 前提已滿足而 FQ 未能排入: ' + JSON.stringify(sel) + tag);
+          }
           sx.phases.forEach((q, k) => {
             const items = q.drugSchedules.map((x) => ({ code: x.drug, doseMg: x.doseMg, frequency: x.perDose ? 'bid' : x.divided ? (x.dosingFrequency === 'bid_qid' ? 'bid_qid' : 'bid_tid') : x.dosingFrequency }));
             if (items.length < 2) return;
@@ -235,6 +266,9 @@ test('fuzz：活動性結核病處方不變量（6000 例）', () => {
             assert.notEqual(a.verdict, 'fail', `F1 已排程之處方審核為不符合（${q.id}：${items.map((x) => x.code).join('+')}；${JSON.stringify(sel)}）: ${JSON.stringify(a.findings.filter((f) => f.level === 'danger').map((f) => [f.code, f.title]))} ${tag}`);
             // F2：建議端有交互作用提醒且處方含 rifamycin → 審核不得為無任何註記之「符合」
             if (r.alerts.some((x) => ['HIV_INSTI', 'HIV_ART_AGENT', 'ANTICOAGULANT', 'TRANSPLANT'].includes(x.code)) && items.some((x) => ['RMP', 'RFB'].includes(x.code))) assert.ok(a.verdict !== 'pass' || (a.verdictQualifier && a.comedicationNotes.length > 0), 'F2 交互作用提醒未帶入審核: ' + tag);
+            // Maj9（跨路徑）：審核可提出之每一項併用藥發現，處方建議端必有對應之警示
+            const PAIR = { COMED_ANTICOAGULANT: ['ANTICOAGULANT'], COMED_TRANSPLANT: ['TRANSPLANT'], COMED_ANTIEPILEPTIC: ['COMEDICATION'], COMED_METHADONE: ['COMEDICATION'], COMED_OCP: ['OCP'], ART_DOSE_ADJUST: ['HIV_INSTI', 'HIV_ART_AGENT', 'HIV_ART_UNSPECIFIED', 'HIV_PI'], ART_INTERACTION: ['HIV_PI', 'HIV_ART_AGENT', 'HIV_ART_UNSPECIFIED', 'HIV_INSTI'] };
+            for (const fnd of a.findings) if (PAIR[fnd.code]) assert.ok(r.alerts.some((x) => PAIR[fnd.code].includes(x.code)), `Maj9 審核有 ${fnd.code} 而處方建議無對應警示: ${tag}`);
           });
         }
       }
@@ -407,7 +441,9 @@ test('fuzz：LTBI 不變量（4000 例）', () => {
           else {
             const dang = [...r.alerts.filter((q) => q.level === 'danger' && (!q.regimenIds || q.regimenIds.includes(reg.id)) && (!q.drug || reg.drugs.some((z) => z.drug === q.drug))), ...reg.alerts.filter((q) => q.level === 'danger'), ...reg.drugs.flatMap((z) => (z.alerts || []).filter((q) => q.level === 'danger'))];
             const needEx = r.expertConsult === true || reg.individualize === true || reg.needsArtSpecification === true || reg.drugs.some((z) => z.individualize === true);
-            assert.equal(g0.ok, dang.length === 0 && !needEx, 'M6 守門: ' + JSON.stringify(g0.errors) + tag);
+            const needCm = E.comedications(E.normalizePatient(p).patient, ctx).length > 0 && E.RIF_REGIMENS.includes(reg.id); // Maj9
+            assert.equal(reg.comedicationCaution, needCm, 'Maj9 comedicationCaution: ' + tag); if (needCm) assert.equal(reg.preferred, false, 'Maj9 併用交互作用藥物時 rifamycin 處方不列為優先: ' + tag);
+            assert.equal(g0.ok, dang.length === 0 && !needEx && !needCm, 'M6 守門: ' + JSON.stringify(g0.errors) + tag);
             const g1 = E.phasesFromLtbiRecommendation(r, reg.id, { confirmedByExpert: true });
             assert.equal(g1.ok, true, tag);
             const sg = E.buildSchedule({ startDate: '2026-01-01', phases: g1 });
@@ -421,6 +457,7 @@ test('fuzz：LTBI 不變量（4000 例）', () => {
           assert.equal(fa.ok, true, tag); if (ctx.activeTbExcluded && ctx.cxrWithinMonth) assert.notEqual(fa.verdict, 'fail', `F3 LTBI 建議之複方審核不符合 ${reg.id} ${reg.fdc.product}×${reg.fdc.tablets}: ${JSON.stringify(fa.findings.filter((f) => f.level === 'danger').map((f) => [f.code, f.title]))} ${tag}`);
         }
         // F2：病人有交互作用之情境且處方含 rifamycin → 不得為無任何註記之「符合」
+        for (const fnd of a.findings) if (/^COMED_(ANTICOAGULANT|TRANSPLANT|ANTIEPILEPTIC|METHADONE|INTERACTING)$/.test(fnd.code)) assert.ok(r.alerts.some((x) => x.code === 'LTBI_COMEDICATION') && reg.comedicationCaution === true, `Maj9 LTBI 審核有 ${fnd.code} 而處方建議無對應警示: ${tag}`);
         if (items.some((q) => ['RMP', 'RPT'].includes(q.code)) && ((p.hiv && p.hiv.positive && p.hiv.art !== 'none') || ctx.interactingDrugs || (p.conditions && (p.conditions.anticoagulant || p.conditions.transplant)))) assert.ok(a.verdict !== 'pass' || (a.verdictQualifier && a.comedicationNotes.length > 0), 'F2 LTBI 交互作用提醒未帶入審核: ' + tag);
         if (reg.altDrug && reg.altDrug.doseMg != null) { // 替代藥物（如腎功能不全時之 LFX 每週 3 次）亦不得被判為不符合
           const b = E.auditLtbiPrescription(p, ctx, { regimenId: reg.id, plannedDoses: reg.doses, dot: true, items: [{ code: reg.altDrug.drug, doseMg: reg.altDrug.doseMg, frequency: reg.altDrug.frequency }] });
@@ -465,10 +502,12 @@ test('fuzz：中斷評估與不良反應', () => {
     const cons = pick([1, 5, 13, 14, 30, 59, 60, 61, 120]);
     const r = E.assessInterruption({ phase: pick(['intensive', 'continuation']), consecutiveDays: cons, cumulativeMissedDays: cons + Math.floor(rnd() * 60), dosesTakenInPhase: Math.floor(rnd() * (planned + 1)), dosesPlannedInPhase: planned, daysTreatedBefore: chance(0.5) ? Math.floor(rnd() * 200) : undefined, initialSmearPositive: chance(0.5), rpoB: pick(['sensitive', 'resistant', 'not_done', undefined]) });
     assert.equal(r.ok, true); assertClean(r); assertTrace(r); assertAlerts(r);
-    if (cons >= 60) { assert.equal(r.classification, 'loss_to_follow_up'); assert.ok(['reevaluate_retreatment', 'restart'].includes(r.action)); assert.equal(r.supplementary, null); }
+    if (cons >= 60) { assert.equal(r.classification, 'loss_to_follow_up'); assert.ok(['reevaluate_retreatment', 'restart', 'refer_dr'].includes(r.action)); assert.equal(r.supplementary, null); }
     else assert.ok(['continue', 'test_then_continue', 'refer_dr'].includes(r.action));
+    // C2：rpoB 抗藥 → 一律轉介，且任何文字不得提及一線（再治）處方
+    if (r.taiwan && r.alerts.some((q) => q.code === 'INT_RR')) { assert.equal(r.action, 'refer_dr'); assert.ok(!/HRZE|依 4\.3 再治|全程 INH|可以繼續原處方|(?<!不)可繼續原處方/.test(JSON.stringify([r.taiwan, r.alerts.filter((q) => q.code !== 'INT_ATS'), r.actionLabel])), 'C2 RMP 抗藥卻提及一線處方: ' + JSON.stringify(r.taiwan)); }
     if (r.supplementary) { assert.equal(r.supplementary.source, 'ATS'); assert.ok(r.alerts.some((a) => a.source === 'ATS' && a.title.includes('補充參考'))); }
-    assert.ok(r.alerts.filter((a) => a.source !== 'TW').every((a) => a.title.includes('補充參考')));
+    assert.ok(r.alerts.filter((a) => a.source !== 'TW').every((a) => a.title.includes('補充參考') || a.code === 'INT_CUMULATIVE'));
     const h = E.assessHepatitis({ context: pick(['tb', 'ltbi']), altXuln: Math.round(rnd() * 120) / 10, astXuln: chance(0.7) ? Math.round(rnd() * 120) / 10 : undefined, baselineXuln: chance(0.3) ? Math.round(rnd() * 50) / 10 : undefined, symptomatic: chance(0.4), totalBilirubin: chance(0.5) ? Math.round(rnd() * 60) / 10 : undefined, severeTbOrInfectious: chance(0.2), severeOrJaundice: chance(0.2) });
     assert.equal(h.ok, true); assertClean(h); assertTrace(h);
     assert.equal(h.hepatitis || h.bilirubinCaution, h.action !== 'continue');
@@ -551,6 +590,11 @@ test('規則目錄：每條規則格式完整，且皆可由測試情境觸發',
 
   E.auditTbPrescription(adult(60), { dst: { inh: 'R', rmp: 'S' } }, { plannedTotalMonths: 6, items: [{ code: 'RMP', doseMg: 600 }, { code: 'EMB', doseMg: 1200 }, { code: 'PZA', doseMg: 1500 }, { code: 'LFX', doseMg: 750 }, { code: 'INH', doseMg: 900 }] });
   E.auditTbPrescription(adult(60), { intolerant: ['H', 'R', 'E'] }, { items: [{ code: 'PZA', doseMg: 1500 }, { code: 'LFX', doseMg: 750 }] });
+  E.assessAdr({ type: 'uric_acid', uricAcid: 10, aki: true }); E.assessAdr({ type: 'uric_acid', uricAcid: 14, afterHydrationAndDiet: true }); E.assessAdr({ type: 'uric_acid', uricAcid: 14 });
+  E.assessAdr({ type: 'neuropathy', severity: 'severe' }); E.rechallengeSchedule({ type: 'rash', patient: adult(60, { hiv: { positive: true, art: 'rpv' } }), startDate: '2026-01-01' });
+  E.fdcDose('AKT-4', adult(90)); E.auditTbPrescription(adult(90), {}, { phaseId: 'intensive', items: [{ code: 'AKT-4', tablets: 4 }] });
+  E.assessInterruption({ phase: 'continuation', consecutiveDays: 20, cumulativeMissedDays: 70, dosesTakenInPhase: 60, dosesPlannedInPhase: 120, rpoB: 'sensitive' });
+  E.calcDose('LFX', adult(60, { conditions: { myastheniaGravis: true } })); E.recommendTbRegimen(adult(60, { conditions: { methadone: true } }), {});
   const domains = new Set(Object.keys(E.RULE_DOMAINS));
   for (const r of E.RULE_LIST) {
     assert.ok(/^[A-Z0-9-]+$/.test(r.id)); assert.ok(domains.has(r.domain), r.id);

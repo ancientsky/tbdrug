@@ -32,7 +32,7 @@ test('F1 確認「勿加 FQ」之警示不得排入 FQ：有臨床前提之閘�
       const fu = E.buildFollowUps({ schedule: s }); assert.equal(fu.endUndefined, true); assert.ok(!fu.events.some((e) => /完治/.test(e.label)));
     }
     // 前提於輸入中滿足（分子檢測敏感或傳統藥敏 S）→ 閘門消失，FQ 可排入，審核不為不符合
-    for (const fix of [{ rmpMolecular: 'sensitive' }, { dst: { ...d.dst, rmp: 'S' } }]) {
+    for (const fix of [{ rmpMolecular: 'sensitive' }, ...(p.ageYears < 18 ? [] : [{ dst: { ...d.dst, rmp: 'S' } }])]) { // 兒童須快速分子檢測（13.3.1）
       const r2 = rec(p, { ...d, ...fix });
       assert.equal(r2.pendingDrugs.length, 0, tag);
       const s2 = E.buildSchedule({ startDate: '2026-01-05', regimen: r2, selection: { confirmedByExpert: true } });

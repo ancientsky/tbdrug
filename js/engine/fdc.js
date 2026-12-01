@@ -1,6 +1,6 @@
 // 固定成分複方製劑（6.1.7、表 6-2、表 8-3）
 import { DRUGS, FDC_PRODUCTS, lookup } from './drugs.js';
-import { calcDose } from './dosing.js';
+import { calcDose, checkDoseAgainstRange } from './dosing.js';
 import { normalizePatient, failure, fire, alert, cite, round1, echo } from './util.js';
 
 function componentCheck(drug, mg, p) {
@@ -16,6 +16,8 @@ function componentCheck(drug, mg, p) {
   return {
     drug, name: d.name, mg, mgPerKg: round1(v), rangeMgPerKg: range, maxMg: max,
     inRange: lowOk && highOk, belowRange: !lowOk, aboveRange: !highOk, overMax: max != null && mg > max,
+    // Maj4：成分一律以與單方相同之函式分級（checkDoseAgainstRange）
+    grade: checkDoseAgainstRange(drug, mg, p, {}, 'daily').status,
   };
 }
 
@@ -74,13 +76,29 @@ export function fdcDose(productCode, patientInput) {
         r.altTablets = 4;
       }
       if ((prod.code === 'AKT-4' || prod.code === 'AKT-3') && w >= 71) {
-        // 表 6-2：≥71 kg「可考慮」每日 5 錠 → 預設 4 錠，5 錠為替代（其成分高於單方最大劑量，審核時為需注意）
-        r.altTablets = 5;
-        const altComp = Object.entries(prod.components).filter(([d]) => DRUGS[d]).map(([d, mg]) => componentCheck(d, mg * 5, p));
-        const over = altComp.filter((c) => c.overMax);
-        r.altNote = `≥71 kg 可考慮投與每日 5 錠（表 6-2）${over.length ? `；惟 5 錠之 ${over.map((c) => `${c.name} ${c.mg} mg`).join('、')} 高於單方每日最大劑量（${over.map((c) => `${c.maxMg} mg`).join('、')}）` : ''}。`;
-        r.altOverMax = over.length > 0; r.altComponents = altComp;
-        r.notes.push(`≥71 kg：本工具預設每日 4 錠；${r.altNote}`);
+        // 表 6-2：55–70 kg 4 錠；≥71 kg「可考慮」5 錠。兩種顆數皆列出各成分 mg/kg，並以與單方相同之分級決定預設：
+        //  - 4 錠各成分皆未明顯低於範圍 → 預設 4 錠，5 錠為替代（成分高於單方最大劑量 → 需注意）
+        //  - 4 錠之 EMB/PZA 明顯低於範圍、而 5 錠又超過單方最大劑量（指引自身之不一致）→ 兩者皆非理想：建議單方，或 4 錠另補單方
+        const comp = (t) => Object.entries(prod.components).filter(([d]) => DRUGS[d]).map(([d, mg]) => componentCheck(d, mg * t, p));
+        const c4 = comp(4), c5 = comp(5);
+        const low4 = c4.filter((c) => c.grade === 'low'), over5 = c5.filter((c) => c.overMax || c.grade === 'over_max' || c.grade === 'very_high');
+        r.altTablets = 5; r.altComponents = c5; r.altOverMax = over5.length > 0;
+        r.tabletOptions = [{ tablets: 4, components: c4, lowComponents: low4.map((c) => c.drug) }, { tablets: 5, components: c5, overMaxComponents: over5.map((c) => c.drug) }];
+        r.altNote = `≥71 kg 可考慮投與每日 5 錠（表 6-2）${over5.length ? `；惟 5 錠之 ${over5.map((c) => `${c.name} ${c.mg} mg`).join('、')} 高於單方每日最大劑量（${over5.map((c) => `${c.maxMg} mg`).join('、')}）` : ''}。`;
+        if (low4.length && over5.length) {
+          r.cleanDefault = false; r.preferSingleDrugs = true;
+          const supp = [];
+          for (const c of low4) { // 以整顆單方補足至範圍內（不超過最大劑量）
+            const unit = Math.min(...DRUGS[c.drug].strengths), target = calcDose(c.drug, p).doseMg;
+            let add = 0; for (let k = 1; k <= 4; k++) { const tot = c.mg + unit * k; if (tot > c.maxMg) break; add = unit * k; if (tot >= target) break; }
+            if (add > 0 && checkDoseAgainstRange(c.drug, c.mg + add, p, {}, 'daily').status !== 'low') supp.push({ drug: c.drug, name: c.name, doseMg: add, totalMg: c.mg + add, mgPerKg: round1((c.mg + add) / w) });
+          }
+          r.supplements = supp;
+          const why = `體重 ${round1(w)} kg：每日 4 錠時 ${low4.map((c) => `${c.name} ${c.mg} mg（${c.mgPerKg} mg/kg，低於 ${c.rangeMgPerKg[0]}–${c.rangeMgPerKg[1]} mg/kg）`).join('、')}；每日 5 錠時 ${over5.map((c) => `${c.name} ${c.mg} mg（高於單方最大劑量 ${c.maxMg} mg）`).join('、')}。表 6-2 之兩種顆數皆無法使各成分同時落在單方劑量範圍內（指引內部之不一致）`;
+          r.notes.push(`${why}：建議改以單方依體重開立${supp.length ? `，或每日 4 錠另加 ${supp.map((q) => `${q.name} ${q.doseMg} mg（合計 ${q.totalMg} mg，${q.mgPerKg} mg/kg）`).join('、')}` : ''}。`);
+          fire(r.trace, 'FDC-AKT-HEAVY', { weightKg: w, low4: low4.map((c) => c.drug), over5: over5.map((c) => c.drug) }, '4 錠成分不足、5 錠超過單方最大劑量：建議單方或 4 錠另補單方');
+          r.alerts.push(alert('warning', 'FDC_NO_CLEAN_COUNT', `${prod.label}：此體重之兩種表列顆數皆非理想`, `${why}。建議改以單方依體重開立${supp.length ? `，或每日 4 錠另加 ${supp.map((q) => `${q.name} ${q.doseMg} mg`).join('、')}` : ''}。`, prod.cite, 'TOOL'));
+        } else r.notes.push(`≥71 kg：本工具預設每日 4 錠；${r.altNote}`);
       }
     }
   }
@@ -101,7 +119,10 @@ export function fdcDose(productCode, patientInput) {
       fire(r.trace, 'FDC-BAND-OUTRANGE', { product: prod.code, tablets: tabs, components: off.map((c) => `${c.drug} ${c.mg} mg (${c.mgPerKg} mg/kg)`) }, '符合指引體重分級，但部分成分換算超出單方容許範圍（僅提示）');
       const over = off.filter((c) => c.overMax);
       if (over.length) r.notes.push(`注意：此顆數之 ${over.map((c) => `${c.name} ${c.mg} mg`).join('、')} 高於單方每日最大劑量（${over.map((c) => `${c.maxMg} mg`).join('、')}）。`);
-      r.alerts.push(alert(over.length ? 'warning' : 'info', 'FDC_BAND_OUTRANGE', over.length ? '符合指引體重分級，但成分高於單方最大劑量（指引內部不一致）' : '符合指引體重分級，成分換算與單方範圍有差異',
+      const lowC = off.filter((c) => c.grade === 'low');
+      if (lowC.length) r.lowComponents = lowC.map((c) => c.drug);
+      // 表列顆數之成分高於單方最大劑量（如 Rifater 之 INH）屬指引自身之差異 → 提示（info）；成分明顯低於範圍 → 警示（warning）
+      r.alerts.push(alert(lowC.length ? 'warning' : 'info', 'FDC_BAND_OUTRANGE', lowC.length ? `符合指引體重分級，但 ${lowC.map((c) => c.name).join('、')} 明顯低於單方劑量範圍` : over.length ? '符合指引體重分級，但成分高於單方最大劑量（指引內部不一致）' : '符合指引體重分級，成分換算與單方範圍有差異',
         off.map((c) => `${c.name} ${c.mg} mg（${c.mgPerKg} mg/kg${c.rangeMgPerKg ? `；單方範圍 ${c.rangeMgPerKg[0]}–${c.rangeMgPerKg[1]} mg/kg` : ''}${c.overMax ? `；高於單方最大劑量 ${c.maxMg} mg` : ''}）`).join('；') + '。此顆數符合表 6-2 之體重分級，但與表 6-1 單方劑量/最大劑量不一致，屬指引內部差異，請依臨床判斷；如有疑慮可改以單方依體重開立。', prod.cite));
     }
   }
@@ -144,6 +165,6 @@ export function fdcOptions(patientInput, drugCodes, ctx = {}) {
       out.options.push(f);
     }
   }
-  out.options.sort((a, b) => (b.suitable - a.suitable) || (b.covers.length - a.covers.length));
+  out.options.sort((a, b) => (b.suitable - a.suitable) || ((a.preferSingleDrugs ? 1 : 0) - (b.preferSingleDrugs ? 1 : 0)) || (b.covers.length - a.covers.length));
   return out;
 }

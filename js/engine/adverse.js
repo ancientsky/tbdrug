@@ -1,6 +1,6 @@
 // 不良反應判斷與重新給藥流程（第五章 5.2、表 5-1、5-2、圖 5-1；第十章 10.2.6、圖 10-2）
 import { calcDose } from './dosing.js';
-import { normalizePatient, failure, fire, alert, cite, isNum, isIsoDate, addDays } from './util.js';
+import { normalizePatient, failure, fire, alert, cite, isNum, isIsoDate, addDays, rifamycinForArt } from './util.js';
 export { intoleranceRegimen, TABLE_5_3 } from './regimen.js';
 
 const C5 = (r) => cite('第五章', r);
@@ -272,6 +272,7 @@ export function assessAdr(input) {
   return out;
 }
 
+const HEP_PZA_NOTE = '__HEP_PZA_NOTE__';
 const T51 = [
   [1, 1, 'INH', 100], [2, 2, 'INH', 200], [3, 5, 'INH', 'full', true],
   [6, 6, 'RMP', 150], [7, 7, 'RMP', 300], [8, 10, 'RMP', 'full', true],
@@ -299,16 +300,32 @@ export function rechallengeSchedule(input) {
   if (errors.length) return failure(errors, { steps: [] });
   const p = n.patient, trace = [], alerts = [];
   const full = {};
-  for (const d of ['INH', 'RMP', 'EMB', 'PZA']) { full[d] = calcDose(d, p); for (const a of full[d].alerts) if (!alerts.some((x) => x.code === a.code && x.title === a.title)) alerts.push(a); }
+  for (const d of ['INH', 'RMP', 'RFB', 'EMB', 'PZA']) { full[d] = calcDose(d, p); if (d === 'RFB') continue; for (const a of full[d].alerts) if (!alerts.some((x) => x.code === a.code && x.title === a.title)) alerts.push(a); }
   const table = i.type === 'hepatitis' ? T51 : T52;
   // 僅對「適合此病人且屬其處方」之藥物重新給藥：未滿 4 歲不用 EMB（表 8-1 註）；禁忌或無劑量者略過；可傳入 drugs（病人處方中之藥物代碼）
   const inRegimen = Array.isArray(i.drugs) && i.drugs.length ? i.drugs.filter((x) => typeof x === 'string') : null;
   const skipped = [];
-  const usable = (drug) => { if (inRegimen && !inRegimen.includes(drug)) { if (!skipped.some((q) => q.drug === drug)) skipped.push({ drug, reason: '不在病人之處方內' }); return false; } if (drug === 'EMB' && p.ageYears < 4) { if (!skipped.some((q) => q.drug === drug)) skipped.push({ drug, reason: '未滿 4 歲不建議使用 EMB（表 8-1 註）' }); return false; } if (full[drug].contraindicated || full[drug].doseMg == null) { if (!skipped.some((q) => q.drug === drug)) skipped.push({ drug, reason: '對此病人為禁忌或無可用劑量' }); return false; } return true; };
+  // Maj5：rifamycin 之選擇與處方建議共用 rifamycinForArt()；病人之處方為 rifabutin 時以 rifabutin 重新給藥（表 5-1、5-2 僅列 RMP → 本工具之調整）
+  const artRif = rifamycinForArt(p.hiv);
+  const regimenHasRfb = !!inRegimen && inRegimen.includes('RFB') && !inRegimen.includes('RMP');
+  let rif = regimenHasRfb || !artRif.rmpAllowed ? 'RFB' : 'RMP';
+  let expertConsult = false;
+  if (rif === 'RFB' && !artRif.rfbAllowed) {
+    rif = null; expertConsult = true;
+    skipped.push({ drug: 'RMP', reason: '併用之抗愛滋病毒藥物與 rifampin、rifabutin 皆不建議併用（表 9-1）' });
+    alerts.push(alert('danger', 'RECH_ART_NO_RIFAMYCIN', '併用之 ART 與 rifampin、rifabutin 皆不建議併用：本流程不列 rifamycin', '請先與愛滋病專科醫師檢視並調整 ART（9.3.1、表 9-1、表 9-2 註二），再決定 rifamycin 之重新給藥。', cite('第九章', '9.3.1、表 9-1'), 'TW'));
+  } else if (rif === 'RFB') {
+    expertConsult = true;
+    if (full.RFB.alerts) for (const q of full.RFB.alerts) if (!alerts.some((x) => x.code === q.code && x.title === q.title)) alerts.push(q);
+    alerts.push(alert('warning', 'RECH_RFB', '以 rifabutin 重新給藥：表 5-1／5-2 僅列 rifampin 之步驟', `${!artRif.rmpAllowed ? '併用之抗愛滋病毒藥物不可使用 rifampin（表 9-1、9.3.1），' : ''}病人之 rifamycin 為 rifabutin。表 5-1、5-2 未列 rifabutin 之漸進劑量；本工具比照 rifampin 之步驟，以足量之 1/4、1/2 再至足量（${full.RFB.doseMg} mg）排列——此為本工具之調整，請與結核病專家討論後使用，並監測白血球。`, C5('表 5-1、5-2'), 'TOOL'));
+  }
+  const usable = (drug) => { if (inRegimen && !inRegimen.includes(drug) && !(drug === 'RFB' && inRegimen.includes('RMP'))) { if (!skipped.some((q) => q.drug === drug)) skipped.push({ drug, reason: '不在病人之處方內' }); return false; } if (drug === 'EMB' && p.ageYears < 4) { if (!skipped.some((q) => q.drug === drug)) skipped.push({ drug, reason: '未滿 4 歲不建議使用 EMB（表 8-1 註）' }); return false; } if (full[drug].contraindicated || full[drug].doseMg == null) { if (!skipped.some((q) => q.drug === drug)) skipped.push({ drug, reason: '對此病人為禁忌或無可用劑量' }); return false; } return true; };
   const includePza = i.includePza !== false;
   const steps = [];
   if (i.type === 'hepatitis') steps.push({ dayFrom: 0, dayTo: 0, dateFrom: i.startDate, dateTo: i.startDate, drug: null, doseMg: null, doseLabel: '—', lft: true, note: '檢測肝功能（ALT、AST、total bilirubin）；確認已 < 正常上限 3 倍或接近治療前' });
-  for (const [a, b, drug, dose, lft] of table) {
+  for (const [a, b, drug0, dose0, lft] of table) {
+    let drug = drug0, dose = dose0;
+    if (drug0 === 'RMP') { if (rif === null) continue; if (rif === 'RFB') { drug = 'RFB'; dose = dose0 === 'full' ? 'full' : dose0 / 2; } }
     if (drug === 'PZA' && !includePza) continue;
     if (!usable(drug)) continue;
     const fd = full[drug].doseMg;
@@ -321,13 +338,19 @@ export function rechallengeSchedule(input) {
       frequencyNote: full[drug].frequency !== 'daily' ? `足量後依腎功能調整為${full[drug].frequencyLabel}` : '',
     });
   }
+  if (rif !== 'RMP') fire(trace, 'RECH-RFB', { art: p.hiv.art, rifamycin: rif, regimenHasRfb }, rif ? '以 rifabutin 取代 rifampin 之步驟（工具之調整）' : '不列 rifamycin：須先檢視 ART');
   fire(trace, i.type === 'hepatitis' ? 'RECH-HEP-51' : 'RECH-RASH-52', { weightKg: p.weightKg, includePza, fullDose: { INH: full.INH.doseMg, RMP: full.RMP.doseMg, EMB: full.EMB.doseMg, PZA: full.PZA.doseMg } }, `${steps.length} 個步驟`);
   const notes = i.type === 'hepatitis'
-    ? [...(p.ageYears >= 4 && (!inRegimen || inRegimen.includes('EMB')) && full.EMB.doseMg ? ['逐一加藥的過程中，可以同時使用足夠劑量的 EMB（' + `${full.EMB.doseMg} mg，${full.EMB.frequencyLabel}` + '）。'] : p.ageYears < 4 ? ['未滿 4 歲不建議使用 EMB（表 8-1 註）：表 5-1「可同時使用足量 EMB」之作法不適用，請會診兒童感染科決定過渡期用藥。'] : []), '若藥物性肝炎嚴重或合併黃疸，成功重新使用 INH 及 RMP 之後，不建議嘗試加入 PZA。', '每次肝功能檢測建議包含 ALT、AST 及 total bilirubin；肝功能再度惡化即停止最後加入之藥物。']
+    ? [...(p.ageYears >= 4 && (!inRegimen || inRegimen.includes('EMB')) && full.EMB.doseMg ? ['逐一加藥的過程中，可以同時使用足夠劑量的 EMB（' + `${full.EMB.doseMg} mg，${full.EMB.frequencyLabel}` + '）。'] : p.ageYears < 4 ? ['未滿 4 歲不建議使用 EMB（表 8-1 註）：表 5-1「可同時使用足量 EMB」之作法不適用，請會診兒童感染科決定過渡期用藥。'] : []), HEP_PZA_NOTE, '每次肝功能檢測建議包含 ALT、AST 及 total bilirubin；肝功能再度惡化即停止最後加入之藥物。']
     : ['減敏治療過程應儘量縮短；若菌量仍大（開洞病灶或痰塗片強陽性），可考慮於過程中輔以針劑，以避免產生抗藥菌。', '出現較嚴重過敏反應時才考慮使用類固醇。'];
+  { // 說明文字由實際步驟產生
+    const done = [...new Set(steps.filter((x) => x.drug && x.drug !== 'PZA' && x.drug !== 'EMB').map((x) => (x.drug === 'RFB' ? 'rifabutin' : x.drug)))];
+    const k = notes.indexOf(HEP_PZA_NOTE);
+    if (k >= 0) notes[k] = `若藥物性肝炎嚴重或合併黃疸，成功重新使用 ${done.join(' 及 ') || '前述藥物'} 之後，不建議嘗試加入 PZA。`;
+  }
   if (!includePza) notes.push('本流程已依輸入排除 PZA。');
   for (const q of skipped) notes.push(`本流程未列 ${q.drug}：${q.reason}。`);
   if (!steps.some((x) => x.drug)) return failure([{ field: 'drugs', code: 'INVALID_INPUT', message: '沒有可重新給藥之藥物（請確認病人處方中之藥物）' }], { steps: [] });
   if (p.isChild || p.weightKg < 40) alerts.push(alert('warning', 'RECH_LOWWT', '兒童或低體重者需個別化', '表 5-1/5-2 之起始劑量以成人為對象；本工具已將各步驟劑量上限設為依體重計算之足量，兒童請會診兒童感染科調整。', C5('表 5-1、5-2')));
-  return { ok: true, type: i.type, steps, fullDose: { INH: full.INH.doseMg, RMP: full.RMP.doseMg, EMB: full.EMB.doseMg, PZA: full.PZA.doseMg }, endDate: steps[steps.length - 1].dateTo, skippedDrugs: skipped, notes, alerts, trace, cite: C5(i.type === 'hepatitis' ? '表 5-1' : '表 5-2'), errors: [] };
+  return { ok: true, type: i.type, steps, fullDose: { INH: full.INH.doseMg, RMP: full.RMP.doseMg, RFB: full.RFB.doseMg, EMB: full.EMB.doseMg, PZA: full.PZA.doseMg }, endDate: steps[steps.length - 1].dateTo, rifamycin: rif, expertConsult, skippedDrugs: skipped, notes, alerts, trace, cite: C5(i.type === 'hepatitis' ? '表 5-1' : '表 5-2'), errors: [] };
 }

@@ -503,10 +503,22 @@ export function calcDose(drugCode, patientInput, ctx) {
     fire(r.trace, 'DOSE-PEDS-RENAL', { drug: drugCode, renal: p.renal }, '兒童腎功能不全：指引之調整以成人為對象，需個別化');
     r.alerts.push(alert(severe ? 'danger' : 'warning', 'PEDS_RENAL', '兒童腎功能不全需會診專家', `${r.name} 於成人 CCr <30 mL/min 時需調整劑量或頻率（第六章），指引未提供兒童之調整方式；此處所列為腎功能正常兒童之劑量，請會診兒童感染科/腎臟科個別化劑量與頻率。`, C6('第六章各藥物腎功能調整；第四章 4.7')));
   }
+  // 表 8-2（兒童結核病）與表 13-2（兒童抗藥性結核病）之劑量差異：本工具於非 MDR 之情境採表 8-2，並於劑量列註明（MDR 由 TMTC 依第十三章處理）
+  if (p.isChild && PEDS_TABLE_DIFF[drugCode] && !r.contraindicated) {
+    r.tableDiscrepancy = { used: '表 8-2', other: '表 13-2', otherText: PEDS_TABLE_DIFF[drugCode] };
+    r.notes.push(`表 8-2 與表 13-2 之兒童劑量不同：本工具採表 8-2；表 13-2（兒童抗藥性結核病）為 ${PEDS_TABLE_DIFF[drugCode]}。抗藥性結核病之劑量請依第十三章並由 TMTC 決定。`);
+  }
+  // 6.2.1 6-3：fluoroquinolone 會阻斷神經肌肉傳遞，已有報告會誘發重症肌無力
+  if ((drugCode === 'LFX' || drugCode === 'MFX') && p.conditions.myastheniaGravis && !r.contraindicated) {
+    fire(r.trace, 'DOSE-FQ-MG', { drug: drugCode }, '重症肌無力：使用 FQ 需謹慎監測');
+    r.alerts.push(alert('warning', 'FQ_MYASTHENIA', `重症肌無力病人使用 ${r.name} 需謹慎監測`, 'Fluoroquinolones 會阻斷神經肌肉傳遞，已有報告會誘發重症肌無力，雖然病例不多，使用時需謹慎監測（6.2.1 6-3）。', C6('6.2.1 6-3')));
+  }
   renalCommon(r, p);
   return finish(r, w);
 }
 
+/** 兒童劑量：表 8-2（本工具採用）與表 13-2 不同之藥物及表 13-2 之內容 */
+export const PEDS_TABLE_DIFF = Object.freeze({ CS: '15–20 mg/kg/day BID（最大 1 g）；表 8-2 為 10–20 mg/kg/day', AMK: '15–20 mg/kg/day QD（最大 1 g）；表 8-2 為 15–30 mg/kg', LZD: '<16 kg 15 mg/kg/day QD、≥16 kg 10–12 mg/kg/day QD（最大 600 mg）；表 8-2 為 10 mg/kg，未滿 12 歲每日 2 次' });
 /** 成人於 CCr <30 mL/min 需調整劑量或頻率之藥物（第六章、4.7） */
 export const RENAL_ADJUSTED = Object.freeze(['EMB', 'PZA', 'SM', 'KM', 'AMK', 'LFX', 'CS', 'RFB', 'PAS']);
 const PEDS_RENAL_CODES = ['PEDS_RENAL', 'PEDS_AG_RENAL', 'PAS_RENAL', 'LTBI_FQ_RENAL'];

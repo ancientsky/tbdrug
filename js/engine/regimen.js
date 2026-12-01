@@ -3,7 +3,7 @@ import { LETTER_TO_DRUG, DRUGS } from './drugs.js';
 import { calcDose } from './dosing.js';
 import { fdcOptions } from './fdc.js';
 import { RULES } from './rules.js';
-import { normalizePatient, failure, fire, alert, cite, DAYS_PER_MONTH, round1, isBoostedArt, artRifamycin, ART_LABEL, table, lookup } from './util.js';
+import { normalizePatient, failure, fire, alert, cite, DAYS_PER_MONTH, round1, isBoostedArt, artRifamycin, ART_LABEL, table, lookup, comedications, rifamycinForArt } from './util.js';
 
 export const SITES = table({
   pulmonary: '肺結核', lymph: '結核性淋巴腺炎', pleural: '結核性肋膜炎', genitourinary: '生殖泌尿道結核',
@@ -36,6 +36,7 @@ export function normalizeDisease(input) {
   const rmpMolecular = d.rmpMolecular == null ? 'not_done' : d.rmpMolecular;
   const rmpMolecularRecent = d.rmpMolecularRecent == null ? 'not_done' : d.rmpMolecularRecent; // 「最新痰檢體」之快速分子檢測（治療中才得知 Hr-TB 時用以排除續發 RMP 抗藥；12.3.1(2)、13.3.1）
   if (!['not_done', 'sensitive', 'resistant'].includes(rmpMolecularRecent)) errors.push({ field: 'rmpMolecularRecent', code: 'INVALID_INPUT', message: '最新痰檢體之 rpoB 分子檢測需為 not_done / sensitive / resistant' });
+  if (d.hrIdentifiedAfterStart && d.dst && typeof d.dst === 'object' && d.dst.inh === 'S') errors.push({ field: 'hrIdentifiedAfterStart', code: 'INVALID_INPUT', message: '已標示「治療中才得知 INH 抗藥」，但 INH 藥敏輸入為敏感：兩者互相矛盾，請確認' });
   if (!['not_done', 'sensitive', 'resistant'].includes(rmpMolecular)) errors.push({ field: 'rmpMolecular', code: 'INVALID_INPUT', message: 'rpoB 分子檢測需為 not_done / sensitive / resistant' });
   let intolerant = [];
   if (d.intolerant == null) intolerant = [];
@@ -188,7 +189,11 @@ function commonContext(result, p, d, opts = {}) {
     fire(T, 'TB-RENAL', { renal: p.renal }, 'INH、RMP 不變並加開 pyridoxine；EMB、PZA 劑量不變、每週 3 次；不開立含 PZA 複方');
     A.push(alert('warning', 'RENAL', '腎功能異常（CCr <30 mL/min 或透析）', 'INH 及 RMP 不須改變劑量和頻率，但應加開 pyridoxine；EMB 及 PZA 不須改變劑量，但頻率改每週 3 次。透析當天的藥於透析後吃。不應開立含 PZA 之複方（AKT-4、Rifater）。', C4('4.7')));
   }
-  if (c.anticoagulant && has('RMP')) {
+  for (const cm of comedications(p, null).filter((q) => ['antiepileptic', 'methadone'].includes(q.key))) if (has('RMP') || has('RFB')) {
+    fire(T, 'TB-COMEDICATION', { comedication: cm.key }, '提醒 rifamycin 與併用藥之交互作用');
+    A.push(alert('warning', 'COMEDICATION', `併用${cm.label}`, cm.note, cite('第六章', '6.1.2；第十章 10.2.4')));
+  }
+  if (c.anticoagulant && (has('RMP') || has('RFB'))) {
     fire(T, 'TB-ANTICOAG', { anticoagulant: true }, '可考慮以 rifabutin 取代 RMP 並監測');
     A.push(alert('warning', 'ANTICOAGULANT', '使用口服抗凝血劑', 'RMP 會影響 warfarin 及 NOAC 之功能；rifabutin 對抗凝血劑代謝影響較低，可考慮以 rifabutin 取代，並持續觀察臨床反應，提醒病人與開立抗凝血劑之醫師注意血栓和出血風險。', C4('4.2-5-2')));
   }
@@ -439,9 +444,9 @@ function boostedAlert(result, p) {
     '第九章 9.3.1 內文：「必須使用以蛋白酶抑制劑為主的藥物組合時，此時 rifampin 必須隨同更換為 rifabutin」，且 rifabutin 劑量減為原劑量 1/2（150 mg 每日 1 次）。但表 9-1 與表 9-2 註二：「Rifabutin 和 cobicistat-boosted darunavir…rifabutin 濃度增加，但是 DRV/c 濃度下降，因此並不建議同時使用」，EVG/c 併用 rifabutin 亦「不建議同時使用」；表 9-1 註一並指出需合併 ritonavir 之蛋白酶抑制劑處方已不推薦。下列以 rifabutin 取代 RMP 之處方僅依 9.3.1 內文列出，不可視為標準處方；請優先與愛滋病專科醫師討論將 ART 轉換為嵌入酶抑制劑（DTG 50 mg BID 或 RAL 800 mg BID 併用 rifampin）。', cite('第九章', '9.3.1、表 9-1、表 9-2 註二')));
 }
 /** 表 9-1／9.3.1：併用之 ART 使 rifampin 不能／不建議使用（增強型 PI/cobicistat、RPV、DOR、ETR、BIC） */
-const noRmp = (p) => p.hiv.positive && (isBoostedArt(p.hiv.art) || artRifamycin(p.hiv.art, 'rmp').status === 'no');
+const noRmp = (p) => !rifamycinForArt(p.hiv).rmpAllowed;
 /** 表 9-1、表 9-2 註二：rifabutin 亦「不建議同時使用」（BIC、DRV/c、EVG/c） */
-const noRfb = (p) => p.hiv.positive && artRifamycin(p.hiv.art, 'rfb').status === 'no';
+const noRfb = (p) => !rifamycinForArt(p.hiv).rfbAllowed;
 /** 本工具絕不建議其審核會判為不符合之組合：ART 不可併用 rifampin 時一律不列 RMP，依表 9-1 改 rifabutin；rifabutin 亦不建議時不輸出處方 */
 function boostedSwap(result, p) {
   if (!noRmp(p)) return;
@@ -560,18 +565,23 @@ function finalize(result, p, d, opts = {}) {
     const g = (x.alerts || []).find((a) => a.level === 'danger');
     if (g) { x.gatedBy = g.code; x.gateKind = 'acknowledge'; }
   }
+  if (result.phases.some((ph) => [...ph.drugs, ...ph.choices.flatMap((c) => c.options)].some((x) => ['LFX', 'MFX'].includes(x.drug) && x.role !== 'omitted' && !x.contraindicated))) {
+    fire(result.trace, 'TB-FQ-ECG', {}, '含 FQ：心電圖／QTc 監測');
+    result.alerts.push(alert('info', 'FQ_QT_MONITOR', '含 fluoroquinolone：監測心電圖（QTc）', 'Fluoroquinolone 可能造成 QT 間期延長（6.2.1 5-3），避免與其他延長 QT 之藥物併用；公費藥品使用說明：持續使用 fluoroquinolone 之個案至少每月追蹤一次心電圖直到停藥。', cite('第六章', '6.2.1 5-3、6-1；公費藥品使用說明')));
+  }
   // C1：fluoroquinolone 之臨床前提——所有類別（Hr-TB、表 5-3、兒童、再治、ART 換藥…）之每一條 FQ 藥物列／擇一選項，皆於此共同步驟套用同一判定
   const fqPre = fqPrecondition(p, d);
   result.fqPrecondition = fqPre;
   if (fqPre.required && !fqPre.satisfied) {
-    let any = false;
+    let any = false, anyCore = false;
     for (const ph of result.phases) for (const x of [...ph.drugs, ...ph.choices.flatMap((c) => c.options)]) {
       if (!['LFX', 'MFX'].includes(x.drug) || x.role === 'omitted' || x.contraindicated) continue;
-      gateFq(x, fqPre.kind, fqPre.message); any = true;
+      gateFq(x, fqPre.kind, fqPre.message); any = true; if (x.role === 'core') anyCore = true;
     }
-    if (any && !result.alerts.some((a) => a.level === 'danger' && ['HR_RMP_UNKNOWN', 'HR_RECENT_MOLECULAR'].includes(a.code))) {
+    // 處方之必要藥物含 FQ 而前提未滿足 → 危險警示；FQ 僅為選擇性者 → 警示（該藥仍不可排入）
+    if (any && !result.alerts.some((a) => ['HR_RMP_UNKNOWN', 'HR_RECENT_MOLECULAR'].includes(a.code) && (a.level === 'danger' || !anyCore))) {
       fire(result.trace, 'TB-HR-RMP-UNKNOWN', { kind: fqPre.kind, category: result.category }, '未排除 RMP 抗藥：fluoroquinolone 不可使用');
-      result.alerts.push(alert('danger', d.hrIdentifiedAfterStart ? 'HR_RECENT_MOLECULAR' : 'HR_RMP_UNKNOWN', d.hrIdentifiedAfterStart ? '請採集最新痰檢體進行快速分子檢測：排除續發 RMP 抗藥前不可加入 fluoroquinolone' : 'RMP 敏感性尚未確認：先排除 RMP 抗藥', `${fqPre.message}。若病人其實已為 MDR-TB，單獨加上 fluoroquinolone 很可能製造 pre-XDR-TB。`, cite(p.isChild ? '第十三章' : '第十二章', p.isChild ? '13.3.1' : '12.3.1')));
+      result.alerts.push(alert(anyCore ? 'danger' : 'warning', d.hrIdentifiedAfterStart ? 'HR_RECENT_MOLECULAR' : 'HR_RMP_UNKNOWN', d.hrIdentifiedAfterStart ? '請採集最新痰檢體進行快速分子檢測：排除續發 RMP 抗藥前不可加入 fluoroquinolone' : 'RMP 敏感性尚未確認：先排除 RMP 抗藥', `${fqPre.message}。若病人其實已為 MDR-TB，單獨加上 fluoroquinolone 很可能製造 pre-XDR-TB。`, cite(p.isChild ? '第十三章' : '第十二章', p.isChild ? '13.3.1' : '12.3.1')));
     }
   }
   // 閘門分兩類：(a) acknowledge——危險警示屬提醒性質，使用者確認已閱讀並處理後即可排入；(b) precondition——有臨床前提之禁止（RMP 抗藥未排除前不得加 FQ），
@@ -591,7 +601,7 @@ function finalize(result, p, d, opts = {}) {
     requiresAcknowledgement: (() => {
       const lines = result.phases.flatMap((ph) => [...ph.drugs, ...ph.choices.flatMap((c) => c.options)]);
       const off = (x) => x.role === 'omitted' || x.contraindicated === true || x.doseMg == null;
-      const inactive = new Set(lines.filter(off).flatMap((x) => x.alerts || [])), active = new Set(lines.filter((x) => !off(x)).flatMap((x) => (x.alerts || []).map((a) => a.code)));
+      const inactive = new Set(lines.filter(off).flatMap((x) => x.alerts || [])), active = new Set(lines.filter((x) => !off(x)).flatMap((x) => (x.alerts || []).filter((a) => a.level === 'danger').map((a) => a.code)));
       // F9：需專家討論（expertConsult）或含需個別化劑量之處方，另須明確確認 EXPERT_CONSULT_REQUIRED
       return [...new Set([...result.alerts.filter((a) => a.level === 'danger' && !(inactive.has(a) && !active.has(a.code))).map((a) => a.code), ...(needsExpertAck && result.phases.length ? ['EXPERT_CONSULT_REQUIRED'] : [])])];
     })(),
@@ -614,7 +624,7 @@ function finalize(result, p, d, opts = {}) {
  *  - summary ＝「處方：<prescriptionText>。」＋「【說明…】<background>」；background 為引述指引或情境之文字，可能提及未列入本處方之藥物
  *  - 階段名稱（label）不含藥物代碼；階段之 note 若提及非本階段之藥物則加上【說明】標記
  */
-const TEXT_MARK = '【說明（引述指引或情境，可能提及未列入本處方之藥物）】';
+const TEXT_MARK = '【說明：指引原文或情境之一般敘述（可能提及未列入本處方之藥物；實際處方以上列為準）】';
 function finalText(result) {
   result.situation = result.title;
   result.background = result.summary || '';
