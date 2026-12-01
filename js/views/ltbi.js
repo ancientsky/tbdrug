@@ -40,6 +40,9 @@ const DST_DESC = {
   mdr: 'INH 與 RMP 皆抗藥，FQ 敏感', mdr_fq_r: 'MDR-TB 且對 FQ 抗藥',
 };
 const DST = Object.entries(E.INDEX_DST).map(([value, label]) => ({ value, label, description: DST_DESC[value] }));
+// 併用藥物（與 rifamycin 交互作用）：標籤取自引擎 E.comedications()（共用判定），不自行撰寫
+const COMED_KEYS = ['anticoagulant', 'transplant', 'epilepsy', 'methadone'];
+const COMED = COMED_KEYS.map((k) => ({ value: k, label: (E.comedications({ conditions: { [k]: true } }, {})[0] || {}).label || k }));
 const LIVER = [{ value: 'chronicLiverDisease', label: '慢性肝炎、肝硬化或肝病變' }, { value: 'alcoholism', label: '酒癮' }];
 const EXCL = [
   { value: 'activeTbExcluded', label: '已排除活動性結核病', description: '症狀詢問、身體檢查' },
@@ -47,6 +50,8 @@ const EXCL = [
 ];
 /** 非臺灣指引之來源標示（與 kit CiteChip 一致）：TOOL＝本工具慣例，其他＝補充來源 */
 const srcNote = (src, l, r) => (!src || src === 'TW' ? '' : src === 'TOOL' ? `${l}本工具慣例（非指引條文）${r}` : `${l}補充來源：${E.SOURCE_LABEL?.[src] || src}${r}`);
+/** 替代藥物是否僅供參考（引擎 referenceOnly／schedulable:false，或需個別化） */
+const altRef = (d) => !!d && (d.referenceOnly === true || d.schedulable === false || lineNeedsIndividual(d));
 const ERR_FIELD = { ageYears: 'age', ageMonths: 'ageMonths', weightKg: 'weight', pregnant: 'pregnant', sex: 'sex', indexDst: 'dst', renal: 'renal', 'hiv.art': 'art' };
 
 export default {
@@ -79,13 +84,14 @@ export default {
     const hivPoor = toggle({ label: '病毒量控制不佳或免疫不全', name: 'hivPoorControl', value: pick('hivPoorControl', false), hint: '採 INH 處方時可考慮 9H' });
     const liver = checkboxGroup({ label: '肝臟相關', name: 'liver', options: LIVER, value: pick('liver', LIVER.map((o) => o.value).filter((k) => sharedPatient.conditions?.[k])), hint: '影響肝功能監測與 INH 處方的注意事項' });
     const renal = selectField({ label: '腎功能', name: 'renal', options: RENAL, value: pick('renal', sharedPatient.renal || 'normal') });
-    const interacting = toggle({ label: '併用易與 rifamycin 交互作用的藥物', name: 'interactingDrugs', value: pick('interactingDrugs', false), hint: '如 warfarin（coumadin）、methadone、phenytoin、口服避孕藥等' });
+    const comed = checkboxGroup({ label: '併用藥物（與 rifamycin 交互作用）', name: 'comedications', options: COMED, value: pick('comedications', COMED_KEYS.filter((k) => sharedPatient.conditions?.[k])), hint: '勾選者：含 rifamycin 之處方（3HP、1HP、3HR、4R）不列為優先，排程前須逐項確認', vertical: true });
+    const interacting = toggle({ label: '其他易與 rifamycin 交互作用的藥物', name: 'interactingDrugs', value: pick('interactingDrugs', false), hint: '上方未列者，如口服避孕藥、部分抗黴菌藥等' });
     const tnf = toggle({ label: '即將使用 TNF-α 阻斷劑（或其他生物製劑）', name: 'tnfBlocker', value: pick('tnfBlocker', false) });
     const dst = radioGroup({ label: '指標個案藥物感受性', name: 'indexDst', options: DST, value: pick('indexDst', 'unknown'), vertical: true, required: true });
     const fqAlt = toggle({ label: '無法耐受 4R／6H／9H，考慮以 FQ 替代', name: 'fqAlternative', value: pick('fqAlternative', false), hint: '僅適用單一 INH 或 RMP 抗藥指標之接觸者；限 TMTC 或約定院所' });
     const excl = checkboxGroup({ label: '排除活動性結核病', name: 'exclusion', options: EXCL, value: pick('exclusion', []), vertical: true, hint: '兩項皆完成才可開始 LTBI 治療' });
 
-    const fields = { ageUnit, age, ageMonths, weight, sex, pregnant, breastfeeding, hiv, art, hivPoor, liver, renal, interacting, tnf, dst, fqAlt, excl };
+    const fields = { ageUnit, age, ageMonths, weight, sex, pregnant, breastfeeding, hiv, art, hivPoor, liver, renal, comed, interacting, tnf, dst, fqAlt, excl };
     const allFields = Object.values(fields);
     const numeric = [age, ageMonths, weight];
 
@@ -111,7 +117,7 @@ export default {
         formSection('共病與併用藥物',
           hiv, hivWrap,
           formGrid(liver, renal),
-          interacting, tnf),
+          comed, interacting, tnf),
         formSection('指標個案與活動性結核病排除',
           dst, fqWrap, excl),
         h('div.lt-form-foot.no-print',
@@ -140,7 +146,8 @@ export default {
         breastfeeding: isF ? !!breastfeeding.value : false,
         renal: renal.value || 'normal',
         hiv: { positive: !!hiv.value, art: hiv.value ? (art.value || 'none') : 'none' },
-        conditions: { chronicLiverDisease: liver.value.includes('chronicLiverDisease'), alcoholism: liver.value.includes('alcoholism') },
+        conditions: { chronicLiverDisease: liver.value.includes('chronicLiverDisease'), alcoholism: liver.value.includes('alcoholism'),
+          ...Object.fromEntries(COMED_KEYS.map((k) => [k, comed.value.includes(k)])) },
       };
       if (months) patient.ageMonths = ageMonths.value; else patient.ageYears = age.value;
       const ex = excl.value;
@@ -160,7 +167,7 @@ export default {
       const form = {
         ageUnit: ageUnit.value, ageYears: age.value, ageMonths: ageMonths.value, weightKg: weight.value, sex: sex.value,
         pregnant: pregnant.value, breastfeeding: breastfeeding.value, hiv: hiv.value, art: art.value, hivPoorControl: hivPoor.value,
-        liver: liver.value, renal: renal.value, interactingDrugs: interacting.value, tnfBlocker: tnf.value, indexDst: dst.value,
+        liver: liver.value, renal: renal.value, comedications: comed.value, interactingDrugs: interacting.value, tnfBlocker: tnf.value, indexDst: dst.value,
         fqAlternative: fqAlt.value, exclusion: excl.value,
       };
       const { patient } = readInputs();
@@ -290,12 +297,13 @@ export default {
             r.preferred ? Badge('建議', 'primary', 'shield') : null,
             r.needsArtSpecification ? Badge('需指定 ART', 'warning', 'warning') : null,
             r.individualize ? Badge('劑量需個別化', 'danger', 'danger') : null,
+            r.comedicationCaution ? Badge('併用藥物需評估', 'warning', 'warning') : null,
             h('span.lt-chosen', Badge('已選擇', 'success', 'check')))),
         h('div.lt-card-body', { id: `${id}-d` },
           h('ul.lt-card-doses', { 'aria-label': '每次劑量' },
             r.drugs.map((d) => h('li', { dataset: { drug: d.drug, doseMg: String(d.doseMg) } }, h('strong', `${d.drug} ${fmt.mg(d.doseMg)}`, ' ', flags(d)), h('span.muted', tabletShort(d)))),
             usesFdc ? h('li.lt-or', { dataset: { fdc: String(r.fdc.tablets), product: r.fdc.product } }, h('strong', `或 ${fdcName(r.fdc)} ${r.fdc.tablets} 顆`), h('span.muted', fdcComponents(r.fdc))) : null,
-            r.altDrug ? h('li.lt-or', { dataset: { drug: r.altDrug.drug, doseMg: String(r.altDrug.doseMg) } }, h('strong', `${lineNeedsIndividual(r.altDrug) ? '替代（僅供參考）' : '或'} ${r.altDrug.drug} ${fmt.mg(r.altDrug.doseMg)}`, ' ', flags(r.altDrug)), h('span.muted', tabletShort(r.altDrug))) : null),
+            r.altDrug ? h('li.lt-or', { dataset: { drug: r.altDrug.drug, doseMg: String(r.altDrug.doseMg) } }, h('strong', `${altRef(r.altDrug) ? '替代（僅供參考）' : '或'} ${r.altDrug.drug} ${fmt.mg(r.altDrug.doseMg)}`, ' ', flags(r.altDrug)), h('span.muted', tabletShort(r.altDrug))) : null),
           h('dl.lt-card-meta',
             h('div', h('dt', '療程'), h('dd', `${r.months} 個月`)),
             h('div', h('dt', '完治期限'), h('dd', `${r.deadlineDays} 天內`, deadline ? h('span.lt-date', fmt.date(deadline)) : null)),
@@ -355,8 +363,8 @@ export default {
       } else {
         options = h('div.stack', singles,
           r.fdc ? Alert({ level: 'info', code: 'FDC', title: `可使用 ${fdcName(r.fdc)}`, detail: r.fdc.note, cite: r.cite }) : null,
-          r.altDrug ? h('div.stack', h('p.lt-or-label', h('span', lineNeedsIndividual(r.altDrug) ? `替代藥物 ${r.altDrug.drug}：僅供參考（需個別化，不可直接開立）` : '或改用')),
-            h('div.lt-doses.lt-ref', { class: lineNeedsIndividual(r.altDrug) ? 'is-ref' : '' }, pill(r.altDrug, '擇一'))) : null);
+          r.altDrug ? h('div.stack', h('p.lt-or-label', h('span', altRef(r.altDrug) ? `替代藥物 ${r.altDrug.drug}：僅供參考（需個別化，不可直接開立或排程）` : '或改用')),
+            h('div.lt-doses.lt-ref', { class: altRef(r.altDrug) ? 'is-ref' : '' }, pill(r.altDrug, '擇一'))) : null);
       }
       const gate = gated ? verdict({ tone: r.individualize ? 'danger' : 'warning', headingLevel: 3,
         kicker: r.individualize ? '劑量需個別化' : '需指定 ART 藥物',
@@ -392,6 +400,7 @@ export default {
               r.tmtcOnly ? Badge('限 TMTC／約定院所', 'danger', 'warning') : null,
               r.individualize ? Badge('劑量需個別化', 'danger', 'danger') : null,
               r.needsArtSpecification ? Badge('需指定 ART 藥物', 'warning', 'warning') : null,
+              r.comedicationCaution ? Badge('併用藥物需評估', 'warning', 'warning') : null,
               excluded ? Badge('已排除活動性結核病', 'success', 'check') : Badge('尚未確認排除活動性結核病', 'danger', 'danger'))),
           h('div.lt-rx-cites', CiteChip(r.cite, r.source || 'TW'))),
         h('div.print-only', KeyValue([
@@ -522,7 +531,7 @@ export default {
       return [`年齡 ${ageTxt}`, `體重 ${p.weightKg} kg`, p.pregnant && '懷孕', p.breastfeeding && '哺乳',
         p.hiv.positive && `HIV（ART：${E.ART_LABEL[p.hiv.art] || p.hiv.art}）`, p.conditions.chronicLiverDisease && '慢性肝病',
         p.conditions.alcoholism && '酒癮', p.renal !== 'normal' && RENAL.find((x) => x.value === p.renal)?.label,
-        c.interactingDrugs && '併用交互作用藥物', c.tnfBlocker && '即將使用 TNF-α 阻斷劑'].filter(Boolean).join('、');
+        ...E.comedications(p, c).map((m) => `併用 ${m.label}`), c.tnfBlocker && '即將使用 TNF-α 阻斷劑'].filter(Boolean).join('、');
     }
 
     function rxText(r, start, sched) {
@@ -555,7 +564,7 @@ export default {
     watch(startField.input, () => { if (startField.input.value) startField.setError(null); persist(); if (rec && rec.ok) { renderCompare(); renderRx(); } });
 
     function resetForm() {
-      Object.entries({ ageUnit: 'y', age: null, ageMonths: null, weight: null, sex: 'U', pregnant: false, breastfeeding: false, hiv: false, art: 'none', hivPoor: false, liver: [], renal: 'normal', interacting: false, tnf: false, dst: 'unknown', fqAlt: false, excl: [] })
+      Object.entries({ ageUnit: 'y', age: null, ageMonths: null, weight: null, sex: 'U', pregnant: false, breastfeeding: false, hiv: false, art: 'none', hivPoor: false, liver: [], renal: 'normal', comed: [], interacting: false, tnf: false, dst: 'unknown', fqAlt: false, excl: [] })
         .forEach(([k, v]) => { fields[k].value = v; fields[k].setError?.(null); });
       selected = null; userPicked = false;
       recompute(false);

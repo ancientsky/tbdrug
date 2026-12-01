@@ -67,6 +67,7 @@ function dosePill(d, extraBadges = []) {
   if (DRUGS[d.drug]?.injectable) badges.push(Badge(d.route || '注射', 'accent', 'pill'));
   if (d.cumulativeDoseG) badges.push(Badge(`累積約 ${d.cumulativeDoseG.min === d.cumulativeDoseG.max ? d.cumulativeDoseG.max : `${d.cumulativeDoseG.min}–${d.cumulativeDoseG.max}`} g（上限 120 g）`, d.cumulativeDoseG.max > 120 ? 'danger' : 'accent', 'warning'));
   if (d.after2MonthsDoseMg != null) badges.push(Badge(`第 3 個月起 ${d.after2MonthsDoseMg} mg`, 'info', 'calendar'));
+  if (d.tableDiscrepancy) badges.push(Badge(`${d.tableDiscrepancy.used} 與 ${d.tableDiscrepancy.other} 不一致`, 'warning', 'book'));
   if (d.pendingPrecondition) badges.push(Badge('待排除 RMP 抗藥後加入（目前不可開立）', 'danger', 'lock'));
   if (d.onlyFirstMonths) badges.push(Badge(`限期：僅前 ${d.onlyFirstMonths} 個月${d.tableMonths && d.tableMonths !== d.onlyFirstMonths ? `（表列 ${d.tableMonths} 個月，因累積 120 g 上限縮短）` : ''}`, 'accent', 'calendar'));
   if (d.replaced) badges.push(Badge(`取代 ${d.replaced}（增強型 ART）`, 'warning', 'warning'));
@@ -76,6 +77,7 @@ function dosePill(d, extraBadges = []) {
   return h('li.tx-drug', { dataset: { drug: d.drug, role: d.role } },
     badges.length || d.roleNote ? h('div.tx-drug-meta', badges, d.roleNote ? h('p.tx-rolenote', d.roleNote) : null) : null,
     multi || divided ? h('p.tx-dosing', icon('pill'), doseWording(d)) : null,
+    d.tableDiscrepancy ? h('p.small.tx-discrepancy', `劑量採${d.tableDiscrepancy.used}；${d.tableDiscrepancy.other}：${d.tableDiscrepancy.otherText || '建議不同'}。`) : null,
     d.dosePeriods?.length > 1 ? h('ul.tx-periods', { 'aria-label': `${d.drug} 劑量期間` }, d.dosePeriods.map((p) => h('li', h('strong', periodLabel(p)), `：${p.doseText || `${Number(p.doseMg).toLocaleString('zh-TW')} mg`}`, p.note ? h('span.muted', `（${p.note}）`) : null))) : null,
     DosePill({
       drug: d.drug, name: `${d.name}${d.zh && d.zh !== d.name ? `（${d.zh}）` : ''}`, doseMg: d.doseMg,
@@ -105,8 +107,10 @@ function compStatus(c) {
   if (c.belowRange) return { text: '低於單方範圍', tone: 'warning', icon: 'warning' };
   return { text: '在範圍內', tone: 'success', icon: 'success' };
 }
+const noClean = (f) => f.preferSingleDrugs || f.cleanDefault === false;
 function fdcCard(f, phase, disease) {
   const suit = f.suitable;
+  if (suit && noClean(f)) return fdcNoCleanCard(f, phase, disease);
   const head = h('div.tx-fdc-head',
     h('h4.tx-fdc-title', f.label),
     suit ? Badge('適用', 'success', 'success') : Badge('不適用', 'danger', 'danger'),
@@ -138,6 +142,24 @@ function pendingBlock(ph) {
     h('p.tx-pending', icon('doctor'), h('span', h('strong', '此階段本工具不輸出藥物與劑量。'), '請依藥敏結果與專家建議決定處方；不可視為空白處方或延續前一階段。')),
     ph.note ? h('p.small', ph.note) : null);
 }
+/** 無理想錠數（如 AKT ≥~76 kg）：不呈現任何錠數為預設，列出各錠數之成分分級與需補之單方。 */
+function fdcNoCleanCard(f, phase, disease) {
+  const opts = f.tabletOptions?.length ? f.tabletOptions : [{ tablets: f.tablets, components: f.components }, f.altTablets ? { tablets: f.altTablets, components: f.altComponents || [] } : null].filter(Boolean);
+  const gradeBadge = (c) => (c.grade && c.grade !== 'ok' ? Badge(c.grade, c.grade === 'over_max' || c.grade === 'very_high' ? 'danger' : 'warning', 'warning') : (c.inRange === false ? Badge(c.belowRange ? '低於單方範圍' : '高於單方範圍', 'warning', 'warning') : Badge('在範圍內', 'success', 'success')));
+  return h('li.tx-fdc.is-noclean', { dataset: { product: f.product, noClean: 'true' } },
+    h('div.tx-fdc-head', h('h4.tx-fdc-title', f.label), Badge('無理想錠數：建議以單方開立', 'warning', 'warning')),
+    h('p.small', '此體重沒有任何錠數能讓所有成分同時落在單方建議範圍；下列錠數僅供比較，不是建議的預設。'),
+    h('ul.tx-fdc-opts', opts.map((o) => h('li', { dataset: { tablets: String(o.tablets) } },
+      h('p.tx-fdc-why-k', `${o.tablets} 錠／日（僅供比較）`),
+      h('ul.tx-comps', (o.components || []).map((c) => h('li.tx-comp', { dataset: { drug: c.drug } },
+        h('span.tx-comp-drug', h('strong', c.drug), ' ', h('span.muted', c.name || '')),
+        h('span.tx-comp-mg', h('span.tx-comp-num', fmt.num(c.mg, 0)), ' mg'),
+        h('span.tx-comp-kg', h('span.tx-comp-perkg', fmt.num(c.mgPerKg, 1)), ' mg/kg', c.rangeMgPerKg ? h('span.muted', `（單方 ${c.rangeMgPerKg[0]}–${c.rangeMgPerKg[1]}）`) : null),
+        gradeBadge(c))))))),
+    f.supplements?.length ? h('p.small', '若仍使用複方，需另補：', f.supplements.map((x) => `${x.drug} ${x.doseMg} mg（合計 ${x.totalMg} mg，${x.mgPerKg} mg/kg）`).join('、')) : null,
+    f.alerts?.length ? h('ul.alert-list', f.alerts.map((a) => h('li', Alert(a)))) : null,
+    h('div.tx-fdc-foot', CiteChip(f.cite), ruleLinks(f.trace)));
+}
 function phaseBlock(ph, rec, ctx) {
   if (ph.pending) return pendingBlock(ph);
   const { disease, mode } = ctx;
@@ -152,10 +174,12 @@ function phaseBlock(ph, rec, ctx) {
     const fdcDrugs = active.filter((d) => ['INH', 'RMP', 'PZA', 'EMB'].includes(d.drug)).map((d) => d.drug);
     const others = active.filter((d) => !fdcDrugs.includes(d.drug));
     const opts = ph.fdcOptions || [];
-    const good = opts.filter((o) => o.suitable); const bad = opts.filter((o) => !o.suitable);
+    const good = opts.filter((o) => o.suitable && !noClean(o)); const bad = opts.filter((o) => !o.suitable);
+    const unclean = opts.filter((o) => o.suitable && noClean(o));
     body = h('div.stack',
       opts.length ? null : h('p.tx-empty', icon('info'), '此階段沒有可用的複方製劑選項（處方未同時含 INH 與 RMP，或為抗藥／藥物不耐處方），請以單方開立。'),
       good.length ? h('ul.tx-fdcs', { 'aria-label': `${ph.label}適用的複方` }, good.map((f) => fdcCard(f, ph, disease))) : (opts.length ? h('p.tx-empty', icon('warning'), '沒有適用的複方製劑，請以單方開立（不適用原因見下）。') : null),
+      unclean.length ? h('ul.tx-fdcs', { 'aria-label': `${ph.label}無理想錠數的複方` }, unclean.map((f) => fdcCard(f, ph, disease))) : null,
       bad.length ? Disclosure({ summary: `不適用的複方（${bad.length}）`, icon: 'close' }, h('ul.tx-fdcs', bad.map((f) => fdcCard(f, ph, disease)))) : null,
       others.length ? h('div.stack', h('p.tx-fdc-why-k', '複方以外，本階段另需'), h('ul.tx-drugs', others.map((d) => dosePill(d)))) : null);
   } else {

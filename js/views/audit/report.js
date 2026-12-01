@@ -1,7 +1,7 @@
 // 審核結果呈現：判定橫幅、依嚴重度分組之發現、處方 vs 指引對照表、決策邏輯、可貼入個管紀錄之文字摘要。
 // 判定與發現一律直接使用 auditTbPrescription / auditLtbiPrescription 的輸出，本檔不另行判斷。
 import { h, icon, fmt, citeLabel, SOURCE_LABEL, Badge, CiteChip, AlertList, DataTable, DecisionTrace, KeyValue } from '../../ui/index.js';
-import { DRUGS, FDC_PRODUCTS } from '../../engine/index.js';
+import { DRUGS, FDC_PRODUCTS, fdcDose, checkDoseAgainstRange, normalizePatient } from '../../engine/index.js';
 import { freqLabel, ROLE_LABEL, drugName } from './catalog.js';
 
 export const VERDICT = {
@@ -46,7 +46,34 @@ export function VerdictBanner(res, { action } = {}) {
 }
 
 /** 單一發現：等級文字、說明、期望 vs 實際、出處 chip（非 TW 來源加「補充來源」） */
-function FindingItem(f) {
+const GRADE = { ok: ['在範圍內', 'success', 'success'], slightly_low: ['略低於範圍', 'warning', 'warning'], low: ['低於範圍', 'danger', 'danger'], high: ['高於範圍', 'warning', 'warning'], very_high: ['明顯過高', 'danger', 'danger'], over_max: ['超過最大劑量', 'danger', 'danger'] };
+/** 複方相關發現：逐成分列出換算 mg/kg 與單方範圍（engine 之 checkDoseAgainstRange），並附 engine 之單方補充建議（fdcDose） */
+function FdcBreakdown(f, ctx) {
+  if (!f.product || !FDC_PRODUCTS[f.product] || !ctx || !ctx.patientInput) return null;
+  const item = (ctx.items || []).find((it) => it.code === f.product);
+  if (!item || !item.tablets) return null;
+  const n = normalizePatient(ctx.patientInput);
+  if (!n.ok) return null;
+  const rows = Object.entries(FDC_PRODUCTS[f.product].components).filter(([d]) => DRUGS[d]).map(([d, mg]) => {
+    const total = mg * item.tablets;
+    const chk = checkDoseAgainstRange(d, total, n.patient);
+    const range = chk.range && chk.range[0] != null ? `${chk.range[0]}–${chk.range[1]} mg/kg` : '—';
+    const g = GRADE[chk.status];
+    return h('li', h('strong', d), h('span.au-fb-mg', `${fmt.num(total, 1)} mg`), h('span.au-fb-kg', `${fmt.num(chk.mgPerKg, 1)} mg/kg`), h('span.au-fb-range', `範圍 ${range}`), g ? Badge(g[0], g[1], g[2]) : null);
+  });
+  const fd = fdcDose(f.product, n.patient);
+  const tips = [];
+  const noClean = (fd.alerts || []).find((a) => a.code === 'FDC_NO_CLEAN_COUNT');
+  if (Array.isArray(fd.supplements) && fd.supplements.length) tips.push(`可另補單方：${fd.supplements.map((x) => `${x.name} ${fmt.num(x.doseMg, 1)} mg（合計 ${fmt.num(x.totalMg, 1)} mg，${fmt.num(x.mgPerKg, 1)} mg/kg）`).join('、')}`);
+  if (fd.preferSingleDrugs) tips.push('或改以單方依體重開立');
+  return h('div.au-fb',
+    h('p.au-fb-title', `${FDC_PRODUCTS[f.product].aliases[0]} ${item.tablets} 錠：各成分換算`),
+    h('ul.au-fb-list', rows),
+    tips.length ? h('p.au-fb-tip', icon('info'), `本工具建議：${tips.join('；')}。`) : null,
+    noClean && !tips.length ? h('p.au-fb-tip', icon('info'), noClean.detail) : null);
+}
+
+function FindingItem(f, ctx) {
   const g = GROUPS.find((x) => x.level === f.level) || GROUPS[2];
   const unchecked = UNCHECKED_CODES.includes(f.code);
   return h('li.au-finding', { class: `level-${f.level}${unchecked ? ' is-unchecked' : ''}`, dataset: { code: f.code, level: f.level } },
@@ -54,6 +81,7 @@ function FindingItem(f) {
     h('div.au-finding-body',
       h('p.au-finding-title', h('span.au-finding-level', `${g.short}：`), f.title, unchecked ? h('span.au-flag', icon('warning'), '未能檢核') : null),
       f.detail ? h('p.au-finding-detail', f.detail) : null,
+      ['FDC_COMPONENT_LOW', 'FDC_NO_CLEAN_COUNT', 'FDC_BAND_NOTE', 'FDC_BAND_MISMATCH'].includes(f.code) ? FdcBreakdown(f, ctx) : null,
       (f.expected || f.actual) ? h('dl.au-ea',
         h('div.au-ea-item.is-rx', h('dt', '醫師處方'), h('dd', f.actual || '—')),
         h('div.au-ea-item.is-gl', h('dt', '指引建議'), h('dd', f.expected || '—'))) : null,
@@ -62,7 +90,7 @@ function FindingItem(f) {
         f.ruleId ? h('a.rule-link', { href: `#/rules?id=${encodeURIComponent(f.ruleId)}` }, `查看規則 ${f.ruleId}`) : null)));
 }
 
-export function FindingsSection(findings, headingLevel = 3) {
+export function FindingsSection(findings, headingLevel = 3, ctx = null) {
   if (!findings.length) {
     return h('div.au-none', icon('success'), h('p', '沒有與指引不一致或需注意的項目。'));
   }
@@ -72,14 +100,20 @@ export function FindingsSection(findings, headingLevel = 3) {
     if (!list.length) return null;
     return h('section.au-group', { class: `level-${g.level}`, dataset: { level: g.level } },
       h(`h${headingLevel}.au-group-title`, icon(g.icon), g.title, h('span.au-group-count', `${list.length} 項`)),
-      h('ul.au-findings', list.map(FindingItem)));
+      h('ul.au-findings', list.map((f) => FindingItem(f, ctx))));
   }));
 }
 
 /* ───────── 對照表 ───────── */
 /** 以 engine 提供的 finding.drug／finding.product（複方成分）對應到藥物 */
 function findingsFor(drug, findings) {
-  return findings.filter((f) => f.drug === drug || (f.product && FDC_PRODUCTS[f.product] && drug in FDC_PRODUCTS[f.product].components));
+  return findings.filter((f) => {
+    if (f.drug) return f.drug === drug;
+    if (!f.product || !FDC_PRODUCTS[f.product] || !(drug in FDC_PRODUCTS[f.product].components)) return false;
+    // 複方層級之發現：若標題指名某成分（如「ethambutol 明顯低於…」），只歸於該成分
+    const named = Object.keys(FDC_PRODUCTS[f.product].components).filter((d) => DRUGS[d] && f.title.includes(DRUGS[d].name));
+    return named.length ? named.includes(drug) : true;
+  });
 }
 const STATUS = {
   danger: ['不一致', 'danger', 'danger'], warning: ['需注意', 'warning', 'warning'], info: ['在容許範圍', 'info', 'info'],

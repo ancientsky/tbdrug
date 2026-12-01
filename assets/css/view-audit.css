@@ -250,3 +250,12 @@
 .au-hr-title { margin: 0; font-weight: 700; display: flex; gap: var(--sp-2); align-items: center; }
 .au-hr-title svg { width: 18px; height: 18px; color: var(--info); }
 .au-bg { font-size: var(--fs-sm); color: var(--ink-2); }
+.au-fb { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--line); display: grid; gap: var(--sp-1); }
+.au-fb-title { margin: 0; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); letter-spacing: .04em; }
+.au-fb-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.au-fb-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-3); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; padding: 2px 0; border-top: 1px solid var(--line); }
+.au-fb-list li:first-child { border-top: 0; }
+.au-fb-list strong { min-width: 3em; }
+.au-fb-range { color: var(--muted); font-size: var(--fs-xs); }
+.au-fb-tip { margin: 0; display: flex; gap: 6px; align-items: flex-start; font-size: var(--fs-sm); color: var(--ink); font-weight: 600; }
+.au-fb-tip svg { width: 16px; height: 16px; margin-top: 3px; color: var(--info); flex: none; }

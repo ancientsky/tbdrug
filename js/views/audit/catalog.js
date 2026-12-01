@@ -77,7 +77,7 @@ export const CONDITION_OPTIONS = [
   { value: 'chronicLiverDisease', label: '慢性肝病' }, { value: 'peripheralNeuropathy', label: '周邊神經病變' },
   { value: 'gout', label: '痛風' }, { value: 'visualImpairment', label: '視力障礙' }, { value: 'anticoagulant', label: '使用口服抗凝血劑' },
   { value: 'transplant', label: '器官移植' }, { value: 'epilepsy', label: '癲癇' }, { value: 'psychiatric', label: '精神疾病' },
-  { value: 'hearingImpairment', label: '聽力障礙' }, { value: 'myastheniaGravis', label: '重症肌無力' }, { value: 'uremia', label: '尿毒症' },
+  { value: 'hearingImpairment', label: '聽力障礙' }, { value: 'myastheniaGravis', label: '重症肌無力' }, { value: 'uremia', label: '尿毒症' }, { value: 'methadone', label: '使用 methadone（美沙冬）' },
 ];
 export const INTOLERANT_OPTIONS = [
   { value: 'H', label: 'INH' }, { value: 'R', label: 'RMP' }, { value: 'E', label: 'EMB' }, { value: 'Z', label: 'PZA' }, { value: 'B', label: 'rifabutin' },

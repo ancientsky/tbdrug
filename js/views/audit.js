@@ -507,7 +507,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       VerdictBanner(res, { action: qualifierAction(res, tb) }),
       h('p.au-note', icon('info'), '偏離指引不一定是錯誤：可能有未輸入的臨床理由。請與主治醫師或病審委員討論後再下結論。'),
       drScope(res, tb),
-      sec('審核發現', FindingsSection(res.findings, 4)),
+      sec('審核發現', FindingsSection(res.findings, 4, { items, patientInput: patientInput() })),
       sec('醫師處方 vs 指引建議', ExpectedSummary(res, tb ? 'tb' : 'ltbi'),
         tb && res.recommendation.referral
           ? h('p.au-noref', { dataset: { state: 'no-reference' } }, icon('info'), '此情境指引要求轉介 TMTC 或由專家個別設計處方，沒有可供逐項比對的指引處方；上方「審核發現」僅列出各藥劑量、禁忌與藥物種類等基本檢核。')

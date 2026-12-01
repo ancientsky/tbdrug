@@ -197,7 +197,9 @@ export function gateTitleOf(rec, reg, gate) {
   const pool = [...(rec.alerts || []), ...(reg.alerts || []), ...[...(reg.drugs || []), ...(reg.altDrug ? [reg.altDrug] : [])].flatMap((d) => d.alerts || [])];
   const fromErr = {};
   for (const e of (gate && gate.errors) || []) (e.alertCodes || []).forEach((c, i) => { if (e.alertTitles && e.alertTitles[i]) fromErr[c] = e.alertTitles[i]; });
-  return (code) => (code === 'EXPERT_CONSULT_REQUIRED' ? EXPERT_ACK_TITLE : (pool.find((a) => a.code === code) || {}).title || fromErr[code] || code);
+  return (code) => (code === 'EXPERT_CONSULT_REQUIRED' ? EXPERT_ACK_TITLE
+    : code === 'COMEDICATION_REVIEW_REQUIRED' ? (fromErr[code] || `已評估併用藥物與 rifamycin 之交互作用${reg.comedicationCaution ? `（${(pool.find((a) => a.code === 'LTBI_COMEDICATION') || {}).title || '見提醒事項'}）` : ''}，並與開立該藥之醫師討論監測與劑量`)
+      : (pool.find((a) => a.code === code) || {}).title || fromErr[code] || code);
 }
 /**
  * 逐項確認（每則危險警示一個核取方塊；預設不勾選，不提供「全部確認」）。

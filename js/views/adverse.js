@@ -5,6 +5,7 @@ import {
   KeyValue, downloadFile, createStore, numberField, dateField, selectField, radioGroup, checkboxGroup, segmented, toggle,
   formGrid, formSection, collect,
 } from '../ui/index.js';
+import * as ENG from '../engine/index.js';
 import {
   assessHepatitis, assessAdr, rechallengeSchedule, intoleranceRegimen, TABLE_5_3, buildIcs, LETTER_TO_DRUG, DRUGS,
 } from '../engine/index.js';
@@ -12,7 +13,7 @@ import {
 const today = () => new Date().toISOString().slice(0, 10);
 const store = createStore({ tab: 'hep', hep: {}, adr: {}, re: {}, t53: {} }, { persistKey: 'adverse:v1' });
 
-const TONE = { clinical_evaluation: 'danger', continue: 'success', stop_all: 'danger', stop_and_bridge: 'danger', stop: 'danger', stop_drug: 'warning' };
+const TONE = { clinical_evaluation: 'danger', stop_suspected: 'danger', recheck_after_measures: 'warning', continue: 'success', stop_all: 'danger', stop_and_bridge: 'danger', stop: 'danger', stop_drug: 'warning' };
 const TONE_ICON = { success: 'success', danger: 'danger', warning: 'warning', info: 'info' };
 const ADR_TYPES = [
   { value: 'rash', label: '皮疹／搔癢', description: '輕微可觀察或抗組織胺；嚴重（SJS/TEN）立即停藥' },
@@ -31,7 +32,12 @@ const SEV_HINT = {
   vision: '輕微＝輕微視力模糊；中度以上＝視力明顯惡化',
   gi: '嚴重＝無法進食、持續嘔吐等',
   cytopenia: '嚴重＝嚴重貧血、血小板下降、紫斑、白血球低下或泛血球寡少',
+  neuropathy: '中度以上＝麻木疼痛影響功能或持續惡化',
+  flu_like: '嚴重＝高燒、寒顫、呼吸困難或血壓下降等',
 };
+/** 引擎動作之語氣；結果帶危險警示時一律為 danger（不得呈現為放心）。 */
+const toneOf = (r) => ((r.alerts || []).some((a) => a.level === 'danger') ? 'danger' : (TONE[r.action] || 'info'));
+const ART_OPTS = [{ value: 'none', label: '未使用 ART／未感染 HIV' }, ...(ENG.ART_VALUES || []).filter((v) => v !== 'none').map((v) => ({ value: v, label: (ENG.ART_LABEL || {})[v] || v }))];
 const DRUG_LABEL = (code) => `${code} ${DRUGS[code]?.name || ''}`.trim();
 
 /* ───────── shared bits ───────── */
@@ -149,7 +155,7 @@ function hepatitisTool(env) {
   const render = (r) => {
     if (!r.ok) return h('div.stack', alertsWithRules(r.alerts));
     const i = input();
-    const tone = TONE[r.action] || 'info';
+    const tone = toneOf(r);
     const kv = KeyValue([
       ['ALT', `${fmt.num(i.altXuln, 2)} × ULN`],
       i.astXuln != null ? ['AST', `${fmt.num(i.astXuln, 2)} × ULN${i.context === 'ltbi' ? '（LTBI 依 ALT 判定）' : ''}`] : null,
@@ -182,27 +188,28 @@ function adrTool(env) {
     uricAcid: numberField({ label: '血清尿酸', name: 'uricAcid', unit: 'mg/dL', min: 0, max: 40, required: true }),
     arthritis: segmented({ label: '關節症狀', name: 'arthritis', value: 'none', options: [{ value: 'none', label: '無' }, { value: 'mild', label: '輕度痛風／關節痠痛' }, { value: 'severe', label: '嚴重無法緩解' }] }),
     aki: toggle({ label: '合併急性腎功能惡化', name: 'aki' }),
+    hydrated: toggle({ label: '已攝取足夠水分並採低普林飲食後複驗', name: 'afterHydrationAndDiet', hint: '尿酸 >13 mg/dL 時，須於上述處置後仍 >13 才停用 PZA' }),
     crBase: numberField({ label: '用藥前 creatinine', name: 'crBase', unit: 'mg/dL', min: 0, max: 30, required: true }),
     crNow: numberField({ label: '目前 creatinine', name: 'crNow', unit: 'mg/dL', min: 0, max: 30, required: true }),
   };
   const fields = Object.values(F);
   const sevHint = h('p.field-hint.ae-sev-hint');
   const sevWrap = h('div', F.severity, sevHint);
-  const uric = h('div.stack', formGrid(F.uricAcid), F.arthritis, F.aki);
+  const uric = h('div.stack', formGrid(F.uricAcid), F.arthritis, F.hydrated, F.aki);
   const renal = h('div.stack', formGrid(F.crBase, F.crNow));
   const form = h('div.stack-lg', F.type, formSection('詳細資料', sevWrap, uric, renal, h('p.small.muted.ae-none', '此類型不需其他資料。')));
   const out = h('div');
   const sync = () => {
     const t = F.type.value;
-    sevWrap.hidden = !['rash', 'vision', 'gi', 'cytopenia'].includes(t);
+    sevWrap.hidden = !['rash', 'vision', 'gi', 'cytopenia', 'neuropathy', 'flu_like'].includes(t);
     sevHint.textContent = SEV_HINT[t] || '';
     uric.hidden = t !== 'uric_acid'; renal.hidden = t !== 'renal';
-    form.querySelector('.ae-none').hidden = !['neuropathy', 'flu_like', 'hearing'].includes(t);
+    form.querySelector('.ae-none').hidden = !['hearing'].includes(t);
   };
   const input = () => {
     const t = F.type.value; const o = { type: t };
     if (!sevWrap.hidden) o.severity = F.severity.value;
-    if (t === 'uric_acid') Object.assign(o, { uricAcid: F.uricAcid.value, arthritis: F.arthritis.value, aki: F.aki.value });
+    if (t === 'uric_acid') Object.assign(o, { uricAcid: F.uricAcid.value, arthritis: F.arthritis.value, aki: F.aki.value, afterHydrationAndDiet: F.hydrated.value });
     if (t === 'renal') o.creatinineRise = Math.round((F.crNow.value - F.crBase.value) * 100) / 100;
     return o;
   };
@@ -216,7 +223,7 @@ function adrTool(env) {
     const rechal = ['rash'].includes(r.type) && r.action === 'stop_all' ? h('div.ae-cta', h('p', '症狀完全解除後，可依表 5-2 進行減敏。'),
       Button('產生表 5-2 減敏時程', { icon: 'calendar', small: true, onClick: () => env.goRechallenge({ type: 'rash', includePza: true }) })) : null;
     const extra = r.type === 'renal' ? KeyValue([['creatinine 上升', `${fmt.num(input().creatinineRise, 2)} mg/dL`]]) : null;
-    return h('div.stack', verdict({ tone: TONE[r.action] || 'info', kicker: ADR_TYPES.find((x) => x.value === r.type)?.label, label: r.actionLabel }),
+    return h('div.stack', verdict({ tone: toneOf(r), kicker: ADR_TYPES.find((x) => x.value === r.type)?.label, label: r.actionLabel }),
       stop.length ? h('div.ae-stop', h('p.ae-stop-k', icon('close'), '需停用的藥物'), h('ul.ae-chips', stop.map((d) => h('li', Badge(DRUG_LABEL(d), 'danger', 'close'))))) : null,
       disclaimer(), extra, sec('處置步驟', steps(r.steps)), alertsWithRules(r.alerts), cta, rechal, h('div.row', CiteChip(r.cite)), traceBlock(r.trace));
   };
@@ -244,6 +251,8 @@ function rechallengeTool(env) {
     weightKg: numberField({ label: '體重', name: 'weightKg', unit: 'kg', min: 1, max: 300, required: true, value: pt.weightKg ?? '', hint: '用來計算各藥足量（full dose）' }),
     ageYears: numberField({ label: '年齡', name: 'ageYears', unit: '歲', min: 0, max: 120, required: true, value: pt.ageYears ?? '' }),
     renal: selectField({ label: '腎功能', name: 'renal', value: pt.renal || 'normal', options: [{ value: 'normal', label: '正常（CCr ≥30 mL/min）' }, { value: 'ccr_lt30', label: 'CCr <30 mL/min' }, { value: 'hemodialysis', label: '血液透析' }] }),
+    art: selectField({ label: 'HIV 抗病毒藥物（ART）', name: 'reArt', value: pt.hiv?.positive ? (pt.hiv.art || 'none') : 'none', options: ART_OPTS,
+      hint: '決定重新給藥時可用 rifampicin 或 rifabutin（表 9-1）；未感染 HIV 請選「未使用 ART」' }),
     includePza: toggle({ label: '流程包含 PZA', name: 'includePza', value: true, hint: '藥物性肝炎嚴重或合併黃疸者，不建議再試 PZA' }),
     discreet: toggle({ label: '行事曆標題不顯示藥名（隱私模式）', name: 'discreet', value: true }),
     drugs: checkboxGroup({ label: '病人原處方中的一線藥', name: 'reDrugs', value: regimenDrugs(env.state) || ['INH', 'RMP', 'EMB', 'PZA'],
@@ -254,7 +263,8 @@ function rechallengeTool(env) {
   const form = h('div.stack-lg', F.type, formSection('病人與日期', formGrid(F.startDate), formGrid(F.weightKg, F.ageYears), F.renal), F.drugs, formSection('選項', F.includePza, F.discreet));
   const out = h('div');
   const input = () => ({ type: F.type.value, startDate: F.startDate.value, includePza: F.includePza.value, drugs: F.drugs.value,
-    patient: { weightKg: F.weightKg.value, ageYears: F.ageYears.value, renal: F.renal.value } });
+    patient: { weightKg: F.weightKg.value, ageYears: F.ageYears.value, renal: F.renal.value,
+      ...(F.art.value && F.art.value !== 'none' ? { hiv: { positive: true, art: F.art.value } } : (pt.hiv?.positive ? { hiv: { positive: true, art: 'none' } } : {})) } });
   let lastRes = null;
   const events = (r) => {
     const discreet = F.discreet.value; const ev = [];
@@ -287,14 +297,15 @@ function rechallengeTool(env) {
       caption: `${r.type === 'hepatitis' ? '表 5-1 重新給藥' : '表 5-2 減敏'}逐日時程（起始日 ${fmt.date(F.startDate.value)}）`, rowHeader: 'date',
       columns: [
         { key: 'date', label: '日期（第幾天）', render: (s) => h('span', h('span.nowrap', fmt.date(s.dateFrom)), s.dateTo !== s.dateFrom ? h('span.ae-to', `至 ${fmt.date(s.dateTo)}`) : null, h('span.ae-to', s.dayFrom === s.dayTo ? `第 ${s.dayFrom} 天` : `第 ${s.dayFrom}–${s.dayTo} 天`)) },
-        { key: 'dose', label: '藥物與每日劑量', render: (s) => (s.drug ? h('span', h('strong', s.doseLabel), s.full ? [' ', Badge('足量', 'success', 'check')] : null, s.frequencyNote ? h('span.ae-note', s.frequencyNote) : null) : h('span', s.note || '—')) },
+        { key: 'dose', label: '藥物與每日劑量', render: (s) => (s.drug ? h('span', h('strong', s.doseLabel), s.full ? [' ', Badge('足量', 'success', 'check')] : null, s.drug === 'RFB' ? [' ', Badge('本工具慣例（非指引條文）：以 rifabutin 取代', 'accent', 'info')] : null, s.frequencyNote ? h('span.ae-note', s.frequencyNote) : null) : h('span', s.note || '—')) },
         { key: 'lft', label: '肝功能', render: (s) => (s.lft ? Badge('檢驗', 'info', 'diagnosis') : '—') },
       ],
       rows: r.steps,
     });
     return h('div.stack',
-      verdict({ tone: 'info', kicker: r.type === 'hepatitis' ? '表 5-1 肝炎後重新給藥' : '表 5-2 皮疹減敏', label: `${fmt.date(r.steps[0].dateFrom)} 起，${fmt.date(r.endDate)} 完成`, sub: `共 ${r.steps.length} 個步驟；各步驟不超過依體重計算之足量。` }),
+      verdict({ tone: (r.alerts || []).some((a) => a.level === 'danger') ? 'danger' : (r.expertConsult ? 'warning' : 'info'), kicker: r.type === 'hepatitis' ? '表 5-1 肝炎後重新給藥' : '表 5-2 皮疹減敏', label: `${fmt.date(r.steps[0].dateFrom)} 起，${fmt.date(r.endDate)} 完成`, sub: `共 ${r.steps.length} 個步驟；各步驟不超過依體重計算之足量。` }),
       disclaimer(),
+      r.rifamycin === 'RFB' ? Alert({ level: 'warning', title: '依 ART 以 rifabutin 取代 rifampicin（本工具調整，非表 5-1／5-2 原文）', detail: '表中標示 rifabutin 之步驟為本工具依表 9-1 之調整，請與愛滋病專科及結核病專家確認。', source: 'TOOL', cite: { tool: true, label: '本工具慣例' } }) : null,
       r.skippedDrugs?.length ? Alert({ level: 'info', title: '未列入此流程的藥物', detail: r.skippedDrugs.map((x) => `${x.drug}：${x.reason}`) }) : null,
       sec('依體重計算之足量（full dose）', h('ul.ae-full', Object.entries(r.fullDose).filter(([k]) => (k !== 'PZA' || F.includePza.value) && F.drugs.value.includes(k) && !(r.skippedDrugs || []).some((x) => x.drug === k)).map(([k, v]) => h('li', h('span.ae-full-k', DRUG_LABEL(k)), h('span.ae-full-v', v == null ? '—' : `${v.toLocaleString('zh-TW')} mg`))))),
       h('div.ae-actions.no-print', { role: 'group', 'aria-label': '時程動作' },
