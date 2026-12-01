@@ -230,7 +230,7 @@ function rechallengeTool(env) {
     ageYears: numberField({ label: '年齡', name: 'ageYears', unit: '歲', min: 0, max: 120, required: true, value: pt.ageYears ?? '' }),
     renal: selectField({ label: '腎功能', name: 'renal', value: pt.renal || 'normal', options: [{ value: 'normal', label: '正常（CCr ≥30 mL/min）' }, { value: 'ccr_lt30', label: 'CCr <30 mL/min' }, { value: 'hemodialysis', label: '血液透析' }] }),
     includePza: toggle({ label: '流程包含 PZA', name: 'includePza', value: true, hint: '藥物性肝炎嚴重或合併黃疸者，不建議再試 PZA' }),
-    discreet: toggle({ label: '行事曆標題不顯示藥名（隱私模式）', name: 'discreet', value: false }),
+    discreet: toggle({ label: '行事曆標題不顯示藥名（隱私模式）', name: 'discreet', value: true }),
   };
   const fields = Object.values(F);
   const form = h('div.stack-lg', F.type, formSection('病人與日期', formGrid(F.startDate), formGrid(F.weightKg, F.ageYears), F.renal), formSection('選項', F.includePza, F.discreet));
@@ -253,9 +253,9 @@ function rechallengeTool(env) {
   };
   const exportIcs = () => {
     if (!lastRes?.ok) return;
-    const res = buildIcs({ events: events(lastRes), calendarName: F.discreet.value ? '服藥提醒' : (lastRes.type === 'hepatitis' ? '重新給藥（表 5-1）' : '減敏（表 5-2）') });
+    const res = buildIcs({ events: events(lastRes), discreet: !!F.discreet.value, calendarName: F.discreet.value ? '服藥提醒' : (lastRes.type === 'hepatitis' ? '重新給藥（表 5-1）' : '減敏（表 5-2）') });
     if (!res.ok) { env.announce('無法產生行事曆檔', { assertive: true }); return; }
-    downloadFile(lastRes.type === 'hepatitis' ? 'rechallenge-5-1.ics' : 'desensitisation-5-2.ics', res.ics, 'text/calendar');
+    downloadFile(F.discreet.value ? 'reminders.ics' : (lastRes.type === 'hepatitis' ? 'rechallenge-5-1.ics' : 'desensitisation-5-2.ics'), res.ics, 'text/calendar');
   };
   const asText = (r) => [
     `【${r.type === 'hepatitis' ? '表 5-1 肝炎後重新給藥' : '表 5-2 皮疹減敏'}】（決策輔助，不取代臨床判斷）`,
