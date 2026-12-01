@@ -3,7 +3,7 @@ import { DRUGS, FDC_PRODUCTS, FREQ_LABEL, lookup } from './drugs.js';
 import { calcDose, checkDoseAgainstRange, RENAL_ADJUSTED } from './dosing.js';
 import { fdcDose } from './fdc.js';
 import { recommendTbRegimen, normalizeDisease, MIN_CORE_DRUGS, fqPrecondition, pyridoxineAdjunct } from './regimen.js';
-import { recommendLtbi, LTBI_REGIMENS, ltbiPyridoxine } from './ltbi.js';
+import { recommendLtbi, LTBI_REGIMENS, ltbiPyridoxine, ltbiSwitch } from './ltbi.js';
 import { RULES, ALERT_RULE } from './rules.js';
 import { normalizePatient, failure, fire, cite, isNum, round1, echo, artRifamycin, ART_LABEL, comedications, rmpResistant } from './util.js';
 
@@ -50,7 +50,7 @@ export const FINDING_RULE = Object.freeze({
   RENAL_UNKNOWN: 'AUD-RENAL-UNKNOWN', MONOTHERAPY: 'AUD-MONO', B6_MISSING: 'AUD-B6-MISSING', PHASE_NOT_SPECIFIED: 'AUD-PHASE-ASSUMED', EXPERT_CONSULT: 'AUD-REC-ALERT', ART_DOSE_ADJUST: 'AUD-COMEDICATION', ART_INTERACTION: 'AUD-COMEDICATION', COMED_ANTICOAGULANT: 'AUD-COMEDICATION', COMED_TRANSPLANT: 'AUD-COMEDICATION', COMED_INTERACTING: 'AUD-COMEDICATION', COMED_ANTIEPILEPTIC: 'AUD-COMEDICATION', COMED_METHADONE: 'AUD-COMEDICATION', COMED_OCP: 'AUD-COMEDICATION', INH_IN_HR: 'AUD-HR-INH', LTBI_ART_UNLISTED: 'AUD-COMEDICATION',
   LTBI_INELIGIBLE: 'AUD-LTBI-INELIGIBLE', ACTIVE_TB_NOT_EXCLUDED: 'AUD-LTBI-ACTIVE-TB', LTBI_MISSING: 'AUD-LTBI-DRUGSET', LTBI_EXTRA: 'AUD-LTBI-DRUGSET', LTBI_FQ: 'AUD-LTBI-DRUGSET', LTBI_FQ_COMPANION: 'AUD-LTBI-DRUGSET',
   ITEM_NOT_CHECKED: 'AUD-LTBI-COMPANION', LTBI_FDC_BAND: 'AUD-LTBI-DOSE', LTBI_DOSE_HIGH: 'AUD-LTBI-DOSE', LTBI_DOSE_LOW: 'AUD-LTBI-DOSE', LTBI_DOSE_SLIGHTLY_LOW: 'AUD-LTBI-DOSE', LTBI_DOSE_VERY_HIGH: 'AUD-LTBI-DOSE', LTBI_DOSE_OVER_MAX: 'AUD-LTBI-DOSE',
-  LTBI_DOSE_INDIVIDUALIZE: 'AUD-LTBI-DOSE', LTBI_DOSE_DIFF: 'AUD-LTBI-DOSE', LTBI_FREQ: 'AUD-LTBI-FREQ', LTBI_COUNT_SHORT: 'AUD-LTBI-COUNT', LTBI_COUNT_LONG: 'AUD-LTBI-COUNT', DOSES_NOT_CHECKED: 'AUD-LTBI-COUNT', LTBI_DOT: 'AUD-LTBI-DOT',
+  LTBI_DOSE_INDIVIDUALIZE: 'AUD-LTBI-DOSE', LTBI_DOSE_DIFF: 'AUD-LTBI-DOSE', LTBI_FREQ: 'AUD-LTBI-FREQ', LTBI_COUNT_SHORT: 'AUD-LTBI-COUNT', LTBI_COUNT_LONG: 'AUD-LTBI-COUNT', LTBI_COUNT_REMAINDER: 'AUD-LTBI-COUNT', RIFAMYCIN_ART_UNSPECIFIED: 'AUD-RMP-ART', DOSES_NOT_CHECKED: 'AUD-LTBI-COUNT', LTBI_DOT: 'AUD-LTBI-DOT',
 });
 /**
  * 併用藥物之交互作用提醒（F2）：依「病人＋所開之 rifamycin」之事實產生，TB 與 LTBI 審核共用。
@@ -144,6 +144,8 @@ function stampFindings(F) {
     else if (!f.cite) f.cite = rule.cite;
   }
   dedupeFindings(F);
+  // m6：複方不適用之發現，其嚴重度不得低於其成分之發現
+  for (const f of F) if (f.code === 'FDC_UNSUITABLE' && f.level !== 'danger' && f.product && FDC_PRODUCTS[f.product] && F.some((q) => q.level === 'danger' && q.drug && Object.prototype.hasOwnProperty.call(FDC_PRODUCTS[f.product].components, q.drug))) { f.level = 'danger'; f.detail = `${f.detail} 此複方之成分另有「不符合」之發現（見各成分），故本項同列為不符合。`; }
   return F;
 }
 function verdictOf(findings) {
@@ -415,6 +417,11 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
     fire(T, 'AUD-RMP-ART', { art: p.hiv.art, drug: 'RFB', status: st.status }, '表 9-1：rifabutin 不建議與此 ART 併用');
     F.push(finding('danger', 'RFB_ART_CONTRA', `rifabutin 與 ${ART_LABEL[p.hiv.art] || 'ART'} 不建議併用`, `表 9-1：${st.note}。此 ART 與 rifampin、rifabutin 皆不建議併用，請先與愛滋病專科醫師檢視並調整 ART（9.3.1）。`, '先調整 ART（如表 9-2 之 DTG 或 RAL 組合）', 'rifabutin', cite('第九章', '9.3.1、表 9-1、表 9-2 註二'), 'TW', { drug: 'RFB' }));
   }
+  // m6：僅輸入 ART 類別（建議處方待指定藥物）→ 處方中之 rifamycin 於指定藥物前一律為不符合（與處方建議、排程一致）
+  if (rec.pendingPrecondition && rec.pendingPrecondition.kind === 'art_agent_specified') for (const x of ['RMP', 'RFB']) if (antiTb.includes(x) && !F.some((f) => f.drug === x && ['RMP_WITH_PI', 'RMP_ART_CONTRA', 'RFB_ART_CONTRA'].includes(f.code))) {
+    fire(T, 'AUD-RMP-ART', { art: p.hiv.art, drug: x, classOnly: true }, '僅輸入 ART 類別：rifamycin 是否可併用無法判定');
+    F.push(finding('danger', 'RIFAMYCIN_ART_UNSPECIFIED', `未指定抗愛滋病毒藥物卻開立 ${DRUGS[x].name}`, `僅輸入抗愛滋病毒藥物之類別（${ART_LABEL[p.hiv.art] || 'ART'}）：同類藥物與 rifampin、rifabutin 之相容性差異很大（表 9-1），指定確切藥物前無法判定此 rifamycin 是否可用；請輸入確切之抗愛滋病毒藥物後重新審核，並與愛滋病專科醫師確認。`, '先指定抗愛滋病毒藥物', x, cite('第九章', '9.3.1、表 9-1'), 'TW', { drug: x }));
+  }
   if (rec.referral) {
     fire(T, 'AUD-REFERRAL', { category: rec.category, classification: rec.classification || null }, '需由 TMTC/專家審核');
     F.push(finding('warning', 'NEEDS_EXPERT_REVIEW', rec.title, '此情境指引要求轉介 TMTC 團隊或由專家個別化設計處方，本工具無法判定處方組成是否適當，僅檢核各藥劑量與禁忌。', 'TMTC/專家設計之處方', antiTb.join('+'), rec.alerts[0] ? rec.alerts[0].cite : null));
@@ -587,7 +594,14 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
   }
   // m3：pyridoxine 之需求依「所開立之藥物」計算（與處方建議共用 pyridoxineAdjunct()），例如兒童腦膜炎選用 prothionamide
   const b6 = pyridoxineAdjunct(p, antiTb, drugsRx.CS ? drugsRx.CS.mg * (drugsRx.CS.frequency === 'bid' ? 2 : 1) : null);
+  let b6QualifierTb = null;
+  if (b6 && r.pyridoxine == null && b6.strength !== 'consider' && !(antiTb.includes('TBN') || antiTb.includes('CS'))) { // m5：與 LTBI 審核一致——建議等級以上而未註明 → 提示並帶限定語
+    b6QualifierTb = 'pyridoxine 是否併用未註明';
+    fire(T, 'AUD-B6-MISSING', { reasons: b6.reasons, strength: b6.strength, stated: false }, '未註明是否併用 pyridoxine');
+    F.push(finding('info', 'B6_CHECK', '請確認是否併用 pyridoxine', `病人有下列情形：${b6.reasons.join('、')}；指引建議${b6.strength === 'should' ? '應' : '最好'}同時給予 pyridoxine（${b6.dose}）。本次審核未註明是否已開立。`, b6.dose, '未註明', b6.cite));
+  }
   if (b6 && r.pyridoxine == null && (antiTb.includes('TBN') || antiTb.includes('CS'))) {
+    b6QualifierTb = 'pyridoxine 是否併用未註明';
     fire(T, 'AUD-B6-MISSING', { reasons: b6.reasons, strength: b6.strength, stated: false }, '未註明是否併用 pyridoxine');
     F.push(finding('info', 'B6_CHECK', `使用 ${antiTb.includes('CS') ? 'cycloserine' : 'prothionamide'}：請確認已併用 pyridoxine`, `指引建議${b6.strength === 'should' ? '必須' : ''}同時補充 pyridoxine（${b6.dose}）；本次審核未註明是否已開立。`, b6.dose, '未註明', b6.cite));
   }
@@ -627,7 +641,7 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
     ok: true, verdict, verdictLabel: VERDICT_LABEL[verdict], findings: F, normalized,
     durationChecked: r.plannedTotalMonths != null && !rec.referral,
     phaseAssumed,
-    verdictQualifier: [rec.referral ? '處方組成未能檢核（需專家/TMTC）' : null, phaseAssumed ? `治療階段未指定，以${rec.phases.length > 1 ? '加強期（第一階段）' : '第一階段'}審核` : null, !rec.referral && r.plannedTotalMonths == null ? '療程長度未檢核' : null, individualized ? '個別化劑量，未能完整檢核' : null, !rec.referral && rec.expertConsult ? '此情境需專家討論，本工具未能完整檢核' : null, ...comedNotes].filter(Boolean).join('；') || null,
+    verdictQualifier: [rec.pendingPrecondition ? `建議處方待定：尚待「${rec.pendingPrecondition.neededTest}」，處方組成未能檢核` : rec.referral ? '處方組成未能檢核（需專家/TMTC）' : null, b6QualifierTb, phaseAssumed ? `治療階段未指定，以${rec.phases.length > 1 ? '加強期（第一階段）' : '第一階段'}審核` : null, !rec.referral && r.plannedTotalMonths == null ? '療程長度未檢核' : null, individualized ? '個別化劑量，未能完整檢核' : null, !rec.referral && rec.expertConsult ? '此情境需專家討論，本工具未能完整檢核' : null, ...comedNotes].filter(Boolean).join('；') || null,
     comedicationNotes: comedNotes, individualized,
     expected: {
       regimenCode: rec.regimenCode, referenceCode: rec.referenceCode || null, title: rec.title, phaseId: phase ? phase.id : null, phaseLabel: phase ? phase.label : null, totalMonths: rec.totalMonths,
@@ -658,7 +672,7 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
   const rec = recommendLtbi(p, ctx);
   if (!rec.ok) return failure(rec.errors, { verdict: null, findings: [] });
   const reg = rec.regimens.find((x) => x.id === info.id);
-  const F = [], T = [];
+  const F = [], T = []; let countQualifier = null, b6Qualifier = null;
   const C10 = cite('第十章', '10.4.3、表 10-5');
   const rxDrugs = norm.drugs, names = Object.keys(rxDrugs);
   fire(T, 'AUD-NORMALIZE', { items: r.items.map((x) => x.code), drugs: names }, Object.values(rxDrugs).map((x) => `${x.drug} ${x.mg} mg`).join('、'));
@@ -787,11 +801,23 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
       F.push(finding('danger', 'HP_FDC_MISUSE', 'HP 複方使用不符', 'HP 複方（INH 300 mg/RPT 300 mg）限體重 50 公斤（含）以上使用；3HP 固定每次 3 顆，不依體重或年齡調整。', '≥50 kg：每次 3 顆', `${round1(w)} kg：${f.tablets} 顆`, C10, 'TW', { product: f.code }));
     }
   }
+  // m3：療程類型——接續（已服劑次）或轉換處方（原處方＋已服劑次）之剩餘劑次，以與排程相同之函式計算（ltbiSwitch／總劑次−已服劑次）
+  let expectedDoses = info.doses, courseNote = null, courseUnknown = false;
+  const courseType = ['new', 'resume', 'switch'].includes(r.courseType) ? r.courseType : null;
+  if (courseType === 'resume' && Number.isInteger(r.dosesAlreadyTaken) && r.dosesAlreadyTaken >= 0 && r.dosesAlreadyTaken <= info.doses) { expectedDoses = info.doses - r.dosesAlreadyTaken; courseNote = `接續：已服 ${r.dosesAlreadyTaken}/${info.doses} 劑次，剩餘 ${expectedDoses} 劑次`; }
+  else if (courseType === 'switch' && r.switchFrom && typeof r.switchFrom === 'object') {
+    const sw = ltbiSwitch({ fromId: r.switchFrom.regimenId, toId: info.id, dosesTaken: r.switchFrom.dosesTaken, indexResistantToOriginal: r.switchFrom.indexResistantToOriginal === true, ctx: { indexDst: rec.indexDst } });
+    if (sw.ok) { expectedDoses = sw.remainingDoses; courseNote = `轉換處方：原 ${sw.fromId} 已服 ${r.switchFrom.dosesTaken} 劑次，${info.id} 需再服 ${expectedDoses}/${info.doses} 劑次（10.4.4-3）`; }
+    else courseUnknown = true;
+  } else if (courseType === 'resume' || courseType === 'switch') courseUnknown = true;
   if (r.plannedDoses != null) {
-    const st = r.plannedDoses === info.doses ? 'ok' : r.plannedDoses < info.doses ? 'short' : 'long';
-    fire(T, 'AUD-LTBI-COUNT', { plannedDoses: r.plannedDoses, required: info.doses }, { ok: '劑次符合', short: '劑次不足', long: '劑次超過' }[st]);
-    if (st === 'short') F.push(finding('danger', 'LTBI_COUNT_SHORT', '預計劑次不足', `${info.id} 應服滿 ${info.doses} 劑次（完治期限 ${info.deadlineDays} 天）；若為轉換處方按比例接續，請以轉換試算確認。`, `${info.doses} 劑次`, `${r.plannedDoses} 劑次`, cite('第十章', '表 10-5、10.4.4-5')));
-    else if (st === 'long') F.push(finding('warning', 'LTBI_COUNT_LONG', '預計劑次超過療程', `${info.id} 療程為 ${info.doses} 劑次。`, `${info.doses} 劑次`, `${r.plannedDoses} 劑次`, cite('第十章', '表 10-5')));
+    const st = r.plannedDoses === expectedDoses ? 'ok' : r.plannedDoses < expectedDoses ? 'short' : 'long';
+    const unknownRemainder = st === 'short' && (courseType == null || courseUnknown); // 未提供療程類型／原療程資料：可能為接續或轉換後之剩餘劑次
+    fire(T, 'AUD-LTBI-COUNT', { plannedDoses: r.plannedDoses, required: expectedDoses, total: info.doses, courseType }, { ok: '劑次符合', short: unknownRemainder ? '少於完整療程：可能為剩餘劑次，需原療程資料' : '劑次不足', long: '劑次超過' }[st]);
+    if (st === 'short' && unknownRemainder) { countQualifier = '療程劑次少於完整療程，未提供原療程資料而未能檢核'; F.push(finding('warning', 'LTBI_COUNT_SHORT', '預計劑次少於完整療程', `${info.id} 完整療程為 ${info.doses} 劑次（完治期限 ${info.deadlineDays} 天），本處方為 ${r.plannedDoses} 劑次。若為接續或轉換後之剩餘劑次，請提供原療程資料（療程類型、已服劑次；轉換者另需原處方），本工具即以相同之計算方式檢核；若為新療程則劑次不足。`, `${info.doses} 劑次（新療程）`, `${r.plannedDoses} 劑次`, cite('第十章', '表 10-5、10.4.4-3、10.4.4-5'))); }
+    else if (st === 'short') F.push(finding('danger', 'LTBI_COUNT_SHORT', '預計劑次不足', `${courseNote ? `${courseNote}；` : `${info.id} 應服滿 ${info.doses} 劑次（完治期限 ${info.deadlineDays} 天）；`}本處方僅 ${r.plannedDoses} 劑次。`, `${expectedDoses} 劑次`, `${r.plannedDoses} 劑次`, cite('第十章', '表 10-5、10.4.4-3、10.4.4-5')));
+    else if (st === 'long') F.push(finding('warning', 'LTBI_COUNT_LONG', '預計劑次超過療程', `${courseNote || `${info.id} 療程為 ${info.doses} 劑次`}。`, `${expectedDoses} 劑次`, `${r.plannedDoses} 劑次`, cite('第十章', '表 10-5')));
+    else if (courseNote) F.push(finding('info', 'LTBI_COUNT_REMAINDER', '劑次符合剩餘療程', `${courseNote}。`, `${expectedDoses} 劑次`, `${r.plannedDoses} 劑次`, cite('第十章', '10.4.4-3、10.4.4-5')));
   }
   if (r.plannedDoses == null) {
     fire(T, 'AUD-LTBI-COUNT', { plannedDoses: null, required: info.doses }, '未提供預計劑次：未檢核');
@@ -823,7 +849,7 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
   { // n7：pyridoxine（rx.pyridoxine：true 已開立／false 未開立／未提供）
     const b6 = names.includes('INH') ? ltbiPyridoxine(p) : null;
     if (b6 && r.pyridoxine === false) { fire(T, 'AUD-B6-MISSING', { reasons: b6.reasons, strength: b6.strength, context: 'ltbi' }, '未開立 pyridoxine'); F.push(finding(b6.strength === 'recommended' ? 'warning' : 'info', 'B6_MISSING', '含 INH 之處方未併用 pyridoxine', `${b6.reasons.join('；')}。`, 'pyridoxine（劑量依臨床）', '未開立', b6.cite)); }
-    else if (b6 && r.pyridoxine == null) { fire(T, 'AUD-B6-MISSING', { reasons: b6.reasons, stated: false, context: 'ltbi' }, '未註明是否併用 pyridoxine'); F.push(finding('info', 'B6_CHECK', '含 INH 之處方：請確認是否併用 pyridoxine', `${b6.reasons.join('；')}。本次審核未註明是否已開立。`, 'pyridoxine（劑量依臨床）', '未註明', b6.cite)); }
+    else if (b6 && r.pyridoxine == null) { if (b6.strength !== 'consider') b6Qualifier = 'pyridoxine 是否併用未註明'; fire(T, 'AUD-B6-MISSING', { reasons: b6.reasons, stated: false, context: 'ltbi' }, '未註明是否併用 pyridoxine'); F.push(finding('info', 'B6_CHECK', '含 INH 之處方：請確認是否併用 pyridoxine', `${b6.reasons.join('；')}。本次審核未註明是否已開立。`, 'pyridoxine（劑量依臨床）', '未註明', b6.cite)); }
   }
   drugAlertFindings(F, T, names, p, { indication: 'ltbi' });
   const comedNotes = comedicationFindings(F, T, p, { RMP: names.includes('RMP'), RFB: false, RPT: names.includes('RPT'), INH: names.includes('INH') }, { rptDaily: info.id === '1HP', interactingDrugs: !!(ctx && ctx.interactingDrugs) });
@@ -838,7 +864,7 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
   return {
     ok: true, verdict, verdictLabel: VERDICT_LABEL[verdict], findings: F, normalized,
     dosesChecked: r.plannedDoses != null, individualized: individualized || lfxRenal,
-    verdictQualifier: [individualized || lfxRenal ? '個別化劑量，未能完整檢核' : null, r.plannedDoses == null ? '療程劑次未檢核' : null, ...comedNotes].filter(Boolean).join('；') || null,
+    verdictQualifier: [individualized || lfxRenal ? '個別化劑量，未能完整檢核' : null, r.plannedDoses == null ? '療程劑次未檢核' : null, countQualifier, b6Qualifier, ...comedNotes].filter(Boolean).join('；') || null,
     comedicationNotes: comedNotes,
     expected: { regimenId: info.id, name: info.name, doses: info.doses, deadlineDays: info.deadlineDays, frequency: info.frequency, eligible: reg.eligible, ineligibleReasons: reg.eligible ? [] : reg.reasons, eligibleAlternatives: alternatives, recommendedIds: rec.recommendedIds, drugs: reg.drugs, fdc: reg.fdc },
     recommendation: rec, alerts: rec.alerts.filter((a) => !Array.isArray(a.regimenIds) || a.regimenIds.includes(info.id)), trace: [...T, ...rec.trace], errors: [],

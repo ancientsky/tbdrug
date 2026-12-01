@@ -110,7 +110,7 @@ test('M2／I5 ltbiResume：處方已不適用 → 轉換處方；帶危險警示
     const r = E.ltbiResume({ ...base, regimenId, patient, ctx });
     assert.equal(r.action, 'switch_regimen', regimenId); assert.equal(r.useFunction, 'ltbiSwitch'); assert.deepEqual(r.switchTo, r.regimenCheck.eligibleAlternatives); assert.ok(r.switchTo.length > 0);
     assert.ok(!r.alerts.some((a) => a.level === 'success')); assert.ok(r.actionLabel.includes('轉換處方') && !/^可於/.test(r.actionLabel)); assert.equal(r.schedulable, false);
-    assert.equal(r.alerts[0].code, 'LTBI_REGIMEN_INELIGIBLE'); assert.ok(r.trace.some((t) => t.ruleId === 'LTBI-RESUME-SWITCH'));
+    assert.equal(r.alerts[0].code, ctx.indexDst === 'inh_r' ? 'LTBI_RETREAT_INDEX_RESISTANT' : 'LTBI_REGIMEN_INELIGIBLE'); assert.ok(r.trace.some((t) => t.ruleId === 'LTBI-RESUME-SWITCH')); // 第十輪 m2：指標抗藥 → 完整療程
     for (const to of r.switchTo) assert.equal(E.ltbiSwitch({ fromId: regimenId, toId: to, dosesTaken: 4, patient, ctx }).ok, true, to);
   }
   const cls = E.ltbiResume({ ...base, regimenId: '4R', patient: { ageYears: 28, weightKg: 55, hiv: { positive: true, art: 'nnrti' } }, ctx: C });

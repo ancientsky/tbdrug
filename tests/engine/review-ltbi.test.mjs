@@ -73,9 +73,10 @@ test('L5 未排除活動性結核病之 LTBI 處方：不符合', () => {
 });
 
 test('L7/S5 LTBI 排程：完治期限與 >1 個月胸部 X 光；無效排程不匯出提醒', () => {
-  const s = E.buildSchedule({ startDate: '2026-01-05', ltbiManual: true, phases: E.phasesFromLtbi('3HP'), interruptions: [{ from: '2026-01-20', to: '2026-03-25' }] });
+  { const blocked = E.buildSchedule({ startDate: '2026-01-05', ltbiManual: true, phases: E.phasesFromLtbi('3HP'), interruptions: [{ from: '2026-01-20', to: '2026-03-25' }] }); assert.equal(blocked.ok, false); assert.equal(blocked.errors[0].code, 'REEVALUATION_AFTER_GAP_REQUIRED'); assert.equal(E.scheduleToEvents(blocked).ok, false); } // 第十輪 M1：排程內之中斷 >1 個月須有該次中斷後之重新評估紀錄
+  const s = E.buildSchedule({ startDate: '2026-01-05', ltbiManual: true, phases: E.phasesFromLtbi('3HP'), interruptions: [{ from: '2026-01-20', to: '2026-03-25', reevaluation: { reevaluatedAfterGap: true, reevaluationCxrDate: '2026-03-20' } }] });
   assert.equal(s.mode, 'ltbi'); assert.equal(s.valid, false); assert.equal(s.ltbi.valid, false); assert.equal(s.ltbi.action, 'restart'); assert.equal(s.ltbi.deadlineDate, E.addDays('2026-01-05', 119)); assert.equal(s.ltbi.needCxr, true);
-  assert.ok(s.alerts.some((a) => a.code === 'LTBI_SCHEDULE_INVALID' && a.level === 'danger')); assert.ok(s.alerts.some((a) => a.code === 'LTBI_CXR'));
+  assert.ok(s.alerts.some((a) => a.code === 'LTBI_SCHEDULE_INVALID' && a.level === 'danger')); assert.ok(s.alerts.some((a) => a.code === 'LTBI_REEVALUATED')); assert.equal(s.ltbi.reevaluations.length, 1);
   assert.ok(!JSON.stringify(s.alerts).includes('失落')); assert.ok(!/assessInterruption|ltbiResume/.test(JSON.stringify(s.alerts)));
   const ev = E.scheduleToEvents(s); assert.equal(ev.ok, false); assert.equal(ev.errors[0].code, 'LTBI_SCHEDULE_INVALID'); assert.deepEqual(ev.events, []);
   const good = E.buildSchedule({ startDate: '2026-01-05', ltbiManual: true, phases: E.phasesFromLtbi('3HP'), interruptions: [{ from: '2026-01-12', to: '2026-01-12' }] });

@@ -168,6 +168,11 @@
 .lt-reeval-note { margin: 0; color: var(--ink); }
 .lt-tool-note { display: grid; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-sm); background: var(--surface-2); border: 1px dashed var(--line-strong); }
 .lt-tool-note p { margin: 0; }
+.lt-limits { color: var(--muted); border-inline-start: 3px solid var(--line-strong); padding-inline-start: var(--sp-3); }
+.lt-limits p, .lt-limits ul { margin: 0; }
+.lt-inprogress { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); border: 1.5px solid var(--warning); background: var(--warning-bg); }
+.lt-inprogress > svg { flex: none; width: 22px; height: 22px; color: var(--warning); margin-top: 2px; }
+.lt-inprogress p { margin: 0; }
 .lt-gated p { margin: 0; }
 .lt-check { margin: 0; display: flex; gap: var(--sp-2); align-items: flex-start; color: var(--ink-2); }
 .lt-check[hidden] { display: none; }

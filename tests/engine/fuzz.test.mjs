@@ -489,7 +489,7 @@ test('fuzz：LTBI 不變量（4000 例）', () => {
     if (x.action === 'restart') assert.ok(E.addDays(resume, (x.remainingDoses - 1) * info.intervalDays) > x.deadlineDate);
     if (x.action === 'completed') assert.equal(x.withinDeadline, last <= x.deadlineDate);
     assert.equal(E.ltbiResume({ regimenId: id, startDate: '2026-01-01', dosesTaken: Math.min(info.doses, 5), lastDoseDate: '2026-01-01', resumeDate: '2026-01-02' }).ok, info.doses < 5 ? true : false);
-    if (x.action !== 'completed') assert.equal(x.needCxr, E.diffDays(last, resume) > 30);
+    if (x.action !== 'completed' && x.action !== 'start_new_course') assert.equal(x.needCxr, E.diffDays(last, resume) > 30);
     const to = pick(Object.keys(E.LTBI_REGIMENS).filter((k) => k !== id));
     const sw = E.ltbiSwitch({ fromId: id, dosesTaken: taken, toId: to });
     assert.ok(sw.remainingDoses >= 0 && sw.remainingDoses <= sw.toTotalDoses);

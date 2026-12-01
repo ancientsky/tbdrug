@@ -130,7 +130,8 @@ test('LTBI 審核', () => {
   assert.equal(hpSingles.verdict, 'pass');
   assert.equal(lt(adult(62), okCtx, { regimenId: '3HP', items: [S('INH', 900, 'weekly'), S('RPT', 750, 'weekly')] }).verdict, 'fail');
   assert.equal(lt(adult(62), okCtx, { regimenId: '3HP', items: [S('INH', 900), S('RPT', 900)] }).verdict, 'fail'); // 每日給 3HP 劑量
-  assert.equal(lt(adult(62), okCtx, { regimenId: '3HP', plannedDoses: 10, items: [F('HP-FDC', 3)] }).verdict, 'fail');
+  assert.equal(lt(adult(62), okCtx, { regimenId: '3HP', plannedDoses: 10, courseType: 'new', items: [F('HP-FDC', 3)] }).verdict, 'fail');
+  assert.equal(lt(adult(62), okCtx, { regimenId: '3HP', plannedDoses: 10, items: [F('HP-FDC', 3)] }).verdict, 'caution'); // 第十輪 m3：未提供療程類型 → 可能為剩餘劑次，需注意並帶限定語
   assert.equal(lt(adult(62), okCtx, { regimenId: '3HP', dot: false, items: [F('HP-FDC', 3)] }).verdict, 'caution');
   assert.equal(lt(adult(45), okCtx, { regimenId: '3HP', items: [F('HP-FDC', 3)] }).verdict, 'fail'); // <50 kg 不可用 HP 複方
   assert.equal(lt(adult(62), okCtx, { regimenId: '3HP', items: [F('HP-FDC', 2)] }).verdict, 'fail');

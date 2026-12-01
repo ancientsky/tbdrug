@@ -4,6 +4,7 @@ const bad = {};
 export const unsorted = {};
 export const contradictions = {}; // I5（通則）：同一結果物件中，危險警示不得與成功訊息或令人安心之行動／標示並存
 export const leaks = {}; // 使用者可見文字不得含程式識別字
+export const REASSURING_CODES = ['LTBI_SCHEDULE_OK', 'LTBI_CONTINUE', 'LTBI_COMPLETED']; // 令人安心之警示代碼（不論等級）：不得與危險警示並存
 const REASSURE_ACTION = /^(continue|may_stop)$/, REASSURE_LABEL = /^可於完治期限內完成|^已服滿療程劑次$|不必停藥|可繼續原處方|^可接續/;
 const LEAK = /\b(ltbi[A-Z]\w+|phasesFrom\w+|calcDose|buildSchedule|recommend(Tb|Ltbi)\w*|audit(Tb|Ltbi)\w+|reevaluatedAfterGap|reevaluationCxrDate|weightConfirmed|dosesAlreadyTaken|pendingPrecondition|expertConsult|confirmedByExpert|acknowledgedAlerts|courseType|lastDoseDate|resumeDate|indexDst|[a-z]{3,}[A-Z][a-z]+[A-Z][A-Za-z]*)\b|\b[A-Z]{3,}_[A-Z_]{3,}\b/;
 const TEXT_KEYS = ['title', 'detail', 'message', 'actionLabel', 'summary', 'prescriptionText', 'label', 'description', 'situation', 'background', 'roleNote', 'note'];
@@ -12,6 +13,7 @@ function walk(o, fn, seen = new Set(), depth = 0) { if (!o || typeof o !== 'obje
   if (!Array.isArray(o)) {
     if (Array.isArray(o.alerts) && o.alerts.every((a) => a && typeof a === 'object') && o.alerts.some((a) => a.level === 'danger')) {
       if (o.alerts.some((a) => a.level === 'success')) contradictions[fn] = 'success+danger: ' + o.alerts.map((a) => a.level + ':' + a.code).join(',');
+      if (o.alerts.some((a) => REASSURING_CODES.includes(a.code) || /仍可於完治期限內完成|可繼續原處方|不必停藥/.test(String(a.title)))) contradictions[fn + '/reassuring'] = o.alerts.map((a) => a.level + ':' + a.code).join(',');
       if (typeof o.action === 'string' && REASSURE_ACTION.test(o.action)) contradictions[fn + '/action'] = o.action + ' | ' + o.alerts.filter((a) => a.level === 'danger').map((a) => a.code).join(',');
       if (typeof o.actionLabel === 'string' && REASSURE_LABEL.test(o.actionLabel)) contradictions[fn + '/label'] = o.actionLabel;
     }
@@ -41,4 +43,12 @@ for (const id of Object.keys(E.LTBI_REGIMENS)) for (const [dt, ld, rd] of [[6, '
     for (const t of ['hepatitis', 'rash']) walk(E.rechallengeSchedule({ type: t, patient: p, startDate: '2026-01-01' }), 'rech8'); }
 }
 for (const [id, r] of Object.entries(E.RULES)) for (const k of ['title', 'condition', 'action']) if (typeof r[k] === 'string') { const m = r[k].match(LEAK); if (m) leaks[`RULES.${id}.${k}:${m[0]}`] = r[k].slice(Math.max(0, m.index - 20), m.index + 40); }
+{ // 第十輪：含中斷之排程（LTBI 與 TB）
+  const okc = { indexDst: 'susceptible', activeTbExcluded: true, cxrWithinMonth: true }, rec = E.recommendLtbi({ ageYears: 40, weightKg: 72.7 }, okc);
+  for (const id of ['3HP', '1HP', '4R', '9H']) for (const [from, len] of [['2026-03-15', 37], ['2026-03-15', 5], ['2026-03-10', 20], ['2026-03-05', 200]]) for (const re of [undefined, { reevaluatedAfterGap: true, reevaluationCxrDate: E.addDays(from, len - 3) }]) {
+    const ph = E.phasesFromLtbiRecommendation(rec, id, { courseType: 'new' }); const sc = E.buildSchedule({ startDate: '2026-03-02', phases: ph, interruptions: [{ from, to: E.addDays(from, len - 1), reevaluation: re }] }); walk(sc, 'schedL10'); walk(E.scheduleToEvents(sc, {}), 'evL10'); }
+  const tb = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, {});
+  for (const len of [3, 14, 30, 59, 60, 90]) { const sc = E.buildSchedule({ startDate: '2026-03-02', regimen: tb, interruptions: [{ from: '2026-03-20', to: E.addDays('2026-03-20', len - 1) }] }); walk(sc, 'schedTb10'); walk(E.scheduleToEvents(sc, {}), 'evTb10'); }
+  for (const id of Object.keys(E.LTBI_REGIMENS)) for (const idx of ['susceptible', 'inh_r', 'rmp_r', 'mdr', 'mdr_fq_r']) for (const taken of [0, 5, E.LTBI_REGIMENS[id].doses]) walk(E.ltbiResume({ regimenId: id, startDate: '2026-01-05', dosesTaken: taken, resumeDate: '2026-12-05', ctx: { indexDst: idx } }), 'resume10');
+}
 export default bad;

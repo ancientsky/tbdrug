@@ -702,3 +702,33 @@ if (rec.ok && !rec.referral) {
 - **n12**：兩種必要藥物之表列處方另適用部位／HIV 之療程下限 → `referral:true`、`twoDrugRowWithFloor:true`（不輸出延長之兩種藥物處方）。
 - **審核發現去重**：同一藥物之多項轉述警示合併為一項 `DRUG_ALERT_<第一個代碼>`（`alertCodes[]`）；病人層級之警示（年齡別體重）整張處方一項（`drug:null`）；`REC_ALERT_`／`DRUG_ALERT_` 於已有非 info 之專屬發現（相同代碼、其涵蓋之發現或同一規則）時不列。`AUD-COMEDICATION` 下之不同併用藥、`DUPLICATE_CLASS`／`DUPLICATE_SOURCE` 為不同問題，仍各自列出。複方成分說明逐一註明「已達單方每日上限」或「低於範圍」。
 - **通則檢查**（`tests/engine/alert-scan.mjs`）：`contradictions`（危險警示不與成功訊息／安心之行動或標示並存）、`unsorted`、`leaks`、預設匯出（警示皆有規則）對所有匯出函式之結果作深層掃描。
+
+## 第十輪審查後新增／變更
+
+### M1 排程內之中斷與重新評估紀錄（LTBI）
+
+- `buildSchedule({ interruptions: [{ from, to, reevaluation?: { reevaluatedAfterGap: true, reevaluationCxrDate } }] })`：LTBI 排程內任兩劑間隔 >30 天者，每一段皆須有落在該段之中斷區間所附之 `reevaluation`，並以共用之 `ltbiReevaluation()` 判定（胸部 X 光晚於中斷前最後一劑、不晚於接續日且在其前 30 天內）。缺任何一段 → `ok:false`、`valid:false`、`phases:[]`、`errors[{code:'REEVALUATION_AFTER_GAP_REQUIRED', gapFrom, gapTo, gapDays}]`、`ltbi.unevaluatedGap`；不可以確認略過，`scheduleToEvents()` 亦不匯出。
+- 通過者：`ltbi.reevaluations[{gapFrom, gapTo, gapDays, cxrDate, message}]`、`ltbi.needCxr:true`、info 警示 `LTBI_REEVALUATED`（不再有危險等級之 `LTBI_CXR` 與 `LTBI_SCHEDULE_OK` 並存）；`scheduleToEvents()` 另產生 `kind:'reevaluation'` 之事件（日期為胸部 X 光日；隱私模式為中性文字）。
+- 令人安心之警示代碼清單（`tests/engine/alert-scan.mjs` 之 `REASSURING_CODES`：`LTBI_SCHEDULE_OK`、`LTBI_CONTINUE`、`LTBI_COMPLETED`）不論等級皆不得與危險警示並存；`ltbiResume()` 之條件式訊息改為代碼 `LTBI_CONTINUE_CONDITIONAL`（「重新評估通過後／指定 ART 藥物後可接續」）。
+- TB：中斷 14–59 天為 `SCHED_INTERRUPTION`（warning，指向「中斷與例外」評估）；≥60 天 `valid:false` 不匯出（既有行為，已加測試）。
+
+### 其他
+
+- **m1a**：`selection.interruption`（及手動模式之 `ltbiInterruption`）可帶原療程之 `startDate`、`dosesTaken`、`regimenId`；重啟（`courseType:'restart'`）未提供最後服藥日時，據以推算可能之最長中斷，與 `ltbiResume()` 一致。
+- **m1b**：`ltbiResume()` 於已服 0 劑而開始日早於接續日 → `action:'start_new_course'`、`newStartDate`、`deadlineDate`（自接續日起算）、`needCxr:true`、警示 `LTBI_NOT_STARTED`（warning），無成功訊息。
+- **m2**：指標個案之藥敏使原處方無效時，不需病人資料即判定：進行中 → `action:'switch_regimen'`、`fullCourse:true`、`retreatWith[{regimenId, doses}]`、`blockedBy:'LTBI_INDEX_RESISTANT'`；已服滿 → `retreat_full_course`。未提供病人資料時之目標處方依表 10-3（INH 抗藥 → 4R；RMP 抗藥 → 6H／9H；MDR → 6FQ／9FQ，由 TMTC 評估；MDR 且 FQ 抗藥 → 無）。
+- **m3**：`auditLtbiPrescription(…, { courseType?: 'new'｜'resume'｜'switch', dosesAlreadyTaken?, switchFrom?: { regimenId, dosesTaken, indexResistantToOriginal? } })`：預期劑次＝總劑次−已服劑次（接續）或 `ltbiSwitch()` 之剩餘劑次（轉換）；符合者附 `LTBI_COUNT_REMAINDER`（info）。未提供療程類型／原療程資料而劑次少於完整療程 → `LTBI_COUNT_SHORT` 為 warning 並帶 `verdictQualifier`；明示 `courseType:'new'` 者為不符合。
+- **m4 轉換處方之排程（供畫面使用）**：
+  ```js
+  const sw = ltbiSwitch({ fromId, toId, dosesTaken, lastDoseDate, resumeDate, reevaluatedAfterGap, reevaluationCxrDate, patient, ctx });
+  const phases = phasesFromLtbiRecommendation(recommendLtbi(patient, ctx), toId, {
+    switchFrom: { regimenId: fromId, dosesTaken, indexResistantToOriginal? },      // 剩餘劑次由 ltbiSwitch() 計算，與 sw.remainingDoses 相同
+    interruption: { lastDoseDate, resumeDate, reevaluatedAfterGap?, reevaluationCxrDate?, startDate? }, // 必填
+    acknowledgedAlerts, confirmedByExpert,
+  });
+  buildSchedule({ startDate: resumeDate, phases }); // 轉換後之療程不需 ltbiStartDate；ltbi.deadlineApplies === false
+  ```
+  回傳之階段帶 `courseType:'switch'`、`switchFrom`、`switchRemainingDoses`。
+- **m5**：pyridoxine 建議等級為「應／最好」而審核未註明是否併用 → `B6_CHECK`（info）＋`verdictQualifier`「pyridoxine 是否併用未註明」，TB 與 LTBI 審核一致；`rx.pyridoxine === false` 時兩者皆為 warning（哺乳僅「可同時補充」→ info）。
+- **m6**：建議處方為待定（`pendingPrecondition`）時，TB 審核之 `verdictQualifier` 以「建議處方待定：尚待「…」」開頭；僅輸入 ART 類別而處方含 RMP／RFB → `RIFAMYCIN_ART_UNSPECIFIED`（danger）。`FDC_UNSUITABLE` 於其成分另有危險發現時升為 danger。
+- **`limitations: string[]`**（`recommendLtbi()`、`ltbiResume()`、`ltbiSwitch()`；常數 `LTBI_LIMITATIONS`）——本工具未模擬：（1）治療期間或治療後再次暴露（表 10-3：療程起日自再次暴露結束後起算）；（2）10.4.4-4 有效治療起日以終止有效暴露日後開始計算；（3）已轉換過處方之療程再次中斷後之接續。

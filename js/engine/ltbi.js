@@ -259,7 +259,7 @@ export function recommendLtbi(patientInput, ctxInput) {
   if (errors.length) return failure(errors, { regimens: [], recommendedIds: [], referral: false, expertConsult: false, individualize: false });
   const p = n.patient, age = p.ageYears, w = p.weightKg;
   const trace = [], alerts = [];
-  const res = { ok: true, regimens: [], recommendedIds: [], adjuncts: [], referral: false, expertConsult: false, individualize: false, alerts, trace, indexDst, errors: [] };
+  const res = { ok: true, regimens: [], recommendedIds: [], adjuncts: [], referral: false, expertConsult: false, individualize: false, alerts, trace, indexDst, limitations: [...LTBI_LIMITATIONS], errors: [] };
   const isContact = c.isContact !== false; // 預設視為接觸者；明確 false＝非接觸者之風險族群
 
   // 0. 排除活動性結核病
@@ -531,6 +531,14 @@ export function ltbiReevaluation(input) {
 /** 各處方所倚賴之藥物；指標個案對其中任一抗藥則該處方視為無效（表 10-3、10.4.4-4） */
 const RELIES = table({ '3HP': ['INH', 'RIF'], '1HP': ['INH', 'RIF'], '3HR': ['INH', 'RIF'], '4R': ['RIF'], '6H': ['INH'], '9H': ['INH'], '6FQ': ['FQ'], '9FQ': ['FQ'] });
 const RESISTED = table({ inh_r: ['INH'], rmp_r: ['RIF'], mdr: ['INH', 'RIF'], mdr_fq_r: ['INH', 'RIF', 'FQ'] });
+/** 表 10-3／10.4.4-4：指標個案抗藥時之治療處方（未提供病人資料時之目標；6FQ/9FQ 僅用於 MDR-TB 接觸者，由 TMTC 評估且指標非 FQ 抗藥——10.4.3 6-1） */
+const TABLE_10_3_TARGETS = table({ inh_r: ['4R'], rmp_r: ['6H', '9H'], mdr: ['6FQ', '9FQ'], mdr_fq_r: [] });
+/** 本工具未模擬之情境（供畫面明示）：回傳於 recommendLtbi／ltbiResume／ltbiSwitch 之 limitations */
+export const LTBI_LIMITATIONS = Object.freeze([
+  '未模擬「治療期間或治療後再次暴露」：表 10-3 再次暴露時，療程起日須自再次暴露結束後起算，請由診治醫師與衛生單位另行判定。',
+  '未模擬「有效治療起日」之計算：10.4.4-4 有效治療起日以接觸者與指標個案終止有效暴露日後開始計算；本工具之日期僅依輸入之開始日、劑次與中斷計算。',
+  '未模擬「已轉換過處方之療程再次中斷後之接續」：轉換後之完治天數請以疾管署「LTBI 轉換處方試算表」或結核病追蹤管理系統為準。',
+]);
 /** 共用：指標個案之藥敏是否使某處方無效（ltbiResume、ltbiSwitch） */
 function ineffectiveForIndex(regimenId, indexDst) { const r = lookup(RESISTED, indexDst) || []; return (RELIES[regimenId] || []).some((x) => r.includes(x)); }
 
@@ -574,18 +582,41 @@ export function ltbiResume(input) {
     if (!g.eligible && remaining > 0) alerts.push(alert('danger', 'LTBI_REGIMEN_INELIGIBLE', `${info.id} 目前不適用於此病人：不宜直接接續`, `${g.reasons.join('；')}。請改依可用處方（${regimenCheck.eligibleAlternatives.join('、') || '無，請轉介專家'}）並以處方轉換方式計算剩餘療程。`, C10('10.4.3、表 10-3')));
   }
   const plausibilityChecked = !!i.lastDoseDate;
-  const out = { ok: true, regimenCheck, plausibilityChecked, regimenId: info.id, totalDoses: info.doses, dosesTaken: i.dosesTaken, remainingDoses: remaining, deadlineDays: info.deadlineDays, deadlineDate, gapDays, needCxr: false, alerts, trace, cite: C10('10.4.4-5、表 10-5') };
+  const out = { ok: true, regimenCheck, plausibilityChecked, regimenId: info.id, totalDoses: info.doses, dosesTaken: i.dosesTaken, remainingDoses: remaining, deadlineDays: info.deadlineDays, deadlineDate, gapDays, needCxr: false, alerts, trace, limitations: [...LTBI_LIMITATIONS], cite: C10('10.4.4-5、表 10-5') };
   const idxDst = i.ctx && typeof i.ctx === 'object' ? i.ctx.indexDst : null;
   const ineffective = ineffectiveForIndex(info.id, idxDst);
   const unchecked = () => { // n9：未提供病人資料 → 未檢核處方是否適用；不得有成功訊息
     if (regimenCheck != null) return;
     for (const a of alerts) if (a.level === 'success') a.level = 'info';
-    alerts.push(alert('info', 'RESUME_UNCHECKED', '未檢核原處方是否仍適用於此病人', '未提供病人資料：本結果僅依劑次與日期計算，未檢核年齡、懷孕、指標個案藥敏及藥物交互作用等是否仍適用此處方；請傳入病人與評估資料後重新計算。', C10('10.4.3')));
+    alerts.push(alert('info', 'RESUME_UNCHECKED', '未檢核原處方是否仍適用於此病人', '未提供病人資料：本結果僅依劑次與日期計算，未檢核年齡、懷孕及藥物交互作用等是否仍適用此處方（指標個案之藥敏如已輸入，已據以判定處方是否有效）；請傳入病人與評估資料後重新計算。', C10('10.4.3')));
     out.eligibilityChecked = false;
   };
+  const retreatTargets = () => (regimenCheck ? regimenCheck.eligibleAlternatives : (lookup(TABLE_10_3_TARGETS, idxDst) || [])).map((id) => ({ regimenId: id, doses: LTBI_REGIMENS[id].doses }));
+  // m1b：開始日已過而已服劑次為 0 → 療程尚未實際開始：以接續日為新療程之開始日（完治期限自該日起算），開始前須有 1 個月內之胸部 X 光（10.4.4-1）
+  if (i.dosesTaken === 0 && diffDays(i.startDate, i.resumeDate) > 0 && !ineffective && !(regimenCheck && (!regimenCheck.eligible || regimenCheck.needsArtSpecification))) {
+    out.action = 'start_new_course'; out.newStartDate = i.resumeDate; out.deadlineDate = addDays(i.resumeDate, info.deadlineDays - 1); out.projectedEndDate = addDays(i.resumeDate, (info.doses - 1) * info.intervalDays);
+    out.needCxr = true; out.schedulable = true; out.courseType = 'new';
+    out.actionLabel = `尚未服用任何劑次：視為尚未開始之療程，以 ${i.resumeDate} 為開始日重新計算（完治期限 ${out.deadlineDate}）；開始前須有 1 個月內之胸部 X 光並排除活動性結核病`;
+    fire(trace, 'LTBI-RESUME-NOT-STARTED', { regimenId: info.id, startDate: i.startDate, resumeDate: i.resumeDate }, '已服 0 劑：以接續日為新療程開始日');
+    alerts.push(alert('warning', 'LTBI_NOT_STARTED', '尚未服用任何劑次：以實際開始服藥日為療程開始日', `輸入之開始日為 ${i.startDate}，但已服劑次為 0：完治期限係自「開始治療日」起算（表 10-5），故以實際開始服藥日（${i.resumeDate}）重新計算，原開始日不採計。10.4.4-1：治療前須進行身體檢查、評估與 1 個月內的胸部 X 光以排除活動性結核病；距先前評估已超過 1 個月者請重新檢查。`, C10('10.4.4-1、表 10-5')));
+    unchecked();
+    return out;
+  }
+  // m2：療程進行中而指標個案之藥敏使原處方無效（不需病人資料即可判定）→ 轉換處方並重新治療完整療程（表 10-3、10.4.4-4）
+  if (remaining > 0 && ineffective) {
+    const targets = retreatTargets();
+    out.action = 'switch_regimen'; out.fullCourse = true; out.switchTo = targets.map((t) => t.regimenId); out.retreatWith = targets; out.useFunction = 'ltbiSwitch';
+    out.schedulable = false; out.blockedBy = 'LTBI_INDEX_RESISTANT'; out.projectedEndDate = null;
+    out.actionLabel = `指標個案藥敏為「${INDEX_DST[idxDst]}」，${info.id} 對此無效：不可接續或重啟原處方，已服劑次不採計；請依指標個案藥敏轉換處方並治療完整療程（${targets.map((t) => `${t.regimenId} ${t.doses} 劑次`).join('、') || '無適用處方，請轉介 TMTC／專家'}）`;
+    out.alerts = alerts.filter((a) => a.code !== 'LTBI_REGIMEN_INELIGIBLE'); alerts.length = 0; alerts.push(...out.alerts); out.alerts = alerts;
+    fire(trace, 'LTBI-RESUME-SWITCH', { regimenId: info.id, indexDst: idxDst, alternatives: out.switchTo, fullCourse: true }, '指標個案抗藥：轉換處方並重新治療完整療程');
+    alerts.push(alert('danger', 'LTBI_RETREAT_INDEX_RESISTANT', '原處方對指標個案之抗藥菌無效：請依指標藥敏轉換處方並治療完整療程', `10.4.4-4：接觸者於 LTBI 治療期間或已完成 LTBI 治療後，發現指標個案藥敏具抗藥性，請依指標個案藥敏情形重新治療（RMP 單一抗藥轉為 6H 或 9H；INH 單一抗藥轉為 4R；MDR-TB 接觸者轉介 TMTC，評估指標若非 FQ 抗藥可使用 6FQ/9FQ）。表 10-3：指標個案對原治療處方抗藥時，不採計已服用之比例。${targets.length ? `可用之處方：${targets.map((t) => `${t.regimenId}（完整 ${t.doses} 劑次）`).join('、')}${regimenCheck ? '' : '（未提供病人資料，尚未檢核年齡、懷孕與交互作用）'}` : '依輸入條件無適用處方，請轉介 TMTC／專家'}。中斷超過 1 個月者，轉換前須重新評估排除活動性結核病。`, C10('10.4.4-4、表 10-3')));
+    unchecked();
+    return out;
+  }
   if (remaining === 0 && ineffective) {
     // L2（10.4.4-4）：已完成治療後發現指標個案對該處方所倚賴之藥物抗藥 → 依指標個案藥敏重新治療完整療程（表 10-3）
-    const targets = regimenCheck ? regimenCheck.eligibleAlternatives.map((id) => ({ regimenId: id, doses: LTBI_REGIMENS[id].doses })) : Object.keys(LTBI_REGIMENS).filter((id) => !ineffectiveForIndex(id, idxDst)).map((id) => ({ regimenId: id, doses: LTBI_REGIMENS[id].doses }));
+    const targets = retreatTargets();
     out.action = 'retreat_full_course'; out.retreatWith = targets; out.schedulable = false; out.blockedBy = 'LTBI_INDEX_RESISTANT'; out.projectedEndDate = null;
     out.actionLabel = `已服滿劑次，但指標個案藥敏為「${INDEX_DST[idxDst]}」，${info.id} 對此無效：請依指標個案藥敏重新治療完整療程（${targets.map((t) => `${t.regimenId} ${t.doses} 劑次`).join('、') || (idxDst === 'mdr_fq_r' ? '無適用處方，請轉介 TMTC' : '請轉介專家')}）`;
     fire(trace, 'LTBI-RESUME-RETREAT', { regimenId: info.id, indexDst: idxDst, targets: targets.map((t) => t.regimenId) }, '已完成之處方對指標個案之抗藥菌無效：重新治療完整療程');
@@ -638,7 +669,7 @@ export function ltbiResume(input) {
       out.action = out.action === 'restart' ? 'reevaluate_then_restart' : 'reevaluate_then_continue';
       out.actionLabel = `${rv.required === 'unknown' ? '未提供最後服藥日（無法判定中斷是否超過 1 個月）' : '中斷超過 1 個月'}：先重新評估（身體檢查、臨床評估與 1 個月內胸部 X 光）排除活動性結核病，通過後再${out.actionAfterEvaluation === 'restart' ? '重啟治療' : '接續完成原療程'}`;
       out.schedulable = false; out.blockedBy = 'REEVALUATION_AFTER_GAP_REQUIRED';
-      for (const a of alerts) if (a.code === 'LTBI_CONTINUE') { a.level = 'info'; a.title = '重新評估通過後：可接續完成原療程'; }
+      for (const a of alerts) if (a.code === 'LTBI_CONTINUE') { a.level = 'info'; a.code = 'LTBI_CONTINUE_CONDITIONAL'; a.title = '重新評估通過後：可接續完成原療程'; }
       if (rv.required === true) alerts.push(alert('danger', 'LTBI_CXR', '中斷超過 1 個月：接續前須排除活動性結核病', rv.message, C10('10.4.4-1、10.4.4-5')));
       else alerts.push(alert('warning', 'LTBI_GAP_UNKNOWN', '未提供最後服藥日：未能檢核劑次與日期之合理性', `無最後服藥日，無法確認已服劑次是否與日期相符，亦無法判斷中斷是否超過 1 個月。${rv.message}`, C10('10.4.4-5')));
     }
@@ -660,7 +691,7 @@ export function ltbiResume(input) {
     out.action = 'specify_art_first';
     out.actionLabel = `請先指定病人使用之抗愛滋病毒藥物：${info.id} 含 rifamycin，是否可併用取決於實際之 ART 藥物；指定前不可接續或重啟`;
     out.schedulable = false; out.blockedBy = out.blockedBy || 'LTBI_ART_UNSPECIFIED';
-    for (const a of alerts) if (a.code === 'LTBI_CONTINUE') { a.level = 'info'; a.title = '指定 ART 藥物並確認可併用後：可接續完成原療程'; }
+    for (const a of alerts) if (a.code === 'LTBI_CONTINUE' || a.code === 'LTBI_CONTINUE_CONDITIONAL') { a.level = 'info'; a.code = 'LTBI_CONTINUE_CONDITIONAL'; a.title = '指定 ART 藥物並確認可併用後：可接續完成原療程'; }
   }
   if (out.schedulable === undefined) out.schedulable = true;
   unchecked();
@@ -729,7 +760,7 @@ export function ltbiSwitch(input) {
   // 完治期限：指引未訂轉換後之期限（TOOL 之處理與排程一致）
   const deadline = { applies: false, source: 'TOOL', note: '10.4.4-3 僅規定轉換後按已服用比例接續服滿該處方之療程，完治天數以疾管署「LTBI 轉換處方試算表」或結核病追蹤管理系統試算；表 10-5 之完治期限係就單一處方而言，指引未另訂轉換後之完治期限。本工具之排程對轉換後之療程不判定是否逾期（工具之處理），請以試算表之結果為準。' };
   alerts.push(alert('info', 'SWITCH_DEADLINE', '轉換處方後之完治期限：請以疾管署試算表為準', deadline.note, C10('10.4.4-3、表 10-5'), 'TOOL'));
-  return { ok: true, targetCheck, fromId: from.id, toId: to.id, proportionCompleted: Math.round(proportion * 1000) / 1000, remainingDoses: remaining, toTotalDoses: to.doses, frequency: to.frequency, reevaluation: { required: rv.required, satisfied: rv.satisfied, gapDays: rv.gapDays, message: rv.message }, schedulable, blockedBy, deadline, alerts, trace, cite: C10('10.4.4-3') };
+  return { ok: true, targetCheck, fromId: from.id, toId: to.id, proportionCompleted: Math.round(proportion * 1000) / 1000, remainingDoses: remaining, toTotalDoses: to.doses, frequency: to.frequency, reevaluation: { required: rv.required, satisfied: rv.satisfied, gapDays: rv.gapDays, message: rv.message }, schedulable, blockedBy, deadline, limitations: [...LTBI_LIMITATIONS], alerts, trace, cite: C10('10.4.4-3') };
 }
 
 /** 已接受含 RMP+PZA ≥2 個月或 INH+RMP ≥3 個月者，等同完成 LTBI 治療（10.4.4-7） */

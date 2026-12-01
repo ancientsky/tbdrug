@@ -462,6 +462,20 @@ export default {
     discreet.on((v) => appState.update('ltbi', { discreet: v }));
 
     let acks = new Set();
+    /* 已有進行中療程（接續／轉換工具曾輸入已服劑次 > 0）：此處只排「全新完整療程」——引擎無法辨識被當成新療程排入的重啟或轉換 */
+    const inProgressHost = h('div.lt-inprogress-host');
+    function drawInProgress() {
+      const lt = appState.get('ltbi') || {};
+      const items = [];
+      if (Number(lt.resume?.dosesTaken) > 0 && lt.resume?.regimenId) items.push({ tab: 'resume', label: `「中斷與接續」：${lt.resume.regimenId} 已服 ${lt.resume.dosesTaken} 劑` });
+      if (Number(lt.switch?.dosesTaken) > 0 && lt.switch?.fromId) items.push({ tab: 'switch', label: `「轉換處方」：${lt.switch.fromId} 已服 ${lt.switch.dosesTaken} 劑` });
+      if (!items.length) { mount(inProgressHost); return; }
+      mount(inProgressHost, h('div.lt-inprogress', { role: 'note' }, icon('warning'), h('div.stack',
+        h('p', h('strong', '此病人可能已有進行中的療程：在這裡排程會建立「全新的完整療程」')),
+        h('p.small', '若是中斷後接續、重啟或轉換處方，請改用對應工具排程；否則劑次、完治期限與中斷後之重新評估都不會被正確處理（引擎無法辨識被當成新療程排入的重啟或轉換）。'),
+        h('ul.small', items.map((x) => h('li', x.label))),
+        h('div.row', items.map((x) => Button(x.tab === 'resume' ? '改用「中斷與接續」' : '改用「轉換處方」', { small: true, icon: 'arrow', onClick: () => shared.openTab && shared.openTab(x.tab) }))))));
+    }
     // 處方分頁只排「全新療程」（courseType:'new'）；接續／重啟／轉換由各工具分頁帶入 courseType 與 interruption
     const evalGate = (r) => E.phasesFromLtbiRecommendation(rec, r.id, { courseType: 'new', acknowledgedAlerts: [...acks] });
 
@@ -492,8 +506,10 @@ export default {
         return gate;
       };
       drawExport();
+      drawInProgress();
       return h('section.lt-actions.no-print', { 'aria-labelledby': id },
         h('h3.lt-sub', { id }, '輸出與排程'),
+        inProgressHost,
         h('div.row',
           Button(gated(r) ? '列印參考摘要' : '列印處方摘要', { icon: 'print', onClick: () => printRx() }),
           CopyButton(() => rxText(r, start, sched), { label: '複製為文字', small: false })),
@@ -609,7 +625,7 @@ export default {
         { id: 'resume', label: '中斷與接續', content: () => resumeTool({ ctx, shared, cleanups }) },
         { id: 'switch', label: '轉換處方', content: () => switchTool({ ctx, shared, cleanups }) },
       ],
-      onChange: (id) => appState.update('ltbi', { tab: id }),
+      onChange: (id) => { appState.update('ltbi', { tab: id }); if (id === 'rx') drawInProgress(); },
     });
     shared.openTab = (id) => { tabs.select(id); const head = root.querySelector('.tab-panel:not([hidden]) .card-title, .tab-panel:not([hidden]) h2'); if (head) { head.setAttribute('tabindex', '-1'); head.focus(); } };
     shared.openSwitch = (pf) => {

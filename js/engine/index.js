@@ -6,7 +6,7 @@ export { checkDoseAgainstRange, pickDose, tabletsFor, OVERDOSE_MARGIN, UNDERDOSE
 export { } from './fdc.js';
 export { MIN_CORE_DRUGS, FQ_GATE, fqPrecondition, hrLateRisk, prescribableCoreCount, minCoreDrugs, adjunctsFor, normalizeDisease, parseRegimenCode, TABLE_5_3, SITES, HISTORIES } from './regimen.js';
 export {
-  rpt3hpDose, rpt1hpDose, inh3hpDose, LTBI_REGIMENS, INDEX_DST, HIV_LOW_CD4, RIF_REGIMENS, ltbiReevaluation, ltbiPyridoxine } from './ltbi.js';
+  rpt3hpDose, rpt1hpDose, inh3hpDose, LTBI_REGIMENS, INDEX_DST, HIV_LOW_CD4, RIF_REGIMENS, ltbiReevaluation, ltbiPyridoxine, LTBI_LIMITATIONS } from './ltbi.js';
 export { phasesFromRegimen, requiredAcknowledgements, phasesFromLtbi, phasesFromLtbiRecommendation, LTBI_GATE, filterByWeekdays, drugsDueOn } from './schedule.js';
 export { ATS_NOTICE, ATS_REFERENCE, SHORT_GAP_DAYS } from './interruption.js';
 export { } from './adverse.js';

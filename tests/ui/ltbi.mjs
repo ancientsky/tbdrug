@@ -415,7 +415,17 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     ok(await panel(page).locator('.lt-reeval').first().isVisible() && !(await panel(page).locator('label.toggle', { hasText: '已完成中斷後之重新評估' }).locator('input').isChecked()), `${tag}: switch tool shows unticked re-evaluation inputs`);
     await fill(page, '原處方最後服藥日', '2026-11-25'); await settled(page);
     const swr = E.ltbiSwitch({ fromId: '9H', dosesTaken: 90, toId: '4R', lastDoseDate: '2026-11-25', resumeDate: '2026-12-01' });
-    ok(swr.schedulable === true && (await panel(page).locator('.lt-tool-note').innerText()).includes('完治期限') && (await panel(page).locator('.lt-tool-note').innerText()).includes('本工具慣例'), `${tag}: switch shows TOOL deadline note`);
+    ok(swr.schedulable === true && (await panel(page).locator('.alert[data-code="SWITCH_DEADLINE"]').innerText()).includes('完治期限') && (await panel(page).locator('.alert[data-code="SWITCH_DEADLINE"]').innerText()).includes('本工具慣例'), `${tag}: switch shows TOOL deadline note`);
+    /* 轉換 → 排程：.ics 恰為轉換試算之剩餘劑次 */
+    const [dlS] = await Promise.all([page.waitForEvent('download'), panel(page).getByRole('button', { name: '下載 .ics（隱私標題）' }).click()]);
+    const icsS = await readFile(await dlS.path(), 'utf8');
+    const evS = (E.parseIcs(icsS).events || E.parseIcs(icsS)).filter((e) => /服藥提醒/.test(e.title || e.summary || ''));
+    const nS = evS.reduce((n, e) => n + E.expandEventDates(e).length, 0);
+    ok(nS === swr.remainingDoses && swr.remainingDoses === 80, `${tag}: switch → .ics has exactly the switch's remaining doses (${nS}/${swr.remainingDoses})`);
+    /* 處方分頁：已有進行中療程 → 提示「全新完整療程」 */
+    await page.getByRole('tab', { name: '處方建議' }).click();
+    ok(await page.locator('.lt-rx .lt-inprogress').isVisible() && (await page.locator('.lt-rx .lt-inprogress').innerText()).includes('全新的完整療程'), `${tag}: prescription tab warns that scheduling creates a NEW full course`);
+    await page.getByRole('tab', { name: '轉換處方' }).click();
     const outS = await panel(page).locator('.lt-tool-out').first().innerText();
     ok(outS.includes(`需再服 ${swr.remainingDoses} 劑`) && outS.includes(`${swr.remainingDoses} / ${swr.toTotalDoses} 劑`), `${tag}: switch 9H→4R remaining ${swr.remainingDoses}`);
     const swEng = E.ltbiSwitch({ fromId: '9H', dosesTaken: 90, toId: '4R', lastDoseDate: '2026-11-25', resumeDate: '2026-12-01', patient: switchPatient.patient, ctx: switchPatient.ctx });
@@ -436,6 +446,14 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     await choice(page, '含 RMP + PZA'); await fill(page, '已治療月數', 2); await settled(page);
     const eqr = E.tbTreatmentEquivalent({ combination: 'RZ', months: 2 });
     ok(eqr.equivalent && (await page.locator('.lt-equiv-card').innerText()).includes('等同已完成 LTBI 治療'), `${tag}: TB-treatment equivalence`);
+    /* 轉換 → 排入行事曆：交接 courseType switch 與剩餘劑次 */
+    await select(page, '原處方', '9H'); await fill(page, '原處方已服劑次', 90); await select(page, '新處方', '4R'); await fill(page, '原處方最後服藥日', '2026-11-25'); await fill(page, '新處方開始日', '2026-12-01'); await settled(page);
+    await panel(page).locator('.lt-tool-out').getByRole('button', { name: '排入行事曆' }).click();
+    await page.waitForFunction(() => location.hash.startsWith('#/schedule'));
+    const stS = await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}').schedule);
+    ok(stS && stS.selection?.courseType === 'switch' && stS.regimenId === '4R' && stS.phases?.[0]?.doses === 80 && stS.dosesAlreadyTaken === 40, `${tag}: switch hand-off to #/schedule carries courseType switch and 80 remaining doses`);
+    errors.length = 0;
+    await page.goto(`${origin}/index.html#/ltbi`); await page.waitForSelector('.lt');
     await common(`${tag} switch`);
     await shot('switch');
     /* 指標 RMP 抗藥：4R → 9H 不採計已服，完整 270 劑；手動抗藥開關隱藏 */

@@ -153,6 +153,17 @@ export function scheduleToEvents(schedule, opts) {
     });
   };
   const mk = (ph, label, weekdays, detail, scope) => mkDates(ph, label, ph.doseDates.filter((d) => weekdays.includes(weekday(d))), detail, scope);
+  // M1：已記錄之中斷後重新評估（胸部 X 光日期）列入行事曆
+  if (schedule.ltbi && Array.isArray(schedule.ltbi.reevaluations)) for (const q of schedule.ltbi.reevaluations) {
+    if (!q || !isIsoDate(q.cxrDate)) continue;
+    events.push({
+      uidLocal: `r-${series}-${seq++}`, discreet,
+      title: discreet ? '回診紀錄' : `${baseTitle}｜中斷後重新評估（胸部 X 光）`,
+      description: discreet ? '請依醫囑回診。' : `中斷超過 1 個月（${q.gapFrom} 至 ${q.gapTo}，${q.gapDays} 天）後之重新評估：身體檢查、臨床評估與胸部 X 光，已排除活動性結核病後才接續服藥（預計接續日 ${q.gapTo}）。`,
+      date: q.cxrDate, time: time || undefined, durationMinutes: opts.durationMinutes || 15,
+      rrule: { freq: 'DAILY', count: 1, byDay: undefined }, exdates: [], alarmMinutesBefore: alarm, kind: 'reevaluation', phaseId: schedule.phases[0].id, scope: 'reevaluation',
+    });
+  }
   for (const ph of schedule.phases) {
     const detail = opts.phaseDetails && opts.phaseDetails[ph.id];
     const ds = Array.isArray(ph.drugSchedules) ? ph.drugSchedules : [];
