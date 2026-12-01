@@ -1,0 +1,232 @@
+// iCalendar（RFC 5545）匯出：可匯入 Google 日曆 / Apple 行事曆 / Outlook
+// 時區固定 Asia/Taipei（UTC+8，無日光節約）。
+import { failure, fire, isIsoDate, addDays, diffDays, weekday, toEpochDay } from './util.js';
+
+const TZID = 'Asia/Taipei';
+const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+const enc = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+const byteLen = (s) => (enc ? enc.encode(s).length : unescape(encodeURIComponent(s)).length);
+
+export function escapeIcsText(s) {
+  return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n');
+}
+/** 依 RFC 5545 於 75 octets 折行（不切斷多位元組字元） */
+export function foldIcsLine(line) {
+  if (byteLen(line) <= 75) return line;
+  const out = [];
+  let cur = '', curBytes = 0, limit = 75;
+  for (const ch of line) {
+    const b = byteLen(ch);
+    if (curBytes + b > limit) { out.push(cur); cur = ' ' + ch; curBytes = 1 + b; limit = 75; }
+    else { cur += ch; curBytes += b; }
+  }
+  if (cur) out.push(cur);
+  return out.join('\r\n');
+}
+function fnv1a(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, '0');
+}
+const ymd = (iso) => iso.replace(/-/g, '');
+const hms = (t) => t.replace(':', '') + '00';
+function validTime(t) { return typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t); }
+function rruleString(r) {
+  if (!r) return '';
+  const parts = [`FREQ=${r.freq}`];
+  if (r.interval && r.interval > 1) parts.push(`INTERVAL=${r.interval}`);
+  if (r.byDay && r.byDay.length) parts.push(`BYDAY=${r.byDay.join(',')}`);
+  if (r.count) parts.push(`COUNT=${r.count}`);
+  return parts.join(';');
+}
+function validateEvent(e, k) {
+  const errs = [];
+  if (!e || typeof e.title !== 'string' || !e.title.trim()) errs.push({ field: `events[${k}].title`, code: 'INVALID_INPUT', message: '事件需有標題' });
+  if (!e || !isIsoDate(e.date)) errs.push({ field: `events[${k}].date`, code: 'INVALID_INPUT', message: '事件日期格式需為 YYYY-MM-DD' });
+  if (e && e.time != null && !validTime(e.time)) errs.push({ field: `events[${k}].time`, code: 'INVALID_INPUT', message: '時間格式需為 HH:MM' });
+  if (e && e.rrule) {
+    if (!['DAILY', 'WEEKLY'].includes(e.rrule.freq)) errs.push({ field: `events[${k}].rrule.freq`, code: 'INVALID_INPUT', message: 'rrule.freq 需為 DAILY 或 WEEKLY' });
+    if (!Number.isInteger(e.rrule.count) || e.rrule.count < 1 || e.rrule.count > 5000) errs.push({ field: `events[${k}].rrule.count`, code: 'INVALID_INPUT', message: 'rrule.count 需為 1–5000 之整數' });
+    if (e.rrule.byDay && e.rrule.byDay.some((d) => !DAY_CODES.includes(d))) errs.push({ field: `events[${k}].rrule.byDay`, code: 'INVALID_INPUT', message: 'byDay 需為 SU/MO/TU/WE/TH/FR/SA' });
+  }
+  if (e && e.exdates && e.exdates.some((d) => !isIsoDate(d))) errs.push({ field: `events[${k}].exdates`, code: 'INVALID_INPUT', message: 'exdates 需為 YYYY-MM-DD' });
+  return errs;
+}
+
+/**
+ * 產生 .ics 文字。
+ * @param {{events:Array<{uid?,title,description?,location?,date,time?,durationMinutes?,rrule?:{freq,count,byDay?,interval?},exdates?:string[],alarmMinutesBefore?:number|null}>,
+ *          calendarName?:string, now?:Date|string}} input
+ * @returns {{ok:boolean, ics?:string, filename?:string, eventCount?:number, errors:Array}}
+ */
+export function buildIcs(input) {
+  const i = input || {};
+  const events = Array.isArray(i.events) ? i.events : [];
+  const errors = [];
+  if (!events.length) errors.push({ field: 'events', code: 'INVALID_INPUT', message: '沒有可匯出的事件' });
+  events.forEach((e, k) => errors.push(...validateEvent(e, k)));
+  if (errors.length) return failure(errors);
+  const now = i.now ? new Date(i.now) : new Date();
+  const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const L = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//tbdrug//TB Guideline Assistant//ZH-TW', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    `X-WR-CALNAME:${escapeIcsText(i.calendarName || '用藥與回診提醒')}`, `X-WR-TIMEZONE:${TZID}`,
+    'BEGIN:VTIMEZONE', `TZID:${TZID}`, 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0800', 'TZOFFSETTO:+0800', 'TZNAME:CST', 'END:STANDARD', 'END:VTIMEZONE',
+  ];
+  events.forEach((e, k) => {
+    const rr = rruleString(e.rrule);
+    const uid = e.uid || `${fnv1a([e.title, e.date, e.time || '', rr, (e.exdates || []).join(','), k].join('|'))}-${k}@tbdrug`;
+    L.push('BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp}`);
+    if (e.time) {
+      const dur = Number.isInteger(e.durationMinutes) && e.durationMinutes > 0 ? e.durationMinutes : 15;
+      L.push(`DTSTART;TZID=${TZID}:${ymd(e.date)}T${hms(e.time)}`, `DURATION:PT${dur}M`);
+    } else {
+      L.push(`DTSTART;VALUE=DATE:${ymd(e.date)}`, `DTEND;VALUE=DATE:${ymd(addDays(e.date, 1))}`);
+    }
+    if (rr) L.push(`RRULE:${rr}`);
+    const ex = [...new Set(e.exdates || [])].sort();
+    for (let j = 0; j < ex.length; j += 20) {
+      const chunk = ex.slice(j, j + 20);
+      L.push(e.time ? `EXDATE;TZID=${TZID}:${chunk.map((d) => `${ymd(d)}T${hms(e.time)}`).join(',')}` : `EXDATE;VALUE=DATE:${chunk.map(ymd).join(',')}`);
+    }
+    L.push(`SUMMARY:${escapeIcsText(e.title)}`);
+    if (e.description) L.push(`DESCRIPTION:${escapeIcsText(e.description)}`);
+    if (e.location) L.push(`LOCATION:${escapeIcsText(e.location)}`);
+    L.push('TRANSP:TRANSPARENT');
+    if (e.alarmMinutesBefore != null && Number.isFinite(e.alarmMinutesBefore) && e.alarmMinutesBefore >= 0) {
+      L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escapeIcsText(e.title)}`, `TRIGGER:-PT${Math.round(e.alarmMinutesBefore)}M`, 'END:VALARM');
+    }
+    L.push('END:VEVENT');
+  });
+  L.push('END:VCALENDAR');
+  return { ok: true, ics: L.map(foldIcsLine).join('\r\n') + '\r\n', filename: 'medication-reminders.ics', eventCount: events.length, errors: [] };
+}
+
+/**
+ * 將 buildSchedule 結果轉為提醒事件（每階段一個重複事件，中斷日以 EXDATE 排除）。
+ * @param {object} schedule buildSchedule() 之回傳
+ * @param {{time?:string, durationMinutes?:number, alarmMinutesBefore?:number|null, discreet?:boolean,
+ *   title?:string, phaseDetails?:Object<string,string>, extraWeekdayReminders?:Array<{phaseId?:string,label:string,weekdays:number[]}>}} [opts]
+ */
+export function scheduleToEvents(schedule, opts = {}) {
+  if (!schedule || !schedule.ok || !Array.isArray(schedule.phases)) return failure([{ field: 'schedule', code: 'INVALID_INPUT', message: '需傳入有效的排程結果' }], { events: [] });
+  if (opts.time != null && !validTime(opts.time)) return failure([{ field: 'time', code: 'INVALID_INPUT', message: '時間格式需為 HH:MM' }], { events: [] });
+  const trace = [], events = [];
+  const discreet = !!opts.discreet;
+  const time = opts.time === undefined ? '08:00' : opts.time;
+  const alarm = opts.alarmMinutesBefore === undefined ? 0 : opts.alarmMinutesBefore;
+  const baseTitle = discreet ? '服藥提醒' : (opts.title || '結核病用藥提醒');
+  const mk = (ph, label, weekdays, detail) => {
+    const s = toEpochDay(ph.startDate), e = toEpochDay(ph.endDate);
+    const occ = [];
+    for (let d = s; d <= e; d++) { const iso = new Date(d * 86400000).toISOString().slice(0, 10); if (weekdays.includes(weekday(iso))) occ.push(iso); }
+    if (!occ.length) return;
+    const taken = new Set(ph.doseDates);
+    const ex = occ.filter((d) => !taken.has(d));
+    const daily = weekdays.length === 7;
+    events.push({
+      title: discreet ? baseTitle : `${baseTitle}｜${label}`,
+      description: discreet ? '請依醫囑服藥；如有不適請聯絡個案管理師。' : `${detail || ''}${detail ? '\n' : ''}共 ${occ.length - ex.length} 劑（${ph.startDate} 至 ${ph.endDate}）。服藥後如有不適（如黃疸、嘔吐、視力模糊、皮疹）請立即聯絡醫療團隊。`,
+      date: occ[0], time: time || undefined, durationMinutes: opts.durationMinutes || 15,
+      rrule: { freq: daily ? 'DAILY' : 'WEEKLY', count: occ.length, byDay: daily ? undefined : weekdays.slice().sort((a, b) => a - b).map((w) => DAY_CODES[w]) },
+      exdates: ex, alarmMinutesBefore: alarm, kind: 'medication', phaseId: ph.id,
+    });
+  };
+  for (const ph of schedule.phases) {
+    const detail = opts.phaseDetails && opts.phaseDetails[ph.id];
+    mk(ph, ph.label, ph.weekdays || [0, 1, 2, 3, 4, 5, 6], detail);
+    for (const x of opts.extraWeekdayReminders || []) {
+      if (x.phaseId && x.phaseId !== ph.id) continue;
+      mk(ph, `${ph.label}：${x.label}`, x.weekdays, discreet ? '' : x.label);
+    }
+  }
+  fire(trace, 'ICS-EVENTS', { phases: schedule.phases.length, time, discreet }, `${events.length} 個重複事件`);
+  if (discreet) fire(trace, 'ICS-DISCREET', { discreet: true }, '標題與內容不含疾病及藥名');
+  return { ok: true, events, trace, errors: [] };
+}
+
+/** 將 buildFollowUps 之事件轉為全天提醒事件 */
+export function followUpsToEvents(followUps, opts = {}) {
+  const list = Array.isArray(followUps) ? followUps : followUps && followUps.events;
+  if (!Array.isArray(list)) return failure([{ field: 'followUps', code: 'INVALID_INPUT', message: '需傳入追蹤事件' }], { events: [] });
+  const trace = [];
+  const discreet = !!opts.discreet;
+  const events = list.map((f) => ({
+    title: discreet ? '回診/檢查提醒' : f.label,
+    description: discreet ? '請依約回診。' : f.detail || '',
+    date: f.date, time: opts.time || undefined, durationMinutes: 30,
+    alarmMinutesBefore: opts.alarmMinutesBefore === undefined ? (opts.time ? 60 : null) : opts.alarmMinutesBefore, kind: 'followup', followUpType: f.type,
+  }));
+  fire(trace, 'ICS-EVENTS', { followUps: list.length, discreet }, `${events.length} 個追蹤事件`);
+  if (discreet) fire(trace, 'ICS-DISCREET', { discreet: true }, '標題與內容不含疾病及藥名');
+  return { ok: true, events, trace, errors: [] };
+}
+
+/** 簡易 ICS 解析（供測試與匯入預覽）：回傳 VEVENT 陣列 */
+export function parseIcs(text) {
+  const unfolded = String(text).replace(/\r\n[ \t]/g, '').split(/\r\n|\n/);
+  const events = [];
+  let cur = null, inAlarm = false;
+  for (const line of unfolded) {
+    if (line === 'BEGIN:VEVENT') { cur = { exdates: [] }; continue; }
+    if (line === 'END:VEVENT') { events.push(cur); cur = null; continue; }
+    if (!cur) continue;
+    if (line === 'BEGIN:VALARM') { inAlarm = true; cur.hasAlarm = true; continue; }
+    if (line === 'END:VALARM') { inAlarm = false; continue; }
+    if (inAlarm) continue;
+    const idx = line.indexOf(':');
+    const key = line.slice(0, idx), val = line.slice(idx + 1);
+    const name = key.split(';')[0];
+    const toIso = (v) => `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`;
+    if (name === 'DTSTART') { cur.date = toIso(val); cur.allDay = key.includes('VALUE=DATE'); cur.time = cur.allDay ? null : `${val.slice(9, 11)}:${val.slice(11, 13)}`; cur.tzid = (/TZID=([^;:]+)/.exec(key) || [])[1] || null; }
+    else if (name === 'RRULE') { cur.rrule = Object.fromEntries(val.split(';').map((p) => p.split('='))); }
+    else if (name === 'EXDATE') cur.exdates.push(...val.split(',').map(toIso));
+    else if (name === 'SUMMARY') cur.summary = val.replace(/\\n/g, '\n').replace(/\\([;,\\])/g, '$1');
+    else if (name === 'DESCRIPTION') cur.description = val.replace(/\\n/g, '\n').replace(/\\([;,\\])/g, '$1');
+    else if (name === 'UID') cur.uid = val;
+  }
+  return events;
+}
+/** 展開單一事件（parseIcs 之輸出或 buildIcs 之輸入）為實際發生日期 */
+export function expandEventDates(ev) {
+  const r = ev.rrule;
+  if (!r) return [ev.date];
+  const freq = r.freq || r.FREQ, count = +(r.count || r.COUNT), interval = +(r.interval || r.INTERVAL || 1);
+  const by = r.byDay || (r.BYDAY ? r.BYDAY.split(',') : null);
+  const ex = new Set(ev.exdates || []);
+  const out = [];
+  if (freq === 'DAILY') { for (let k = 0; k < count; k++) out.push(addDays(ev.date, k * interval)); }
+  else {
+    const wds = by && by.length ? by.map((c) => DAY_CODES.indexOf(c)) : [weekday(ev.date)];
+    let d = ev.date, n = 0, guard = 0;
+    while (n < count && guard++ < 40000) {
+      const weekIdx = Math.floor(diffDays(addDays(ev.date, -weekday(ev.date)), d) / 7);
+      if (wds.includes(weekday(d)) && weekIdx % interval === 0) { out.push(d); n++; }
+      d = addDays(d, 1);
+    }
+  }
+  return out.filter((d) => !ex.has(d));
+}
+
+/**
+ * Google 日曆「建立活動」範本網址（單次或重複事件；不支援 EXDATE，中斷日請改用 .ics 匯入）。
+ */
+export function googleCalendarUrl(e) {
+  const errs = validateEvent(e, 0);
+  if (errs.length) return failure(errs);
+  let dates;
+  if (e.time) {
+    const dur = Number.isInteger(e.durationMinutes) && e.durationMinutes > 0 ? e.durationMinutes : 15;
+    const [h, m] = e.time.split(':').map(Number);
+    const endMin = h * 60 + m + dur;
+    const endDate = addDays(e.date, Math.floor(endMin / 1440));
+    const eh = String(Math.floor((endMin % 1440) / 60)).padStart(2, '0'), em = String(endMin % 60).padStart(2, '0');
+    dates = `${ymd(e.date)}T${hms(e.time)}/${ymd(endDate)}T${eh}${em}00`;
+  } else dates = `${ymd(e.date)}/${ymd(addDays(e.date, 1))}`;
+  const q = [['action', 'TEMPLATE'], ['text', e.title], ['dates', dates], ['ctz', TZID]];
+  if (e.description) q.push(['details', e.description]);
+  if (e.location) q.push(['location', e.location]);
+  if (e.rrule) q.push(['recur', `RRULE:${rruleString(e.rrule)}`]);
+  const url = 'https://calendar.google.com/calendar/render?' + q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  return { ok: true, url, hasExdates: !!(e.exdates && e.exdates.length), errors: [] };
+}

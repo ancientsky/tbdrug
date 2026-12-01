@@ -253,7 +253,7 @@ export function rechallengeSchedule(input) {
     const mg = isFull ? fd : dose;
     steps.push({
       dayFrom: a, dayTo: b, dateFrom: addDays(i.startDate, a), dateTo: addDays(i.startDate, b),
-      drug, doseMg: mg, doseLabel: `${a === b || drug !== steps[steps.length - 1]?.drug && false ? '' : ''}${drug === 'INH' && a === 1 ? '' : '+'}${drug} ${mg} mg/day${isFull ? '（full dose）' : ''}`.replace(/^\+INH/, 'INH'),
+      drug, doseMg: mg, doseLabel: `${drug === 'INH' ? '' : '+'}${drug} ${mg} mg/day${isFull ? '（full dose）' : ''}`,
       full: isFull, lft: !!lft,
       frequencyNote: full[drug].frequency !== 'daily' ? `足量後依腎功能調整為${full[drug].frequencyLabel}` : '',
     });

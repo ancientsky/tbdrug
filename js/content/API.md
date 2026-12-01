@@ -1,0 +1,90 @@
+# js/content — 教學內容資料 API
+
+純資料與純計分函式（無 DOM、零相依、ES modules）。所有項目皆附 `cite:{chapter, ref}` 與 `source:'TW'`。
+數值事實均對照台灣結核病診治指引第七版原文；本目錄未使用 WHO／ATS 來源（題目解析中提到「美國指引 9–12 個月」係引述指引 7.9 自身的敘述）。
+
+## drugs.js
+
+```ts
+DrugCard = { id, abbr, name, zh, line:'first'|'second'|'ltbi',
+  mechanism:string,
+  dose:{ adult:string, pediatric:string|null, max:string|null, notes:string[] },
+  renal:string, pregnancy:string,
+  adverse:{ common:string[], rare:string[] },
+  monitoring:string[], interactions:string[], pearls:string[], food:string, cite, source }
+FdcCard  = { id, names:string[], components:{[drug]:mg}, dosing:{range:string, tablets:number, note?:string}[], notes:string[], cite }
+```
+
+| export | 說明 |
+|---|---|
+| `DRUG_CARDS: DrugCard[]` | 13 張：`INH, RMP, PZA, EMB, SM, RFB, RPT, FQ, KM_AMK, TBN, PAS, CS, LZD` |
+| `FDC_CARDS: FdcCard[]` | `AKT4, AKT3, RFT, RFN300, RFN150, RHZ_PEDS, RH_PEDS, HP_FDC` |
+| `getDrugCard(id)`, `getFdcCard(id)` | 找不到回傳 `null` |
+| `searchDrugCards(text)` | 全文關鍵字搜尋 |
+
+藥物卡為教學摘要文字；實際劑量計算請用 `js/engine`。
+
+## cases.js — 分支式情境模擬（16 則）
+
+```ts
+Case   = { id, title, audience:('clinician'|'public_health'|'student')[], topics:string[], patient:string, start:string, steps:{[id]:Step} }
+Step   = { id, type:'decision', text, choices:Choice[] } | { id, type:'end', text, takeaways:string[], cite, source }
+Choice = { id, label, score:0|1|2, correct:boolean /* score===2 */, feedback, next:string, cite, source }
+```
+
+每個決策恰有一個 2 分選項；圖為 DAG，任何路徑必達 `end`。
+
+| export | 說明 |
+|---|---|
+| `CASES`, `getCase(id)` | id：`new-smear-positive, cavitary-month2-positive, retreatment-ltfu, drug-induced-hepatitis, emb-optic-neuritis, renal-hemodialysis, pregnancy, child-contact, hiv-coinfection, tb-meningitis, hr-tb, rr-mdr-referral, ltbi-regimen-choice, ltbi-interruption-switch, public-health-audit, pza-hyperuricemia` |
+| `validateCase(case)` | `{ok, errors[], maxScore, decisionCount}` |
+| `scoreCasePath(caseId, choiceIds[])` | `{caseId, complete, score, maxScore, percent, path:{stepId,choiceId,score,correct,feedback,cite}[], currentStep, ending}`；可傳入部分路徑以取得 `currentStep`（逐步互動用） |
+
+## quiz.js — 題庫（90 題）
+
+```ts
+Base    = { id:'q001'…, type, topic, audience[], level:1|2|3, prompt, explanation, cite, source }
+single  = Base & { options:string[], answer:number }
+multi   = Base & { options:string[], answer:number[] }
+numeric = Base & { answer:number, unit:string, tolerance:number, compute:object /* 測試用之計算規格 */ }
+order   = Base & { items:string[], answer:number[] /* items 索引，依正確先後 */ }
+match   = Base & { left:string[], right:string[], answer:number[] /* 第 i 個 left 對應的 right 索引 */ }
+```
+
+| export | 說明 |
+|---|---|
+| `QUIZ`, `QUIZ_TOPICS`, `AUDIENCE_LABELS` | 題庫、主題清單、對象標籤（臨床醫師／公衛人員／學生） |
+| `filterQuiz({topic?, audience?, level?, type?})` | 篩選 |
+| `pickQuiz({count=10, seed=1, ...filter})` | 決定性抽題（同 seed 同結果） |
+| `gradeAnswer(questionOrId, answer)` | `{correct, partial(0–1), expected, explanation, cite}`；numeric 接受字串輸入 |
+| `gradeQuiz(questions, responses:{[id]:answer})` | `{total, answered, correct, percent, byTopic, results[]}` |
+
+UI 呈現 order／match 題時應自行打亂顯示順序，但回傳的 answer 必須是原始索引。
+
+## flows.js — 互動流程圖
+
+```ts
+Flow = { id, title, description, start, cite, source, nodes:{[id]:Node} }
+Node = { id, type:'start'|'action', text, detail?, next, cite }
+     | { id, type:'decision', text, detail?, options:{label,next}[], cite }
+     | { id, type:'result', tone:'success'|'info'|'warning'|'danger', text, detail?, cite }
+```
+
+| export | 說明 |
+|---|---|
+| `FLOWS`, `getFlow(id)` | `tb-diagnosis`（圖 3-1）、`hepatotoxicity`（圖 5-1＋表 5-1）、`ltbi-pathway`（圖 10-1）、`ltbi-lft`（圖 10-2） |
+| `walkFlow(flowId, choiceIndexes[])` | `{path:string[], end:Node, complete:boolean}` |
+| `TREATMENT_TIMELINE` | `{phases:{id,label,startDay,endDay,drugs[],note,cite}[], milestones:{day,kind,label,detail,cite}[], recurring:{everyDays,kind,label,cite}[]}`；1 個月 = 30 天；`kind`：`baseline|lab|sputum|completion|followup|vision` |
+
+## glossary.js
+
+| export | 說明 |
+|---|---|
+| `GLOSSARY` | `{abbr, en, zh, kind:'term', cite, source}[]`（英文簡寫與中英文對照表） |
+| `DRUG_ABBREVIATIONS` | `{abbr, en, zh, kind:'drug', …}[]`（藥品縮寫對照表，含複方成分） |
+| `REGIMEN_LETTERS` | 處方代碼單字母（H、R、E、Z、B、S、Q、T、K、P） |
+| `lookupGlossary(text)` | 不分大小寫搜尋 |
+
+## 測試
+
+`node --test tests/content/`：診斷決策表與邊界值、trace 規則存在性、情境圖可達性／無環／終止、題庫答案唯一性（複選題窮舉子集合）、數值題由測試端獨立重算、流程圖走訪、藥物卡關鍵劑量比對。
