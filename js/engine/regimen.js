@@ -36,7 +36,7 @@ export function normalizeDisease(input) {
   const rmpMolecular = d.rmpMolecular == null ? 'not_done' : d.rmpMolecular;
   const rmpMolecularRecent = d.rmpMolecularRecent == null ? 'not_done' : d.rmpMolecularRecent; // 「最新痰檢體」之快速分子檢測（治療中才得知 Hr-TB 時用以排除續發 RMP 抗藥；12.3.1(2)、13.3.1）
   if (!['not_done', 'sensitive', 'resistant'].includes(rmpMolecularRecent)) errors.push({ field: 'rmpMolecularRecent', code: 'INVALID_INPUT', message: '最新痰檢體之 rpoB 分子檢測需為 not_done / sensitive / resistant' });
-  if (d.hrIdentifiedAfterStart && d.dst && typeof d.dst === 'object' && d.dst.inh === 'S') errors.push({ field: 'hrIdentifiedAfterStart', code: 'INVALID_INPUT', message: '已標示「治療中才得知 INH 抗藥」，但 INH 藥敏輸入為敏感：兩者互相矛盾，請確認' });
+  if (d.hrIdentifiedAfterStart && !(d.dst && typeof d.dst === 'object' && d.dst.inh === 'R')) errors.push({ field: 'hrIdentifiedAfterStart', code: 'INVALID_INPUT', message: d.dst && typeof d.dst === 'object' && d.dst.inh === 'S' ? '已標示「治療中才得知 INH 抗藥」，但 INH 藥敏輸入為敏感：兩者互相矛盾，請確認' : '已標示「治療中才得知 INH 抗藥」，但 INH 藥敏未輸入為抗藥：請將 INH 藥敏設為抗藥（R），或取消此標示' });
   if (!['not_done', 'sensitive', 'resistant'].includes(rmpMolecular)) errors.push({ field: 'rmpMolecular', code: 'INVALID_INPUT', message: 'rpoB 分子檢測需為 not_done / sensitive / resistant' });
   let intolerant = [];
   if (d.intolerant == null) intolerant = [];
@@ -132,11 +132,14 @@ function monitoring(result, p, hasEmb, hasInjectable) {
   fire(result.trace, 'TB-MONITOR', { hasEmb, hasInjectable }, `列出 ${m.length} 項監測`);
 }
 
-function commonContext(result, p, d, opts = {}) {
-  const A = result.alerts, T = result.trace, c = p.conditions;
-  const drugs = new Set(result.phases.flatMap((ph) => ph.drugs.filter((x) => !x.contraindicated && x.role !== 'omitted').map((x) => x.drug)));
-  const has = (x) => drugs.has(x);
-  // pyridoxine（4.2-4、4.6.2、4.7；6.1.1 4-2；6.2.3 2-5；6.2.5 2-6）
+/**
+ * 共用（m3）：pyridoxine 之建議——依病人條件與「實際使用之藥物」計算（4.2-4、4.6.2、4.7；6.1.1 4-2；6.2.3 2-5；6.2.5 2-6）。
+ * 處方建議（commonContext）、adjunctsFor()（依選擇重算）與審核（依所開處方）皆呼叫此函式。
+ * @param p 正規化之病人  @param drugs Set<string>|string[] 實際使用之藥物代碼  @param csDoseMg cycloserine 每日劑量（如有）
+ */
+export function pyridoxineAdjunct(p, drugs, csDoseMg) {
+  const set = drugs instanceof Set ? drugs : new Set(drugs || []);
+  const has = (x) => set.has(x), c = p.conditions;
   const reasons = [];
   if (c.diabetes) reasons.push('糖尿病');
   if (p.renalImpaired || c.uremia) reasons.push(c.uremia ? '尿毒症/腎功能不全' : '腎功能不全');
@@ -148,22 +151,55 @@ function commonContext(result, p, d, opts = {}) {
   if (c.epilepsy) reasons.push('癲癇');
   if (p.pregnant) reasons.push('懷孕');
   if (p.breastfeeding) reasons.push('哺乳');
-  const csLine = result.phases.flatMap((ph) => ph.drugs).find((x) => x.drug === 'CS' && x.role !== 'omitted' && x.doseMg != null);
   if (has('CS')) reasons.push('使用 cycloserine');
   if (has('TBN')) reasons.push('使用 prothionamide');
-  if (reasons.length && (has('INH') || has('CS') || has('TBN'))) {
-    const strong = p.pregnant || p.renalImpaired || has('CS');
-    // should：4.6.2（孕婦「應」）、4.7（腎功能不全「應加開」）、6.2.5 2-6（cycloserine「必須」）；recommended：6.2.3 2-5（prothionamide「建議同時補充」）、6.1.1 4-2（孕婦、糖尿病、尿毒症、癲癇、酗酒、營養不良「最好同時投予」）；其餘 4.2-4「可以考慮」
-    const recommended = has('TBN') || c.diabetes || c.uremia || c.epilepsy || c.alcoholism || c.malnutrition;
-    const strength = strong ? 'should' : recommended ? 'recommended' : 'consider';
-    let dose = '50 mg/日';
-    const parts = [];
-    if (csLine) parts.push(`cycloserine ${csLine.doseMg} mg/日 → 每 250 mg 補充 50 mg＝${Math.round(csLine.doseMg / 250 * 50)} mg/日（6.2.5 2-6：必須補充）`);
-    if (has('TBN')) parts.push(p.isChild ? `prothionamide：1–2 mg/kg/day（${Math.round(p.weightKg)}–${Math.round(2 * p.weightKg)} mg，通常 10–50 mg/day；6.2.3 2-5）` : 'prothionamide：成人 100 mg/day（6.2.3 2-5）');
-    if (parts.length) dose = parts.join('；') + (has('INH') ? '；INH：50 mg/日（4.2-4）' : '');
-    fire(T, 'TB-B6', { reasons, cs: !!csLine, tbn: has('TBN') }, `${strength === 'should' ? '應' : strength === 'recommended' ? '建議' : '可考慮'}給予 pyridoxine：${dose}`);
-    result.adjuncts.push({ id: 'pyridoxine', name: 'pyridoxine（vitamin B6）', dose, strength, reasons, cite: C4('4.2-4、4.6.2、4.7；第六章 6.1.1 4-2、6.2.3 2-5、6.2.5 2-6') });
+  if (!(reasons.length && (has('INH') || has('CS') || has('TBN')))) return null;
+  const strong = p.pregnant || p.renalImpaired || has('CS');
+  // should：4.6.2（孕婦「應」）、4.7（腎功能不全「應加開」）、6.2.5 2-6（cycloserine「必須」）；recommended：6.2.3 2-5（prothionamide「建議同時補充」）、6.1.1 4-2（孕婦、糖尿病、尿毒症、癲癇、酗酒、營養不良「最好同時投予」）；其餘 4.2-4「可以考慮」
+  const recommended = has('TBN') || c.diabetes || c.uremia || c.epilepsy || c.alcoholism || c.malnutrition;
+  const strength = strong ? 'should' : recommended ? 'recommended' : 'consider';
+  let dose = '50 mg/日';
+  const parts = [];
+  if (has('CS') && Number.isFinite(csDoseMg)) parts.push(`cycloserine ${csDoseMg} mg/日 → 每 250 mg 補充 50 mg＝${Math.round(csDoseMg / 250 * 50)} mg/日（6.2.5 2-6：必須補充）`);
+  if (has('TBN')) parts.push(p.isChild ? `prothionamide：1–2 mg/kg/day（${Math.round(p.weightKg)}–${Math.round(2 * p.weightKg)} mg，通常 10–50 mg/day；6.2.3 2-5）` : 'prothionamide：成人 100 mg/day（6.2.3 2-5）');
+  if (parts.length) dose = parts.join('；') + (has('INH') ? '；INH：50 mg/日（4.2-4）' : '');
+  return { id: 'pyridoxine', name: 'pyridoxine（vitamin B6）', dose, strength, reasons, cite: C4('4.2-4、4.6.2、4.7；第六章 6.1.1 4-2、6.2.3 2-5、6.2.5 2-6') };
+}
+/**
+ * m3：依實際之選擇（選擇性藥物、擇一藥物）重新計算輔助用藥；排程與畫面於使用者選定後呼叫。
+ * @param regimen recommendTbRegimen() 之結果  @param selection {optional?, choices?}  @param patientInput 與產生 regimen 時相同之病人輸入
+ * @returns {Array} adjuncts（pyridoxine 依選定藥物重算；其餘沿用 regimen.adjuncts）
+ */
+export function adjunctsFor(regimen, selection, patientInput) {
+  if (!regimen || typeof regimen !== 'object' || !Array.isArray(regimen.phases)) return [];
+  const base = Array.isArray(regimen.adjuncts) ? regimen.adjuncts : [];
+  const n = normalizePatient(patientInput);
+  if (!n.ok) return base.map((a) => ({ ...a }));
+  const sel = selection && typeof selection === 'object' ? selection : {};
+  const optFor = (phId) => { const o = sel.optional; const list = Array.isArray(o) ? o : (o && typeof o === 'object' && Array.isArray(o[phId]) ? o[phId] : []); return list.filter((x) => typeof x === 'string'); };
+  const ch = sel.choices && typeof sel.choices === 'object' ? sel.choices : {};
+  const used = new Set(); let cs = null;
+  for (const ph of regimen.phases) {
+    if (!ph || !Array.isArray(ph.drugs)) continue;
+    const want = optFor(ph.id);
+    for (const x of ph.drugs) if (x && !x.contraindicated && x.doseMg != null && x.gateKind !== 'precondition' && (x.role === 'core' || (x.role === 'optional' && want.includes(x.drug)))) { used.add(x.drug); if (x.drug === 'CS') cs = x.doseMg; }
+    for (const c of Array.isArray(ph.choices) ? ph.choices : []) { const pk = (c.id && typeof ch[c.id] === 'string') ? ch[c.id] : (typeof ch[ph.id] === 'string' ? ch[ph.id] : null); const o = pk && Array.isArray(c.options) ? c.options.find((q) => q && q.drug === pk && !q.contraindicated) : null; if (o) { used.add(o.drug); if (o.drug === 'CS') cs = o.doseMg; } }
   }
+  const b6 = pyridoxineAdjunct(n.patient, used, cs);
+  return [...base.filter((a) => a && a.id !== 'pyridoxine').map((a) => ({ ...a })), ...(b6 ? [b6] : [])];
+}
+function commonContext(result, p, d, opts = {}) {
+  const A = result.alerts, T = result.trace, c = p.conditions;
+  const drugs = new Set(result.phases.flatMap((ph) => ph.drugs.filter((x) => !x.contraindicated && x.role !== 'omitted').map((x) => x.drug)));
+  const has = (x) => drugs.has(x);
+  const csLine = result.phases.flatMap((ph) => ph.drugs).find((x) => x.drug === 'CS' && x.role !== 'omitted' && x.doseMg != null);
+  const b6 = pyridoxineAdjunct(p, drugs, csLine ? csLine.doseMg : null);
+  if (b6) {
+    fire(T, 'TB-B6', { reasons: b6.reasons, cs: !!csLine, tbn: has('TBN') }, `${b6.strength === 'should' ? '應' : b6.strength === 'recommended' ? '建議' : '可考慮'}給予 pyridoxine：${b6.dose}`);
+    result.adjuncts.push(b6);
+  }
+  // m3：擇一／選擇性藥物（如兒童腦膜炎之 prothionamide）選定後，輔助用藥須以 adjunctsFor(regimen, selection, patient) 重新計算
+  result.adjunctsDependOnSelection = result.phases.some((ph) => [...ph.drugs.filter((x) => x.role === 'optional'), ...ph.choices.flatMap((c) => c.options)].some((x) => ['TBN', 'CS', 'INH'].includes(x.drug) && !x.contraindicated));
   const fqUsed = result.phases.some((ph) => ph.drugs.some((x) => ['LFX', 'MFX'].includes(x.drug) && x.role !== 'omitted') || ph.choices.some((ch) => ch.options.some((o) => ['LFX', 'MFX'].includes(o.drug))));
   if (p.breastfeeding && fqUsed) {
     fire(T, 'TB-BREASTFEED-FQ', { breastfeeding: true }, '哺乳婦女除非必要不建議使用 fluoroquinolone');
@@ -336,6 +372,8 @@ function durationFloors(p, d, category) {
   if (d.site === 'cns') out.push({ months: 12, maxMonths: 18, reason: '中樞神經系統結核：12–18 個月', cite: cite('第七章', '7.9、表 7-1') });
   if (d.site === 'bone_joint') out.push({ months: 9, maxMonths: 12, reason: '骨結核：9–12 個月', cite: cite('第七章', '7.9、表 7-1') });
   if (p.hiv.positive) out.push({ months: d.site === 'cns' ? 12 : 9, reason: d.site === 'cns' ? 'HIV 感染合併神經系統結核：12 個月' : 'HIV 感染：9 個月', cite: cite('第九章', '9.3.2') });
+  // m2：兒童嚴重肺外結核（粟粒性、腎結核等；表 8-1 註††）——藥物敏感時為 9–12 個月，Hr-TB／表 5-3 路徑亦不得短於此
+  if (p.isChild && d.site !== 'cns' && d.site !== 'bone_joint' && (['miliary', 'genitourinary'].includes(d.site) || (d.severe && d.site !== 'pulmonary'))) out.push({ months: 9, maxMonths: 12, reason: '兒童嚴重肺外結核（粟粒性結核、腎結核等）：9–12 個月', cite: cite('第八章', '表 8-1') });
   if (category !== 'hr_tb') {
     if (d.cavitaryOrExtensive) out.push({ months: 9, reason: '胸部 X 光廣泛侵犯或開洞：持續期延長（總療程 9 個月）', cite: C4('4.2') });
     if (d.month2CulturePositive) out.push({ months: 9, reason: '第 2 個月痰培養仍陽性：持續期延長（總療程 9 個月）', cite: C4('4.2') });

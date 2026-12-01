@@ -402,7 +402,7 @@ const SCENARIOS = [
     extra: async (page, L) => {
       const t = await page.locator('.au-finding[data-code="FDC_COMPONENT_LOW"] .au-fb').textContent().catch(() => '');
       ok(/EMB\s*1,?100 mg\s*13\.8 mg\/kg\s*範圍 15–20 mg\/kg/.test(t) && t.includes('ethambutol 400 mg'), `${L}: component breakdown/suggestion missing → ${t}`);
-      ok((await page.locator('.au-compare tbody tr', { hasText: 'EMB' }).textContent()).includes('需注意') && (await page.locator('.au-compare tbody tr', { hasText: 'INH' }).textContent()).includes('一致'), `${L}: FDC_COMPONENT_LOW should mark only EMB in the comparison table`);
+      ok((await page.locator('.au-compare tbody tr', { hasText: 'EMB' }).textContent()).includes('需注意') && !(await page.locator('.au-compare tbody tr', { hasText: 'INH' }).textContent()).includes('需注意') && !(await page.locator('.au-compare tbody tr', { hasText: 'PZA' }).textContent()).includes('需注意'), `${L}: FDC_COMPONENT_LOW should mark only EMB in the comparison table`);
     },
   },
   {

@@ -4,10 +4,10 @@ export { RULES, RULE_LIST, RULE_DOMAINS, SOURCE_LABEL, searchRules, ALERT_RULE }
 export { DRUGS, FDC_PRODUCTS, ADULT_BANDS, FREQ_LABEL, LETTER_TO_DRUG, drugInfo, fdcInfo } from './drugs.js';
 export { checkDoseAgainstRange, pickDose, tabletsFor, OVERDOSE_MARGIN, UNDERDOSE_MARGIN, RENAL_ADJUSTED, PEDS_TABLE_DIFF } from './dosing.js';
 export { } from './fdc.js';
-export { MIN_CORE_DRUGS, FQ_GATE, fqPrecondition, hrLateRisk, normalizeDisease, parseRegimenCode, TABLE_5_3, SITES, HISTORIES } from './regimen.js';
+export { MIN_CORE_DRUGS, FQ_GATE, fqPrecondition, hrLateRisk, prescribableCoreCount, minCoreDrugs, adjunctsFor, normalizeDisease, parseRegimenCode, TABLE_5_3, SITES, HISTORIES } from './regimen.js';
 export {
-  rpt3hpDose, rpt1hpDose, inh3hpDose, LTBI_REGIMENS, INDEX_DST, HIV_LOW_CD4, RIF_REGIMENS } from './ltbi.js';
-export { phasesFromRegimen, phasesFromLtbi, phasesFromLtbiRecommendation, LTBI_GATE, filterByWeekdays, drugsDueOn } from './schedule.js';
+  rpt3hpDose, rpt1hpDose, inh3hpDose, LTBI_REGIMENS, INDEX_DST, HIV_LOW_CD4, RIF_REGIMENS, ltbiReevaluation } from './ltbi.js';
+export { phasesFromRegimen, requiredAcknowledgements, phasesFromLtbi, phasesFromLtbiRecommendation, LTBI_GATE, filterByWeekdays, drugsDueOn } from './schedule.js';
 export { ATS_NOTICE, ATS_REFERENCE, SHORT_GAP_DAYS } from './interruption.js';
 export { } from './adverse.js';
 export { normalizeRxItems, rxItemFromDose, FINDING_RULE } from './audit.js';
@@ -24,7 +24,7 @@ import { assessInterruption as _assessInterruption } from './interruption.js';
 import { assessHepatitis as _assessHepatitis, assessAdr as _assessAdr, rechallengeSchedule as _rechallengeSchedule } from './adverse.js';
 import { auditTbPrescription as _auditTbPrescription, auditLtbiPrescription as _auditLtbiPrescription } from './audit.js';
 import { scheduleToEvents as _scheduleToEvents, followUpsToEvents as _followUpsToEvents } from './ics.js';
-export { comedications, sortAlerts, rifamycinForArt } from './util.js';
+export { comedications, sortAlerts, rifamycinForArt, hivRifamycinAdvice, rmpStatus, rmpResistant, CLASS_ONLY_ART } from './util.js';
 const sorted = (fn) => (...args) => sortAlertsDeep(fn(...args));
 export const calcDose = sorted(_calcDose);
 export const fdcDose = sorted(_fdcDose);

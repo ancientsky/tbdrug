@@ -1,5 +1,5 @@
 // 用藥時程精算：逐劑排程、中斷順延、追蹤檢查事件（4.2、5.1.2、5.1.3、表 10-5）
-import { LTBI_REGIMENS } from './ltbi.js';
+import { LTBI_REGIMENS, ltbiReevaluation } from './ltbi.js';
 import { RULES } from './rules.js';
 import { FREQ_LABEL } from './drugs.js';
 import { failure, fire, alert, cite, isIsoDate, addDays, addMonths, diffDays, weekday, toEpochDay, DAYS_PER_MONTH, round1, lookup } from './util.js';
@@ -219,6 +219,42 @@ export function buildSchedule(input) {
  *  - 待定（pending）階段：永不排入（partial = true）
  * 回傳值為陣列（向下相容），另帶屬性 ok、errors、excluded、partial、blocked；不可排程時為空陣列且 ok=false。
  */
+/**
+ * m1：依「實際之選擇」計算排程前須確認之項目（警示代碼）——排程守門（phasesFromRegimen）與畫面皆應呼叫此函式；
+ * regimen.scheduling.requiresAcknowledgement 為未考慮選擇時之上限清單。
+ * 僅出自未被選擇之選擇性藥物／擇一選項、或前提未滿足而不會排入之藥物的警示，不列入。
+ * @param regimen recommendTbRegimen() 之結果  @param selection {optional?, choices?}
+ * @returns {string[]}
+ */
+export function requiredAcknowledgements(regimen, selection) {
+  if (!regimen || typeof regimen !== 'object' || !Array.isArray(regimen.phases)) return [];
+  const sel = selection && typeof selection === 'object' ? selection : {};
+  const optFor = (phId) => { const o = sel.optional; const list = Array.isArray(o) ? o : (o && typeof o === 'object' && Array.isArray(o[phId]) ? o[phId] : []); return list.filter((x) => typeof x === 'string'); };
+  const chosen = (c, phId) => { const ch = sel.choices && typeof sel.choices === 'object' ? sel.choices : {}; const v = (c.id && Object.prototype.hasOwnProperty.call(ch, c.id)) ? ch[c.id] : (Object.prototype.hasOwnProperty.call(ch, phId) ? ch[phId] : null); return typeof v === 'string' ? v : null; };
+  // I2′（通則）：處方帶有任何危險等級警示 → 每一項皆須明確確認（acknowledgedAlerts）或經專家確認（confirmedByExpert），否則不可排程
+  const dangerAlerts = (Array.isArray(regimen.alerts) ? regimen.alerts : []).filter((x) => x && x.level === 'danger' && typeof x.code === 'string');
+  let mustAck = regimen.scheduling && Array.isArray(regimen.scheduling.requiresAcknowledgement) ? regimen.scheduling.requiresAcknowledgement.filter((c) => typeof c === 'string') : [...new Set([...dangerAlerts.map((x) => x.code), ...(regimen.expertConsult === true ? ['EXPERT_CONSULT_REQUIRED'] : [])])];
+  { // 僅與「未被選擇之藥物選項」有關之警示（未選之選擇性藥物、未選之擇一選項）不需確認
+    const live = (x) => x && typeof x === 'object' && x.role !== 'omitted' && !x.contraindicated && x.doseMg != null;
+    const same = (a, b) => a && b && a.code === b.code && a.title === b.title && a.detail === b.detail;
+    const sched = [], unsched = [];
+    for (const ph of regimen.phases) {
+      if (!ph || !Array.isArray(ph.drugs) || ph.pending) continue;
+      const wantO = optFor(ph.id);
+      for (const x of ph.drugs) { if (!live(x)) continue; (x.gateKind !== 'precondition' && (x.role === 'core' || (x.role === 'optional' && wantO.includes(x.drug))) ? sched : unsched).push(x); }
+      for (const c of Array.isArray(ph.choices) ? ph.choices : []) { if (!c || !Array.isArray(c.options)) continue; const pk = chosen(c, ph.id); for (const o of c.options) { if (!live(o)) continue; (o.gateKind === 'precondition' ? unsched : pk ? (o.drug === pk ? sched : unsched) : sched).push(o); } }
+    }
+    const lineAlerts = (arr) => arr.flatMap((x) => (Array.isArray(x.alerts) ? x.alerts : []));
+    const sA = lineAlerts(sched), uA = lineAlerts(unsched);
+    const regimenLevel = dangerAlerts.filter((a) => ![...sA, ...uA].some((q) => same(q, a)));
+    mustAck = mustAck.filter((c) => {
+      if (c === 'EXPERT_CONSULT_REQUIRED') return regimen.expertConsult === true || sched.some((x) => x.individualize === true);
+      if (regimenLevel.some((a) => a.code === c) || sA.some((a) => a.code === c && a.level === 'danger')) return true;
+      return !uA.some((a) => a.code === c); // 僅出自未排入之選項 → 不需確認
+    });
+  }
+  return mustAck;
+}
 export function phasesFromRegimen(regimen, durationChoice = 'min', selection) {
   const out = [];
   out.ok = false; out.errors = []; out.excluded = []; out.partial = false; out.blocked = true; out.pendingDrugs = []; out.pendingPhases = [];
@@ -235,28 +271,8 @@ export function phasesFromRegimen(regimen, durationChoice = 'min', selection) {
     return list.filter((x) => typeof x === 'string');
   };
   const chosen = (c, phId) => { const ch = sel.choices && typeof sel.choices === 'object' ? sel.choices : {}; const v = (c.id && Object.prototype.hasOwnProperty.call(ch, c.id)) ? ch[c.id] : (Object.prototype.hasOwnProperty.call(ch, phId) ? ch[phId] : null); return typeof v === 'string' ? v : null; };
-  // I2′（通則）：處方帶有任何危險等級警示 → 每一項皆須明確確認（acknowledgedAlerts）或經專家確認（confirmedByExpert），否則不可排程
   const dangerAlerts = (Array.isArray(regimen.alerts) ? regimen.alerts : []).filter((x) => x && x.level === 'danger' && typeof x.code === 'string');
-  let mustAck = regimen.scheduling && Array.isArray(regimen.scheduling.requiresAcknowledgement) ? regimen.scheduling.requiresAcknowledgement.filter((c) => typeof c === 'string') : [...new Set([...dangerAlerts.map((x) => x.code), ...(regimen.expertConsult === true ? ['EXPERT_CONSULT_REQUIRED'] : [])])];
-  { // 僅與「未被選擇之藥物選項」有關之警示（未選之選擇性藥物、未選之擇一選項）不需確認
-    const live = (x) => x && typeof x === 'object' && x.role !== 'omitted' && !x.contraindicated && x.doseMg != null;
-    const same = (a, b) => a && b && a.code === b.code && a.title === b.title && a.detail === b.detail;
-    const sched = [], unsched = [];
-    for (const ph of regimen.phases) {
-      if (!ph || !Array.isArray(ph.drugs) || ph.pending) continue;
-      const wantO = optFor(ph.id);
-      for (const x of ph.drugs) { if (!live(x)) continue; (x.role === 'core' || (x.role === 'optional' && wantO.includes(x.drug)) ? sched : unsched).push(x); }
-      for (const c of Array.isArray(ph.choices) ? ph.choices : []) { if (!c || !Array.isArray(c.options)) continue; const pk = chosen(c, ph.id); for (const o of c.options) { if (!live(o)) continue; (pk ? (o.drug === pk ? sched : unsched) : sched).push(o); } }
-    }
-    const lineAlerts = (arr) => arr.flatMap((x) => (Array.isArray(x.alerts) ? x.alerts : []));
-    const sA = lineAlerts(sched), uA = lineAlerts(unsched);
-    const regimenLevel = dangerAlerts.filter((a) => ![...sA, ...uA].some((q) => same(q, a)));
-    mustAck = mustAck.filter((c) => {
-      if (c === 'EXPERT_CONSULT_REQUIRED') return regimen.expertConsult === true || sched.some((x) => x.individualize === true);
-      if (regimenLevel.some((a) => a.code === c) || sA.some((a) => a.code === c && a.level === 'danger')) return true;
-      return !uA.some((a) => a.code === c); // 僅出自未排入之選項 → 不需確認
-    });
-  }
+  const mustAck = requiredAcknowledgements(regimen, sel);
   const need = mustAck.filter((c) => !acked(c));
   if (need.length) {
     out.requiresAcknowledgement = need;
@@ -350,11 +366,18 @@ export function phasesFromLtbiRecommendation(recommendation, regimenId, selectio
   if (active) return block('context', 'ACTIVE_TB_NOT_EXCLUDED', '尚未確認已排除活動性結核病（症狀、身體檢查與 1 個月內胸部 X 光）：不可排入潛伏結核感染治療之用藥提醒；此前提須於評估資料中完成，無法以確認略過');
   if (!reg.eligible) return block('regimenId', 'LTBI_REGIMEN_INELIGIBLE', `${info.id} 不適用於此病人：${(Array.isArray(reg.reasons) ? reg.reasons : []).filter((x) => typeof x === 'string').join('；') || '不符合適用條件'}`, { eligibleAlternatives: rec.regimens.filter((x) => x && x.eligible).map((x) => x.id) });
   const sel = selection && typeof selection === 'object' ? selection : {};
+  // 中斷後接續／重啟（10.4.4-1、10.4.4-5）：中斷超過 1 個月或無法判定者，須有「中斷後」之重新評估（含胸部 X 光）才可排程；治療前之排除不算，亦不可以確認略過
+  if (sel.interruption != null) {
+    const rv = ltbiReevaluation(sel.interruption);
+    out.reevaluation = rv;
+    if (rv.errors.length) return block('selection.interruption', 'INVALID_INPUT', rv.errors.map((e) => e.message).join('；'));
+    if (rv.required !== false && !rv.satisfied) return block('selection.interruption', 'REEVALUATION_AFTER_GAP_REQUIRED', rv.message);
+  }
   const lines0 = Array.isArray(reg.drugs) ? reg.drugs.filter((x) => x && typeof x.drug === 'string' && typeof x.name === 'string' && Number.isFinite(x.doseMg) && x.doseMg > 0) : [];
   const alt = reg.altDrug && typeof reg.altDrug.drug === 'string' && Number.isFinite(reg.altDrug.doseMg) ? reg.altDrug : null;
   let lines = lines0;
   if (typeof sel.drug === 'string' && alt && sel.drug === alt.drug) {
-    if (alt.schedulable === false) return block('selection.drug', 'LTBI_DRUG_NOT_SCHEDULABLE', `${alt.name} 於此病人之用法（腎功能不全時依第六章之通則每週 3 次）非表 10-5 所定義之每日劑次，僅供參考：不可排程，請由 TMTC 個別化；可排程之選項為 ${lines0.map((x) => x.name).join('、')}`);
+    if (alt.schedulable === false) return block('selection.drug', 'LTBI_DRUG_NOT_SCHEDULABLE', `${alt.name} 於此病人僅供參考（腎功能不全或腎功能不明時，表 10-5 未定義其給藥方式）：不可排程，請由 TMTC 個別化；可排程之選項為 ${lines0.map((x) => x.name).join('、')}`);
     lines = [alt];
   }
   else if (sel.drug != null && !(lines0.some((x) => x.drug === sel.drug))) return block('selection.drug', 'INVALID_CHOICE', '所選藥物不在此處方之可用選項內');

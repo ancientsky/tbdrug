@@ -515,6 +515,15 @@ export function calcDose(drugCode, patientInput, ctx) {
     fire(r.trace, 'DOSE-FQ-MG', { drug: drugCode }, '重症肌無力：使用 FQ 需謹慎監測');
     r.alerts.push(alert('warning', 'FQ_MYASTHENIA', `重症肌無力病人使用 ${r.name} 需謹慎監測`, 'Fluoroquinolones 會阻斷神經肌肉傳遞，已有報告會誘發重症肌無力，雖然病例不多，使用時需謹慎監測（6.2.1 6-3）。', C6('6.2.1 6-3')));
   }
+  if (p.weightExtremeForAge && !r.contraindicated) { // m11
+    fire(r.trace, 'GEN-WEIGHT-FOR-AGE', { ageYears: round1(p.ageYears), weightKg: w, confirmed: p.weightConfirmed }, '體重相對於年齡為極端值（已確認）：照常計算並警示');
+    r.alerts.push(alert('warning', 'WEIGHT_EXTREME_FOR_AGE', '體重相對於年齡為極端值（已由使用者確認）', `體重 ${w} 公斤超出本工具對此年齡之合理範圍（${p.weightExtremeForAge.min}–${p.weightExtremeForAge.max} 公斤；工具自訂之提醒門檻）。劑量已依輸入之體重計算並受每日最大劑量限制；極端體重時依體重計算之劑量可能不適當，請再次核對並考慮個別化。`, null, 'TOOL'));
+  }
+  // m5：懷孕——6.2.1 未敘明 FQ 用於孕婦；4.6.2-2：二線藥（aminoglycosides、prothionamide 以外）於臨床判斷好處超過對胎兒之危險時可用，建議轉 TMTC。TB 與 LTBI 一致列為需注意（非禁忌）
+  if ((drugCode === 'LFX' || drugCode === 'MFX') && p.pregnant && !r.contraindicated) {
+    fire(r.trace, 'DOSE-FQ-PREG', { drug: drugCode, indication: ctx.indication || 'tb' }, '孕婦使用 FQ：需評估利弊（非禁忌）');
+    r.alerts.push(alert('warning', 'FQ_PREGNANCY', `孕婦使用 ${r.name}：須評估治療好處是否超過對胎兒之風險`, '第六章 6.2.1 未敘明 fluoroquinolone 用於孕婦之安全性（僅於 3-3 對哺乳婦女除非必要不建議使用）。第四章 4.6.2-2：抗藥結核病的孕婦，原則上避免給 aminoglycosides 和 prothionamide；至於其他的二線藥，只要臨床判斷治療的好處超過對胎兒的危險就可以用，此類病人建議轉給 TMTC 團隊治療。指引未將懷孕列為 fluoroquinolone 之禁忌；請與病人說明並記錄利弊評估。', C6('6.2.1；第四章 4.6.2-2')));
+  }
   renalCommon(r, p);
   return finish(r, w);
 }

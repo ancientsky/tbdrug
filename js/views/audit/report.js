@@ -111,12 +111,14 @@ function findingsFor(drug, findings) {
     if (f.drug) return f.drug === drug;
     if (!f.product || !FDC_PRODUCTS[f.product] || !(drug in FDC_PRODUCTS[f.product].components)) return false;
     // 複方層級之發現：若標題指名某成分（如「ethambutol 明顯低於…」），只歸於該成分
-    const named = Object.keys(FDC_PRODUCTS[f.product].components).filter((d) => DRUGS[d] && f.title.includes(DRUGS[d].name));
+    const comps = Object.keys(FDC_PRODUCTS[f.product].components).filter((d) => DRUGS[d]);
+    const inTitle = comps.filter((d) => f.title.includes(DRUGS[d].name));
+    const named = inTitle.length ? inTitle : comps.filter((d) => (f.detail || '').includes(DRUGS[d].name));
     return named.length ? named.includes(drug) : true;
   });
 }
 const STATUS = {
-  danger: ['不一致', 'danger', 'danger'], warning: ['需注意', 'warning', 'warning'], info: ['在容許範圍', 'info', 'info'],
+  danger: ['不一致', 'danger', 'danger'], warning: ['需注意', 'warning', 'warning'], info: ['附說明', 'info', 'info'],
   ok: ['一致', 'success', 'success'], unlisted: ['無建議可比對', 'info', 'info'], notRx: ['未開立', 'info', 'info'], notRxOpt: ['未開立（選用）', 'primary', 'info'],
 };
 

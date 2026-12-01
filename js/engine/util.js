@@ -218,6 +218,16 @@ export function artRifamycin(art, rif) {
 export const BOOSTED_ART = ['pi_or_cobi', 'pi_ritonavir', 'drv_cobi', 'evg_cobi'];
 export const isBoostedArt = (art) => BOOSTED_ART.includes(art);
 
+/** m11：各年齡之體重合理範圍（公斤；本工具自訂之寬鬆門檻，僅用於攔截輸入錯誤，非指引內容） */
+export function weightBoundsForAge(age) {
+  if (age < 1) return { min: 1, max: 15 };
+  if (age < 2) return { min: 4, max: 20 };
+  if (age < 5) return { min: 6, max: 35 };
+  if (age < 10) return { min: 9, max: 70 };
+  if (age < 15) return { min: 14, max: 130 };
+  if (age < 18) return { min: 20, max: 200 };
+  return { min: ADULT_MIN_WEIGHT_KG, max: 300 };
+}
 function err(field, message) { return { field, code: 'INVALID_INPUT', message }; }
 
 /**
@@ -240,6 +250,15 @@ export function normalizePatient(input) {
   if (!isNum(w)) errors.push(err('weightKg', '請輸入體重（公斤）；無體重無法計算劑量，需個別化評估'));
   else if (w < 1 || w > 300) errors.push(err('weightKg', '體重需介於 1–300 公斤'));
   else if (isNum(age) && age >= 18 && w < ADULT_MIN_WEIGHT_KG) errors.push(err('weightKg', `成人體重 ${w} 公斤不合理（低於 ${ADULT_MIN_WEIGHT_KG} 公斤）：請確認體重與年齡之輸入`));
+  // m11：體重相對於年齡之合理性（本工具自訂之寬鬆上下限，非指引內容）——極端值須以 weightConfirmed:true 確認後才計算劑量
+  let weightExtreme = null;
+  if (isNum(age) && isNum(w) && w >= 1 && w <= 300 && !(age >= 18 && w < ADULT_MIN_WEIGHT_KG)) {
+    const b = weightBoundsForAge(age);
+    if (w < b.min || w > b.max) {
+      weightExtreme = { min: b.min, max: b.max };
+      if (p.weightConfirmed !== true) errors.push({ field: 'weightKg', code: 'NEEDS_CONFIRMATION', needsInput: 'weightConfirmed', message: `體重 ${w} 公斤對 ${ageLabel(age)}而言為極端值（本工具之合理範圍 ${b.min}–${b.max} 公斤，為工具自訂之提醒門檻）：請確認年齡與體重之輸入；若確實無誤，請勾選「體重已確認」後再計算` });
+    }
+  }
   const sex = p.sex === 'F' || p.sex === 'M' ? p.sex : null;
   if (p.sex != null && sex === null) errors.push(err('sex', "性別需為 'M' 或 'F'"));
   const renal = p.renal == null ? 'normal' : p.renal;
@@ -275,6 +294,7 @@ export function normalizePatient(input) {
     isChild: isNum(age) ? age < 18 : false, // 指引 8.1：兒童指未滿 18 歲
     renalImpaired: renal === 'ccr_lt30' || renal === 'hemodialysis',
     renalUnknown: renal === 'unknown',
+    weightExtremeForAge: weightExtreme, weightConfirmed: p.weightConfirmed === true,
   };
   return { ok: errors.length === 0, errors, patient };
 }

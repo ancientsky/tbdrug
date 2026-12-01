@@ -2,7 +2,7 @@
 import { DRUGS, FDC_PRODUCTS, FREQ_LABEL, lookup } from './drugs.js';
 import { calcDose, checkDoseAgainstRange, RENAL_ADJUSTED } from './dosing.js';
 import { fdcDose } from './fdc.js';
-import { recommendTbRegimen, normalizeDisease, MIN_CORE_DRUGS, fqPrecondition } from './regimen.js';
+import { recommendTbRegimen, normalizeDisease, MIN_CORE_DRUGS, fqPrecondition, pyridoxineAdjunct } from './regimen.js';
 import { recommendLtbi, LTBI_REGIMENS } from './ltbi.js';
 import { RULES } from './rules.js';
 import { normalizePatient, failure, fire, cite, isNum, round1, echo, artRifamycin, ART_LABEL, comedications, rmpResistant } from './util.js';
@@ -34,6 +34,7 @@ function finding(level, code, title, detail, expected, actual, citation, source 
 }
 /** 發現代碼 → 產生該發現之規則（供逐項查詢決策邏輯；source 與 cite 以規則為準） */
 export const FINDING_RULE = Object.freeze({
+  INH_ANTIEPILEPTIC: 'AUD-INH-ANTIEPILEPTIC', B6_CHECK: 'AUD-B6-MISSING',
   DUPLICATE_CLASS: 'AUD-DUPLICATE-CLASS', DUPLICATE_SOURCE: 'AUD-DUPLICATE-CLASS', CONTRAINDICATED: 'AUD-CONTRA', RPT_IN_TB: 'AUD-CONTRA',
   DOSE_OVER_MAX: 'AUD-DOSE-OVERMAX', DOSE_VERY_HIGH: 'AUD-DOSE-VERYHIGH', DOSE_HIGH: 'AUD-DOSE-HIGH', DOSE_SLIGHTLY_LOW: 'AUD-DOSE-SLIGHTLY-LOW', DOSE_LOW: 'AUD-DOSE-LOW',
   TABLE_CONFORMANT_NOTE: 'AUD-DOSE-OK', DOSE_DIFF: 'AUD-DOSE-OK', EMB_LT4: 'AUD-EMB-LT4',
@@ -57,8 +58,14 @@ export const FINDING_RULE = Object.freeze({
  */
 function comedicationFindings(F, T, p, rif, ctx) {
   const notes = [];
+  // m8：6.1.1 6-1——INH 使 phenytoin／carbamazepine 血中濃度增高（與 rifamycin 無關；依實際開立之藥物判定）
+  if (rif.INH && p.conditions.epilepsy) {
+    fire(T, 'AUD-INH-ANTIEPILEPTIC', { inh: true }, 'INH 併用抗癲癇藥：需注意');
+    F.push(finding('warning', 'INH_ANTIEPILEPTIC', '併用抗癲癇藥與 INH', 'INH 會抑制併用藥品之代謝：與 phenytoin 或 carbamazepine 併用時，後兩者的血中濃度都會增高，應監測其血中濃度以調整劑量（6.1.1 6-1）。', null, null, cite('第六章', '6.1.1 6-1'), 'TW', { drug: 'INH' }));
+    notes.push('本工具無法得知抗癲癇藥之處方');
+  }
   const any = rif.RMP || rif.RFB || rif.RPT;
-  if (!any) return notes;
+  if (!any) return [...new Set(notes)];
   const names = [rif.RMP ? 'rifampin' : null, rif.RFB ? 'rifabutin' : null, rif.RPT ? 'rifapentine' : null].filter(Boolean).join('、');
   const push = (level, code, title, detail, c, drug) => { fire(T, 'AUD-COMEDICATION', { code, rifamycin: names }, title); F.push(finding(level, code, title, detail, null, null, c, 'TW', { drug })); };
   const first = rif.RMP ? 'RMP' : rif.RFB ? 'RFB' : 'RPT';
@@ -82,15 +89,36 @@ function comedicationFindings(F, T, p, rif, ctx) {
   return [...new Set(notes)];
 }
 /** 審核共同收尾：每個發現標上 ruleId，且 source／cite 與該規則一致（規則為本工具慣例者，原指引出處保留於 guidelineCite） */
+/**
+ * m4（通則）：所開立之每一藥物，於 calcDose() 帶有警告／危險等級之警示者，審核須有對應之發現；尚無者以需注意補上（不逐一列舉警示代碼）。
+ * 已由專屬發現涵蓋者不重複：禁忌（CONTRAINDICATED）、未滿 4 歲 EMB（EMB_LT4）、腎功能個別化（RENAL_INDIVIDUALIZE／NOT_RECOMMENDED_RENAL）。
+ */
+const DRUG_ALERT_COVERED = { EMB_LT4: ['EMB_LT4'], PEDS_RENAL: ['RENAL_INDIVIDUALIZE'], PEDS_AG_RENAL: ['RENAL_INDIVIDUALIZE'], LTBI_FQ_RENAL: ['RENAL_INDIVIDUALIZE', 'LTBI_LFX_RENAL'], PAS_RENAL: ['NOT_RECOMMENDED_RENAL'], FQ_PREGNANCY: ['LTBI_FQ_PREG'] };
+export function drugAlertFindings(F, T, drugs, p, ctx) {
+  for (const x of drugs) {
+    if (!DRUGS[x] || x === 'RPT') continue;
+    const c0 = calcDose(x, p, ctx || {});
+    if (!c0.ok) continue;
+    for (const a of c0.alerts || []) {
+      if (a.level !== 'warning' && a.level !== 'danger') continue;
+      const mine = F.filter((f) => f.drug === x);
+      if (mine.some((f) => f.code === 'CONTRAINDICATED' || (Array.isArray(f.alertCodes) && f.alertCodes.includes(a.code))) || F.some((f) => (DRUG_ALERT_COVERED[a.code] || []).includes(f.code) || f.code === a.code || f.code === `REC_ALERT_${a.code}`)) continue;
+      fire(T, 'AUD-DRUG-ALERT', { drug: x, alert: a.code }, '處方建議端對此藥之警示：列為需注意');
+      F.push({ ...finding('warning', `DRUG_ALERT_${a.code}`, `${DRUGS[x].name}：${a.title}`, a.detail, null, null, a.cite, a.source, { drug: x }), alertCodes: [a.code] });
+    }
+  }
+}
 function stampFindings(F) {
   // 同一藥物已有「不符合」之發現時，不得再附「符合指引表列用法」之註記
   const bad = new Set(F.filter((f) => f.level === 'danger' && f.drug).map((f) => f.drug));
   for (let k = F.length - 1; k >= 0; k--) if (F[k].code === 'TABLE_CONFORMANT_NOTE' && bad.has(F[k].drug)) F.splice(k, 1);
   for (const f of F) {
-    const id = FINDING_RULE[f.code];
+    const dyn = typeof f.code === 'string' && f.code.startsWith('DRUG_ALERT_');
+    const id = dyn ? 'AUD-DRUG-ALERT' : FINDING_RULE[f.code];
     const rule = id ? RULES[id] : null;
     f.ruleId = rule ? id : null;
     if (!rule) continue;
+    if (dyn) { if (!f.cite) f.cite = rule.cite; continue; } // 保留原警示之出處與來源
     if (f.source !== rule.source) { f.guidelineCite = f.cite; f.cite = rule.cite; f.source = rule.source; }
     else if (!f.cite) f.cite = rule.cite;
   }
@@ -526,10 +554,15 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
     fire(T, 'AUD-SINGLE-ADD', { addedDrugs: r.addedDrugs, poorResponse: true }, '治療反應不佳時只加一種藥');
     F.push(finding('danger', 'SINGLE_DRUG_ADDITION', '治療反應不佳卻只加入一種新藥', '只加入一種新藥物企圖補強處方是常見的錯誤，會使新藥也暴露在產生抗藥的風險中；應先送驗 RMP 抗藥基因，如需補強通常需同時加入 3 種預期有感受性且未使用過的藥物，並提出病例審查與專家討論。', '同時加入 ≥3 種有效新藥（經專家討論）', `僅加入 ${r.addedDrugs[0]}`, cite('第四章', '4.4-4')));
   }
-  const b6 = rec.adjuncts && rec.adjuncts.find((a) => a.id === 'pyridoxine');
+  // m3：pyridoxine 之需求依「所開立之藥物」計算（與處方建議共用 pyridoxineAdjunct()），例如兒童腦膜炎選用 prothionamide
+  const b6 = pyridoxineAdjunct(p, antiTb, drugsRx.CS ? drugsRx.CS.mg * (drugsRx.CS.frequency === 'bid' ? 2 : 1) : null);
+  if (b6 && r.pyridoxine == null && (antiTb.includes('TBN') || antiTb.includes('CS'))) {
+    fire(T, 'AUD-B6-MISSING', { reasons: b6.reasons, strength: b6.strength, stated: false }, '未註明是否併用 pyridoxine');
+    F.push(finding('info', 'B6_CHECK', `使用 ${antiTb.includes('CS') ? 'cycloserine' : 'prothionamide'}：請確認已併用 pyridoxine`, `指引建議${b6.strength === 'should' ? '必須' : ''}同時補充 pyridoxine（${b6.dose}）；本次審核未註明是否已開立。`, b6.dose, '未註明', b6.cite));
+  }
   if (b6 && r.pyridoxine === false) {
     fire(T, 'AUD-B6-MISSING', { reasons: b6.reasons, strength: b6.strength }, '未開立 pyridoxine');
-    F.push(finding(b6.strength === 'should' ? 'warning' : 'info', 'B6_MISSING', '未併用 pyridoxine', `病人有下列情形：${b6.reasons.join('、')}；指引建議${b6.strength === 'should' ? '應' : '可考慮'}給予 pyridoxine 50 mg/日。`, 'pyridoxine 50 mg/日', '未開立', b6.cite));
+    F.push(finding(b6.strength !== 'consider' ? 'warning' : 'info', 'B6_MISSING', '未併用 pyridoxine', `病人有下列情形：${b6.reasons.join('、')}；指引建議${b6.strength === 'should' ? '應' : b6.strength === 'recommended' ? '建議' : '可考慮'}給予 pyridoxine（${b6.dose}）。`, `pyridoxine ${b6.dose}`, '未開立', b6.cite));
   }
   // 處方端之重大警示一律呈現於審核結果（審核不得比處方建議更寬鬆）
   const surfaced = [];
@@ -544,7 +577,8 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
     F.push(finding('warning', 'EXPERT_CONSULT', '此情境指引未完全涵蓋：處方需經專家討論', `${rec.title}。本工具之建議含工具推論或跨章節合併，請確認此處方已與結核病專家（兒童為兒童感染科）討論。`, null, null, null));
   }
   if (surfaced.length) fire(T, 'AUD-REC-ALERT', { alerts: surfaced }, '列為需注意');
-  const comedNotes = comedicationFindings(F, T, p, { RMP: antiTb.includes('RMP'), RFB: antiTb.includes('RFB'), RPT: false }, {});
+  drugAlertFindings(F, T, antiTb, p, ctx);
+  const comedNotes = comedicationFindings(F, T, p, { RMP: antiTb.includes('RMP'), RFB: antiTb.includes('RFB'), RPT: false, INH: antiTb.includes('INH') }, {});
   // n3：處方建議端標示需個別化之劑量（如成人 <30 kg、腎功能不全之兒童）→ 審核須帶限定語
   const individualized = antiTb.some((x) => { if (x === 'RPT' || !DRUGS[x]) return false; const c0 = calcDose(x, p, ctx); return c0.individualize === true || (c0.alerts || []).some((q) => ['PEDS_RENAL', 'PEDS_AG_RENAL'].includes(q.code)); }); // 含兒童腎功能不全（指引之調整以成人為對象）
   if (phaseAssumed) {
@@ -755,7 +789,8 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
   if (reg.eligible && (p.pregnant || p.breastfeeding) && info.tmtcOnly) { surfaced.push('FQ_PREG'); F.push(finding('warning', 'LTBI_FQ_PREG', '懷孕/哺乳婦女使用 6FQ/9FQ：需 TMTC 個別評估', reg.cautions.filter((x) => /懷孕|哺乳/.test(x)).join('；'), null, null, cite('第十章', '10.2.4；第六章 6.2.1 3-3'))); }
   if (fdcBand) F.push(finding('info', 'LTBI_FDC_BAND', '以二合一複方依體重給藥（表 10-5 註**）', `${reg.fdc.label} 每日 ${reg.fdc.tablets} 錠符合複方之體重分級（${reg.fdc.note}）；各成分換算之 mg/kg 可能與表 10-5 單方之數值略有差異，屬指引表間之差異。`, null, null, cite('第十章', '表 10-5 註**；第六章 表 6-2'), 'TW', { product: reg.fdc.product }));
   if (reg.eligible && reg.artUnlisted) { surfaced.push('ART_UNLISTED'); F.push(finding('warning', 'LTBI_ART_UNLISTED', `${ART_LABEL[p.hiv.art] || 'ART'} 與 rifampin 之併用未列於表 9-1`, reg.cautions.join('；') || '表 9-1 未列此藥物與 rifampin 之交互作用，請與愛滋病專科醫師確認。', null, null, cite('第九章', '表 9-1、9.6'))); }
-  const comedNotes = comedicationFindings(F, T, p, { RMP: names.includes('RMP'), RFB: false, RPT: names.includes('RPT') }, { rptDaily: info.id === '1HP', interactingDrugs: !!(ctx && ctx.interactingDrugs) });
+  drugAlertFindings(F, T, names, p, { indication: 'ltbi' });
+  const comedNotes = comedicationFindings(F, T, p, { RMP: names.includes('RMP'), RFB: false, RPT: names.includes('RPT'), INH: names.includes('INH') }, { rptDaily: info.id === '1HP', interactingDrugs: !!(ctx && ctx.interactingDrugs) });
   if (surfaced.length) fire(T, 'AUD-REC-ALERT', { alerts: surfaced }, '列為需注意');
   stampFindings(F);
   const verdict = verdictOf(F);
@@ -770,7 +805,7 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
     verdictQualifier: [individualized || lfxRenal ? '個別化劑量，未能完整檢核' : null, r.plannedDoses == null ? '療程劑次未檢核' : null, ...comedNotes].filter(Boolean).join('；') || null,
     comedicationNotes: comedNotes,
     expected: { regimenId: info.id, name: info.name, doses: info.doses, deadlineDays: info.deadlineDays, frequency: info.frequency, eligible: reg.eligible, ineligibleReasons: reg.eligible ? [] : reg.reasons, eligibleAlternatives: alternatives, recommendedIds: rec.recommendedIds, drugs: reg.drugs, fdc: reg.fdc },
-    recommendation: rec, alerts: rec.alerts, trace: [...T, ...rec.trace], errors: [],
+    recommendation: rec, alerts: rec.alerts.filter((a) => !Array.isArray(a.regimenIds) || a.regimenIds.includes(info.id)), trace: [...T, ...rec.trace], errors: [],
   };
 }
 
