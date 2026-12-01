@@ -234,12 +234,14 @@ test('fuzz：LTBI 不變量（4000 例）', () => {
     // 中斷接續
     const id = pick(Object.keys(E.LTBI_REGIMENS)), info = E.LTBI_REGIMENS[id];
     const taken = Math.floor(rnd() * (info.doses + 1));
-    const last = E.addDays('2026-01-01', Math.floor(rnd() * 200));
+    const last = E.addDays('2026-01-01', Math.max(0, taken - 1) * info.intervalDays + Math.floor(rnd() * 60));
     const resume = E.addDays(last, Math.floor(rnd() * 120));
     const x = E.ltbiResume({ regimenId: id, startDate: '2026-01-01', dosesTaken: taken, lastDoseDate: last, resumeDate: resume });
     assert.equal(x.ok, true); assertClean(x); assertTrace(x);
     if (x.action === 'continue') assert.ok(x.projectedEndDate <= x.deadlineDate);
     if (x.action === 'restart') assert.ok(E.addDays(resume, (x.remainingDoses - 1) * info.intervalDays) > x.deadlineDate);
+    if (x.action === 'completed') assert.equal(x.withinDeadline, last <= x.deadlineDate);
+    assert.equal(E.ltbiResume({ regimenId: id, startDate: '2026-01-01', dosesTaken: Math.min(info.doses, 5), lastDoseDate: '2026-01-01', resumeDate: '2026-01-02' }).ok, info.doses < 5 ? true : false);
     if (x.action !== 'completed') assert.equal(x.needCxr, E.diffDays(last, resume) > 30);
     const to = pick(Object.keys(E.LTBI_REGIMENS).filter((k) => k !== id));
     const sw = E.ltbiSwitch({ fromId: id, dosesTaken: taken, toId: to });

@@ -209,6 +209,9 @@ export function buildFollowUps(input) {
   const treatDay = (n) => (doseDates ? (doseDates[n - 1] || null) : addDays(i.startDate, n));
   const anchorNote = doseDates ? '（依實際服藥日數計算，中斷期間不計）' : '';
   const errors = [];
+  if (!isIsoDate(i.startDate)) errors.push({ field: 'startDate', code: 'INVALID_INPUT', message: '開始日期格式需為 YYYY-MM-DD' });
+  if (!isIsoDate(i.endDate)) errors.push({ field: 'endDate', code: 'INVALID_INPUT', message: '完成日期格式需為 YYYY-MM-DD' });
+  if (!errors.length && diffDays(i.startDate, i.endDate) < 0) errors.push({ field: 'endDate', code: 'INVALID_INPUT', message: '完成日期不可早於開始日期' });
   for (const k of ['embEndDate', 'conversionDate']) if (i[k] != null && !isIsoDate(i[k])) errors.push({ field: k, code: 'INVALID_INPUT', message: `${k} 格式需為 YYYY-MM-DD` });
   if (i.ltbiRegimenId != null && !LTBI_REGIMENS[i.ltbiRegimenId]) errors.push({ field: 'ltbiRegimenId', code: 'INVALID_INPUT', message: '未知的 LTBI 處方' });
   if (errors.length) return failure(errors, { events: [] });
