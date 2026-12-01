@@ -23,8 +23,14 @@ function mergeRanges(ranges) {
  *   interruptions：未服藥之日期區間（含頭尾）。
  */
 export function buildSchedule(input) {
-  const i = input || {};
+  let i = input && typeof input === 'object' ? input : {};
   const errors = [];
+  // I2：可直接傳入 regimen（＋durationChoice、selection），由 phasesFromRegimen 套用排程守門
+  if (i.regimen != null && i.phases == null) i = { ...i, phases: phasesFromRegimen(i.regimen, i.durationChoice || 'min', i.selection) };
+  const gate = Array.isArray(i.phases) && i.phases.blocked === true && Array.isArray(i.phases.errors) ? i.phases.errors : null;
+  if (gate && gate.length) return failure(gate.map((g) => ({ ...g })), { phases: [], blocked: true });
+  const partial = Array.isArray(i.phases) && i.phases.partial === true;
+  const excluded = Array.isArray(i.phases) && Array.isArray(i.phases.excluded) ? i.phases.excluded : [];
   if (!isIsoDate(i.startDate)) errors.push({ field: 'startDate', code: 'INVALID_INPUT', message: '開始日期格式需為 YYYY-MM-DD' });
   if (!Array.isArray(i.phases) || !i.phases.length) errors.push({ field: 'phases', code: 'INVALID_INPUT', message: '至少需要一個治療階段' });
   else i.phases.forEach((ph, k) => {
@@ -146,7 +152,12 @@ export function buildSchedule(input) {
     longestInterruptionDays: longest, totalInterruptionDays: totalOff,
     mode: ltbi ? 'ltbi' : 'tb', valid: ltbi ? ltbi.valid : !(longest >= 60), ltbi,
     phases, alerts, trace, errors: [],
+    partial, endUndefined: partial, excluded,
   };
+  if (partial) {
+    fire(trace, 'SCHED-PENDING', { excluded: excluded.filter((x) => x.reason === 'pending_phase').map((x) => x.phaseId) }, '待定階段不排入：完治日未定');
+    alerts.unshift(alert('warning', 'SCHEDULE_END_UNDEFINED', '後續階段尚未決定：此排程不含完治日', `本排程僅涵蓋已確定之階段（至 ${endDate}）；後續階段之藥物與長度須依藥敏結果與專家建議決定，${endDate} 並非完治日，請於該日前回診決定後續處方。`, cite('第四章', '4.3')));
+  }
   if (i.asOf) {
     const taken = allDose.filter((d) => d <= i.asOf).length;
     const missed = allMissed.filter((d) => d <= i.asOf).length;
@@ -162,19 +173,79 @@ export function buildSchedule(input) {
   return res;
 }
 
-/** 由 recommendTbRegimen 結果產生排程階段。durationChoice：'min' | 'max' | {phaseId: months} */
-export function phasesFromRegimen(regimen, durationChoice = 'min') {
-  if (!regimen || !regimen.ok || !Array.isArray(regimen.phases) || !regimen.phases.length) return [];
-  return regimen.phases.map((ph) => {
+/**
+ * 由 recommendTbRegimen 結果產生排程階段。durationChoice：'min' | 'max' | {phaseId: months}
+ *
+ * 結構性保證（I2）：預設僅輸出「必要（core）」藥物。下列項目除非呼叫端以 selection 明確指定，否則一律不排入：
+ *  - 選擇性（optional）藥物：selection.optional = ['EMB'] 或 { [phaseId]: ['EMB'] }
+ *  - 「擇一」藥物組：selection.choices = { [choiceId 或 phaseId]: 'LFX' }；必要之擇一未指定 → 不可排程
+ *  - 帶危險等級警示之藥物（gatedBy）：selection.acknowledgedAlerts = ['HR_RMP_UNKNOWN']；必要藥物未確認 → 不可排程
+ *  - 需專家確認之處方（scheduling.requiresExpertConfirmation）：selection.confirmedByExpert = true
+ *  - 待定（pending）階段：永不排入（partial = true）
+ * 回傳值為陣列（向下相容），另帶屬性 ok、errors、excluded、partial、blocked；不可排程時為空陣列且 ok=false。
+ */
+export function phasesFromRegimen(regimen, durationChoice = 'min', selection) {
+  const out = [];
+  out.ok = false; out.errors = []; out.excluded = []; out.partial = false; out.blocked = true;
+  const block = (code, message) => { out.length = 0; out.ok = false; out.blocked = true; out.errors.push({ field: 'regimen', code, message }); return out; };
+  if (!regimen || typeof regimen !== 'object' || !regimen.ok) return block('INVALID_INPUT', '需傳入有效的處方建議結果');
+  if (regimen.referral || !Array.isArray(regimen.phases) || !regimen.phases.length) return block('REGIMEN_NOT_SCHEDULABLE', '本工具未輸出此病人之處方（需轉介／專家個別化）：無法排程');
+  const sel = selection && typeof selection === 'object' ? selection : {};
+  const expert = sel.confirmedByExpert === true;
+  const ack = new Set(Array.isArray(sel.acknowledgedAlerts) ? sel.acknowledgedAlerts.filter((x) => typeof x === 'string') : []);
+  const acked = (code) => expert || ack.has(code);
+  const optFor = (phId) => {
+    const o = sel.optional;
+    const list = Array.isArray(o) ? o : (o && typeof o === 'object' && Array.isArray(o[phId]) ? o[phId] : []);
+    return list.filter((x) => typeof x === 'string');
+  };
+  const chosen = (c, phId) => { const ch = sel.choices && typeof sel.choices === 'object' ? sel.choices : {}; const v = (c.id && Object.prototype.hasOwnProperty.call(ch, c.id)) ? ch[c.id] : (Object.prototype.hasOwnProperty.call(ch, phId) ? ch[phId] : null); return typeof v === 'string' ? v : null; };
+  const need = ((regimen.scheduling && regimen.scheduling.requiresExpertConfirmation) || []).filter((c) => !acked(c));
+  if (need.length) {
+    const a = (regimen.alerts || []).find((x) => x.code === need[0]);
+    return block('REQUIRES_EXPERT_CONFIRMATION', `此處方帶有需專家確認之危險警示（${a ? a.title : need[0]}）：未經確認不可排入行事曆（selection.confirmedByExpert）`);
+  }
+  const errs = [];
+  for (const ph of regimen.phases) {
+    if (!ph || !ph.months || !Array.isArray(ph.drugs)) return block('INVALID_INPUT', '處方階段資料格式錯誤');
+    if (ph.pending) { out.partial = true; out.excluded.push({ phaseId: ph.id, reason: 'pending_phase', message: `「${ph.label}」之藥物組成與長度尚待藥敏／專家決定：未排入` }); continue; }
     let months = durationChoice === 'max' ? ph.months.max : ph.months.min;
-    if (durationChoice && typeof durationChoice === 'object' && Number.isFinite(durationChoice[ph.id])) {
-      months = Math.min(ph.months.max, Math.max(ph.months.min, durationChoice[ph.id]));
+    if (durationChoice && typeof durationChoice === 'object' && Number.isFinite(durationChoice[ph.id])) months = Math.min(ph.months.max, Math.max(ph.months.min, durationChoice[ph.id]));
+    if (!Number.isFinite(months) || months <= 0) return block('INVALID_INPUT', '處方階段長度無效');
+    const line = (x, role) => ({ drug: x.drug, name: x.name, doseMg: x.doseMg, frequency: x.frequency, frequencyLabel: x.frequencyLabel, role, ...(x.onlyFirstMonths ? { onlyFirstMonths: x.onlyFirstMonths } : {}) });
+    const drugs = [];
+    const wantOpt = optFor(ph.id);
+    for (const x of ph.drugs) {
+      if (x.role !== 'core' && x.role !== 'optional') continue;
+      if (x.contraindicated || x.doseMg == null) { if (x.role === 'core') errs.push({ field: 'regimen', code: 'DRUG_NOT_SCHEDULABLE', message: `${x.name} 無可用劑量（禁忌或需個別化）：不可排程` }); continue; }
+      if (x.role === 'optional') {
+        if (!wantOpt.includes(x.drug)) { out.excluded.push({ phaseId: ph.id, drug: x.drug, reason: 'optional_not_selected', message: `${x.name} 為選擇性藥物：未明確選擇，不排入` }); continue; }
+        if (x.gatedBy && !acked(x.gatedBy)) { out.excluded.push({ phaseId: ph.id, drug: x.drug, reason: 'gated', gatedBy: x.gatedBy, message: `${x.name} 帶有危險警示（${x.gatedBy}）：未確認前不排入` }); continue; }
+        drugs.push(line(x, 'optional')); continue;
+      }
+      if (x.gatedBy && !acked(x.gatedBy)) { errs.push({ field: 'regimen', code: 'DRUG_GATED', gatedBy: x.gatedBy, message: `${x.name} 帶有危險警示（${x.gatedBy}）：須先處理或明確確認（selection.acknowledgedAlerts）後才可排程` }); continue; }
+      drugs.push(line(x, 'core'));
+    }
+    for (const c of ph.choices || []) {
+      const usable = (c.options || []).filter((o) => !o.contraindicated && o.doseMg != null);
+      const pick = chosen(c, ph.id);
+      const o = pick ? usable.find((u) => u.drug === pick) : null;
+      if (!o) {
+        if (pick) errs.push({ field: 'selection.choices', code: 'INVALID_CHOICE', message: `所選藥物不在「${c.label}」之可用選項內` });
+        else if (c.mandatory !== false) errs.push({ field: 'selection.choices', code: 'CHOICE_REQUIRED', choiceId: c.id || ph.id, options: usable.map((u) => u.drug), message: `「${c.label}」為必要藥物，須先選定其一（selection.choices）才可排程` });
+        continue;
+      }
+      if (o.gatedBy && !acked(o.gatedBy)) { errs.push({ field: 'selection.choices', code: 'DRUG_GATED', gatedBy: o.gatedBy, message: `${o.name} 帶有危險警示（${o.gatedBy}）：須先處理或明確確認後才可排程` }); continue; }
+      drugs.push(line({ ...o, onlyFirstMonths: o.onlyFirstMonths || c.months }, 'core'));
     }
     // 階段長度＝月數×30 個治療日（4.2）；部分藥物每週 3 次時（如 CCr <30 之 EMB、PZA）階段日數不變
-    const drugs = ph.drugs.filter((x) => (x.role === 'core' || x.role === 'optional') && !x.contraindicated && x.doseMg != null)
-      .map((x) => ({ drug: x.drug, name: x.name, doseMg: x.doseMg, frequency: x.frequency, frequencyLabel: x.frequencyLabel, role: x.role, ...(x.onlyFirstMonths ? { onlyFirstMonths: x.onlyFirstMonths } : {}) }));
-    return { id: ph.id, label: ph.label, doses: Math.round(months * DAYS_PER_MONTH), frequency: 'daily', months, drugs };
-  });
+    out.push({ id: ph.id, label: ph.label, doses: Math.round(months * DAYS_PER_MONTH), frequency: 'daily', months, drugs });
+  }
+  if (errs.length) { out.length = 0; out.errors.push(...errs); return out; }
+  out.trace = []; fire(out.trace, 'SCHED-GATE', { optional: sel.optional || [], choices: sel.choices || {}, acknowledged: [...ack], confirmedByExpert: expert }, `排入 ${out.length} 個階段；未排入 ${out.excluded.length} 項`);
+  if (!out.length) return block('REGIMEN_NOT_SCHEDULABLE', '此處方無可排程之階段');
+  out.ok = true; out.blocked = false;
+  return out;
 }
 /** 指定日期應服用之藥物（需排程階段帶有 drugs；見 phasesFromRegimen） */
 export function drugsDueOn(schedule, date) {
@@ -221,6 +292,7 @@ export function buildFollowUps(input) {
   const C5 = (r) => cite('第五章', r);
   const push = (date, type, label, detail, c) => { if (date && !ev.some((e) => e.date === date && e.type === type)) ev.push({ date, type, label, detail, cite: c, source: 'TW' }); };
   const within = (d) => d <= i.endDate;
+  const endUndefined = (!!sched && (sched.endUndefined === true || sched.partial === true)) || i0.endUndefined === true; // 後續階段待定：endDate 並非完治日
   if (i.ltbiRegimenId) { // LTBI：每月回診；6FQ/9FQ 心電圖；未完成治療者第 12 個月胸部 X 光
     const info = lookup(LTBI_REGIMENS, i.ltbiRegimenId);
     const C10 = (r) => cite('第十章', r);
@@ -255,7 +327,7 @@ export function buildFollowUps(input) {
     const d = treatDay(n);
     if (d && d < i.endDate) push(d, 'sputum', label, detail + anchorNote, C5('5.1.2-2'));
   }
-  push(i.endDate, 'sputum', '完治時驗痰', '痰塗片及培養', C5('5.1.2-2'));
+  if (!endUndefined) push(i.endDate, 'sputum', '完治時驗痰', '痰塗片及培養', C5('5.1.2-2'));
   if (i.positiveAtBaseline) {
     const stop = i.conversionDate && i.conversionDate < i.endDate ? i.conversionDate : i.endDate;
     for (let n = 30; n < 3000; n += 30) {
@@ -267,7 +339,7 @@ export function buildFollowUps(input) {
   fire(trace, 'SCHED-FU-SPUTUM', { positiveAtBaseline: !!i.positiveAtBaseline, anchor: doseDates ? 'treatment_days' : 'calendar' }, '約 2、5 個月及完治時驗痰；滿 4 個月確認是否失敗；陽性者每月至陰轉');
   const cx = treatDay(60);
   if (cx && cx < i.endDate) push(cx, 'cxr', '治療後 1–2 個月胸部 X 光', '追蹤治療反應（最遲於治療滿 2 個月前完成）' + anchorNote, C5('5.1.2-3'));
-  push(i.endDate, 'cxr', '完治時胸部 X 光', '避免只根據胸部 X 光就貿然決定停藥', C5('5.1.2-3'));
+  if (!endUndefined) push(i.endDate, 'cxr', '完治時胸部 X 光', '避免只根據胸部 X 光就貿然決定停藥', C5('5.1.2-3'));
   fire(trace, 'SCHED-FU-CXR', {}, '治療前、治療後 1–2 個月及完治時');
   if (i.embEndDate) {
     for (let n = 30; n < 3000; n += 30) {
@@ -279,10 +351,17 @@ export function buildFollowUps(input) {
   }
   const yrs = Number.isInteger(i.postTreatmentYears) && i.postTreatmentYears >= 1 && i.postTreatmentYears <= 10 ? i.postTreatmentYears : 3;
   // 完治後追蹤採曆月/曆年（30 天為 1 個月僅用於療程計算）
-  push(addMonths(i.endDate, 6), 'post', '完治後 6 個月追蹤', '胸部 X 光；有呼吸道症狀應驗痰', C5('5.1.3'));
-  for (let y = 1; y <= yrs; y++) push(addMonths(i.endDate, 12 * y), 'post', `完治後 ${y} 年追蹤`, '胸部 X 光；有呼吸道症狀應驗痰', C5('5.1.3'));
-  fire(trace, 'SCHED-FU-POST', { postTreatmentYears: yrs }, '完治後第一年每半年、此後每年追蹤');
+  const fuAlerts = [];
+  if (endUndefined) {
+    push(i.endDate, 'visit', '回診決定後續處方', '已確定之階段至此結束；後續階段之藥物與療程長度須依藥敏結果與專家建議決定（此日並非完治日）', cite('第四章', '4.3'));
+    fire(trace, 'SCHED-PENDING', { endDate: i.endDate }, '療程總長未定：不產生完治時及完治後追蹤');
+    fuAlerts.push(alert('warning', 'FOLLOWUP_END_UNDEFINED', '療程總長未定：未產生完治時與完治後追蹤', `此排程僅涵蓋已確定之階段（至 ${i.endDate}），後續階段待定；「完治時驗痰／胸部 X 光」與「完治後追蹤」須待完整療程確定後重新產生。`, cite('第四章', '4.3；第五章 5.1.2、5.1.3')));
+  } else {
+    push(addMonths(i.endDate, 6), 'post', '完治後 6 個月追蹤', '胸部 X 光；有呼吸道症狀應驗痰', C5('5.1.3'));
+    for (let y = 1; y <= yrs; y++) push(addMonths(i.endDate, 12 * y), 'post', `完治後 ${y} 年追蹤`, '胸部 X 光；有呼吸道症狀應驗痰', C5('5.1.3'));
+    fire(trace, 'SCHED-FU-POST', { postTreatmentYears: yrs }, '完治後第一年每半年、此後每年追蹤');
+  }
   ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   for (const e of ev) e.anchor = doseDates && /治療滿|治療後 1–2|每月/.test(e.label) ? 'treatment_days' : 'calendar';
-  return { ok: true, mode: 'tb', anchoredToDoses: !!doseDates, events: ev, alerts: [], trace, errors: [] };
+  return { ok: true, mode: 'tb', anchoredToDoses: !!doseDates, endUndefined, events: ev, alerts: fuAlerts, trace, errors: [] };
 }

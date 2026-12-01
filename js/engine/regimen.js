@@ -513,10 +513,16 @@ function finalize(result, p, d, opts = {}) {
   const order = { danger: 0, warning: 1, info: 2, success: 3 };
   result.alerts.sort((a, b) => order[a.level] - order[b.level]);
   // I2：排程所需之資訊（何者不可直接排入行事曆）
-  const EXPERT_GATES = ['REGIMEN_INCOMPLETE', 'HIV_PI', 'PEDS_LT4_COMPLEX'];
+  const EXPERT_GATES = ['REGIMEN_INCOMPLETE'];
+  // 藥物本身帶有危險等級警示（如兒童腎功能不全之針劑、RMP 敏感性未確認之 FQ）者：標記 gatedBy，未經明確確認不得排入行事曆
+  for (const ph of result.phases) for (const x of [...ph.drugs, ...ph.choices.flatMap((c) => c.options)]) {
+    if (x.role === 'omitted' || x.contraindicated || x.gatedBy) continue;
+    const g = (x.alerts || []).find((a) => a.level === 'danger');
+    if (g) x.gatedBy = g.code;
+  }
   result.scheduling = {
     schedulable: result.phases.length > 0 && !result.referral,
-    requiresChoice: result.phases.flatMap((ph) => ph.choices.filter((c) => c.options.length).map((c) => ({ phaseId: ph.id, choiceId: c.id || null, label: c.label, options: c.options.map((o) => o.drug) }))),
+    requiresChoice: result.phases.flatMap((ph) => ph.choices.filter((c) => c.options.length).map((c) => ({ phaseId: ph.id, choiceId: c.id || ph.id, mandatory: c.mandatory !== false, label: c.label, options: c.options.filter((o) => !o.contraindicated && o.doseMg != null).map((o) => ({ drug: o.drug, gatedBy: o.gatedBy || null })) }))),
     optionalDrugs: result.phases.flatMap((ph) => ph.drugs.filter((x) => x.role === 'optional' && !x.contraindicated).map((x) => ({ phaseId: ph.id, drug: x.drug, gatedBy: x.gatedBy || null }))),
     gatedDrugs: result.phases.flatMap((ph) => ph.drugs.filter((x) => x.gatedBy && x.role !== 'omitted').map((x) => ({ phaseId: ph.id, drug: x.drug, role: x.role, gatedBy: x.gatedBy }))),
     pendingPhases: result.phases.filter((ph) => ph.pending).map((ph) => ph.id),
