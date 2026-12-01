@@ -8,8 +8,11 @@ export const FREQ_OPTIONS = [
   { value: 'tiw', label: FREQ_LABEL.tiw },
   { value: 'biw', label: '每週 2 次' },
   { value: 'weekly', label: FREQ_LABEL.weekly },
-  { value: 'bid', label: FREQ_LABEL.bid },
+  { value: 'bid', label: '每日 2 次（填每次劑量）' },
+  { value: 'bid_tid', label: '每日分 2–3 次（填每日總量）' },
 ];
+/** 每日總量（與 engine 語意一致：bid＝每次劑量×2；bid_tid＝所填即每日總量） */
+export const dailyFactor = (f) => (f === 'bid' ? 2 : 1);
 export const freqLabel = (f) => FREQ_LABEL[f] || FREQ_OPTIONS.find((o) => o.value === f)?.label || f || '—';
 
 /* ───────── 藥品 ───────── */
@@ -56,16 +59,18 @@ export const INDEX_DST_OPTIONS = opts(INDEX_DST);
 export const LTBI_OPTIONS = Object.values(LTBI_REGIMENS).map((r) => ({ value: r.id, label: r.name }));
 export const DST_OPTIONS = [{ value: 'U', label: '不清楚／未驗' }, { value: 'S', label: '敏感' }, { value: 'R', label: '抗藥' }];
 export const RENAL_OPTIONS = [
-  { value: 'normal', label: '正常或不清楚' },
+  { value: 'unknown', label: '不清楚' },
+  { value: 'normal', label: '正常' },
   { value: 'ccr_lt30', label: '腎功能不全：CCr < 30 mL/min' },
   { value: 'hemodialysis', label: '接受血液透析' },
 ];
 export const ART_OPTIONS = [
-  { value: 'none', label: '未使用或不清楚' },
-  { value: 'insti', label: '含 integrase 抑制劑（如 dolutegravir）' },
-  { value: 'nnrti', label: '含 NNRTI（如 efavirenz）' },
-  { value: 'pi_or_cobi', label: '含蛋白酶抑制劑或 cobicistat' },
-  { value: 'other', label: '其他' },
+  { value: 'none', label: '未使用' },
+  { value: 'dtg', label: 'dolutegravir（DTG）' }, { value: 'ral', label: 'raltegravir（RAL）' }, { value: 'bic', label: 'bictegravir（BIC）' },
+  { value: 'efv', label: 'efavirenz（EFV）' }, { value: 'rpv', label: 'rilpivirine（RPV）' }, { value: 'dor', label: 'doravirine（DOR）' }, { value: 'etr', label: 'etravirine（ETR）' },
+  { value: 'pi_ritonavir', label: 'ritonavir 增強之蛋白酶抑制劑' }, { value: 'drv_cobi', label: 'darunavir／cobicistat' }, { value: 'evg_cobi', label: 'elvitegravir／cobicistat' },
+  { value: 'insti', label: '不確定藥名：integrase 抑制劑類' }, { value: 'nnrti', label: '不確定藥名：NNRTI 類' }, { value: 'pi_or_cobi', label: '不確定藥名：蛋白酶抑制劑或 cobicistat 類' },
+  { value: 'other', label: '其他／不清楚' },
 ];
 export const CONDITION_OPTIONS = [
   { value: 'diabetes', label: '糖尿病' }, { value: 'malnutrition', label: '營養不良' }, { value: 'alcoholism', label: '酒癮' },
@@ -109,6 +114,25 @@ export const EXAMPLES = [
     id: 'peds', label: '符合指引：兒童可溶錠', tone: 'success',
     desc: '5 歲 18 kg，RHZ 可溶錠 4 錠加 EMB 400 mg。',
     state: { mode: 'tb', patient: adult({ age: 5, weightKg: 18, sex: 'F' }), disease: {}, tbRx: { rows: [row('RHZ-DT', 4), row('EMB', 1)], month: 1, planned: 6 } },
+  },
+  {
+    id: 'cns', label: '腦膜炎卻只規劃 6 個月', tone: 'danger',
+    desc: '結核性腦膜炎（中樞神經系統），AKuriT-4 4 錠，醫師預計總療程 6 個月（指引 12–18 個月）。',
+    state: { mode: 'tb', patient: adult(), disease: { site: 'cns' }, tbRx: { rows: [row('AKT-4', 4)], month: 1, planned: 6 } },
+  },
+  {
+    id: 'hr', label: 'Hr-TB：未排除 RMP 抗藥即加 LFX', tone: 'danger',
+    desc: 'INH 抗藥、RMP 藥敏與基因檢測皆未知，處方 RMP＋PZA＋EMB＋levofloxacin。',
+    state: { mode: 'tb', patient: adult(), disease: { dstInh: 'R' }, tbRx: { rows: [row('RMP', 2, { strength: 300 }), row('PZA', 3), row('EMB', 3), row('LFX', 1, { strength: 750 })], month: 1, planned: 6 } },
+  },
+  {
+    id: 'infant-mdr', label: '6 kg 嬰兒 MDR 接觸者 LFX 250 mg', tone: 'danger',
+    desc: '4 個月大、6 kg，指標個案 MDR-TB（FQ 敏感），6FQ 開立 levofloxacin 250 mg 每日。',
+    state: {
+      mode: 'ltbi', patient: adult({ age: 4, ageUnit: 'm', weightKg: 6, sex: 'M' }),
+      ltbi: { indexDst: 'mdr', activeTbExcluded: true, cxrWithinMonth: true },
+      ltbiRx: { regimenId: '6FQ', rows: [row('LFX', 1, { strength: 250 })], plannedDoses: 180, dot: 'yes' },
+    },
   },
   {
     id: 'ltbi', label: 'LTBI 處方不適用（1 歲用 3HP）', tone: 'danger',
