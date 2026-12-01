@@ -42,13 +42,13 @@ export function renderDrugs(host, { ctx, initial }) {
     const field = (key, label, value) => {
       if (hidden === key) {
         const slot = h('dd.ln-hidden-slot');
-        const reveal = h('button.btn.btn-sm.ln-reveal', { type: 'button', 'aria-label': `揭曉 ${d.abbr} 的${label}`, onclick: () => {
+        const reveal = h('button.btn.btn-sm.ln-reveal', { type: 'button', onclick: () => {
           mount(slot, h('div.ln-revealed', asNode(value, term)), h('div.ln-drill-rate', h('span.small.muted', '你答對了嗎？'),
             h('button.btn.btn-sm', { type: 'button', onclick: (e) => rate(e, 'known') }, icon('success'), '記住了'),
             h('button.btn.btn-sm', { type: 'button', onclick: (e) => rate(e, 'review') }, icon('info'), '再複習')));
           slot.querySelector('.ln-revealed').setAttribute('tabindex', '-1'); slot.querySelector('.ln-revealed').focus();
           ctx.announce(`${label}：${Array.isArray(value) ? value.join('；') : value}`);
-        } }, icon('lock'), '先想一想，再揭曉');
+        } }, icon('lock'), '先想一想，再揭曉', h('span.sr-only', `：${d.abbr} 的${label}`));
         const rate = (e, kind) => {
           const cur = progress.get('drill'); progress.set({ drill: { ...cur, [kind]: cur[kind] + 1 } }); drawTally();
           const box = e.currentTarget.parentElement; mount(box, h('span.ln-tag', { class: kind === 'known' ? 'is-good' : 'is-mid' }, icon(kind === 'known' ? 'success' : 'info'), kind === 'known' ? '已記錄：記住了' : '已記錄：再複習'));
@@ -161,7 +161,7 @@ export function renderDrugs(host, { ctx, initial }) {
     SectionHead('藥物卡', '13 種抗結核藥與 8 種複方的教學摘要。翻開卡片看完整內容、挑兩種藥並排比較，或打開自我測驗模式遮住一個欄位練習記憶。'),
     h('div.ln-drug-tools', h('div.ln-toolbar', q, line), h('div.ln-toolbar.ln-drill-bar', drill, hide, tally)),
     count,
-    h('div.ln-drug-layout', h('div.stack', grid, fdcWrap), cmpSection),
+    h('div.ln-drug-layout', grid, cmpSection, fdcWrap),
     toolLinks(['dosing', 'adverse'], { title: '用工具計算實際劑量' }));
   drawTally(); draw(false);
   return () => clearTimeout(timer);

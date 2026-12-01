@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
@@ -66,7 +66,9 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, colorScheme: scheme, reducedMotion: 'reduce', locale: 'zh-TW' });
     const page = await ctx.newPage();
     const errors = [];
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    let expect404 = false; // #/ltbi is built separately; its module may not exist yet (the shell then shows 「尚未就緒」)
+    page.on('console', (m) => { if (m.type() === 'error' && !(expect404 && /404/.test(m.text()))) errors.push(m.text()); });
+    page.on('response', (r) => { if (r.status() === 404 && !(expect404 && r.url().endsWith('/js/views/ltbi.js'))) errors.push(`404: ${r.url()}`); });
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('request', (r) => { if (!r.url().startsWith(origin) && !/^(data|blob):/.test(r.url())) errors.push(`external request: ${r.url()}`); });
     const shot = async (name) => { if (shotsDir) await page.screenshot({ path: path.join(shotsDir, `dx-${vp.name}-${scheme}-${name}.png`), fullPage: true }); };
@@ -180,12 +182,14 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     await sees(tool('pathway'), 'IGRA 陽性：排除活動性結核病後給予 LTBI 治療', `${L} pathway → treat`);
     await pageChecks('ltbi pathway');
     await shot('ltbi-treat');
+    expect404 = !existsSync(path.join(root, 'js/views/ltbi.js'));
     await tool('pathway').getByRole('button', { name: '前往 LTBI 處方' }).click();
     await page.waitForFunction(() => location.hash.startsWith('#/ltbi'));
     ok((await page.evaluate(() => location.hash)) === '#/ltbi', `${L}: treat button must navigate to #/ltbi with nothing in the URL`);
 
     // ── 10. flowchart explorer (keyboard) ──
     await page.goto(`${origin}/index.html#/diagnosis?tab=flow`); await settle(page);
+    expect404 = false;
     const FP = panel(page);
     await FP.getByRole('button', { name: '重新開始' }).click();
     const opt = FP.locator('.flow-opt', { hasText: '異常：高度懷疑肺結核' });

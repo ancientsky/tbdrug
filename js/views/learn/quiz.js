@@ -254,7 +254,7 @@ export function renderQuiz(host, { ctx, initial }) {
       h('article.ln-question', { class: `type-${q.type}`, 'aria-labelledby': pid, dataset: { qid: q.id, type: q.type } },
         h('div.ln-badges', Badge(TYPE_LABEL[q.type], 'info'), Badge(topicLabel(q.topic), 'primary'), Badge(LEVEL_LABEL[q.level] || `等級 ${q.level}`, null, 'learn')),
         heading, control, err, fb, actions));
-    if (focusWhat === 'feedback' && fbHead) focusTo(fbHead); else if (focusWhat === 'question') focusTo(heading);
+    if (focusWhat === 'feedback' && fbHead) focusTo(fbHead); else if (focusWhat === 'question') focusTo(heading, { scrollEl: root });
   }
 
   /* ───────── order: buttons (keyboard) + drag (pointer) ───────── */

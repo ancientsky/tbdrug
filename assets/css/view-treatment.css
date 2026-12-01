@@ -1,0 +1,165 @@
+/* 結核病處方（#/treatment）專用樣式。只使用 tokens.css 的變數。 */
+
+/* ───────── layout ───────── */
+.tx.split { align-items: start; }
+@media (min-width: 1200px) {
+  .tx.split { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); }
+  .tx-jump-wrap { display: none; }
+}
+.tx-privacy { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0 0 var(--sp-3); color: var(--ink-2); }
+.tx-privacy svg { flex: none; margin-top: 3px; color: var(--primary); }
+.tx-jump-wrap { margin-bottom: var(--sp-4); }
+
+/* ───────── form ───────── */
+.tx-form .form-section { padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+.tx-form .form-section:first-child { padding-top: 0; border-top: 0; }
+.tx-age { display: grid; gap: var(--sp-3); }
+.tx-toggles { display: grid; gap: var(--sp-2); }
+.tx-toggles > .field { margin: 0; }
+.tx-group { display: grid; gap: var(--sp-3); }
+.tx-reveal, .tx-sub {
+  margin-inline-start: var(--sp-2); padding-inline-start: var(--sp-4);
+  border-inline-start: 3px solid var(--primary-soft);
+}
+.tx-reveal .tx-sub { margin: 0; padding: 0; border: 0; }
+.tx-dst { display: grid; gap: var(--sp-3); grid-template-columns: minmax(0, 1fr); }
+.tx-mon-cite { display: block; margin-top: 2px; font-size: var(--fs-xs); color: var(--muted); }
+
+/* ───────── result card ───────── */
+.tx-result-card .card-head h2:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+.tx-result-body { gap: var(--sp-5); }
+.tx-out:empty { display: none; }
+
+.tx-verdict {
+  --tone: var(--success); --tone-bg: var(--success-bg);
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3) var(--sp-4); align-items: start;
+  padding: var(--sp-4); border-radius: var(--r-md);
+  background: linear-gradient(135deg, var(--tone-bg), var(--surface) 150%);
+  border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent); border-inline-start: 6px solid var(--tone);
+}
+.tx-verdict.tone-warning { --tone: var(--warning); --tone-bg: var(--warning-bg); }
+.tx-verdict.tone-danger { --tone: var(--danger); --tone-bg: var(--danger-bg); }
+.tx-verdict-ico { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--surface); color: var(--tone); border: 1.5px solid currentColor; }
+.tx-verdict-ico svg { width: 24px; height: 24px; }
+.tx-verdict-body { min-width: 0; display: grid; gap: var(--sp-1); }
+.tx-verdict-body > p { margin: 0; }
+.tx-kicker { font-size: var(--fs-xs); font-weight: 800; letter-spacing: .08em; color: var(--tone); }
+.tx-code { font-family: var(--font-mono); font-size: clamp(1.35rem, 1rem + 1.6vw, 1.9rem); font-weight: 800; color: var(--ink); line-height: 1.25; overflow-wrap: anywhere; }
+.tx-title { font-weight: 700; color: var(--ink); }
+.tx-total { display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--ink-2); }
+.tx-total svg { width: 18px; height: 18px; color: var(--tone); }
+.tx-flags { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-1); }
+.tx-summary { color: var(--ink-2); font-size: var(--fs-sm); }
+
+.tx-disclaimer {
+  display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm); background: var(--surface-2); border: 1px dashed var(--line-strong); font-size: var(--fs-sm); color: var(--ink-2);
+}
+.tx-disclaimer svg { flex: none; margin-top: 3px; color: var(--info); }
+
+.tx-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+
+.tx-sec { display: grid; gap: var(--sp-3); min-width: 0; }
+.tx-sec-title { font-size: var(--fs-lg); margin: 0; display: flex; align-items: center; gap: var(--sp-2); }
+.tx-sec-title svg { width: 20px; height: 20px; color: var(--primary); flex: none; }
+
+/* decision trace — prominent */
+.tx-trace-card {
+  display: grid; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--r-md);
+  background: var(--accent-soft); border: 1.5px solid var(--accent);
+}
+.tx-trace-card .tx-sec-title svg { color: var(--accent); }
+.tx-trace-head p { margin: var(--sp-1) 0 0; color: var(--ink-2); }
+.tx-trace-card .trace { background: var(--surface); }
+
+.tx-rules { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-2); margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+.tx-rules-k { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.tx-rules-k svg { width: 14px; height: 14px; color: var(--accent); }
+.tx-rules .rule-link { font-size: var(--fs-xs); font-family: var(--font-mono); }
+
+/* phases & drugs */
+.tx-rx-head { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; justify-content: space-between; }
+.tx-mode { margin: 0; }
+.tx-mode .field-label { font-size: var(--fs-xs); color: var(--muted); }
+.tx-phase { display: grid; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
+.tx-phase-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
+.tx-phase-title { margin: 0; font-size: var(--fs-lg); }
+.tx-phase-meta { margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); color: var(--ink-2); }
+.tx-phase-meta span:first-child { font-weight: 800; color: var(--primary); }
+.tx-drugs, .tx-fdcs, .tx-excl-list, .tx-adjuncts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
+.tx-drug { display: grid; gap: var(--sp-2); min-width: 0; }
+.tx-drug-meta { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.tx-rolenote { margin: 0; flex-basis: 100%; font-size: var(--fs-sm); color: var(--ink-2); }
+.tx-drug .dose { background: var(--surface); }
+.tx-drug .dose-tabs .badge { white-space: normal; }
+
+.tx-excl { display: grid; gap: var(--sp-2); }
+.tx-excluded {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); align-items: start;
+  padding: var(--sp-3); border-radius: var(--r-sm); border: 1.5px dashed var(--danger); background: var(--surface);
+}
+.tx-excluded-ico { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--danger); border: 2px solid currentColor; }
+.tx-excluded-ico svg { width: 16px; height: 16px; stroke-width: 2.6; }
+.tx-excluded-head { margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); align-items: center; }
+.tx-excluded-head strong { text-decoration: line-through; text-decoration-thickness: 2px; }
+.tx-excluded-why { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--ink-2); }
+
+.tx-choice { display: grid; gap: var(--sp-2); padding-top: var(--sp-2); border-top: 1px dashed var(--line-strong); }
+.tx-choice-title { margin: 0; font-size: var(--fs-md); display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.tx-choice-title svg { width: 18px; height: 18px; color: var(--primary); }
+
+/* FDC */
+.tx-fdc { display: grid; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); border-inline-start: 5px solid var(--success); min-width: 0; }
+.tx-fdc.is-unsuitable { border-inline-start-color: var(--danger); background: var(--surface-2); }
+.tx-fdc-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.tx-fdc-title { margin: 0; font-size: var(--fs-md); }
+.tx-fdc-tabs { margin: 0 0 0 auto; font-weight: 700; white-space: nowrap; }
+.tx-fdc-n { font-size: var(--fs-2xl); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink); }
+.tx-fdc-why { font-size: var(--fs-sm); }
+.tx-fdc-why ul { margin: 0; padding-inline-start: 1.2em; }
+.tx-fdc-why-k { margin: 0; font-weight: 700; font-size: var(--fs-sm); color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+.tx-fdc-why-k svg { width: 16px; height: 16px; }
+.tx-fdc-comp { display: grid; gap: var(--sp-2); }
+.tx-fdc-foot { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.tx-fdc .table-wrap { margin: 0; }
+.tx-empty { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; color: var(--ink-2); }
+.tx-empty svg { flex: none; margin-top: 3px; color: var(--info); }
+
+/* alerts grouped by severity */
+.tx-alert-group { display: grid; gap: var(--sp-2); }
+.tx-alert-group-title { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
+.tx-alert-group-title svg { width: 16px; height: 16px; }
+.tx-alert-group[data-level="danger"] .tx-alert-group-title { color: var(--danger); }
+.tx-alert-group[data-level="warning"] .tx-alert-group-title { color: var(--warning); }
+.tx-alert-group[data-level="info"] .tx-alert-group-title { color: var(--info); }
+
+.tx-adjunct { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface-2); display: grid; gap: var(--sp-1); }
+.tx-adjunct-head { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.tx-adjunct-dose { margin: 0; font-weight: 700; }
+.tx-adjunct p { margin: 0; }
+.tx-notes { margin: 0; padding-inline-start: 1.2em; display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+
+.tx-waiting { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-4); border-radius: var(--r-md); border: 1.5px dashed var(--line-strong); color: var(--ink-2); background: var(--surface-2); margin-bottom: var(--sp-3); }
+.tx-waiting svg { width: 22px; height: 22px; color: var(--primary); margin-top: 2px; flex: none; }
+.tx-waiting p { margin: 0; }
+
+@media print {
+  .tx.split { display: block; }
+  .tx-result-card { border: 0; padding: 0; }
+  .tx-trace-card { background: none; }
+  .tx-mode { display: none; }
+}
+.tx-form-foot { margin-top: var(--sp-5); padding-top: var(--sp-4); border-top: 1px solid var(--line); display: flex; justify-content: flex-end; }
+.tx-comps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
+.tx-comp { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--sp-3); align-items: center; padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+.tx-comp-mg { text-align: end; font-weight: 700; white-space: nowrap; }
+.tx-comp-num { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+.tx-comp-kg { color: var(--ink-2); }
+.tx-comp-perkg { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.tx-comp .badge { justify-self: end; }
+@media (min-width: 640px) { .tx-comp { grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1.4fr) auto; } }
+@media (max-width: 559px) {
+  .tx-phase { padding: var(--sp-3); }
+  .tx-fdc { padding: var(--sp-3); }
+  .tx-fdc .tx-drug .dose { padding: var(--sp-2) var(--sp-3); }
+}

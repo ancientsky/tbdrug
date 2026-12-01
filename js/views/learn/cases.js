@@ -147,7 +147,7 @@ export function renderCases(host, { ctx, initial }) {
               h('p', c.feedback), h('div.ln-meta', CiteChip(c.cite, c.source))))))),
         h('div.ln-actions',
           h('button.btn.btn-primary', { type: 'button', onclick: () => { st.reveal = false; drawPlayer('scene'); } }, next, arrowIcon()),
-          h('button.btn', { type: 'button', onclick: () => rewind(decided - 1) }, icon('arrow'), '改選這一幕')));
+          h('button.btn', { type: 'button', onclick: () => rewind(decided - 1) }, arrowIcon('left'), '改選這一幕')));
       if (focus === 'feedback') focusTo(fbHead);
     }
 
@@ -161,7 +161,7 @@ export function renderCases(host, { ctx, initial }) {
           h('section.ln-patient', { 'aria-label': '病人資料' }, h('span.ln-patient-ico', { 'aria-hidden': 'true' }, icon('doctor')), h('div', h('p.ln-kicker', '病人資料'), h('p', k.patient))),
           h('section.ln-scene', { 'aria-labelledby': 'case-scene-h', class: st.reveal ? 'is-revealed' : '' }, heading, body)),
         rail));
-    if (focus === 'scene') focusTo(heading);
+    if (focus === 'scene') focusTo(heading, { scrollEl: root });
   }
 
   function drawDebrief(k, res) {

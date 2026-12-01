@@ -100,14 +100,14 @@ export function Meter(pct, tone) {
 }
 
 /** 把焦點移到 el（必要時加 tabindex=-1），並確保它在畫面中。 */
-export function focusTo(el) {
+export function focusTo(el, { scrollEl } = {}) {
   if (!el) return;
   if (!el.matches('a[href],button,input,select,textarea,summary,[tabindex]')) el.setAttribute('tabindex', '-1');
   requestAnimationFrame(() => {
     if (!document.contains(el)) return;
     el.focus({ preventScroll: true });
     const r = el.getBoundingClientRect();
-    if (r.top < 72 || r.bottom > window.innerHeight - 24) el.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    if (r.top < 72 || r.bottom > window.innerHeight - 24) (scrollEl || el).scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
   });
 }
 

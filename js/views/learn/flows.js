@@ -115,19 +115,23 @@ function timelineSection(ctx) {
   const months = (d) => (d / 30).toFixed(d % 30 ? 1 : 0);
 
   const ms = T.milestones;
-  const svg = h('svg.ln-tl-svg', { viewBox: `0 0 ${W} 150`, role: 'img', 'aria-labelledby': 'tl-svg-title' },
+  const svg = h('svg.ln-tl-svg', { viewBox: `0 -10 ${W} 160`, role: 'img', 'aria-labelledby': 'tl-svg-title' },
     h('title', { id: 'tl-svg-title' }, `${T.title}：加強期第 0–60 天、持續期第 60–180 天，完治後追蹤至第 ${maxDay} 天；完整文字說明見下方清單。`),
     T.phases.map((p, i) => h('g', null,
       h('rect', { class: `ln-tl-phase ph-${i}`, x: xOf(p.startDay) + 1, y: 56, width: xOf(p.endDay) - xOf(p.startDay) - 2, height: 34, rx: 8 }),
-      h('text', { class: 'ln-tl-plabel', x: (xOf(p.startDay) + xOf(p.endDay)) / 2, y: 78, 'text-anchor': 'middle' }, p.label))),
+      h('text', { class: `ln-tl-plabel pl-${i}`, x: (xOf(p.startDay) + xOf(p.endDay)) / 2, y: 78, 'text-anchor': 'middle' }, p.label))),
     h('rect', { class: 'ln-tl-follow', x: xOf(endTx) + 1, y: 66, width: xOf(maxDay) - xOf(endTx) - 2, height: 14, rx: 7 }),
     h('text', { class: 'ln-tl-tick', x: (xOf(endTx) + xOf(maxDay)) / 2, y: 104, 'text-anchor': 'middle' }, '完治後追蹤（壓縮比例）'),
     [0, 30, 60, 90, 120, 150, 180].map((d) => h('g', null, h('line', { class: 'ln-tl-axis', x1: xOf(d), x2: xOf(d), y1: 92, y2: 98 }), h('text', { class: 'ln-tl-tick', x: xOf(d), y: 120, 'text-anchor': d === 0 ? 'start' : 'middle' }, `${d / 30}月`))),
     [360, 540].map((d) => h('text', { class: 'ln-tl-tick', x: xOf(d), y: 120, 'text-anchor': d === maxDay ? 'end' : 'middle' }, `${d / 30}月`)),
-    ms.map((m, i) => h('g', { class: `ln-tl-ms kind-${m.kind}`, dataset: { i: String(i) } },
-      h('line', { class: 'ln-tl-stem', x1: xOf(m.day), x2: xOf(m.day), y1: 30, y2: 56 }),
-      h('circle', { cx: xOf(m.day), cy: 24, r: 9 }),
-      h('text', { class: 'ln-tl-num', x: xOf(m.day), y: 28, 'text-anchor': 'middle' }, String(i + 1)))),
+    ms.map((m, i) => {
+      const up = i > 0 && xOf(m.day) - xOf(ms[i - 1].day) < 20 && !(i > 1 && xOf(ms[i - 1].day) - xOf(ms[i - 2].day) < 20);
+      const cy = up ? 4 : 24;
+      return h('g', { class: `ln-tl-ms kind-${m.kind}`, dataset: { i: String(i) } },
+        h('line', { class: 'ln-tl-stem', x1: xOf(m.day), x2: xOf(m.day), y1: cy + 6, y2: 56 }),
+        h('circle', { cx: xOf(m.day), cy, r: 9 }),
+        h('text', { class: 'ln-tl-num', x: xOf(m.day), y: cy + 4, 'text-anchor': 'middle' }, String(i + 1)));
+    }),
     h('g', { class: 'ln-tl-cursor' }, h('line', { x1: 0, x2: 0, y1: 40, y2: 100 }), h('polygon', { points: '-7,134 7,134 0,124' })));
   const cursor = svg.querySelector('.ln-tl-cursor');
 
@@ -148,7 +152,7 @@ function timelineSection(ctx) {
     const p = phaseAt(day);
     const passed = ms.filter((m) => m.day <= day); const lastM = passed.at(-1); const nextM = ms.find((m) => m.day > day);
     svg.querySelectorAll('.ln-tl-ms').forEach((g) => g.classList.toggle('is-passed', ms[Number(g.dataset.i)].day <= day));
-    svg.querySelectorAll('.ln-tl-phase').forEach((r, i) => r.classList.toggle('is-active', T.phases[i] === p));
+    svg.querySelectorAll('.ln-tl-phase, .ln-tl-plabel').forEach((r) => r.classList.toggle('is-active', T.phases[Number(/(?:ph|pl)-(\d)/.exec(r.getAttribute('class'))[1])] === p));
     msList.querySelectorAll('li').forEach((li, i) => { li.classList.toggle('is-passed', ms[i].day <= day); if (ms[i] === lastM) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
     mount(readout,
       h('p.ln-tl-day', h('strong.num', `第 ${day} 天`), h('span.muted', `約 ${months(day)} 個月`)),
@@ -186,7 +190,7 @@ function timelineSection(ctx) {
   stop();
 
   mount(msList, ms.map((m, i) => h('li.ln-ms', { class: `kind-${m.kind}` },
-    h('button.ln-ms-day', { type: 'button', 'aria-label': `跳到第 ${m.day} 天：${m.label}`, onclick: () => { stop(); setDay(m.day); ctx.announce(`第 ${m.day} 天：${m.label}`); } }, h('span.ln-ms-num', { 'aria-hidden': 'true' }, String(i + 1)), h('span.num', `第 ${m.day} 天`)),
+    h('button.ln-ms-day', { type: 'button', onclick: () => { stop(); setDay(m.day); ctx.announce(`第 ${m.day} 天：${m.label}`); } }, h('span.ln-ms-num', { 'aria-hidden': 'true' }, String(i + 1)), h('span.num', `第 ${m.day} 天`), h('span.sr-only', `：跳到「${m.label}」`)),
     h('div.ln-ms-body', h('strong', m.label), m.detail ? h('p.small', m.detail) : null, h('div.ln-meta', CiteChip(m.cite, T.source))))));
 
   setDay(0);

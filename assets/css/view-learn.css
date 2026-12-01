@@ -1,7 +1,9 @@
 /* 互動教學（#/learn）— 只使用 tokens.css 的變數；淺／深色皆適用。所有類別以 ln- 為前綴。 */
 
-.ln-hub { display: grid; gap: var(--sp-5); }
-.ln-panel { display: grid; gap: var(--sp-4); min-width: 0; }
+.ln-hub { display: grid; gap: var(--sp-5); grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.ln-hub .tab-panel, .ln-hub .tabs { min-width: 0; }
+.ln-panel { display: grid; gap: var(--sp-4); min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.ln-cases, .ln-quiz, .ln-drugs, .ln-flows, .ln-glossary { display: grid; gap: var(--sp-4); grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .ln-section-head h2 { margin-bottom: var(--sp-1); }
 .ln-section-head p { margin: 0; max-width: 65ch; }
 .ln-section-head h2:focus-visible, .ln-hub h3[tabindex="-1"]:focus-visible, .ln-hub h4[tabindex="-1"]:focus-visible { outline-offset: 4px; }
@@ -252,7 +254,7 @@ fieldset.ln-options { padding: 0; margin: 0; }
 .ln-path-item.is-future .ln-path-choice { font-size: var(--fs-xs); }
 
 /* debrief */
-.ln-debrief { display: grid; gap: var(--sp-4); padding: var(--sp-4); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-2); animation: ln-pop 320ms var(--ease) both; }
+.ln-debrief { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: var(--sp-4); padding: var(--sp-4); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-2); animation: ln-pop 320ms var(--ease) both; }
 @media (min-width: 720px) { .ln-debrief { padding: var(--sp-5); } }
 .ln-debrief > h3 { margin: 0; font-size: var(--fs-xl); }
 .ln-debrief h4 { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
@@ -324,6 +326,7 @@ fieldset.ln-options { padding: 0; margin: 0; }
 .ln-order-item.is-right { border-color: var(--success); background: var(--success-bg); }
 .ln-order-item.is-wrong { border-color: var(--danger); background: var(--danger-bg); border-style: dashed; }
 .ln-order-item .ln-opt-flag { grid-column: auto; }
+.ln-order-item.is-right .ln-grip, .ln-order-item.is-wrong .ln-grip { visibility: hidden; }
 @media (max-width: 480px) {
   .ln-order-item { grid-template-columns: 30px minmax(0, 1fr) auto; }
   .ln-grip { display: none; }
@@ -354,7 +357,6 @@ fieldset.ln-options { padding: 0; margin: 0; }
 .ln-drill-bar { padding-top: var(--sp-3); border-top: 1px dashed var(--line); }
 .ln-drill-tally { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); align-self: center; }
 .ln-drug-layout { display: grid; gap: var(--sp-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
-@media (min-width: 1180px) { .ln-drug-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 420px); } .ln-compare-card { position: sticky; top: calc(var(--topbar-h) + var(--sp-4)); max-height: calc(100vh - var(--topbar-h) - var(--sp-6)); overflow: auto; } }
 .ln-drug-grid, .ln-fdc-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 720px) { .ln-drug-grid, .ln-fdc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ln-drug-grid > li, .ln-fdc-grid > li { display: grid; min-width: 0; }
@@ -365,7 +367,9 @@ fieldset.ln-options { padding: 0; margin: 0; }
 }
 .ln-drug.line-second { --line-tone: var(--accent); }
 .ln-drug.line-ltbi { --line-tone: var(--info); }
-.ln-drug.is-open { box-shadow: var(--shadow-2); border-color: var(--line-tone); grid-column: 1 / -1; }
+.ln-drug.is-open { box-shadow: var(--shadow-2); border-color: var(--line-tone); }
+.ln-drug-grid > li:has(> .ln-drug.is-open) { grid-column: 1 / -1; }
+@media (min-width: 900px) { .ln-drug.is-open .ln-drug-dl { grid-template-columns: 8em minmax(0, 1fr) 8em minmax(0, 1fr); } }
 .ln-drug-face {
   padding: var(--sp-4); display: grid; gap: var(--sp-2);
   background: linear-gradient(160deg, color-mix(in srgb, var(--line-tone) 13%, var(--surface)) 0%, var(--surface) 70%);
@@ -398,13 +402,12 @@ fieldset.ln-options { padding: 0; margin: 0; }
 .ln-compare-card { display: grid; gap: var(--sp-3); min-width: 0; }
 .ln-compare-pick { display: grid; gap: var(--sp-2); grid-template-columns: minmax(0, 1fr); align-items: end; }
 @media (min-width: 520px) { .ln-compare-pick { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); } }
-@media (min-width: 1180px) { .ln-compare-pick { grid-template-columns: minmax(0, 1fr); } }
 .ln-compare-pick .btn { justify-self: start; }
 .ln-compare-table table { table-layout: fixed; width: 100%; min-width: 0; }
-.ln-compare-table th[scope="row"] { width: 5.5em; }
+.ln-compare-table th[scope="row"] { width: 6.5em; }
 .ln-compare-table td, .ln-compare-table th { font-size: var(--fs-sm); vertical-align: top; }
 .ln-compare-table caption { text-align: start; font-weight: 700; }
-.ln-compare-table thead th:first-child { width: 5.5em; }
+.ln-compare-table thead th:first-child { width: 6.5em; }
 
 /* ───────── flows ───────── */
 .ln-flow-card { display: grid; gap: var(--sp-4); }
@@ -473,10 +476,11 @@ fieldset.ln-options { padding: 0; margin: 0; }
 .ln-tl-card > p { margin: 0; }
 .ln-tl-figure { margin: 0; padding: var(--sp-3) var(--sp-2) 0; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
 .ln-tl-svg { width: 100%; height: auto; display: block; overflow: visible; }
-.ln-tl-phase { fill: var(--phase-1); opacity: .35; transition: opacity var(--dur) var(--ease); }
+.ln-tl-phase { fill: var(--phase-1); opacity: .3; stroke: transparent; stroke-width: 3; transition: opacity var(--dur) var(--ease), stroke var(--dur) var(--ease); }
 .ln-tl-phase.ph-1 { fill: var(--phase-2); }
-.ln-tl-phase.is-active { opacity: 1; }
-.ln-tl-plabel { font-size: 15px; font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: var(--surface-2); stroke-width: 3px; }
+.ln-tl-phase.is-active { opacity: 1; stroke: var(--ink); }
+.ln-tl-plabel { font-size: 15px; font-weight: 800; fill: var(--ink); pointer-events: none; }
+.ln-tl-plabel.is-active { fill: var(--bg); }
 .ln-tl-follow { fill: var(--phase-3); opacity: .35; }
 .ln-tl-tick { font-size: 12px; fill: var(--ink-2); }
 .ln-tl-axis { stroke: var(--line-strong); stroke-width: 1.5; }

@@ -45,6 +45,7 @@ try {
   for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop', width: 1280, height: 900 }]) {
     for (const scheme of ['light', 'dark']) {
       const label = `${vp.name}/${scheme}`;
+      if (process.env.LEARN_ONLY && process.env.LEARN_ONLY !== label) continue;
       console.log(`▸ ${label}`);
       const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, colorScheme: scheme, reducedMotion: scheme === 'dark' ? 'reduce' : 'no-preference', locale: 'zh-TW' });
       const page = await ctx.newPage();
@@ -70,9 +71,9 @@ try {
           ok(small.length === 0, `${label} ${name}: targets smaller than 24×24 px → ${small.join(' | ')}`);
         }
       };
-      const active = () => page.evaluate(() => { const a = document.activeElement; return { tag: a.tagName, text: (a.textContent || '').trim().slice(0, 60), type: a.type || '', cls: a.className && a.className.baseVal === undefined ? a.className : '' }; });
+      const active = async () => { await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); return page.evaluate(() => { const a = document.activeElement; return { tag: a.tagName, text: (a.textContent || '').trim().slice(0, 60), type: a.type || '', cls: a.className && a.className.baseVal === undefined ? a.className : '' }; }); };
       const tabUntil = async (pred, max = 40) => { for (let i = 0; i < max; i += 1) { await page.keyboard.press('Tab'); if (pred(await active())) return true; } return false; };
-      const announced = () => page.evaluate(() => `${document.getElementById('announcer').textContent} ${document.getElementById('announcer-assertive').textContent}`);
+      const announced = async (re = /\S{2}/) => { try { await page.waitForFunction((src) => new RegExp(src).test(`${document.getElementById('announcer').textContent} ${document.getElementById('announcer-assertive').textContent}`), re.source, { timeout: 2000 }); } catch { /* checked below */ } return page.evaluate(() => `${document.getElementById('announcer').textContent} ${document.getElementById('announcer-assertive').textContent}`); };
 
       await page.goto(`${origin}/index.html#/learn`); await page.reload();
       await page.waitForSelector('.ln-hub [role="tablist"]');
@@ -89,7 +90,7 @@ try {
       // confirm without choosing → error announced
       await page.locator('.ln-scene .ln-actions button').focus(); await page.keyboard.press('Enter');
       ok(await page.locator('.ln-scene .field-error:not([hidden])').count() === 1, `${label} case: missing-choice error not shown`);
-      let scene = 0;
+      let scene = 0; let rewound = false;
       while (await page.locator('.ln-scene .ln-options[role="radiogroup"]').count()) {
         scene += 1;
         const stepText = await page.locator('.ln-scene-title > span:last-child').textContent();
@@ -97,16 +98,17 @@ try {
         const wrongIdx = step.choices.findIndex((c) => c.score !== 2);
         // keyboard: focus first radio, ArrowDown to the wanted option (first scene picks a sub-optimal one), Tab to confirm
         await page.locator('.ln-scene input[type="radio"]').first().focus();
-        const want = scene === 1 ? wrongIdx : step.choices.findIndex((c) => c.score === 2);
+        const want = scene === 1 && !rewound ? wrongIdx : step.choices.findIndex((c) => c.score === 2);
         if (want === 0) await page.keyboard.press('Space'); else for (let k = 0; k < want; k += 1) await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Tab'); ok((await active()).text.includes('確定選擇'), `${label} case: Tab after radios does not reach the confirm button`);
         await page.keyboard.press('Enter');
-        await page.waitForSelector('.ln-feedback');
+        await page.waitForSelector('.ln-feedback', { timeout: 5000 }).catch(async () => { fail(`${label} case: no feedback; scene=${scene}; active=${JSON.stringify(await active())}; html=${(await page.locator('.ln-scene').innerHTML()).slice(0, 600)}`); });
         ok((await active()).tag === 'H4', `${label} case: focus not moved to the feedback`);
         ok(await page.locator('.ln-feedback .ln-tag svg').count() >= 1 && /最符合指引|可接受|不符合/.test(await page.locator('.ln-feedback .ln-tag').first().textContent()), `${label} case: verdict lacks icon + text`);
         ok((await page.locator('.ln-feedback .cite-chip').count()) >= 1, `${label} case: feedback has no citation chip`);
         ok((await announced()).length > 2, `${label} case: feedback not announced`);
-        if (scene === 1) {
+        if (scene === 1 && !rewound) {
+          rewound = true;
           await state('case feedback (sub-optimal)'); await shot('case-feedback');
           // go back and try another branch
           await page.getByRole('button', { name: '改選這一幕' }).focus(); await page.keyboard.press('Enter');
@@ -189,7 +191,7 @@ try {
         if (expectCorrect) ok(verdict.includes('答對了'), `${label} quiz ${type} (${qid}): expected 答對了, got ${verdict}`);
         ok((await page.locator('.ln-feedback .cite-chip').count()) >= 1, `${label} quiz ${type}: no citation chip`);
         ok((await page.locator('.ln-feedback').textContent()).includes(q.explanation), `${label} quiz ${type}: explanation not shown verbatim`);
-        ok(/答對了|答錯了|部分正確/.test(await announced()), `${label} quiz ${type}: verdict not announced`);
+        ok(/答對了|答錯了|部分正確/.test(await announced(/答對了|答錯了|部分正確/)), `${label} quiz ${type}: verdict not announced`);
         await state(`quiz ${type} answered`, { axe: n < 5 }); if (n === 0 || type === 'order' || type === 'match') await shot(`quiz-${type}`);
         await page.locator('.ln-question .ln-actions .btn-primary').focus(); await page.keyboard.press('Enter');
       }

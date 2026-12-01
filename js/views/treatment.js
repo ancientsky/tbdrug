@@ -1,0 +1,131 @@
+// 結核病處方（#/treatment）：依病人與疾病條件即時產生活動性結核病處方建議。
+// 所有劑量、療程與判定皆來自 js/engine 的 recommendTbRegimen()；本檔只負責輸入、驗證、呈現與動作。
+import {
+  h, icon, mount, Card, Alert, Button, CopyButton, PrintButton, segmented, createStore, toast,
+} from '../ui/index.js';
+import { recommendTbRegimen } from '../engine/index.js';
+import { buildForm } from './treatment/form.js';
+import { renderResult, textSummary, printHeader, disclaimer, isActive } from './treatment/result.js';
+
+/* 本頁顯示偏好（不含病人資料）。病人／疾病條件存於共用 appState.patient / appState.disease。 */
+const prefs = createStore({ mode: 'single', ageMode: 'years' }, { persistKey: 'treatment:v1' });
+
+export default {
+  title: '結核病處方',
+  lead: '輸入病人與疾病條件，即時取得依指引第七版推導的處方、劑量、複方選項與監測計畫，並可查詢每一步決策依據。',
+  render(container, ctx) {
+    const cleanups = [];
+    const form = buildForm(prefs.get());
+    form.restore(ctx.state.get('patient') || {}, ctx.state.get('disease') || {});
+
+    const out = h('div.tx-out', { 'aria-live': 'off' });
+    const resultHeading = h('h2#tx-result-h.card-title', { tabindex: '-1' }, '處方建議');
+    const modeCtl = segmented({ label: '劑量呈現方式', name: 'tx-mode', value: prefs.get('mode'), options: [{ value: 'single', label: '單方' }, { value: 'fdc', label: '複方' }] });
+    modeCtl.el.classList.add('tx-mode');
+    modeCtl.on((v) => { prefs.set({ mode: v }); draw(); ctx.announce(v === 'fdc' ? '已切換為複方顯示' : '已切換為單方顯示'); });
+
+    let last = null; // { rec, patient, disease }
+    let lastSummary = null; let first = true; let timer = null;
+
+    const actions = () => {
+      const can = last && last.rec.ok && !last.rec.referral;
+      return h('div.tx-actions.no-print', { role: 'group', 'aria-label': '處方動作' },
+        PrintButton({ label: '列印處方摘要' }),
+        CopyButton(() => textSummary(last.rec, { ...last, mode: prefs.get('mode') }), { label: '複製文字' }),
+        can ? Button('排入療程行事曆', { icon: 'calendar', small: true, onClick: toSchedule }) : null,
+        last && last.rec.ok ? Button('送去處方審核', { icon: 'audit', small: true, onClick: toAudit }) : null);
+    };
+
+    function saveInputs(r) {
+      ctx.state.update('patient', r.patient);
+      ctx.state.update('disease', r.disease);
+    }
+    function rxItems(rec, disease) {
+      const ph = rec.phases[0];
+      return ph ? ph.drugs.filter((d) => isActive(d, disease) && d.role === 'core' && d.doseMg != null).map((d) => ({ code: d.drug, doseMg: d.doseMg, frequency: d.frequency })) : [];
+    }
+    function toSchedule() {
+      const { rec, patient, disease } = last;
+      saveInputs({ patient, disease });
+      const rx = { ...(ctx.state.get('rx') || {}), regimen: rec, regimenCode: rec.regimenCode, items: rxItems(rec, disease), phaseId: rec.phases[0]?.id || null, source: 'treatment', savedAt: new Date().toISOString() };
+      ctx.state.set({ rx, schedule: { ...(ctx.state.get('schedule') || {}), regimen: rec, regimenCode: rec.regimenCode, source: 'treatment' } });
+      toast('已將處方帶入療程行事曆');
+      ctx.navigate('/schedule');
+    }
+    function toAudit() {
+      const { rec, patient, disease } = last;
+      saveInputs({ patient, disease });
+      ctx.state.set({ rx: { ...(ctx.state.get('rx') || {}), regimen: rec, regimenCode: rec.regimenCode, items: rxItems(rec, disease), phaseId: rec.phases[0]?.id || null, source: 'treatment', savedAt: new Date().toISOString() } });
+      ctx.navigate('/audit');
+    }
+
+    function say(msg, assertive) { if (!first) ctx.announce(msg, { assertive }); }
+
+    function draw() {
+      if (!last) return;
+      const { rec, patient, disease } = last;
+      if (!rec.ok) {
+        mount(out,
+          h('div.stack',
+            Alert({ level: 'danger', title: '輸入資料不完整或不合理：未輸出任何劑量或處方', detail: rec.errors.map((e) => e.message) }),
+            disclaimer()));
+        return;
+      }
+      mount(out, printHeader(patient, disease), renderResult(rec, { patient, disease, mode: prefs.get('mode'), modeControl: modeCtl.el, actions: actions() }));
+    }
+
+    function run() {
+      clearTimeout(timer);
+      const bad = form.invalid();
+      const r = form.read();
+      prefs.set({ ageMode: r.ageMode });
+      if (bad.length) {
+        last = null;
+        mount(out, h('div.stack',
+          Alert({ level: 'warning', title: '輸入有誤，結果暫停更新（不顯示任何劑量）', detail: bad.map((f) => `${form.label(f)}：${f.el.querySelector('.field-error')?.textContent || '格式不正確'}`) }),
+          h('div.row', bad.map((f) => Button(`前往「${form.label(f)}」`, { small: true, icon: 'arrow', onClick: () => f.focus() }))),
+          disclaimer()));
+        const s = `輸入有誤：${bad.map(form.label).join('、')}，結果暫停更新`;
+        if (s !== lastSummary) { lastSummary = s; say(s); }
+        first = false;
+        return;
+      }
+      saveInputs(r);
+      if (r.missing.length) {
+        last = null;
+        mount(out, h('div.tx-waiting', icon('info'), h('p', '請輸入', h('strong', r.missing.join('、')), '，即會自動產生處方建議。其餘條件已預設為最常見情況，可依病人狀況調整。')), disclaimer());
+        lastSummary = null; first = false;
+        return;
+      }
+      const rec = recommendTbRegimen(r.patient, r.disease);
+      last = { rec, patient: r.patient, disease: r.disease };
+      draw();
+      const s = !rec.ok ? `輸入資料有誤：${rec.errors.map((e) => e.message).join('；')}`
+        : rec.referral ? `需轉介：${rec.title}`
+          : `處方建議已更新：${rec.regimenCode}，總療程 ${rec.totalMonths.min === rec.totalMonths.max ? rec.totalMonths.min : `${rec.totalMonths.min} 至 ${rec.totalMonths.max}`} 個月${rec.expertConsult ? '，需與專家討論' : ''}`;
+      if (s !== lastSummary) { lastSummary = s; say(s, !rec.ok); }
+      first = false;
+    }
+    const schedule = () => { clearTimeout(timer); timer = setTimeout(run, 300); };
+    cleanups.push(() => clearTimeout(timer));
+
+    form.el.addEventListener('input', () => { form.sync(); schedule(); });
+    form.el.addEventListener('change', () => { form.sync(); schedule(); });
+
+    const jump = Button('查看處方建議', { icon: 'arrow', small: true, onClick: () => { resultHeading.scrollIntoView({ block: 'start' }); resultHeading.focus({ preventScroll: true }); } });
+    const resetBtn = Button('重設表單', { icon: 'trash', small: true, variant: 'ghost', onClick: () => { form.reset(); ctx.state.set({ patient: {}, disease: {} }); run(); ctx.announce('已重設表單'); form.F.ageYears.focus(); } });
+
+    container.append(
+      h('div.tx.split',
+        Card({ title: '病人與疾病條件', icon: 'doctor', class: 'tx-form-card no-print' },
+          h('p.tx-privacy.small', icon('lock'), '請勿輸入姓名、病歷號等個人識別資料；條件僅存於本機瀏覽器，可由選單「清除資料」刪除。'),
+          h('div.tx-jump-wrap', jump),
+          form.el,
+          h('div.tx-form-foot', resetBtn)),
+        h('section.card.tx-result-card', { 'aria-labelledby': 'tx-result-h' },
+          h('div.card-head', h('span.card-icon', { 'aria-hidden': 'true' }, icon('pill')), resultHeading),
+          out)));
+    run();
+    return () => cleanups.forEach((fn) => fn());
+  },
+};
