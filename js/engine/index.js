@@ -1,10 +1,10 @@
 // TB 規則引擎公開 API（詳見 js/engine/API.md）
 export { GUIDELINE, normalizePatient, addDays, diffDays, weekday, isIsoDate, DAYS_PER_MONTH, ART_VALUES, ART_LABEL, ART_RIFAMYCIN, artRifamycin, BOOSTED_ART, isBoostedArt, addMonths } from './util.js';
-export { RULES, RULE_LIST, RULE_DOMAINS, searchRules } from './rules.js';
+export { RULES, RULE_LIST, RULE_DOMAINS, SOURCE_LABEL, searchRules } from './rules.js';
 export { DRUGS, FDC_PRODUCTS, ADULT_BANDS, FREQ_LABEL, LETTER_TO_DRUG, drugInfo, fdcInfo } from './drugs.js';
 export { calcDose, checkDoseAgainstRange, pickDose, tabletsFor, OVERDOSE_MARGIN, UNDERDOSE_MARGIN } from './dosing.js';
 export { fdcDose, fdcOptions } from './fdc.js';
-export { recommendTbRegimen, normalizeDisease, intoleranceRegimen, parseRegimenCode, TABLE_5_3, SITES, HISTORIES } from './regimen.js';
+export { MIN_CORE_DRUGS, recommendTbRegimen, normalizeDisease, intoleranceRegimen, parseRegimenCode, TABLE_5_3, SITES, HISTORIES } from './regimen.js';
 export {
   recommendLtbi, ltbiTestSelection, tstInterpret, igraInterpret, ltbiResume, ltbiSwitch, tbTreatmentEquivalent,
   infantContactPlan, rpt3hpDose, rpt1hpDose, inh3hpDose, LTBI_REGIMENS, INDEX_DST,

@@ -243,33 +243,98 @@ export function interpretTst(input = {}) {
   return { positive, cutoffMm, label, bcgStatus: bcg, readings, scheme: 'ch10', ch8, alerts, trace: t.trace, cite: getRule(lowCut === false ? 'LT-TST-10MM' : 'LT-TST-5MM').cite };
 }
 
-/** IGRA 判讀（10.2.3）。result：'positive'|'negative'|'indeterminate'。 */
+/** interpretIgra 陰性結果所需之情境欄位（供 UI 產生表單與缺漏提示）。 */
+export const IGRA_NEGATIVE_CONTEXT_FIELDS = {
+  isContact: '是否為結核病接觸者（true｜false）',
+  ageYears: '年齡（歲；接觸者必填）',
+  weeksSinceExposureEnded: '距與指標個案終止有效暴露之週數（接觸者必填）',
+};
+export const IGRA_FOLLOW_UP_LABELS = {
+  refer_for_treatment_evaluation: '轉介治療評估',
+  window_prophylaxis_retest: '預防性治療，滿 8 週複驗',
+  stop_prophylaxis: '可停止預防性治療',
+  retest_at_8_weeks: '滿 8 週後再檢驗',
+  observe: '觀察',
+  risk_group_negative: '陰性（非接觸者）',
+  repeat_test: '重新採檢',
+  treat_after_excluding_tb: '排除發病後建議 LTBI 治療',
+  needs_input: '資料不足',
+};
+
+/**
+ * IGRA 判讀（10.2.3、圖 10-1、表 10-2）。result：'positive'|'negative'|'indeterminate'。
+ * 陰性結果必須提供情境：isContact（boolean）；接觸者另需 ageYears 與 weeksSinceExposureEnded。
+ * 缺漏時回傳 status:'needs_input' 與 missing 清單，不下結論（僅型別錯誤才 throw）。
+ */
 export function interpretIgra(input = {}) {
-  const i = { result: null, nil: null, mitogenMinusNil: null, hiv: false, immunosuppressed: false, cd4: null, ...input };
+  const i = { result: null, nil: null, mitogenMinusNil: null, hiv: false, immunosuppressed: false, cd4: null, isContact: undefined, ageYears: undefined, weeksSinceExposureEnded: undefined, ...input };
   if (!['positive', 'negative', 'indeterminate'].includes(i.result)) throw new Error('result must be positive|negative|indeterminate');
+  if (i.isContact != null && typeof i.isContact !== 'boolean') throw new Error('isContact must be boolean');
+  for (const k of ['ageYears', 'weeksSinceExposureEnded']) if (i[k] != null && (!num(i[k]) || i[k] < 0)) throw new Error(`${k} must be a non-negative number`);
   const t = createTracer();
   const alerts = [];
-  let action; let treatAsPositive = false; let repeat = false;
+  const cite = { chapter: '第十章', ref: '10.2.3' };
+  let action; let treatAsPositive = false; let repeat = false; let followUp; let status = 'final'; let missing = [];
+  const out = () => ({ result: i.result, status, missing, followUp, followUpLabel: IGRA_FOLLOW_UP_LABELS[followUp], treatAsPositive, repeat, action, alerts, trace: t.trace, cite });
+
   if (i.result === 'positive') {
-    t.fire('LT-IGRA-POSITIVE', {}); treatAsPositive = true;
+    t.fire('LT-IGRA-POSITIVE', {}); treatAsPositive = true; followUp = 'refer_for_treatment_evaluation';
     action = '轉介合作醫師進行治療評估（須有最近 1 個月內胸部 X 光以排除結核病）';
-  } else if (i.result === 'negative') {
-    t.fire('LT-IGRA-NEGATIVE', {});
-    action = '陰性：觀察，出現症狀及時就醫';
-    if (i.hiv || i.immunosuppressed) { t.fire('LT-IMMUNOCOMPROMISED-FALSE-NEG', {}); alerts.push(alertFromRule('LT-IMMUNOCOMPROMISED-FALSE-NEG', 'warning')); }
-    if (i.hiv && num(i.cd4) && i.cd4 < 200) { t.fire('LT-HIV-RETEST', { cd4: i.cd4 }); alerts.push(alertFromRule('LT-HIV-RETEST', 'warning')); repeat = true; }
-  } else if (num(i.nil) && i.nil > 8) {
-    t.fire('LT-IGRA-INDET-NIL', { nil: i.nil }); repeat = true;
-    action = 'Nil > 8：通常為人為操作不當，建議重新採檢';
-  } else if (num(i.nil) && num(i.mitogenMinusNil) && i.mitogenMinusNil < 0.5) {
-    t.fire('LT-IGRA-INDET-MITOGEN', { nil: i.nil, mitogenMinusNil: i.mitogenMinusNil }); treatAsPositive = true;
-    action = '可能為免疫力不佳：排除結核病發病後建議提供 LTBI 治療；如有疑義可重新採檢';
-    alerts.push(alertFromRule('LT-IGRA-INDET-MITOGEN', 'warning'));
-  } else {
-    t.fire('LT-IGRA-INDET-OTHER', { nil: i.nil, mitogenMinusNil: i.mitogenMinusNil }); repeat = true;
-    action = '請提供 Nil 與 mitogen−nil 數值以判讀；指引未就其他情形另訂處置，建議重新採檢或與實驗室確認';
+    return out();
   }
-  return { result: i.result, treatAsPositive, repeat, action, alerts, trace: t.trace, cite: { chapter: '第十章', ref: '10.2.3' } };
+  if (i.result === 'indeterminate') {
+    if (num(i.nil) && i.nil > 8) {
+      t.fire('LT-IGRA-INDET-NIL', { nil: i.nil }); repeat = true; followUp = 'repeat_test';
+      action = 'Nil > 8：通常為人為操作不當，建議重新採檢';
+    } else if (num(i.nil) && num(i.mitogenMinusNil) && i.mitogenMinusNil < 0.5) {
+      t.fire('LT-IGRA-INDET-MITOGEN', { nil: i.nil, mitogenMinusNil: i.mitogenMinusNil }); treatAsPositive = true; followUp = 'treat_after_excluding_tb';
+      action = '可能為免疫力不佳：排除結核病發病後建議提供 LTBI 治療；如有疑義可重新採檢';
+      alerts.push(alertFromRule('LT-IGRA-INDET-MITOGEN', 'warning'));
+    } else {
+      t.fire('LT-IGRA-INDET-OTHER', { nil: i.nil, mitogenMinusNil: i.mitogenMinusNil }); repeat = true; followUp = 'repeat_test';
+      action = '請提供 Nil 與 mitogen−nil 數值以判讀；指引未就其他情形另訂處置，建議重新採檢或與實驗室確認';
+    }
+    return out();
+  }
+
+  // ── 陰性：依情境判讀 ──
+  if (i.hiv || i.immunosuppressed) { t.fire('LT-IMMUNOCOMPROMISED-FALSE-NEG', {}); alerts.push(alertFromRule('LT-IMMUNOCOMPROMISED-FALSE-NEG', 'warning')); }
+  if (i.hiv && num(i.cd4) && i.cd4 < 200) { t.fire('LT-HIV-RETEST', { cd4: i.cd4 }); alerts.push(alertFromRule('LT-HIV-RETEST', 'warning')); repeat = true; }
+  if (i.isContact == null) missing.push('isContact');
+  else if (i.isContact) { if (!num(i.ageYears)) missing.push('ageYears'); if (!num(i.weeksSinceExposureEnded)) missing.push('weeksSinceExposureEnded'); }
+  if (missing.length) {
+    status = 'needs_input'; followUp = 'needs_input';
+    missing = missing.map((field) => ({ field, label: IGRA_NEGATIVE_CONTEXT_FIELDS[field] }));
+    t.fire('LT-IGRA-NEG-NEEDS-CONTEXT', { missing: missing.map((m) => m.field) });
+    alerts.push(alertFromRule('LT-IGRA-NEG-NEEDS-CONTEXT', 'warning'));
+    action = `IGRA 陰性，但尚無法給出處置建議：請補充 ${missing.map((m) => m.label).join('、')}`;
+    return out();
+  }
+  if (!i.isContact) {
+    t.fire('LT-IGRA-NEG-NONCONTACT', {}); followUp = 'risk_group_negative';
+    action = '陰性：目前無潛伏結核感染之檢驗證據；陰性不能排除結核病，出現疑似症狀仍應就醫評估';
+    return out();
+  }
+  const reached = i.weeksSinceExposureEnded >= 8;
+  if (i.ageYears < 2) { t.fire('LT-PATH-TEST-NOT-STANDARD', { ageYears: i.ageYears }); alerts.push(alertFromRule('LT-PATH-TEST-NOT-STANDARD', 'warning')); }
+  if (i.ageYears < 5) {
+    if (reached) {
+      t.fire('LT-PATH-UNDER5-NEG-8WK', { weeksSinceExposureEnded: i.weeksSinceExposureEnded }); followUp = 'stop_prophylaxis';
+      action = '未滿 5 歲接觸者，終止有效暴露滿 8 週之檢驗為陰性：可停止預防性治療；出現症狀及時就醫';
+    } else {
+      t.fire('LT-PATH-UNDER5-NEG', { weeksSinceExposureEnded: i.weeksSinceExposureEnded }); followUp = 'window_prophylaxis_retest'; repeat = true;
+      alerts.push(alertFromRule('LT-PATH-UNDER5-NEG', 'warning'));
+      action = '未滿 5 歲接觸者，尚未滿終止有效暴露後 8 週：陰性不可結案——建議開始（或持續）預防性治療，滿 8 週後再次檢驗，由醫師評估決定是否完成 LTBI 治療';
+    }
+  } else if (reached) {
+    t.fire('LT-IGRA-NEGATIVE', {}); followUp = 'observe';
+    action = '5 歲以上接觸者，終止有效暴露滿 8 週之 IGRA 陰性：觀察，出現症狀及時就醫';
+  } else {
+    t.fire('LT-PATH-5PLUS-TOO-EARLY', { weeksSinceExposureEnded: i.weeksSinceExposureEnded }); followUp = 'retest_at_8_weeks'; repeat = true;
+    alerts.push(alertFromRule('LT-PATH-5PLUS-TOO-EARLY', 'warning', '表 10-2 之 LTBI 檢驗時點為與指標個案終止有效暴露滿 8 週；未滿 8 週之陰性結果尚非定論。'));
+    action = '5 歲以上接觸者，檢驗時距終止有效暴露未滿 8 週：陰性尚非定論，滿 8 週後再檢驗';
+  }
+  return out();
 }
 
 /**
@@ -291,14 +356,24 @@ export function assessLtbiPathway(input = {}) {
   const nextSteps = [];
   let resolvedTest = null; // 實際據以判讀之檢驗工具
 
-  const done = (code, label) => {
+  const TREATMENT_CODES = ['treat', 'treat_pending_igra', 'window_prophylaxis', 'test_and_prophylaxis', 'prophylaxis_complete'];
+  const done = (code0, label0) => {
+    let code = code0; let label = label0; let pendingDecision = null;
+    if (!i.cxrWithin1Month && TREATMENT_CODES.includes(code0)) {
+      // 圖 10-1 註 7：須有最近 1 個月內胸部 X 光並排除活動性結核病後，才予以 LTBI 治療
+      pendingDecision = { code: code0, label: label0 };
+      code = 'cxr_required';
+      label = '尚不可開始 LTBI 治療或預防性治療：須先有最近 1 個月內胸部 X 光並排除活動性結核病';
+      t.fire('LT-CXR-REQUIRED-BEFORE-TREATMENT', { cxrWithin1Month: false, pending: code0 });
+      alerts.unshift(alertFromRule('LT-CXR-REQUIRED-BEFORE-TREATMENT', 'danger'));
+    }
     if (i.indexUnclearOrFamilyHesitant && (code === 'window_prophylaxis' || code === 'test_and_prophylaxis' || code === 'treat_pending_igra')) {
       t.fire('LT-PATH-INDEX-UNCLEAR', {}); alerts.push(alertFromRule('LT-PATH-INDEX-UNCLEAR', 'info'));
     }
     const noTest = code === 'report_tb' || code === 'exclude_tb_first';
     const recommendedTest = noTest ? null : (i.newbornExposure ? 'none' : chooseLtbiTest({ ageYears: i.ageYears, igraFeasible: i.igraFeasible }).test);
     return {
-      decision: { code, label }, recommendedTest, resolvedTest,
+      decision: { code, label }, pendingDecision, blocked: code === 'cxr_required', recommendedTest, resolvedTest,
       testResultLabel: LTBI_TEST_RESULT_OPTIONS[i.testResult],
       priorRegimenLabel: i.priorRegimen ? PRIOR_REGIMEN_OPTIONS[i.priorRegimen].label : null,
       nextSteps, alerts, trace: t.trace, cite: { chapter: '第十章', ref: '圖 10-1' },
@@ -319,7 +394,7 @@ export function assessLtbiPathway(input = {}) {
   }
   if (!i.cxrWithin1Month) {
     alerts.push(alertFromRule('LT-EXCLUDE-ACTIVE', 'warning', '治療評估時應有最近 1 個月內胸部 X 光檢查結果。'));
-    nextSteps.push('補做（或取得）最近 1 個月內胸部 X 光');
+    nextSteps.push('補做（或取得）最近 1 個月內胸部 X 光，排除活動性結核病');
   }
   if (i.priorRegimen) {
     t.fire('LT-PRIOR-TB-REGIMEN-EQUIV', { priorRegimen: i.priorRegimen });
@@ -412,7 +487,7 @@ export function assessLtbiPathway(input = {}) {
 
 /** assessLtbiPathway().decision.code 之顯示名稱。 */
 export const LTBI_DECISION_LABELS = {
-  report_tb: '通報結核病', exclude_tb_first: '先排除結核病', already_treated_equivalent: '視同已完成 LTBI 治療',
+  cxr_required: '先完成 1 個月內胸部 X 光（暫不可治療）', report_tb: '通報結核病', exclude_tb_first: '先排除結核病', already_treated_equivalent: '視同已完成 LTBI 治療',
   prophylaxis_complete: '完成預防性治療（新生兒）', treat: '給予 LTBI 治療', treat_pending_igra: '開始治療，8 週後 IGRA 再評估',
   window_prophylaxis: '預防性治療，8 週後複驗', stop_prophylaxis: '停止預防性治療', test_and_prophylaxis: '儘速檢驗並先預防性治療',
   observe: '觀察', retest_at_8_weeks: '滿 8 週後再檢驗', wait_8_weeks: '等待滿 8 週再檢驗', test: '進行 IGRA 檢驗',
@@ -439,6 +514,7 @@ export function infantContactPlan(input = {}) {
     t.fire('LT-INFANT-NEWBORN', { bcgVaccinated: bcgStatus });
     ltbi = { tstNeeded: false, cutoffMm: null, action: 'complete_prophylaxis', label: '無須執行 TST；胸部 X 光正常並排除結核病後，完成預防性治療' };
     if (bcgStatus === true) bcg = { tstAfterTreatment: false, give: false, label: '已接種卡介苗：無須執行 TST，也無須再接種' };
+    else if (bcgStatus === 'unknown' && num(i.tst2Mm) && i.tst2Mm >= 5) { t.fire('LT-BCG-UNKNOWN', {}); bcg = { tstAfterTreatment: true, give: false, label: '完成預防性治療後 TST ≥ 5 mm：無論是否曾接種，皆無須（再）接種卡介苗' }; }
     else if (bcgStatus === 'unknown') { t.fire('LT-BCG-UNKNOWN', {}); bcg = { tstAfterTreatment: null, give: null, label: '卡介苗接種史不明：請先查證接種紀錄；未接種者於完成預防性治療後儘早執行 TST 以判定是否接種' }; alerts.push(alertFromRule('LT-BCG-UNKNOWN', 'warning', '卡介苗接種史不明：表 8-4 依是否已接種分列處置，請查證接種紀錄。')); }
     else if (num(i.tst2Mm)) bcg = { tstAfterTreatment: true, give: i.tst2Mm < 5, label: i.tst2Mm >= 5 ? '完成預防性治療後 TST ≥ 5 mm：無須接種卡介苗' : '完成預防性治療後 TST < 5 mm：儘早接種卡介苗' };
     else bcg = { tstAfterTreatment: true, give: null, label: '完成預防性治療後儘早執行 TST：≥ 5 mm 無須接種；< 5 mm 儘早接種卡介苗' };
@@ -474,14 +550,21 @@ export function infantContactPlan(input = {}) {
   else if (r2 === true) ltbi = { tstNeeded: false, cutoffMm: cutoff, action: 'complete_ltbi_treatment', label: `第 2 次 TST 陽性（臨界值 ${cutTxt}）：繼續完成 LTBI 治療` };
   else ltbi = { tstNeeded: false, cutoffMm: cutoff, action: 'stop', label: `第 2 次 TST 陰性（臨界值 ${cutTxt}）：停止治療` };
 
+  // 卡介苗（表 8-4）：已接種 → 無須執行；未接種 → 依 TST：≥ 5 mm 無須接種（第 1 次即 ≥ 5 mm 者不會再做第 2 次，
+  // 已可判定）；< 5 mm 者須為終止有效暴露滿 8 週之結果，才於停止治療後儘早接種。
+  const tstValues = [i.tst1Mm, i.tst2Mm].filter(num);
+  const anyGe5 = tstValues.some((v) => v >= 5);
+  const final8wk = num(i.tst2Mm) ? i.tst2Mm : (i.tst1AtOrAfter8WeeksFromExposureEnd && num(i.tst1Mm) ? i.tst1Mm : null);
   if (bcgStatus === true) bcg = { tstAfterTreatment: false, give: false, label: '已接種卡介苗：無須執行' };
-  else if (bcgStatus === 'unknown') bcg = { tstAfterTreatment: null, give: null, label: '卡介苗接種史不明：請先查證接種紀錄；未接種者依終止有效暴露 8 週 TST 結果（≥ 5 mm 無須接種；< 5 mm 停止治療後儘早接種）' };
+  else if (anyGe5) {
+    if (bcgStatus === false) t.fire('LT-INFANT-BCG', { tst: tstValues });
+    bcg = { tstAfterTreatment: false, give: false, label: bcgStatus === 'unknown' ? 'TST ≥ 5 mm：無論是否曾接種，皆無須（再）接種卡介苗' : 'TST ≥ 5 mm：無須接種卡介苗' };
+  } else if (bcgStatus === 'unknown') bcg = { tstAfterTreatment: null, give: null, label: '卡介苗接種史不明：請先查證接種紀錄；未接種者依終止有效暴露 8 週 TST 結果（≥ 5 mm 無須接種；< 5 mm 停止治療後儘早接種）' };
   else {
-    t.fire('LT-INFANT-BCG', {});
-    const final = num(i.tst2Mm) ? i.tst2Mm : (i.tst1AtOrAfter8WeeksFromExposureEnd && num(i.tst1Mm) ? i.tst1Mm : null);
-    bcg = final === null
+    t.fire('LT-INFANT-BCG', { tst: tstValues });
+    bcg = final8wk === null
       ? { tstAfterTreatment: false, give: null, label: '依終止有效暴露 8 週 TST 結果判定：≥ 5 mm 無須接種；< 5 mm 於停止治療後儘早接種' }
-      : { tstAfterTreatment: false, give: final < 5, label: final >= 5 ? '終止有效暴露 8 週 TST ≥ 5 mm：無須接種卡介苗' : '終止有效暴露 8 週 TST < 5 mm：停止治療後儘早接種卡介苗' };
+      : { tstAfterTreatment: false, give: true, label: '終止有效暴露 8 週 TST < 5 mm：停止治療後儘早接種卡介苗' };
   }
   const a = ltbi.action;
   const secondNeeded = r1 === false && !i.tst1AtOrAfter8WeeksFromExposureEnd;

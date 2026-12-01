@@ -58,7 +58,7 @@ export const QUIZ = [
   multi('treatment', ALL, 2, '下列哪些情形可以考慮給予 pyridoxine（vitamin B6）？（複選）', ['糖尿病', '懷孕', '感染 HIV', '酗酒', '高血壓'], [0, 1, 2, 3], '4.2-4 列舉「可以考慮」給予的情形：糖尿病、腎功能不全、營養不良、慢性肝病、酗酒、感染 HIV、末梢神經炎、懷孕、哺乳、使用 cycloserine／高劑量 INH。其中治療結核病的孕婦，4.6.2-1 措辭更強：「服用 INH 時，應同時開給她 pyridoxine」。', c('第四章', '4.2-4、4.6.2-1')),
   single('pregnancy', ALL, 1, '孕婦結核病治療，下列何藥為禁忌？', ['isoniazid', 'rifampin', 'pyrazinamide', 'streptomycin'], 3, '孕婦可以吃 PZA；aminoglycosides（SM、KM、AMK）於孕婦為禁忌症。', c('第四章', '4.6.2；第六章 6.1.5')),
   single('dosing', CL, 2, '成人 60 kg 使用 rifabutin（150 mg/顆）取代 rifampin，一般每日幾顆？', ['1 顆', '1.5 顆', '2 顆', '4 顆'], 2, '≤ 30 kg 1 顆；31–45 kg 1.5 顆；≥ 46 kg 2 顆（最大 300 mg）。', c('第六章', '表 6-1')),
-  numeric('hiv', CL, 2, 'rifabutin 必須與含 ritonavir 或 cobicistat 的抗愛滋病毒藥物併用時，每日劑量降為多少 mg？', 150, 'mg', 0, { kind: 'product', a: 300, b: 0.5 }, '劑量降低為原劑量的 1/2，亦即 150 mg 每日 1 次。', c('第九章', '9.3.1')),
+  numeric('hiv', CL, 2, '依指引 9.3.1 內文，rifabutin 若必須與含 ritonavir 或 cobicistat 的抗愛滋病毒藥物併用，每日劑量降為多少 mg？', 150, 'mg', 0, { kind: 'product', a: 300, b: 0.5 }, '9.3.1：劑量降低為原劑量的 1/2，亦即 150 mg 每日 1 次。注意：表 9-1 與表 9-2 註二指出 rifabutin 與 darunavir/cobicistat「不建議同時使用」，且 ritonavir 在臺灣已無法取得；本題僅考 9.3.1 之劑量原則，實際選藥以表列組合為準。', c('第九章', '9.3.1、表 9-1、表 9-2 註')),
   single('retreatment', CL, 2, '曾接受治療的病人，藥敏結果尚無法取得時，建議處方為？', ['2HRZE／4HR', '全程 INH + RMP + PZA + EMB 6–9 個月', 'INH + RMP 12 個月', '直接使用 MDR 處方'], 1, '病灶廣泛或開洞者可於加強期再加入 SM；得到藥敏且 INH、RMP 均敏感後可依 4.2 處方。', c('第四章', '4.3')),
   single('treatment', CS, 2, '持續期何時可以停用 EMB？', ['任何時候皆可', '傳統藥敏確定 INH 和 RMP 均敏感且臨床病情改善', '加強期第 1 週', '永遠不可'], 1, '痰塗片持續陽性者，如無相關不良反應，可考慮保留 EMB 和 PZA 直到病情較明確改善。', c('第四章', '4.5-3')),
 

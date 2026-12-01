@@ -121,6 +121,7 @@ export function scheduleToEvents(schedule, opts) {
   if (!schedule || !schedule.ok || !Array.isArray(schedule.phases)) return failure([{ field: 'schedule', code: 'INVALID_INPUT', message: '需傳入有效的排程結果' }], { events: [] });
   if (opts.time != null && !validTime(opts.time)) return failure([{ field: 'time', code: 'INVALID_INPUT', message: '時間格式需為 HH:MM' }], { events: [] });
   if (schedule.ltbi && schedule.ltbi.valid === false) return failure([{ field: 'schedule', code: 'LTBI_SCHEDULE_INVALID', message: `此 LTBI 排程無法於完治期限（${schedule.ltbi.deadlineDate}）內完成，應重啟治療；不匯出服藥提醒，請以新的開始日重新排程` }], { events: [] });
+  if (schedule.mode !== 'ltbi' && schedule.valid === false) return failure([{ field: 'schedule', code: 'TB_SCHEDULE_INVALID', message: '此排程含連續中斷 2 個月以上（失落）：不可直接順延，請先完成「中斷與例外」評估並依再治原則重新排程；不匯出服藥提醒' }], { events: [] });
   const series = typeof opts.seriesId === 'string' && /^[\w-]+$/.test(opts.seriesId) ? opts.seriesId : `s${ymd(schedule.startDate || '')}`;
   let seq = 0;
   const trace = [], events = [];
@@ -128,29 +129,45 @@ export function scheduleToEvents(schedule, opts) {
   const time = opts.time === undefined ? '08:00' : opts.time;
   const alarm = opts.alarmMinutesBefore === undefined ? 0 : opts.alarmMinutesBefore;
   const baseTitle = discreet ? '服藥提醒' : (opts.title || '結核病用藥提醒');
-  const mk = (ph, label, weekdays, detail) => {
-    const s = toEpochDay(ph.startDate), e = toEpochDay(ph.endDate);
+  const pidx = (ph) => schedule.phases.indexOf(ph);
+  // 以實際日期清單建立重複事件（首尾之間依星期重複，缺席日以 EXDATE 排除）
+  const mkDates = (ph, label, dates, detail, scope = 'phase') => {
+    if (!dates.length) return;
+    const wds = [...new Set(dates.map((d) => weekday(d)))].sort((a, b) => a - b);
+    const set = new Set(dates);
+    const s = toEpochDay(dates[0]), e = toEpochDay(dates[dates.length - 1]);
     const occ = [];
-    for (let d = s; d <= e; d++) { const iso = new Date(d * 86400000).toISOString().slice(0, 10); if (weekdays.includes(weekday(iso))) occ.push(iso); }
-    if (!occ.length) return;
-    const taken = new Set(ph.doseDates);
-    const ex = occ.filter((d) => !taken.has(d));
-    const daily = weekdays.length === 7;
+    for (let d = s; d <= e; d++) { const iso = new Date(d * 86400000).toISOString().slice(0, 10); if (wds.includes(weekday(iso))) occ.push(iso); }
+    const ex = occ.filter((d) => !set.has(d));
+    const daily = wds.length === 7;
     events.push({
-      uidLocal: `a-${series}-p${schedule.phases.indexOf(ph)}-${seq++}`, discreet,
+      uidLocal: `a-${series}-p${pidx(ph)}-${seq++}`, discreet,
       title: discreet ? baseTitle : `${baseTitle}｜${label}`,
-      description: discreet ? '請依醫囑服藥；如有不適請聯絡個案管理師。' : `${detail || ''}${detail ? '\n' : ''}共 ${occ.length - ex.length} 劑（${ph.startDate} 至 ${ph.endDate}）。服藥後如有不適（如黃疸、嘔吐、視力模糊、皮疹）請立即聯絡醫療團隊。`,
+      description: discreet ? '請依醫囑服藥；如有不適請聯絡個案管理師。' : `${detail || ''}${detail ? '\n' : ''}共 ${dates.length} 劑（${dates[0]} 至 ${dates[dates.length - 1]}）。服藥後如有不適（如黃疸、嘔吐、視力模糊、皮疹）請立即聯絡醫療團隊。`,
       date: occ[0], time: time || undefined, durationMinutes: opts.durationMinutes || 15,
-      rrule: { freq: daily ? 'DAILY' : 'WEEKLY', count: occ.length, byDay: daily ? undefined : weekdays.slice().sort((a, b) => a - b).map((w) => DAY_CODES[w]) },
-      exdates: ex, alarmMinutesBefore: alarm, kind: 'medication', phaseId: ph.id,
+      rrule: { freq: daily ? 'DAILY' : 'WEEKLY', count: occ.length, byDay: daily ? undefined : wds.map((w) => DAY_CODES[w]) },
+      exdates: ex, alarmMinutesBefore: alarm, kind: 'medication', phaseId: ph.id, scope,
     });
   };
+  const mk = (ph, label, weekdays, detail, scope) => mkDates(ph, label, ph.doseDates.filter((d) => weekdays.includes(weekday(d))), detail, scope);
   for (const ph of schedule.phases) {
     const detail = opts.phaseDetails && opts.phaseDetails[ph.id];
-    mk(ph, ph.label, ph.weekdays || [0, 1, 2, 3, 4, 5, 6], detail);
+    const ds = Array.isArray(ph.drugSchedules) ? ph.drugSchedules : [];
+    const same = (d) => d.dates.length === ph.doseDates.length;
+    const everyDay = ds.filter(same), partial = ds.filter((d) => !same(d) && d.dates.length);
+    const auto = everyDay.length && !discreet ? everyDay.map((d) => `${d.name}${d.doseMg ? ` ${d.doseMg} mg` : ''}`).join('、') : '';
+    mk(ph, ph.label, ph.weekdays || [0, 1, 2, 3, 4, 5, 6], detail || auto);
+    // 每週 3 次或限期使用之藥物：依 drugSchedules 自動建立獨立提醒
+    const groups = {};
+    for (const d of partial) (groups[d.dates.join(',')] ||= []).push(d);
+    for (const g of Object.values(groups)) {
+      const names = g.map((d) => `${d.name}${d.doseMg ? ` ${d.doseMg} mg` : ''}`).join('、');
+      mkDates(ph, `${ph.label}：${g[0].frequency === 'tiw' ? '每週 3 次' : '限期'}藥物`, g[0].dates, discreet ? '' : `${names}（${g[0].frequency === 'tiw' ? '每週 3 次' : '僅於此期間使用'}）`, 'drug');
+    }
     for (const x of opts.extraWeekdayReminders || []) {
+      if (!x || !Array.isArray(x.weekdays)) continue;
       if (x.phaseId && x.phaseId !== ph.id) continue;
-      mk(ph, `${ph.label}：${x.label}`, x.weekdays, discreet ? '' : x.label);
+      mk(ph, `${ph.label}：${x.label}`, x.weekdays, discreet ? '' : x.label, 'extra');
     }
   }
   fire(trace, 'ICS-EVENTS', { phases: schedule.phases.length, time, discreet }, `${events.length} 個重複事件`);

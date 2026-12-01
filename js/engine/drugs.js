@@ -19,7 +19,7 @@ export const FREQ_LABEL = Object.freeze({
 export const DRUGS = Object.freeze({
   INH: {
     code: 'INH', letter: 'H', name: 'isoniazid', zh: '異菸鹼醯胺', line: 1, route: '口服',
-    strengths: [100, 300], strengthNotes: { 300: '300 mg 劑型為公費藥，僅限潛伏結核感染（3HP/1HP）使用' },
+    strengths: [100, 300], halfTabletOk: true, strengthNotes: { 300: '300 mg 劑型為公費藥，僅限潛伏結核感染（3HP/1HP）使用' },
     adult: { target: 5, range: [4, 6], max: 300 },
     peds: { lt30: { target: 10, range: [7, 15], max: 300 }, ge30: { target: 5, range: [4, 6], max: 300 } },
     toxicity: '肝炎、周邊神經病變、皮膚過敏', cite: { chapter: '第六章', ref: '6.1.1、表 6-1' },

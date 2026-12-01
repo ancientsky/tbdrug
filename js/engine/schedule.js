@@ -41,6 +41,9 @@ export function buildSchedule(input) {
     else if (diffDays(x.from, x.to) < 0) errors.push({ field: `interruptions[${k}]`, code: 'INVALID_INPUT', message: '中斷區間結束日不可早於起始日' });
   });
   if (i.asOf != null && !isIsoDate(i.asOf)) errors.push({ field: 'asOf', code: 'INVALID_INPUT', message: 'asOf 格式需為 YYYY-MM-DD' });
+  const ltbiPhase = Array.isArray(i.phases) ? i.phases.find((ph) => ph && ph.ltbiRegimenId && LTBI_REGIMENS[ph.ltbiRegimenId]) : null;
+  if (ltbiPhase && ltbiPhase.dosesAlreadyTaken > 0 && !isIsoDate(i.ltbiStartDate)) errors.push({ field: 'ltbiStartDate', code: 'NEEDS_INPUT', message: '已服過部分劑次之 LTBI 接續排程，須提供原始第一次服藥日（ltbiStartDate），才能依表 10-5 計算完治期限' });
+  if (ltbiPhase && isIsoDate(i.ltbiStartDate) && isIsoDate(i.startDate) && diffDays(i.ltbiStartDate, i.startDate) < 0) errors.push({ field: 'ltbiStartDate', code: 'INVALID_INPUT', message: '原始第一次服藥日不可晚於本次排程開始日' });
   if (errors.length) return failure(errors, { phases: [] });
 
   const trace = [], alerts = [];
@@ -113,7 +116,6 @@ export function buildSchedule(input) {
   const totalPlanned = i.phases.reduce((s, p) => s + p.doses, 0);
   const longest = merged.reduce((m, [a, b]) => Math.max(m, Math.min(b, toEpochDay(endDate)) - Math.max(a, startE) + 1), 0);
   const totalOff = merged.reduce((s, [a, b]) => s + Math.max(0, Math.min(b, toEpochDay(endDate)) - Math.max(a, startE) + 1), 0);
-  const ltbiPhase = i.phases.find((ph) => ph && ph.ltbiRegimenId && LTBI_REGIMENS[ph.ltbiRegimenId]);
   let ltbi = null;
   if (ltbiPhase) {
     const info = LTBI_REGIMENS[ltbiPhase.ltbiRegimenId];
@@ -256,10 +258,10 @@ export function buildFollowUps(input) {
   push(i.endDate, 'sputum', '完治時驗痰', '痰塗片及培養', C5('5.1.2-2'));
   if (i.positiveAtBaseline) {
     const stop = i.conversionDate && i.conversionDate < i.endDate ? i.conversionDate : i.endDate;
-    for (let n = 30; ; n += 30) {
-      const d = addDays(i.startDate, n);
-      if (d > stop) break;
-      push(d, 'sputum', '每月驗痰（至陰轉）', '痰塗片或培養陽性者建議每月追蹤驗痰直至陰轉（依日曆月）', C5('5.1.2-2'));
+    for (let n = 30; n < 3000; n += 30) {
+      const d = treatDay(n);
+      if (!d || d > stop) break;
+      push(d, 'sputum', '每月驗痰（至陰轉）', '痰塗片或培養陽性者建議每月追蹤驗痰直至陰轉' + (doseDates ? anchorNote : '（依日曆月）'), C5('5.1.2-2'));
     }
   }
   fire(trace, 'SCHED-FU-SPUTUM', { positiveAtBaseline: !!i.positiveAtBaseline, anchor: doseDates ? 'treatment_days' : 'calendar' }, '約 2、5 個月及完治時驗痰；滿 4 個月確認是否失敗；陽性者每月至陰轉');
@@ -268,10 +270,10 @@ export function buildFollowUps(input) {
   push(i.endDate, 'cxr', '完治時胸部 X 光', '避免只根據胸部 X 光就貿然決定停藥', C5('5.1.2-3'));
   fire(trace, 'SCHED-FU-CXR', {}, '治療前、治療後 1–2 個月及完治時');
   if (i.embEndDate) {
-    for (let n = 30; ; n += 30) {
-      const d = addDays(i.startDate, n);
-      if (d > i.embEndDate || d > i.endDate) break;
-      push(d, 'vision', '每月視力/辨色力檢查', '使用 EMB 期間宜每月檢查', C5('5.1.2-6'));
+    for (let n = 30; n < 3000; n += 30) {
+      const d = treatDay(n);
+      if (!d || d > i.embEndDate || d > i.endDate) break;
+      push(d, 'vision', '每月視力/辨色力檢查', '使用 EMB 期間宜每月檢查' + anchorNote, C5('5.1.2-6'));
     }
     fire(trace, 'SCHED-FU-VISION', { embEndDate: i.embEndDate }, '使用 EMB 期間每月檢查視力及辨色力');
   }
@@ -281,6 +283,6 @@ export function buildFollowUps(input) {
   for (let y = 1; y <= yrs; y++) push(addMonths(i.endDate, 12 * y), 'post', `完治後 ${y} 年追蹤`, '胸部 X 光；有呼吸道症狀應驗痰', C5('5.1.3'));
   fire(trace, 'SCHED-FU-POST', { postTreatmentYears: yrs }, '完治後第一年每半年、此後每年追蹤');
   ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  for (const e of ev) e.anchor = doseDates && /治療滿|治療後 1–2/.test(e.label) ? 'treatment_days' : 'calendar';
+  for (const e of ev) e.anchor = doseDates && /治療滿|治療後 1–2|每月/.test(e.label) ? 'treatment_days' : 'calendar';
   return { ok: true, mode: 'tb', anchoredToDoses: !!doseDates, events: ev, alerts: [], trace, errors: [] };
 }

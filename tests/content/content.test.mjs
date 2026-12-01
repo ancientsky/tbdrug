@@ -68,6 +68,56 @@ for (const k of CASES) {
     assert.throws(() => scoreCasePath(k.id, ['zzz']));
   });
 }
+test('cases round 2: harmful choices never reach an ideal ending; guideline maxima; newborn step; HIV scene follows tables', () => {
+  for (const k of CASES) {
+    const paths = enumerateCasePaths(k);
+    for (const p of paths) {
+      const r = scoreCasePath(k.id, p.choiceIds);
+      const hasZero = r.path.some((q) => q.score === 0);
+      assert.equal(r.harmful, hasZero); assert.equal(p.harmful, hasZero);
+      if (hasZero) assert.notEqual(r.outcome, 'good', `${k.id} [${p.choiceIds}] harmful path reached 理想結局`);
+      if (r.outcome === 'good') assert.ok(r.path.every((q) => q.score >= 1));
+      assert.equal(r.ending.id, p.endingId);
+    }
+    assert.ok(paths.some((p) => p.outcome === 'good'));
+    for (const e of Object.values(k.steps).filter((x) => x.type === 'end' && x.outcome === 'good')) {
+      const h = k.steps[e.ifHarmful]; assert.ok(h && h.outcome === 'acceptable' && h.afterHarm && h.text.startsWith('【可接受結局】'));
+    }
+  }
+  // 超過指引最大劑量的選項為 0 分
+  const reg = getCase('ltbi-regimen-choice');
+  assert.equal(reg.steps.s3.choices.find((x) => /930 mg/.test(x.label)).score, 0);
+  assert.equal(getCase('new-smear-positive').steps.s3.choices.find((x) => x.label === '6 錠').score, 0);
+  // new-smear-positive：常規加 SM 的路徑不得抵達理想結局
+  assert.equal(scoreCasePath('new-smear-positive', ['a', 'c', 'a', 'a']).outcome, 'acceptable');
+  assert.equal(scoreCasePath('new-smear-positive', ['a', 'a', 'a', 'a']).outcome, 'good');
+  // pregnancy：理想路徑必經新生兒評估（8.6-3）
+  const pg = getCase('pregnancy'); const v = validateCase(pg);
+  const best = scoreCasePath('pregnancy', v.bestPath);
+  assert.ok(best.path.some((q) => q.stepId === 's5')); assert.equal(best.outcome, 'good');
+  const s5best = pg.steps.s5.choices.find((x) => x.score === 2);
+  assert.match(s5best.label, /排除先天性結核病/); assert.match(s5best.label, /預防性治療/); assert.match(s5best.cite.ref, /8\.6-3/);
+  assert.match(best.ending.text, /新生兒排除先天性結核病、完成預防性治療/);
+  for (const x of pg.steps.s5.choices.filter((y) => y.score === 0)) assert.equal(pg.steps[x.next].outcome, 'adverse');
+  // hiv-coinfection x4：最佳為嵌入酶抑制劑；PI + rifabutin 非最佳且說明內文與表格不一致
+  const x4 = getCase('hiv-coinfection').steps.x4;
+  const b4 = x4.choices.find((x) => x.score === 2);
+  assert.match(b4.label, /DTG 50 mg 一天 2 次/); assert.doesNotMatch(b4.label, /rifabutin/);
+  const pi = x4.choices.find((x) => /rifabutin 150 mg/.test(x.label));
+  assert.ok(pi.score < 2); assert.match(pi.feedback, /不一致/); assert.match(pi.feedback, /不建議同時使用/); assert.match(pi.cite.ref, /表 9-1/);
+});
+test('drug cards round 2: rifamycin–ART interactions reflect table 9-1', () => {
+  const j = (id) => getDrugCard(id).interactions.join('｜') + getDrugCard(id).dose.notes.join('｜');
+  const rpt = j('RPT');
+  for (const d of ['rilpivirine', 'doravirine', 'etravirine', 'darunavir/cobicistat', 'elvitegravir/cobicistat', 'raltegravir', 'dolutegravir', 'bictegravir']) assert.ok(rpt.includes(d), `RPT ${d}`);
+  assert.match(rpt, /不建議與每日 rifapentine 600 mg（1HP）同時使用/);
+  const rmp = j('RMP');
+  for (const d of ['rilpivirine', 'doravirine', 'elvitegravir/cobicistat', 'etravirine', 'bictegravir']) assert.ok(rmp.includes(d), `RMP ${d}`);
+  assert.match(rmp, /50 mg BID/); assert.match(rmp, /800 mg BID/);
+  const rfb = j('RFB');
+  assert.match(rfb, /rilpivirine 由 25 mg QD 調至 50 mg QD/); assert.match(rfb, /doravirine 由 100 mg QD 增為 100 mg 每日兩次/);
+  assert.match(rfb, /不建議同時使用：darunavir\/cobicistat、elvitegravir\/cobicistat、bictegravir/); assert.match(rfb, /內文與表格不一致/);
+});
 test('cases: branching facts recomputed independently', () => {
   // LTBI 處方轉換比例（10.4.4-3）
   const sw = getCase('ltbi-interruption-switch');

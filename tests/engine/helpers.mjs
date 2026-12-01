@@ -28,14 +28,14 @@ export function assertTrace(res, { allowEmpty = false } = {}) {
     assert.ok(RULES[t.ruleId], `unknown ruleId ${t.ruleId}`);
     assert.ok(t.title && t.when && t.outcome, `trace entry incomplete: ${t.ruleId}`);
     assert.ok(t.cite && t.cite.chapter && t.cite.ref, `trace cite missing: ${t.ruleId}`);
-    assert.ok(['TW', 'ATS', 'WHO'].includes(t.source));
+    assert.ok(['TW', 'ATS', 'WHO', 'TOOL'].includes(t.source));
   }
 }
 export function assertAlerts(res) {
   for (const a of res.alerts || []) {
     assert.ok(['danger', 'warning', 'info', 'success'].includes(a.level), `bad level ${a.level}`);
     assert.ok(a.code && a.title, 'alert code/title');
-    assert.ok(['TW', 'ATS', 'WHO'].includes(a.source));
+    assert.ok(['TW', 'ATS', 'WHO', 'TOOL'].includes(a.source));
   }
 }
 export const ids = (res) => res.trace.map((t) => t.ruleId);

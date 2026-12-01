@@ -276,18 +276,22 @@ export const CASES = [
         ch('b', '可以，短期使用無妨', 0, 'aminoglycosides 於孕婦為禁忌。藥師攔下處方，未實際給藥。', 's4', c('第六章', '6.1.5')),
       ]),
       s4: step('s4', '產後服用一線藥期間可否哺乳？', [
-        ch('a', '可以；母乳中藥物濃度低，不影響小孩健康，也不具治療效果', 2, '正確。', 'e_good', c('第四章', '4.6.2-4')),
-        ch('b', '必須停止哺乳', 1, '吃著一線藥的婦女可以哺乳；不必要的停止哺乳對母嬰沒有好處。', 'e_ok', c('第四章', '4.6.2-4')),
+        ch('a', '可以；母乳中藥物濃度低，不影響小孩健康，也不具治療效果', 2, '正確。也因為母乳中的藥不具治療效果，新生兒仍需要自己的評估與預防性治療。', 's5', c('第四章', '4.6.2-4')),
+        ch('b', '必須停止哺乳', 1, '吃著一線藥的婦女可以哺乳；不必要的停止哺乳對母嬰沒有好處。經衛教後恢復哺乳。', 's5', c('第四章', '4.6.2-4')),
+      ]),
+      s5: step('s5', '她規則治療至足月生產，生產時痰已陰轉。母親是在懷孕期間診斷的結核病人——對這位新生兒，指引的建議是？', [
+        ch('a', '排除先天性結核病後，依「具傳染性結核病人之新生兒接觸者」給予完整的預防性治療（無須先做 TST）；完成治療時做一次 TST 再決定是否接種卡介苗', 2, '正確。母親於懷孕期間或產後診斷為結核病人，不論母親是否具傳染性，考慮該嬰兒在週產期可能已經透過胎盤感染，建議排除先天性結核病後進行完整之預防性投藥。完成治療時 TST 陰性者接受一劑卡介苗，陽性則不必接種。', 'e_good', c('第八章', '8.6-3、8.5-1、表 8-4')),
+        ch('b', '母親已治療多月且痰陰轉，新生兒不需評估；依一般時程接種卡介苗即可', 0, '「不論母親是否具傳染性」都應評估先天性結核病並給予預防性治療；疑似被結核分枝桿菌感染者勿直接接種卡介苗。', 'e_bad_newborn', c('第八章', '8.6-3、8.2.5-1')),
+        ch('c', '先替新生兒做 TST，陰性就不需要預防性治療', 0, '新生兒免疫力較差、易於短期內發病，TST 易偽陰性，無需接受 TST，皆應即時開始並完成預防性治療。', 'e_bad_newborn', c('第八章', '8.5-1、表 8-4 備註 1')),
       ]),
       s4n: cons('s4n', '母親治療 10 週後生產，當時痰已陰轉。對這位新生兒，指引的建議是？', [
         ch('a', '排除先天性結核病後，依「具傳染性結核病人之新生兒接觸者」給予完整的預防性治療（無須先做 TST）', 2, '正確。母親於懷孕期間或產後診斷為結核病人，不論是否具傳染性，考慮嬰兒可能已經胎盤感染，建議排除先天性結核病後完整預防性投藥。', 'e_ok_newborn', c('第八章', '8.6-3、8.5-1')),
         ch('b', '母親痰已陰轉，新生兒不需任何評估，立即接種卡介苗', 0, '疑似被結核分枝桿菌感染者勿直接接種卡介苗；本例應先排除先天性結核病並給予預防性治療。', 'e_bad_newborn', c('第八章', '8.6-3、8.2.5-1')),
       ]),
-      e_good: end('e_good', 'good', '母嬰均安，病人完成治療並持續哺乳。', ['孕婦可用 PZA', '結核病治療中的孕婦服用 INH 應同時給 pyridoxine', 'aminoglycosides 禁忌', '一線藥可哺乳', '提醒 RMP 使口服避孕藥失效'], c('第四章', '4.6')),
-      e_ok: end('e_ok', 'acceptable', '病人完成治療、母嬰均安，但不必要地中斷了哺乳。', ['吃著一線藥的婦女可以哺乳', '母乳中藥物濃度低，不具治療效果'], c('第四章', '4.6.2-4')),
+      e_good: end('e_good', 'good', '母親完成治療並持續哺乳；新生兒排除先天性結核病、完成預防性治療，之後依 TST 結果完成卡介苗評估。母嬰均安。', ['孕婦可用 PZA', '結核病治療中的孕婦服用 INH 應同時給 pyridoxine', 'aminoglycosides 禁忌', '一線藥可哺乳，但母乳中的藥不具治療效果', '母親孕期或產後診斷結核病：新生兒排除先天性結核病後完整預防性治療（無須先做 TST）'], c('第四章', '4.6；第八章 8.5、8.6')),
       e_ok_newborn: end('e_ok_newborn', 'acceptable', '新生兒排除先天性結核病並完成預防性治療，母親亦完治；但延誤治療使母親多受了三個多月的病苦，家人接觸者中另有人檢驗陽性。', ['孕婦結核病不應延後治療', '母親孕期診斷結核病：新生兒排除先天性結核病後完整預防性治療', '完成預防性治療後依 TST 結果決定是否接種卡介苗'], c('第八章', '8.5、8.6、表 8-4')),
       e_bad: end('e_bad', 'adverse', '母親病情惡化住院，新生兒出生後即暴露於痰塗片 3+ 的病人，必須隔離並接受完整評估。', ['延後治療同時危及母親與新生兒', '母親呈肺結核典型變化時須隔離新生兒，直至母親接受適當治療至少 2 週；有開洞者需連續三次不同天痰抹片陰性'], c('第八章', '8.6-4')),
-      e_bad_newborn: end('e_bad_newborn', 'adverse', '新生兒未經評估即出院，兩個月後因發燒、體重不增再度住院，才展開結核病評估。', ['新生兒接觸者發病快且易嚴重', '疑似受感染者勿直接接種卡介苗'], c('第八章', '8.5-1、8.2.5-1')),
+      e_bad_newborn: end('e_bad_newborn', 'adverse', '新生兒未接受應有的評估與預防性治療即出院，兩個月後因發燒、體重不增再度住院，才展開結核病評估。', ['母親孕期診斷結核病：不論是否具傳染性，新生兒都要評估並完整預防性治療', '新生兒無須 TST 即開始預防性治療（避免偽陰性）', '疑似受感染者勿直接接種卡介苗'], c('第八章', '8.5-1、8.6-3、8.2.5-1')),
     },
   },
   // ─────────────────────────────────────────────────────────────
@@ -359,21 +363,23 @@ export const CASES = [
       s3: step('s3', '併用 rifampin 時，若選用 dolutegravir（DTG），劑量為？', [
         ch('a', 'DTG 50 mg 一天 2 次', 2, '正確。併用 rifampin 時 DTG 由 50 mg QD 改為 50 mg BID（RAL 則由 400 mg BID 改為 800 mg BID）。', 's4', c('第九章', '表 9-2')),
         ch('b', 'DTG 50 mg 一天 1 次，不需調整', 1, '不調整劑量適用於併用 rifabutin 時；併用 rifampin 建議加倍，若選擇不加倍須留意監控病毒量。', 's4', c('第九章', '9.3.1、表 9-2')),
-        ch('c', '改用蛋白酶抑制劑併 rifampin', 0, 'rifampin 會大幅降低蛋白酶抑制劑濃度，影響愛滋病毒治療效果。', 'x4', c('第九章', '9.3.1')),
+        ch('c', '改用蛋白酶抑制劑（darunavir/cobicistat）併 rifampin', 0, '所有蛋白酶抑制劑都不建議和 rifampin 併用：PI 濃度下降約 75%，影響愛滋病毒治療效果。', 'x4', c('第九章', '表 9-1、9.3.1')),
       ]),
-      x4: cons('x4', '【後果】蛋白酶抑制劑併用 rifampin 三個月後，血漿病毒量仍未受抑制。此時應？', [
-        ch('a', '檢測愛滋病毒抗藥性；改為可併用的組合：嵌入酶抑制劑（DTG 50 mg BID 併 rifampin），或保留蛋白酶抑制劑而將 rifampin 改為 rifabutin 150 mg 每日 1 次', 2, '正確。必須使用蛋白酶抑制劑時 rifampin 須換成 rifabutin，且 rifabutin 單日劑量減半；轉換前應確認病毒抗藥情形。', 'e_ok_switch', c('第九章', '9.3.1、表 9-2')),
-        ch('b', '維持原組合，把蛋白酶抑制劑劑量加倍', 0, '指引未建議以加倍蛋白酶抑制劑克服 rifampin 的交互作用；應更換 rifamycin 或抗病毒藥物組合。', 'e_bad', c('第九章', '9.3.1')),
+      x4: cons('x4', '【後果】蛋白酶抑制劑（darunavir/cobicistat）併用 rifampin 三個月後，血漿病毒量仍未受抑制。此時應？', [
+        ch('a', '檢測愛滋病毒抗藥性，改為表 9-2 所列可與 rifampin 併用的嵌入酶抑制劑組合：DTG 50 mg 一天 2 次（或 RAL 800 mg 一天 2 次）', 2, '正確，且與表 9-1、9-2 一致。轉換前應先確認病毒是否已對嵌入酶抑制劑等產生抗藥。', 'e_ok_switch', c('第九章', '表 9-1、表 9-2、9.3.1')),
+        ch('b', '保留 darunavir/cobicistat，把 rifampin 改為 rifabutin 150 mg 每日 1 次', 1, '這是指引「內文與表格不一致」之處：9.3.1 內文寫必須使用蛋白酶抑制劑時 rifampin 換成 rifabutin 並將劑量減半；但表 9-1 與表 9-2 註二明載 rifabutin 與 DRV/c「不建議同時使用」（rifabutin 濃度增加而 DRV/c 濃度下降），表註並指出 ritonavir 及需併用 ritonavir 的蛋白酶抑制劑在臺灣已無法取得。以國內現有藥物而言，此組合不符表列建議；應選嵌入酶抑制劑，確有困難須與愛滋及結核病專家共同決定。', 'e_ok_pi', c('第九章', '9.3.1；表 9-1（DRV/c 列、註一）；表 9-2 註一、註二')),
+        ch('c', '維持原組合，把蛋白酶抑制劑劑量加倍', 0, '所有蛋白酶抑制劑都不建議和 rifampin 併用（PI 濃度下降約 75%）；指引未建議以加倍劑量克服。', 'e_bad', c('第九章', '表 9-1、9.3.1')),
       ]),
       s4: step('s4', '開始抗病毒藥物 3 週後，病人再度發燒、頸部淋巴結腫大，胸部 X 光惡化。最可能且應如何處理？', [
         ch('a', 'Paradoxical TB-IRIS；先排除未規則服藥、其他感染、藥物過敏及抗藥結核，多數自行緩解，嚴重時可考慮類固醇', 2, '正確。典型發生於開始抗病毒藥物後 1–4 週；危險因子包括 CD4 < 100、兩類藥物開始間距短。', 'e_good', c('第九章', '9.5')),
         ch('b', '判定抗結核治療失敗，立即改二線藥', 0, '應先鑑別 IRIS 並排除抗藥，不宜貿然更動處方。會診後維持原處方，但已多做了不必要的處方更動討論與延誤。', 'e_ok_iris', c('第九章', '9.5')),
         ch('c', '停止所有抗愛滋病毒藥物', 0, '指引未建議常規停止抗病毒藥物；處理以症狀治療為主，嚴重時考慮類固醇。', 'e_ok_iris', c('第九章', '9.5')),
       ]),
-      e_good: end('e_good', 'good', '病人症狀在症狀治療下緩解，持續兩類治療，病毒量受到抑制。', ['HIV 合併 TB 療程 9 個月（CNS 12 個月）', 'CD4 < 50：2 週內開始抗病毒藥物；合併腦膜炎則 2–8 週後', 'RMP + DTG 50 mg BID；PI 須配 rifabutin 150 mg QD', '留意 TB-IRIS'], c('第九章', '9.3–9.5')),
+      e_good: end('e_good', 'good', '病人症狀在症狀治療下緩解，持續兩類治療，病毒量受到抑制。', ['HIV 合併 TB 療程 9 個月（CNS 12 個月）', 'CD4 < 50：2 週內開始抗病毒藥物；合併腦膜炎則 2–8 週後', 'RMP + DTG 50 mg BID（或 RAL 800 mg BID）；所有蛋白酶抑制劑都不建議與 rifampin 併用', '留意 TB-IRIS'], c('第九章', '9.3–9.5')),
       e_ok_iris: end('e_ok_iris', 'acceptable', '經會診確認為 TB-IRIS，恢復原治療後病人緩解；但中間的處方變動讓病人多住院一週。', ['IRIS 是排除診斷：先排除順從性不佳、其他感染、藥物過敏與抗藥', '大部分 paradoxical TB-IRIS 會自行緩解'], c('第九章', '9.5')),
       e_ok_late: end('e_ok_late', 'acceptable', '病人熬過伺機性感染並開始抗病毒藥物，結核病持續治療中；延後治療讓他多經歷了一次本可降低風險的住院。', ['CD4 < 50（無腦膜炎）：抗結核藥開始 2 星期內開始抗病毒藥物', '已在服用抗病毒藥物者發生結核病：兩類藥物同時投予'], c('第九章', '9.4')),
-      e_ok_switch: end('e_ok_switch', 'acceptable', '更換組合後病毒量逐漸受到抑制，結核病治療未中斷；但已損失三個月的病毒控制。', ['rifampin 不可與蛋白酶抑制劑併用', 'rifabutin 併用含 ritonavir／cobicistat 藥物時為 150 mg 每日 1 次', 'rifabutin 與 DRV/c 不建議同時使用'], c('第九章', '9.3.1、表 9-2')),
+      e_ok_switch: end('e_ok_switch', 'acceptable', '改為含 DTG 50 mg 一天 2 次的組合後，病毒量逐漸受到抑制，結核病治療未中斷；但已損失三個月的病毒控制。', ['所有蛋白酶抑制劑都不建議和 rifampin 併用', '併用 rifampin：DTG 50 mg BID 或 RAL 800 mg BID（表 9-2）', '更換抗病毒藥物前先確認病毒抗藥情形'], c('第九章', '表 9-1、表 9-2')),
+      e_ok_pi: end('e_ok_pi', 'acceptable', '愛滋與結核病專家會診後，認為 rifabutin 併 DRV/c 不符表 9-1 建議，最終仍改為嵌入酶抑制劑組合；病毒量才逐漸受到抑制。', ['指引 9.3.1 內文（PI 配 rifabutin 減半）與表 9-1／表 9-2 註二（rifabutin 與 DRV/c 不建議同時使用）並不一致', '表註：ritonavir 及需併用 ritonavir 的蛋白酶抑制劑在臺灣已無法取得', '內文與表格不一致時，以表列之具體藥物組合為準並諮詢專家'], c('第九章', '9.3.1、表 9-1、表 9-2')),
       e_bad: end('e_bad', 'adverse', '愛滋病毒未受控制，病人反覆發生伺機性感染，預後不佳。', ['免疫功能很差時必須兩類藥物併用', '選藥前先查交互作用（表 9-1、9-2）'], c('第九章', '9.3.1、9.4')),
     },
   },
@@ -490,7 +496,7 @@ export const CASES = [
       s3: step('s3', '選擇 3HP。62 kg 成人每次劑量為？', [
         ch('a', 'INH 900 mg + RPT 900 mg，每週 1 次共 12 次，須都治', 2, '正確。12 歲以上 INH 15 mg/kg（62 × 15 = 930）超過最大劑量，取 900 mg；RPT ≥ 50 kg 為 900 mg。亦可用 HP 複方每次 3 顆。', 's4', c('第十章', '10.4.3-1、表 10-5')),
         ch('b', 'INH 300 mg + RPT 600 mg 每日', 0, '這是 1HP 的劑量（每日一次共 28 次）；與每週一次的 3HP 混用會出錯。藥師確認後更正。', 's4', c('第十章', '10.4.3-5')),
-        ch('c', 'INH 930 mg + RPT 900 mg', 1, 'INH 每次最大劑量 900 mg。', 's4', c('第十章', '10.4.3-1')),
+        ch('c', 'INH 930 mg + RPT 900 mg', 0, 'INH 每次最大劑量 900 mg；超過指引最大劑量的處方不可接受。藥師攔下並更正為 900 mg。', 's4', c('第十章', '10.4.3-1')),
       ]),
       s4: step('s4', '開始前驗孕：她其實已懷孕 10 週。處方應？', [
         ch('a', '不延後治療；改選 4R、3HR 或 6H／9H（使用 INH 者可同時補充 pyridoxine），不使用 3HP／1HP', 2, '正確。懷孕不應視為延遲治療的原因。', 's5', c('第十章', '10.2.4')),
@@ -628,18 +634,38 @@ export const CASES = [
   },
 ];
 
+// ── 規則：路徑中只要有 0 分（不符合指引或有風險）的選擇，最多只能到「可接受結局」 ──
+// 每個理想結局都帶有 ifHarmful，指向同一情境中的一個可接受結局；scoreCasePath 與 enumerateCasePaths 皆依此判定實際結局。
+export const HARMFUL_SCORE = 0;
+for (const k of CASES) {
+  for (const g of Object.values(k.steps).filter((x) => x.type === 'end' && x.outcome === 'good')) {
+    const id = `${g.id}_after_harm`;
+    k.steps[id] = {
+      id, type: 'end', outcome: 'acceptable', outcomeLabel: OUTCOME_LABELS.acceptable, afterHarm: true,
+      text: `【${OUTCOME_LABELS.acceptable}】治療目標最終達成；但過程中至少有一次不符合指引或具風險的決定，是靠團隊其他成員（藥師、個管師、公衛護理師、實驗室或會診醫師）攔下或事後補救，才沒有造成傷害。請回到標示為「不符合指引或有風險」的那一幕，看看更好的選擇。`,
+      takeaways: g.takeaways, cite: g.cite, source: g.source,
+    };
+    g.ifHarmful = id;
+  }
+}
+
+/** 依路徑是否含有害選擇，決定實際抵達的結局節點。 */
+export function resolveEnding(k, endStep, harmful) {
+  return harmful && endStep.ifHarmful ? k.steps[endStep.ifHarmful] : endStep;
+}
+
 export function getCase(id) { return CASES.find((k) => k.id === id) || null; }
 
 /** 列舉情境的所有完整路徑（DAG，路徑數有限）。 */
 export function enumerateCasePaths(k) {
   const out = [];
-  const walk = (id, choiceIds, score, allBest) => {
+  const walk = (id, choiceIds, score, allBest, harmful) => {
     const s = k.steps[id];
     if (!s) return;
-    if (s.type === 'end') { out.push({ choiceIds, score, decisions: choiceIds.length, allBest, endingId: s.id, outcome: s.outcome }); return; }
-    for (const x of s.choices) walk(x.next, [...choiceIds, x.id], score + x.score, allBest && x.score === 2);
+    if (s.type === 'end') { const e = resolveEnding(k, s, harmful); out.push({ choiceIds, score, decisions: choiceIds.length, allBest, harmful, endingId: e.id, outcome: e.outcome }); return; }
+    for (const x of s.choices) walk(x.next, [...choiceIds, x.id], score + x.score, allBest && x.score === 2, harmful || x.score === HARMFUL_SCORE);
   };
-  walk(k.start, [], 0, true);
+  walk(k.start, [], 0, true, false);
   return out;
 }
 
@@ -679,6 +705,11 @@ export function validateCase(k) {
       }
     } else if (s.type === 'end') {
       if (!['good', 'acceptable', 'adverse'].includes(s.outcome)) errors.push(`${id}: ending outcome missing`);
+      if (s.outcome === 'good') {
+        const h = steps[s.ifHarmful];
+        if (!h || h.type !== 'end' || h.outcome === 'good') errors.push(`${id}: good ending needs ifHarmful pointing to a non-good ending`);
+        else seen.add(h.id);
+      }
     } else errors.push(`${id}: unknown type ${s.type}`);
     onPath.delete(id);
   };
@@ -687,7 +718,7 @@ export function validateCase(k) {
 
   let maxScore = 0; let decisionCount = 0; let bestPath = []; let pathCount = 0;
   const endingNodes = Object.values(steps).filter((s) => s.type === 'end');
-  const endings = endingNodes.map((s) => ({ id: s.id, outcome: s.outcome, reachable: seen.has(s.id) }));
+  const endings = endingNodes.map((s) => ({ id: s.id, outcome: s.outcome, afterHarm: !!s.afterHarm, reachable: seen.has(s.id) }));
   const totalDecisions = Object.values(steps).filter((s) => s.type === 'decision').length;
   if (!errors.length) {
     // 最佳路徑：每一幕都選 2 分選項
@@ -695,7 +726,12 @@ export function validateCase(k) {
     while (cur.type === 'decision') { const b = cur.choices.find((x) => x.score === 2); bestPath.push(b.id); maxScore += 2; decisionCount++; cur = steps[b.next]; }
     if (cur.outcome !== 'good') errors.push(`best path must end in a good outcome (ends at ${cur.id}: ${cur.outcome})`);
     const paths = enumerateCasePaths(k); pathCount = paths.length;
-    for (const p of paths) if (!p.allBest && p.score >= maxScore) errors.push(`non-best path [${p.choiceIds.join(',')}] reaches max score`);
+    for (const p of paths) {
+      if (!p.allBest && p.score >= maxScore) errors.push(`non-best path [${p.choiceIds.join(',')}] reaches max score`);
+      if (p.harmful && p.outcome === 'good') errors.push(`harmful path [${p.choiceIds.join(',')}] reaches a good ending`);
+    }
+    const reachedEndings = new Set(paths.map((p) => p.endingId));
+    for (const e of endingNodes) if (!reachedEndings.has(e.id)) errors.push(`ending ${e.id} is not reached by any path`);
     if (endingNodes.length < 2) errors.push('needs at least 2 endings');
     if (new Set(endingNodes.map((s) => s.outcome)).size < 2) errors.push('endings must cover at least 2 distinct outcomes');
     if (!branching) errors.push('case is linear: no decision leads to different next steps');
@@ -716,24 +752,26 @@ export function validateCase(k) {
 export function scoreCasePath(caseId, choiceIds = []) {
   const k = getCase(caseId);
   if (!k) throw new Error(`Unknown case: ${caseId}`);
-  let cur = k.steps[k.start]; let score = 0; let maxScore = 0; const path = []; let optimal = true; let tookDetour = false;
+  let cur = k.steps[k.start]; let score = 0; let maxScore = 0; const path = []; let optimal = true; let tookDetour = false; let harmful = false;
   for (const cid of choiceIds) {
     if (cur.type !== 'decision') throw new Error(`Case ${caseId}: no decision pending at ${cur.id}`);
     const pick = cur.choices.find((x) => x.id === cid);
     if (!pick) throw new Error(`Case ${caseId}: invalid choice ${cid} at ${cur.id}`);
     score += pick.score; maxScore += 2;
     if (pick.score !== 2) optimal = false;
+    if (pick.score === HARMFUL_SCORE) harmful = true;
     if (cur.consequence) tookDetour = true;
-    path.push({ stepId: cur.id, choiceId: cid, score: pick.score, correct: pick.correct, feedback: pick.feedback, cite: pick.cite, consequence: !!cur.consequence });
+    path.push({ stepId: cur.id, choiceId: cid, score: pick.score, correct: pick.correct, harmful: pick.score === HARMFUL_SCORE, feedback: pick.feedback, cite: pick.cite, consequence: !!cur.consequence });
     cur = k.steps[pick.next];
   }
   if (cur.type === 'decision' && cur.consequence) tookDetour = true;
   const complete = cur.type === 'end';
+  if (complete) cur = resolveEnding(k, cur, harmful);
   let caseMaxScore = 0; let b = k.steps[k.start];
   while (b.type === 'decision') { caseMaxScore += 2; b = k.steps[b.choices.find((x) => x.score === 2).next]; }
   return {
     caseId, complete, score, maxScore, percent: maxScore ? Math.round((score / maxScore) * 100) : 0, caseMaxScore,
-    optimal: complete && optimal, outcome: complete ? cur.outcome : null, outcomeLabel: complete ? cur.outcomeLabel : null, tookDetour,
+    optimal: complete && optimal, harmful, outcome: complete ? cur.outcome : null, outcomeLabel: complete ? cur.outcomeLabel : null, tookDetour,
     path, currentStep: cur, ending: complete ? cur : null,
   };
 }

@@ -340,8 +340,9 @@ test('規則目錄：每條規則格式完整，且皆可由測試情境觸發',
   for (const r of E.RULE_LIST) {
     assert.ok(/^[A-Z0-9-]+$/.test(r.id)); assert.ok(domains.has(r.domain), r.id);
     for (const k of ['title', 'condition', 'action']) assert.ok(typeof r[k] === 'string' && r[k].length > 1, `${r.id}.${k}`);
-    assert.ok(r.cite.chapter && r.cite.ref, r.id); assert.ok(['TW', 'ATS', 'WHO'].includes(r.source), r.id);
-    if (r.source !== 'TW') assert.ok(r.title.includes('補充'), `${r.id} 非臺灣來源須標示補充`);
+    assert.ok(r.cite.chapter && r.cite.ref, r.id); assert.ok(['TW', 'ATS', 'WHO', 'TOOL'].includes(r.source), r.id);
+    if (r.source === 'ATS' || r.source === 'WHO') assert.ok(r.title.includes('補充'), `${r.id} 非臺灣來源須標示補充`);
+    if (r.source === 'TOOL') assert.equal(r.cite.label, '本工具慣例');
   }
   const missing = E.RULE_LIST.map((r) => r.id).filter((id) => !firedRuleIds.has(id));
   assert.deepEqual(missing, [], `未被任何測試觸發的規則：${missing.join(', ')}`);

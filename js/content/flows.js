@@ -89,7 +89,7 @@ export const FLOWS = [
           { label: '5 歲（含）以上', next: 'o5' },
         ] },
       newborn: { id: 'newborn', type: 'result', tone: 'warning', text: '預防性治療（依兒童感染科建議）', detail: '無須 TST；完成預防性治療後依 TST 結果決定是否接種卡介苗（表 8-4）。', cite: c('第十章', '圖 10-1 註 3；第八章 表 8-4') },
-      u2: { id: 'u2', type: 'decision', text: 'TST 結果？（接種過卡介苗者 10 mm；未接種、愛滋、免疫不全或免疫抑制治療者 5 mm）', cite: c('第十章', '圖 10-1 註 5'),
+      u2: { id: 'u2', type: 'decision', text: 'TST 結果？（接種過卡介苗者以 10 mm 為陽性；未接種過卡介苗者、愛滋病毒感染者、惡性疾病、免疫功能不全或接受免疫抑制劑治療者以 5 mm 為判讀標準）', cite: c('第十章', '圖 10-1 註 5'),
         options: [{ label: 'TST 陽性', next: 'treat' }, { label: 'TST 陰性', next: 'window' }] },
       u5: { id: 'u5', type: 'decision', text: 'IGRA（無法執行時得用 TST）結果？', cite: c('第十章', '圖 10-1 註 4'),
         options: [{ label: 'IGRA 陽性', next: 'treat' }, { label: 'TST 陽性（無法執行 IGRA）', next: 'treat_pending_igra' }, { label: 'IGRA 或 TST 陰性', next: 'window' }] },

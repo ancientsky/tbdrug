@@ -7,7 +7,24 @@ import { recommendLtbi, LTBI_REGIMENS } from './ltbi.js';
 import { normalizePatient, failure, fire, cite, isNum, round1 } from './util.js';
 
 const VERDICT_LABEL = { pass: '符合指引', caution: '需注意', fail: '不符合指引' };
-const FREQ_OK = ['daily', 'tiw', 'biw', 'biw_tiw', 'weekly', 'bid', 'bid_tid'];
+const FREQ_OK = ['daily', 'tiw', 'biw', 'biw_tiw', 'weekly', 'bid', 'bid_tid', 'bid_qid'];
+const DRUG_CLASSES = { rifamycin: ['RMP', 'RFB', 'RPT'], fluoroquinolone: ['LFX', 'MFX'], injectable: ['SM', 'KM', 'AMK'] };
+const CLASS_LABEL = { rifamycin: 'rifamycin 類（rifampin／rifabutin／rifapentine）', fluoroquinolone: 'fluoroquinolone 類', injectable: '針劑（aminoglycoside）' };
+/** 同類藥物重複、同一藥物多重來源之檢核（兩種審核共用） */
+function duplicateFindings(F, T, drugsRx) {
+  const names = Object.keys(drugsRx);
+  for (const [cls, list] of Object.entries(DRUG_CLASSES)) {
+    const hit = names.filter((x) => list.includes(x));
+    if (hit.length > 1) {
+      fire(T, 'AUD-DUPLICATE-CLASS', { class: cls, drugs: hit }, '同類藥物重複');
+      F.push(finding('danger', 'DUPLICATE_CLASS', `同時開立兩種以上${CLASS_LABEL[cls]}：${hit.join(' + ')}`, `${CLASS_LABEL[cls]}不應併用（交叉抗藥、毒性相加且不增加有效藥物數）；請確認是否重複開立（含複方製劑內之成分）。`, '同類僅一種', hit.join('+'), cite('第六章', '6.1.6、6.2.1、6.2.2'), 'TW', { drug: hit[1] }));
+    }
+  }
+  for (const e of Object.values(drugsRx)) if (e.sources.length > 1) {
+    fire(T, 'AUD-DUPLICATE-CLASS', { drug: e.drug, sources: e.sources }, '同一藥物來自多個處方項目：已加總檢核');
+    F.push(finding('warning', 'DUPLICATE_SOURCE', `${DRUGS[e.drug].name} 來自多個處方項目（${e.sources.join(' + ')}）`, `合計每次 ${e.mg} mg；已以加總劑量檢核，請確認非重複開立（單方與複方內成分重複）。`, '單一來源', e.sources.join(' + '), cite('第六章', '6.1.7'), 'TW', { drug: e.drug }));
+  }
+}
 const fLabel = (f) => FREQ_LABEL[f] || (f === 'biw' ? '每週 2 次' : f);
 
 function finding(level, code, title, detail, expected, actual, citation, source = 'TW', meta) {
@@ -64,6 +81,7 @@ function freqVerdict(drug, ref, actual, p) {
 }
 const SECOND_LINE = ['LFX', 'MFX', 'LZD', 'CS', 'TBN', 'KM', 'AMK', 'SM', 'PAS'];
 const INTOL = { H: 'INH', R: 'RMP', E: 'EMB', Z: 'PZA', B: 'RFB' };
+const fqEq = (a) => (a === 'LFX' || a === 'MFX' ? ['LFX', 'MFX'] : [a]);
 const perMonthDoses = (f) => (f === 'daily' ? 30 : f === 'tiw' ? 90 / 7 : f === 'biw' ? 60 / 7 : f === 'biw_tiw' ? 75 / 7 : f === 'weekly' ? 30 / 7 : 30);
 
 /** 將引擎輸出的 DoseResult 轉為審核用 RxItem（處理「每日總量分次」與「每次劑量」之差異） */
@@ -73,6 +91,7 @@ export function rxItemFromDose(line) {
   return { code: line.drug, doseMg: line.doseMg, frequency: line.frequency };
 }
 
+const mainCiteOf = (rec) => (rec.trace.find((t) => t.ruleId.startsWith('TB-')) || {}).cite || null;
 function doseFindings(F0, T, drug, entry, p, ctx, opts = {}) {
   const F = { push: (x) => F0.push({ ...x, drug }) };
   const chk = checkDoseAgainstRange(drug, entry.mg, p, ctx, entry.frequency);
@@ -222,6 +241,8 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
     }
   }
 
+  duplicateFindings(F, T, drugsRx);
+
   if (rec.referral) {
     fire(T, 'AUD-REFERRAL', { category: rec.category, classification: rec.classification || null }, '需由 TMTC/專家審核');
     F.push(finding('warning', 'NEEDS_EXPERT_REVIEW', rec.title, '此情境指引要求轉介 TMTC 團隊或由專家個別化設計處方，本工具無法判定處方組成是否適當，僅檢核各藥劑量與禁忌。', 'TMTC/專家設計之處方', antiTb.join('+'), rec.alerts[0] ? rec.alerts[0].cite : null));
@@ -231,16 +252,31 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
         fire(T, 'AUD-RMP-IN-RR', { drugs: antiTb }, 'RR/MDR-TB 仍使用含 rifamycin 之一線處方');
         F.push(finding('danger', 'FIRST_LINE_IN_RR', 'RMP 抗藥仍開立含 rifamycin 之一線處方', 'RR/MDR-TB 單純以第一線藥物治療失敗率高，指引不再建議以一線藥治療；應立即轉介 TMTC 採用 MDR-TB 處方。', 'MDR-TB 處方（TMTC）', antiTb.join('+'), cite('第十二章', '12.3.2')));
       }
+      const resMap = { INH: d.dst.inh, EMB: d.dst.emb, PZA: d.dst.pza, LFX: d.dst.fq, MFX: d.dst.fq, LZD: d.dst.lzd };
+      const eff = antiTb.filter((x) => !['RMP', 'RFB', 'RPT'].includes(x) && resMap[x] !== 'R');
+      const effCount = eff.filter((x) => x !== 'MFX' || !eff.includes('LFX')).length; // 兩種 FQ 只計一種
+      fire(T, 'AUD-DR-MIN-DRUGS', { drugs: antiTb, effective: eff, count: effCount }, effCount < 4 ? '未知抗藥之藥物不足 4 種' : '基本數量檢核通過（不代表處方適當）');
+      if (effCount < 4) F.push(finding('danger', 'INSUFFICIENT_DR_REGIMEN', `RR/MDR-TB 處方中未知抗藥之藥物僅 ${effCount} 種`, '12.3.2：MDR/RR-TB 處方治療初始至少需有 4 種有效用藥（Group A 三種加上至少一種 Group B；不足時由 Group B、C 補足）。本處方扣除 rifamycin、已知抗藥者並將同類 FQ 合計一種後不足 4 種。', '至少 4 種有效藥物', eff.join('+') || '無', cite('第十二章', '12.3.2-1')));
+      F.push(finding('info', 'DR_AUDIT_SCOPE', '抗藥性結核病處方之設計屬 TMTC 團隊權責', '本工具不驗證抗藥性結核病處方是否適當，僅做基本檢核（是否仍含 rifamycin、同類重複、有效藥物數、各藥劑量與禁忌）；即使未出現「不符合」亦不代表處方適當。', null, null, cite('第十二章', '12.3.2')));
       if (second.length === 1) {
         fire(T, 'AUD-SINGLE-ADD', { secondLine: second, context: 'RR/MDR' }, 'RR/MDR-TB 僅加入一種二線藥');
         F.push(finding('danger', 'SINGLE_SECOND_LINE_IN_RR', `RR/MDR-TB 僅加入單一二線藥（${second[0]}）`, '只加入一種新藥物補強處方是常見錯誤，會使新藥也暴露於產生抗藥的風險（例如製造 pre-XDR-TB）；MDR/RR-TB 處方初始至少需 4 種有效藥物，請轉介 TMTC。', '至少 4 種有效藥物（TMTC）', antiTb.join('+'), cite('第四章', '4.4-4；第十二章 12.3.2'), 'TW', { drug: second[0] }));
       }
     }
+  } else if (phase && phase.pending) {
+    fire(T, 'AUD-REFERRAL', { category: rec.category, phase: phase.id }, '此階段處方依藥敏與專家建議：無法檢核組成');
+    F.push(finding('warning', 'PHASE_NOT_DEFINED', `${phase.label}：未能檢核處方組成`, `${phase.note || ''} 本工具僅檢核各藥劑量、頻率與禁忌。`, '依藥敏結果與專家建議', antiTb.join('+'), cite('第四章', '4.3、4.5')));
   } else if (phase) {
     const core = phase.drugs.filter((x) => x.role === 'core' && !x.contraindicated).map((x) => x.drug);
     const optional = [...phase.drugs.filter((x) => x.role === 'optional').map((x) => x.drug), ...phase.choices.flatMap((c) => c.options.map((o) => o.drug))];
-    const fqEq = (a) => (a === 'LFX' || a === 'MFX' ? ['LFX', 'MFX'] : [a]);
     const has = (x) => fqEq(x).some((y) => antiTb.includes(y));
+    for (const ch of phase.choices) { // 「擇一」藥物組：必須恰有一種
+      const opts = ch.options.map((o) => o.drug);
+      const hit = antiTb.filter((x) => opts.includes(x));
+      fire(T, 'AUD-CHOICE-GROUP', { group: ch.label, options: opts, prescribed: hit }, hit.length === 1 ? '符合' : hit.length === 0 ? '未開立擇一藥物' : '開立超過一種');
+      if (hit.length === 0) F.push(finding('danger', 'MISSING_CHOICE_DRUG', `缺少「${ch.label}」`, `指引此階段處方需再加上下列藥物之一：${opts.join('、')}（${ch.note}）。`, `${opts.join(' 或 ')} 擇一`, antiTb.join('+'), mainCiteOf(rec)));
+      else if (hit.length > 1) F.push(finding('warning', 'MULTIPLE_CHOICE_DRUGS', `「${ch.label}」開立超過一種：${hit.join('、')}`, `指引為擇一使用（${ch.note}）；請確認是否有意合併使用。`, '擇一', hit.join('+'), mainCiteOf(rec)));
+    }
     const mainCite = (rec.trace.find((t) => t.ruleId.startsWith('TB-')) || {}).cite || null;
     for (const c of core) {
       if (has(c)) continue;
@@ -323,9 +359,20 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
       const maxM = Math.floor((120000 / (entry.mg * perM)) * 10) / 10;
       const over = cum != null && cum > 120;
       fire(T, 'AUD-AG-CUMULATIVE', { drug, doseMg: entry.mg, frequency: entry.frequency, months, assumed: !r.injectableMonths }, over ? `累積約 ${cum} g，超過 120 g` : '提示針劑期間需限制');
-      F.push(finding(over ? 'warning' : 'info', 'AG_CUMULATIVE', over ? `${DRUGS[drug].name} 預計累積劑量約 ${cum} g，超過 120 g` : `${DRUGS[drug].name}：針劑使用期間需限制`,
+      F.push(finding(over ? 'danger' : 'info', 'AG_CUMULATIVE', over ? `${DRUGS[drug].name} 預計累積劑量約 ${cum} g，超過 120 g` : `${DRUGS[drug].name}：針劑使用期間需限制`,
         `指引建議針劑累積總劑量不超過 120 g；以 ${entry.mg} mg ${fLabel(entry.frequency)}計最長約 ${maxM} 個月${months ? `（本次以${r.injectableMonths ? '輸入之' : '推定之'} ${months} 個月估算）` : ''}。針劑應於痰塗片陰轉或影像改善後停用，並追蹤聽力、平衡及腎功能。`, `累積 ≤120 g（約 ≤${maxM} 個月）`, cum != null ? `約 ${cum} g／${months} 個月` : '未提供針劑月數', cite('第六章', '6.1.5 2-1；第五章 表 5-3 註'), 'TW', { drug }));
     }
+  }
+  if (p.isChild && drugsRx.EMB && p.ageYears >= 4 && ((month != null && month > 2) || (phase && rec.phases.indexOf(phase) > 0))) {
+    const v = drugsRx.EMB.mg / p.weightKg;
+    if (v > 17.5) {
+      fire(T, 'AUD-PEDS-EMB-2M', { month, mgPerKg: round1(v) }, 'EMB 使用超過 2 個月仍高於 15 mg/kg');
+      F.push(finding('warning', 'EMB_AFTER_2_MONTHS', '兒童 EMB 使用超過 2 個月：建議降為 15 mg/kg', `表 8-2：ethambutol 20（15–25）mg/kg，如果使用時間超過 2 個月建議使用 15 mg/kg；目前 ${round1(v)} mg/kg。`, '15 mg/kg', `${drugsRx.EMB.mg} mg（${round1(v)} mg/kg）`, cite('第八章', '表 8-2'), 'TW', { drug: 'EMB' }));
+    }
+  }
+  if (p.breastfeeding && (drugsRx.LFX || drugsRx.MFX)) {
+    fire(T, 'AUD-BREASTFEED-FQ', { breastfeeding: true }, '哺乳婦女使用 FQ');
+    F.push(finding('warning', 'BREASTFEEDING_FQ', '哺乳婦女使用 fluoroquinolone', '6.2.1 3-3：哺乳婦女因考慮幼兒可能會有關節病變，除非必要否則不建議使用；請確認必要性。', '除非必要不使用', drugsRx.LFX ? 'LFX' : 'MFX', cite('第六章', '6.2.1 3-3'), 'TW', { drug: drugsRx.LFX ? 'LFX' : 'MFX' }));
   }
   if (p.renalUnknown) {
     fire(T, 'AUD-RENAL-UNKNOWN', { renal: p.renal }, '以腎功能正常之劑量檢核');
@@ -348,7 +395,7 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
   const surfaced = [];
   for (const a of rec.alerts) {
     if (a.level !== 'danger' || ALERT_SKIP.has(a.code)) continue;
-    if (a.code === 'RENAL_UNKNOWN') continue;
+    if (a.code === 'RENAL_UNKNOWN' || a.code === 'REGIMEN_NOT_APPLICABLE' || a.code === 'BREASTFEEDING_FQ') continue;
     surfaced.push(a.code);
     F.push(finding('warning', `REC_ALERT_${a.code}`, `處方建議端之重大警示：${a.title}`, a.detail, null, null, a.cite, a.source));
   }
@@ -366,6 +413,7 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
   return {
     ok: true, verdict, verdictLabel: VERDICT_LABEL[verdict], findings: F, normalized,
     durationChecked: r.plannedTotalMonths != null && !rec.referral,
+    verdictQualifier: rec.referral ? '處方組成未能檢核（需專家/TMTC）' : r.plannedTotalMonths == null ? '療程長度未檢核' : null,
     expected: {
       regimenCode: rec.regimenCode, referenceCode: rec.referenceCode || null, title: rec.title, phaseId: phase ? phase.id : null, phaseLabel: phase ? phase.label : null, totalMonths: rec.totalMonths,
       drugs: phase ? phase.drugs.filter((x) => x.role !== 'omitted').map((x) => ({ drug: x.drug, name: x.name, role: x.role, doseMg: x.doseMg, frequency: x.frequency, frequencyLabel: x.frequencyLabel, contraindicated: x.contraindicated })) : [],
@@ -419,15 +467,31 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
     const fq = names.filter((d) => d === 'LFX' || d === 'MFX');
     if (fq.length !== 1) { setOk = false; F.push(finding('danger', 'LTBI_FQ', `${info.id} 應以 LFX 或 MFX 擇一為主`, '處方以 FQ（LFX 或 MFX）單方或合併其他一種藥物（EMB、PTO 或 CS）治療。', 'LFX 或 MFX（± EMB/PTO/CS）', names.join('+'), C10)); }
     const others = names.filter((d) => d !== 'LFX' && d !== 'MFX');
-    if (others.length > 1 || others.some((d) => !['EMB', 'TBN', 'CS'].includes(d))) { setOk = false; F.push(finding('warning', 'LTBI_FQ_COMPANION', '合併藥物不符', '6FQ/9FQ 僅可選擇性合併一種藥物：EMB、prothionamide 或 cycloserine。', 'FQ ± 一種（EMB/PTO/CS）', names.join('+'), C10)); }
+    const notAllowed = others.filter((d) => !['EMB', 'TBN', 'CS'].includes(d));
+    for (const d of notAllowed) { setOk = false; F.push(finding('danger', 'LTBI_EXTRA', `${info.id} 含非此處方之藥物 ${d}`, '6FQ/9FQ 僅可選擇性合併一種藥物：EMB、prothionamide 或 cycloserine（10.4.3 6-2）。', 'FQ ± 一種（EMB/PTO/CS）', names.join('+'), C10, 'TW', { drug: d })); }
+    if (others.length - notAllowed.length > 1) { setOk = false; F.push(finding('warning', 'LTBI_FQ_COMPANION', '合併藥物超過一種', '10.4.3 6-2：處方以 FQ 單方或「合併其他一種藥物」（EMB、PTO 或 CS）治療；合併兩種以上請確認由 TMTC 團隊決定。', 'FQ ± 一種（EMB/PTO/CS）', names.join('+'), C10)); }
   }
   fire(T, 'AUD-LTBI-DRUGSET', { regimenId: info.id, drugs: names }, setOk ? '藥物組成符合' : '藥物組成不符');
   // 劑量：以表 10-5 之 mg/kg 範圍與最大劑量檢核（非與本工具建議值逐一相等）
   const expDose = {};
   if (reg.eligible) { for (const d of reg.drugs) expDose[d.drug] = d; if (reg.altDrug) expDose[reg.altDrug.drug] = reg.altDrug; }
+  duplicateFindings(F, T, rxDrugs);
   for (const [drug, e] of Object.entries(rxDrugs)) {
     const exp = expDose[drug];
-    if (!exp) continue;
+    if (!exp) {
+      // 每一項處方藥物都必須被檢核：6FQ/9FQ 之合併藥物依第六/八章劑量、腎功能頻率、年齡與禁忌檢核；其餘無法評估者明列「未能檢核」
+      if (!expSet && ['EMB', 'TBN', 'CS'].includes(drug)) {
+        fire(T, 'AUD-LTBI-COMPANION', { drug, prescribedMg: e.mg, frequency: e.frequency }, '合併藥物依第六/八章劑量、頻率、年齡與禁忌檢核');
+        doseFindings(F, T, drug, e, p, {});
+      } else if (DRUGS[drug] && drug !== 'RPT' && (!reg.eligible || expSet === null)) {
+        fire(T, 'AUD-LTBI-COMPANION', { drug, prescribedMg: e.mg, note: reg.eligible ? '非此處方之藥物' : '處方不適用' }, '以第六/八章單方劑量檢核');
+        doseFindings(F, T, drug, e, p, ['LFX', 'MFX'].includes(drug) ? { indication: 'ltbi' } : {});
+      } else {
+        fire(T, 'AUD-LTBI-COMPANION', { drug, prescribedMg: e.mg }, '未能檢核');
+        F.push(finding('warning', 'ITEM_NOT_CHECKED', `${drug}：未能檢核劑量`, `本工具無法就此情境檢核 ${drug} 之劑量與頻率（${reg.eligible ? '非此處方之藥物' : '所選處方不適用於此病人'}）；請人工確認。`, null, `${e.mg} mg ${fLabel(e.frequency)}`, C10, 'TW', { drug }));
+      }
+      continue;
+    }
     const v = e.mg / w;
     const actual = `${e.mg} mg（${round1(v)} mg/kg，${fLabel(e.frequency)}）`;
     let expected = `${exp.doseMg} mg（${fLabel(exp.frequency)}）`;
@@ -446,7 +510,11 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
     } else if (exp.individualize && drug === 'LFX' && p.renalImpaired) { status = 'individualize'; }
     else if (isNum(exp.maxMg) && e.mg > exp.maxMg) status = 'over_max';
     else if (e.mg === exp.doseMg) status = 'ok';
-    else if (!p.isChild && w >= 30 && w < 50 && ((drug === 'INH' && [200, 250, 300].includes(e.mg)) || (drug === 'RMP' && e.mg === 450))) status = 'ok';
+    else if (!p.isChild && w >= 30 && w < 50 && ((drug === 'INH' && [200, 250, 300].includes(e.mg)) || (drug === 'RMP' && e.mg === 450))) {
+      // 表 10-5：成人 INH 5 mg/kg（最大 300 mg）、RMP 10 mg/kg；本工具另接受表 6-1 之錠數慣例（50 kg 以下 INH 2–3 顆、RMP 450 mg）
+      const hi = exp.rangeMgPerKg ? exp.rangeMgPerKg[1] : (drug === 'INH' ? 6 : 12);
+      status = v > hi + 0.05 ? 'table61_high' : 'ok';
+    }
     else if (exp.rangeMgPerKg && exp.rangeMgPerKg[0] != null) {
       const [lo, hi] = exp.rangeMgPerKg;
       expected = `${lo}–${hi} mg/kg，最大 ${exp.maxMg} mg（本工具建議 ${exp.doseMg} mg，${fLabel(exp.frequency)}）`;
@@ -455,15 +523,16 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
       else if (v < lo * 0.95 - 1e-9 && e.mg < exp.maxMg) status = 'low';
       else if (v < lo - 0.05 && e.mg < exp.maxMg) status = 'slightly_low';
     } else status = e.mg < exp.doseMg ? 'low' : 'high';
-    fire(T, 'AUD-LTBI-DOSE', { drug, prescribedMg: e.mg, mgPerKg: round1(v), expected, weightKg: w }, { ok: '劑量符合', low: '劑量不足', slightly_low: '劑量略低', high: '劑量偏高', very_high: '明顯過量', over_max: '超過最大劑量', individualize: '需個別化' }[status] + why);
+    fire(T, 'AUD-LTBI-DOSE', { drug, prescribedMg: e.mg, mgPerKg: round1(v), expected, weightKg: w }, { ok: '劑量符合', low: '劑量不足', slightly_low: '劑量略低', high: '劑量偏高', table61_high: '僅符合表 6-1 錠數慣例，高於表 10-5 mg/kg', very_high: '明顯過量', over_max: '超過最大劑量', individualize: '需個別化' }[status] + why);
     const m = { drug };
-    if (status === 'low') F.push(finding('danger', 'LTBI_DOSE_LOW', `${drug} 劑量不足`, `${info.id}：依表 10-5 應為 ${expected}${why}；劑量不足影響保護效果。`, expected, actual, C10, 'TW', m));
+    if (status === 'table61_high') F.push(finding('warning', 'LTBI_DOSE_HIGH', `${drug} 劑量高於表 10-5 之成人 mg/kg`, `表 10-5 成人劑量為 ${drug === 'INH' ? '5 mg/kg（每日最大 300 mg）' : '10 mg/kg（每日最大 600 mg）'}；${e.mg} mg 於 ${round1(w)} kg 為 ${round1(v)} mg/kg。此劑量僅符合表 6-1 之錠數慣例（50 kg 以下 ${drug === 'INH' ? 'INH 100 mg 2–3 顆' : 'RMP 450 mg'}），並不在表 10-5 之 mg/kg 範圍內；本工具對同一病人之建議劑量為 ${exp.doseMg} mg，請確認。`, expected, actual, C10, 'TW', m));
+    else if (status === 'low') F.push(finding('danger', 'LTBI_DOSE_LOW', `${drug} 劑量不足`, `${info.id}：依表 10-5 應為 ${expected}${why}；劑量不足影響保護效果。`, expected, actual, C10, 'TW', m));
     else if (status === 'slightly_low') F.push(finding('warning', 'LTBI_DOSE_SLIGHTLY_LOW', `${drug} 劑量略低`, `${info.id}：依表 10-5 應為 ${expected}（差距在 5% 以內，分級為本工具自訂）。`, expected, actual, C10, 'TW', m));
     else if (status === 'high') F.push(finding('warning', 'LTBI_DOSE_HIGH', `${drug} 劑量高於建議`, `${info.id}：依表 10-5 應為 ${expected}${why}。`, expected, actual, C10, 'TW', m));
     else if (status === 'very_high') F.push(finding('danger', 'LTBI_DOSE_VERY_HIGH', `${drug} 劑量明顯過高`, `${info.id}：換算 ${round1(v)} mg/kg，高於表 10-5 上限 25% 以上（分級為本工具自訂）；應為 ${expected}。`, expected, actual, C10, 'TW', m));
     else if (status === 'over_max') F.push(finding('danger', 'LTBI_DOSE_OVER_MAX', `${drug} 超過最大劑量`, `${info.id} 之 ${drug} 最大劑量為 ${drug === 'INH' && info.id === '3HP' ? 900 : exp.maxMg} mg。`, expected, actual, C10, 'TW', m));
     else if (status === 'individualize') F.push(finding('warning', 'LTBI_DOSE_INDIVIDUALIZE', `${drug} 劑量需個別化`, exp.alerts.map((a) => a.detail).join(' ') || '指引未提供此情境之劑量調整，請由 TMTC 個別化決定。', '由 TMTC 個別化', actual, C10, 'TW', m));
-    else if (e.mg !== exp.doseMg && !hpFdc) F.push(finding('info', 'LTBI_DOSE_DIFF', `${drug} 劑量在容許範圍內`, `與本工具建議劑量（${exp.doseMg} mg）不同，但仍在表 10-5 容許範圍內${why}。`, expected, actual, C10, 'TW', m));
+    else if (e.mg !== exp.doseMg && !hpFdc) F.push(finding('info', 'LTBI_DOSE_DIFF', `${drug} 劑量在容許範圍內`, `與本工具建議劑量（${exp.doseMg} mg）不同，但仍在容許範圍內${why || (!p.isChild && w < 50 && ['INH', 'RMP'].includes(drug) ? '（表 6-1 錠數慣例且 mg/kg 仍在表 10-5 範圍內）' : '（表 10-5 之 mg/kg 範圍與最大劑量）')}。`, expected, actual, C10, 'TW', m));
     if (e.freqConflict || e.frequency !== exp.frequency) {
       fire(T, 'AUD-LTBI-FREQ', { drug, expected: exp.frequency, actual: e.frequency }, '頻率不符');
       F.push(finding('danger', 'LTBI_FREQ', `${drug} 給藥頻率不符`, `${info.name}：應為${fLabel(exp.frequency)}。`, fLabel(exp.frequency), fLabel(e.frequency), C10, 'TW', m));
@@ -481,6 +550,10 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
     if (st === 'short') F.push(finding('danger', 'LTBI_COUNT_SHORT', '預計劑次不足', `${info.id} 應服滿 ${info.doses} 劑次（完治期限 ${info.deadlineDays} 天）；若為轉換處方按比例接續，請以轉換試算確認。`, `${info.doses} 劑次`, `${r.plannedDoses} 劑次`, cite('第十章', '表 10-5、10.4.4-5')));
     else if (st === 'long') F.push(finding('warning', 'LTBI_COUNT_LONG', '預計劑次超過療程', `${info.id} 療程為 ${info.doses} 劑次。`, `${info.doses} 劑次`, `${r.plannedDoses} 劑次`, cite('第十章', '表 10-5')));
   }
+  if (r.plannedDoses == null) {
+    fire(T, 'AUD-LTBI-COUNT', { plannedDoses: null, required: info.doses }, '未提供預計劑次：未檢核');
+    F.push(finding('info', 'DOSES_NOT_CHECKED', '未提供預計劑次：療程劑次未檢核', `${info.id} 應服滿 ${info.doses} 劑次（完治期限 ${info.deadlineDays} 天）；請輸入預計劑次以完成檢核。`, `${info.doses} 劑次`, '未提供', cite('第十章', '表 10-5')));
+  }
   if (r.dot === false && info.dot === 'required') {
     fire(T, 'AUD-LTBI-DOT', { regimenId: info.id, dot: false }, '未加入都治');
     F.push(finding('warning', 'LTBI_DOT', '此處方必須接受都治', `${info.id} 個案必須接受直接觀察預防治療（都治），以確保治療成功率。`, '加入都治', '未加入', C10));
@@ -494,6 +567,11 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
     surfaced.push(a.code);
     F.push(finding('warning', `REC_ALERT_${a.code}`, `處方建議端之重大警示：${a.title}`, a.detail, null, null, a.cite, a.source));
   }
+  if (reg.eligible) for (const a of [...reg.alerts, ...rec.alerts.filter((x) => !x.regimenIds && x.level === 'warning' && ['RENAL_UNKNOWN', 'LTBI_INTERACTION', 'TNF', 'WINDOW_PROPHYLAXIS'].includes(x.code))]) {
+    if (a.level !== 'warning' || F.some((f) => f.code === `REC_ALERT_${a.code}` || f.code === a.code)) continue;
+    surfaced.push(a.code);
+    F.push(finding('warning', `REC_ALERT_${a.code}`, `處方建議端之警示：${a.title}`, a.detail, null, null, a.cite, a.source));
+  }
   if (reg.eligible && reg.needsArtSpecification && !surfaced.includes('LTBI_ART_UNSPECIFIED')) { surfaced.push('ART'); F.push(finding('warning', 'LTBI_ART_UNSPECIFIED', '未指定 ART 藥物', reg.cautions.join('；'), null, null, cite('第九章', '表 9-1'))); }
   if (reg.eligible && (p.pregnant || p.breastfeeding) && info.tmtcOnly) { surfaced.push('FQ_PREG'); F.push(finding('warning', 'LTBI_FQ_PREG', '懷孕/哺乳婦女使用 6FQ/9FQ：需 TMTC 個別評估', reg.cautions.filter((x) => /懷孕|哺乳/.test(x)).join('；'), null, null, cite('第十章', '10.2.4；第六章 6.2.1 3-3'))); }
   if (surfaced.length) fire(T, 'AUD-REC-ALERT', { alerts: surfaced }, '列為需注意');
@@ -505,6 +583,7 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
   for (const [k, v] of Object.entries(rxDrugs)) normalized[k] = { mg: v.mg, mgPerKg: round1(v.mg / w), frequency: v.frequency, sources: v.sources };
   return {
     ok: true, verdict, verdictLabel: VERDICT_LABEL[verdict], findings: F, normalized,
+    dosesChecked: r.plannedDoses != null, verdictQualifier: r.plannedDoses == null ? '療程劑次未檢核' : null,
     expected: { regimenId: info.id, name: info.name, doses: info.doses, deadlineDays: info.deadlineDays, frequency: info.frequency, eligible: reg.eligible, ineligibleReasons: reg.eligible ? [] : reg.reasons, eligibleAlternatives: alternatives, recommendedIds: rec.recommendedIds, drugs: reg.drugs, fdc: reg.fdc },
     recommendation: rec, alerts: rec.alerts, trace: [...T, ...rec.trace], errors: [],
   };

@@ -88,13 +88,12 @@ function finish(r, w) {
       const v = r.doseMg / w;
       r.inRange = (lo == null || v >= lo - 0.05) && (hi == null || v <= hi + 0.05);
     }
-    const whole = DRUGS[r.drug].splittable === false;
-    if (!r.tablets && !DRUGS[r.drug].injectable) r.tablets = tabletsFor(r.doseMg, DRUGS[r.drug].strengths, r.name, r._prefer, { allowHalf: !whole });
+    // 指引僅於 INH 100 mg 明載半顆（10.4.3 1-2「100mg 半顆」）；其餘藥物不主張可剝半，非整顆劑量一律標示需調劑
+    const half = DRUGS[r.drug].halfTabletOk === true;
+    if (!r.tablets && !DRUGS[r.drug].injectable) r.tablets = tabletsFor(r.doseMg, DRUGS[r.drug].strengths, r.name, r._prefer, { allowHalf: half });
     if (!r.tablets && DRUGS[r.drug].strengths.length && !DRUGS[r.drug].injectable) {
       r.needsCompounding = true;
-      r.notes.push(whole ? '此劑量無法以現有規格整顆湊出（本工具不以半顆表示此藥；市售單方多為膠囊，請依實際劑型確認），需由藥師調劑／磨粉分包。' : '此劑量無法以現有錠劑整顆或半顆湊出，需由藥師調劑／磨粉分包。');
-    } else if (r.tablets && r.tablets.some((t) => t.count % 1 !== 0)) {
-      r.notes.push('半顆之表示以該錠劑可剝半為前提（指引未載明劑型），請依實際劑型確認，必要時由藥師調劑。');
+      r.notes.push('此劑量無法以現有規格整顆給予（指引未載明此藥可否剝半），請依現有劑型由藥師調劑／磨粉分包。');
     }
   }
   delete r._prefer;

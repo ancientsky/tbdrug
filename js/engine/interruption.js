@@ -121,9 +121,8 @@ export function assessInterruption(input) {
     alerts.push(alert(conflict ? 'warning' : 'info', 'INT_ATS', `補充參考（ATS/CDC/IDSA 2016）：${s.label}`, ATS_NOTICE + ' ' + s.detail + (conflict ? ' 此建議較臺灣指引「可繼續原處方」保守，請由診治醫師綜合判斷，必要時提出病例審查。' : ''), ATS_CITE, 'ATS'));
   } else out.supplementary = null;
 
-  if (days >= 14 || i.phase === 'intensive') {
-    alerts.push(alert('info', 'INT_RESISTANCE', '留意續發性抗藥', '用藥不規則會增加治療失敗並篩選出抗藥性結核菌；治療反應不佳時應重新送驗分子抗藥性檢測，切勿只加入單一藥物。', cite('第四章', '4.1、4.4-4')));
-  }
+  fire(trace, 'INT-TW-RESISTANCE-NOTE', { consecutiveDays: days }, '任何服藥不規則皆提醒續發性抗藥風險');
+  alerts.push(alert('info', 'INT_RESISTANCE', '留意續發性抗藥', '用藥不規則會增加治療失敗並篩選出抗藥性結核菌（4.1）；治療反應不佳時應重新送驗分子抗藥性檢測，切勿只加入單一藥物（4.4-4）。', cite('第四章', '4.1、4.4-4')));
   out.requiredTests = [...new Set(tests)];
   return out;
 }

@@ -28,7 +28,7 @@ export function assessHepatitis(input) {
   const bili = isNum(i.totalBilirubin) ? i.totalBilirubin : null;
   const sym = !!i.symptomatic;
   const inputs = { peakXuln: peak, baselineXuln: base, symptomatic: sym, totalBilirubin: bili };
-  let hepatitis = false, basis = '';
+  let hepatitis = false, basis = '', bilirubinCaution = false;
   if (base <= 2) {
     if (!sym && peak > 5) { hepatitis = true; basis = '無症狀，肝功能 > 正常值 5 倍'; fire(trace, 'ADR-HEP-ASYM5', inputs, '符合肝炎定義'); }
     else if (sym && peak > 3) { hepatitis = true; basis = '有肝炎症狀，肝功能 > 正常值 3 倍'; fire(trace, 'ADR-HEP-SYMP3', inputs, '符合肝炎定義'); }
@@ -36,10 +36,11 @@ export function assessHepatitis(input) {
   } else {
     if (peak > 2 * base) { hepatitis = true; basis = '治療前肝功能 > 正常值 2 倍，目前超過治療前 2 倍'; fire(trace, 'ADR-HEP-BASE-ABN-2X', inputs, '符合肝炎定義'); }
     else if (bili != null && bili > 3) {
-      alerts.push(alert('warning', 'HEP_BILI_ABN_BASE', 'total bilirubin >3 mg/dL（治療前肝功能異常者）', '圖 5-1 對治療前肝功能已異常者僅列「超過治療前 2 倍」為肝炎定義；但 bilirubin >3 mg/dL 仍應高度警覺，建議比照肝炎處理或會診肝膽腸胃科。', C5('圖 5-1')));
+      bilirubinCaution = true;
+      alerts.push(alert('danger', 'HEP_BILI_ABN_BASE', 'total bilirubin >3 mg/dL：需立即臨床評估（本工具之警示）', '圖 5-1 與 5.2.2 1-1 對治療前肝功能高於正常值 2 倍者，僅以「肝功能超過治療前 2 倍」定義肝炎，total bilirubin >3 mg/dL 僅列於治療前肝功能正常者之定義，故本工具未自動判定為肝炎。惟明顯高膽紅素血症可能代表嚴重肝損傷或膽道阻塞：請立即由醫師評估是否停藥、複驗肝功能/凝血功能並會診肝膽腸胃科（此為本工具之安全警示，非指引原文）。', C5('圖 5-1、5.2.2 1-1'), 'TOOL'));
     }
   }
-  const out = { ok: true, context: ctx, hepatitis, basis, alerts, trace, steps, errors: [] };
+  const out = { ok: true, context: ctx, hepatitis, basis, bilirubinCaution, alerts, trace, steps, errors: [] };
   if (ctx === 'ltbi' && !hepatitis && isNum(i.astXuln) && (i.astXuln > 5 || (sym && i.astXuln > 3))) {
     fire(trace, 'ADR-LTBI-AST', { astXuln: i.astXuln, altXuln: i.altXuln, symptomatic: sym }, 'AST 明顯升高：警示並建議複驗');
     out.astWarning = true;
@@ -155,7 +156,8 @@ export function assessAdr(input) {
         steps.push('照會眼科醫師。');
         alerts.push(alert('danger', 'VISION', '視力惡化：須停藥', '視力惡化屬須停藥之不良反應。', C5('5.2.1-2-3、5.2.2-3')));
       }
-      steps.push('停用 EMB 後處方調整參考表 5-3（無法使用 E：2HRZ/4HR）。');
+      if (sev === 'mild') steps.push('停用 EMB 後處方調整參考表 5-3（無法使用 E：2HRZ/4HR）。');
+      else steps.push('停用之藥物不只 EMB（含 INH、rifabutin、prothionamide、linezolid 等）：務必注意處方藥物種類是否不足（5.2.2-3-2），不可僅以「無法使用 EMB」之表 5-3 處方接續；請依實際停用之藥物查表 5-3（如同時停用 INH 與 EMB：2RZKQT/7RZQ 或 9RZQ），並與結核病專家討論。');
       out.cite = C5('5.2.2-3'); break;
     }
     case 'rash': {

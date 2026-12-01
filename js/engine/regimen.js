@@ -131,22 +131,35 @@ function commonContext(result, p, d, opts = {}) {
   const A = result.alerts, T = result.trace, c = p.conditions;
   const drugs = new Set(result.phases.flatMap((ph) => ph.drugs.filter((x) => !x.contraindicated && x.role !== 'omitted').map((x) => x.drug)));
   const has = (x) => drugs.has(x);
-  // pyridoxine
+  // pyridoxine（4.2-4、4.6.2、4.7；6.1.1 4-2；6.2.3 2-5；6.2.5 2-6）
   const reasons = [];
   if (c.diabetes) reasons.push('糖尿病');
-  if (p.renalImpaired) reasons.push('腎功能不全');
+  if (p.renalImpaired || c.uremia) reasons.push(c.uremia ? '尿毒症/腎功能不全' : '腎功能不全');
   if (c.malnutrition) reasons.push('營養不良');
   if (c.chronicLiverDisease) reasons.push('慢性肝病');
   if (c.alcoholism) reasons.push('酗酒');
   if (p.hiv.positive) reasons.push('感染 HIV');
   if (c.peripheralNeuropathy) reasons.push('末梢神經炎');
+  if (c.epilepsy) reasons.push('癲癇');
   if (p.pregnant) reasons.push('懷孕');
   if (p.breastfeeding) reasons.push('哺乳');
+  const csLine = result.phases.flatMap((ph) => ph.drugs).find((x) => x.drug === 'CS' && x.role !== 'omitted' && x.doseMg != null);
   if (has('CS')) reasons.push('使用 cycloserine');
+  if (has('TBN')) reasons.push('使用 prothionamide');
   if (reasons.length && (has('INH') || has('CS') || has('TBN'))) {
-    const strong = p.pregnant || p.renalImpaired;
-    fire(T, 'TB-B6', { reasons }, `${strong ? '應' : '可考慮'}給予 pyridoxine 50 mg/日`);
-    result.adjuncts.push({ id: 'pyridoxine', name: 'pyridoxine（vitamin B6）', dose: '50 mg/日', strength: strong ? 'should' : 'consider', reasons, cite: C4('4.2-4、4.6.2、4.7') });
+    const strong = p.pregnant || p.renalImpaired || has('CS');
+    let dose = '50 mg/日';
+    const parts = [];
+    if (csLine) parts.push(`cycloserine ${csLine.doseMg} mg/日 → 每 250 mg 補充 50 mg＝${Math.round(csLine.doseMg / 250 * 50)} mg/日（6.2.5 2-6：必須補充）`);
+    if (has('TBN')) parts.push(p.isChild ? `prothionamide：1–2 mg/kg/day（${Math.round(p.weightKg)}–${Math.round(2 * p.weightKg)} mg，通常 10–50 mg/day；6.2.3 2-5）` : 'prothionamide：成人 100 mg/day（6.2.3 2-5）');
+    if (parts.length) dose = parts.join('；') + (has('INH') ? '；INH：50 mg/日（4.2-4）' : '');
+    fire(T, 'TB-B6', { reasons, cs: !!csLine, tbn: has('TBN') }, `${strong ? '應' : '可考慮'}給予 pyridoxine：${dose}`);
+    result.adjuncts.push({ id: 'pyridoxine', name: 'pyridoxine（vitamin B6）', dose, strength: strong ? 'should' : 'consider', reasons, cite: C4('4.2-4、4.6.2、4.7；第六章 6.1.1 4-2、6.2.3 2-5、6.2.5 2-6') });
+  }
+  const fqUsed = result.phases.some((ph) => ph.drugs.some((x) => ['LFX', 'MFX'].includes(x.drug) && x.role !== 'omitted') || ph.choices.some((ch) => ch.options.some((o) => ['LFX', 'MFX'].includes(o.drug))));
+  if (p.breastfeeding && fqUsed) {
+    fire(T, 'TB-BREASTFEED-FQ', { breastfeeding: true }, '哺乳婦女除非必要不建議使用 fluoroquinolone');
+    A.push(alert('warning', 'BREASTFEEDING_FQ', '哺乳婦女使用 fluoroquinolone', '6.2.1 3-3：哺乳婦女因考慮幼兒可能會有關節病變，除非必要否則不建議使用 levofloxacin/moxifloxacin；處方含 FQ 時請確認必要性並與病人討論哺乳方式。', cite('第六章', '6.2.1 3-3')));
   }
   if (p.pregnant) {
     fire(T, 'TB-PREG', { pregnant: true }, '孕婦可用 PZA；INH 併用 pyridoxine；避免 aminoglycosides、prothionamide');
@@ -420,6 +433,8 @@ function siteAdjuncts(result, p, d) {
     if (d.site === 'cns') { fire(T, 'TB-PEDS-STEROID', { site: d.site }, '建議使用類固醇'); result.adjuncts.push({ id: 'steroid', name: 'prednisolone（或等效類固醇）', dose: '1–2 mg/kg/day，使用 6–8 週', strength: 'should', reasons: ['結核性腦膜炎：建議使用（須已開始有效抗結核藥物）'], cite: C8 }); }
     else if (['pleural', 'pericardial', 'miliary'].includes(d.site)) { fire(T, 'TB-PEDS-STEROID', { site: d.site }, '可考慮使用類固醇'); result.adjuncts.push({ id: 'steroid', name: 'prednisolone（或等效類固醇）', dose: '1–2 mg/kg/day，使用 6–8 週', strength: 'consider', reasons: ['肋膜炎、心包膜炎、嚴重粟粒性結核、嚴重氣管內結核：考慮使用'], cite: C8 }); }
   } else if (d.site === 'cns') {
+    fire(T, 'TB-EP-STEROID-CNS', { site: d.site }, '強烈建議併用類固醇');
+    result.adjuncts.push({ id: 'steroid', name: '類固醇', dose: '指引未列成人劑量，請依專科建議', strength: 'should', reasons: ['中樞神經系統結核：強烈建議併用類固醇，早期使用可降低死亡率'], cite: cite('第七章', '表 7-1、7.9') });
   } else if (d.site === 'pericardial') {
     fire(T, 'TB-EP-STEROID-PERICARD', { site: d.site, hiv: p.hiv.positive }, '部分建議使用類固醇');
     result.adjuncts.push({ id: 'steroid', name: '類固醇', dose: '指引未列建議劑量（文獻：prednisolone 60 mg/day 起逐月減量共 3 個月）', strength: 'consider', reasons: ['結核性心包膜炎：部分建議使用（未合併愛滋病或愛滋病控制良好者）'], cite: cite('第七章', '表 7-1、7.9') });
@@ -582,9 +597,16 @@ export function intoleranceRegimen(q) {
 function intolerance(p, d) {
   const result = blank('intolerance');
   const dstKnown = d.dst.inh !== 'U' && d.dst.rmp !== 'U';
-  const q = intoleranceRegimen({ cannotUse: d.intolerant, dstKnown });
+  const boosted = p.hiv.positive && isBoostedArt(p.hiv.art);
+  const letters = [...new Set([...(d.unusable || d.intolerant), ...(boosted ? ['R'] : [])])];
+  const q = intoleranceRegimen({ cannotUse: letters, dstKnown });
   result.trace.push(...q.trace);
   result.expertConsult = true;
+  if ((d.resistantLetters || []).length) {
+    fire(result.trace, 'TB-DST-TABLE53', { resistant: d.resistantLetters, dstKnown }, `對 ${d.resistantLetters.map((L) => INTOL_MAP[L]).join('、')} 抗藥：比照無法使用該藥，依表 5-3 並與專家討論`);
+    result.alerts.push(alert('warning', 'FIRST_LINE_RESISTANCE', `藥敏顯示對 ${d.resistantLetters.map((L) => INTOL_MAP[L]).join('、')} 抗藥`, '指引 4.5-3：DST 發現對任一個一線抗結核藥物為抗藥，請參考第十二章並與專家討論。第十二章未列 EMB/PZA 單獨抗藥之處方，本工具比照「無法使用該藥」套用表 5-3（工具之處理）；EMB、PZA 之藥敏結果較不穩定（4.5-1），請對照臨床並照會專家。', C4('4.5；第五章 表 5-3')));
+  }
+  if (boosted) boostedAlert(result, p);
   if (!q.found) {
     result.referral = true;
     result.title = '藥物無法使用：需專家個別化處方';
@@ -593,7 +615,16 @@ function intolerance(p, d) {
     result.alerts.push(...q.alerts);
     return finalize(result, p, d, { noFdc: true });
   }
-  result.title = `因不良反應無法使用 ${q.key}${q.variant === 'nb' ? '（rifabutin 亦無法使用）' : ''}：表 5-3 建議處方`;
+  if (p.isChild && d.site === 'cns') { // 表 8-1 腦膜炎處方（含第四種藥物）無法與成人表 5-3 相容
+    result.referral = true; result.referenceCode = q.code;
+    result.title = '兒童結核性腦膜炎且無法使用 INH 或 rifamycin：需兒童感染科個別化處方';
+    result.regimenCode = '—（表 8-1 與表 5-3 無法相容，不輸出處方）';
+    result.summary = `表 8-1 之兒童腦膜炎處方為 INH + RMP + PZA + 第四種藥物；表 5-3（成人，原列 ${q.code}）未涵蓋兒童腦膜炎，本工具不輸出處方，請照會兒童感染科並考慮比照抗藥性結核病處理。`;
+    fire(result.trace, 'TB-REGIMEN-INSUFFICIENT', { category: 'intolerance', child: true, site: d.site, referenceCode: q.code }, '不輸出處方：照會兒童感染科');
+    result.alerts.push(alert('danger', 'REGIMEN_NOT_APPLICABLE', '指引處方無法套用於此病人：不輸出處方，請轉介專家', result.summary, cite('第八章', '表 8-1；第五章 表 5-3')));
+    return finalize(result, p, d, { noFdc: true, skipMonitoring: true });
+  }
+  result.title = `無法使用 ${q.key}（不良反應${(d.resistantLetters || []).length ? '／抗藥' : ''}${boosted ? '／併用增強型 ART 不可用 RMP' : ''}）${q.variant === 'nb' ? '（rifabutin 亦無法使用）' : ''}：表 5-3 建議處方`;
   result.summary = `${dstKnown ? '藥敏結果已知' : '無藥敏結果'}：${q.code}。此為原則性建議，多無實證依據，請參酌病史與臨床狀況，並建議與結核病專家討論或轉診。`;
   result.notes = q.notes;
   q.parsed.forEach((seg, i) => {
@@ -613,12 +644,20 @@ function pediatric(p, d) {
   const result = blank('pediatric');
   const T = result.trace, C8 = (r) => cite('第八章', r);
   const lt4 = p.ageYears < 4;
+  const noEmb = (d.unusable || []).includes('E');
   const embLine = (ctx = {}) => {
-    const e = drugLine('EMB', p, lt4 ? 'omitted' : 'core', lt4 ? '未滿 4 歲不建議使用 EMB' : '', ctx);
+    const e = drugLine('EMB', p, lt4 || noEmb ? 'omitted' : 'core', lt4 ? '未滿 4 歲不建議使用 EMB' : noEmb ? '無法使用 EMB（不良反應或抗藥）' : '', ctx);
+    if (noEmb && !lt4) e.omittedReason = d.dst.emb === 'R' ? '藥敏顯示抗藥' : '病人因不良反應無法使用';
     return e;
   };
+  if (noEmb && !lt4) {
+    result.expertConsult = true;
+    result.alerts.push(alert('warning', 'PEDS_NO_EMB', '無法使用 EMB：處方不含 EMB', '表 8-1 之兒童處方於未滿 4 歲即不含 EMB，表 5-3 無法使用 EMB 時亦為 2HRZ/4HR；本工具據此將 EMB 自處方移除（腦膜炎處方原本即不含 EMB）。HIV 感染兒童之持續期原含 EMB，移除後請照會兒童感染科。', C8('表 8-1；第五章 表 5-3')));
+  }
   if (lt4) fire(T, 'TB-PEDS-EMB-LT4', { ageYears: round1(p.ageYears) }, '處方不含 EMB');
   const noPza = d.intolerant.includes('Z') || d.dst.pza === 'R' || !d.pzaFullIntensive;
+  const noRif = false;
+  void noRif;
   const severeEp = ['miliary', 'bone_joint', 'genitourinary'].includes(d.site) || (d.severe && d.site !== 'pulmonary' && d.site !== 'cns');
   const hrS = d.dst.inh === 'S' && d.dst.rmp === 'S';
   const retreat = RETREAT.includes(d.history) && !hrS;
@@ -740,9 +779,16 @@ function adult(p, d) {
     fire(T, 'TB-RETREAT-EMPIRIC', { history: d.history, dstInh: d.dst.inh, dstRmp: d.dst.rmp }, `全程 HRZE ${tMin}–${tMax} 個月`);
     if (tMin > 9 || tMax > 9 || (totalMin > 6 && (d.site === 'bone_joint' || d.site === 'cns'))) {
       result.expertConsult = true;
-      result.phases[0].note = '4.3 僅規定 DST 未知時全程 HRZE 6–9 個月；總療程下限來自第七章（部位）或第九章（HIV）。指引未說明此情境 PZA、EMB 應使用多久：請維持 HRZE 至取得 DST，再依 4.5 與專家決定後續處方。';
-      result.title = `${HISTORIES[d.history]}（DST 未知）：HRZE 至取得 DST；總療程至少 ${tMin} 個月（下限依第七/九章，需專家確認）`;
-      A.push(alert('warning', 'RETREAT_EP_DURATION', '再治合併需較長療程之情境：指引未規定 PZA/EMB 使用期間', result.phases[0].note, cite('第四章', '4.3；第七章 表 7-1；第九章 9.3.2')));
+      const note = '4.3 僅規定 DST 未知時全程 HRZE 6–9 個月；總療程下限來自第七章（部位）或第九章（HIV）。指引未說明此情境 PZA、EMB 應使用多久：請維持 HRZE 至取得 DST，其後之處方與療程依藥敏結果（4.5）與專家建議決定。';
+      const p1 = result.phases[0];
+      setMonths(p1, 6, 9); p1.label = 'HRZE 至取得藥敏結果（4.3：6–9 個月）'; p1.id = 'full'; p1.note = note;
+      const rest = mkPhase('after_dst', '其後：依藥敏結果與專家建議（處方未定）', Math.max(0, tMin - 6), Math.max(0, tMax - 9), []);
+      rest.pending = true; rest.note = `總療程至少 ${tMin} 個月（${tMin === tMax ? tMin : `${tMin}–${tMax}`} 個月；下限依第七/九章）。此階段之藥物組成本工具不輸出。`;
+      if (rest.months.max < rest.months.min) setMonths(rest, rest.months.min, rest.months.min);
+      result.phases.push(rest);
+      result.totalMonthsOverride = { min: tMin, max: tMax };
+      result.title = `${HISTORIES[d.history]}（DST 未知）：HRZE 至取得 DST；總療程至少 ${tMin} 個月（下限依第七/九章，其後處方依藥敏與專家建議）`;
+      A.push(alert('danger', 'RETREAT_EP_DURATION', '再治合併需較長療程之情境：指引未規定取得 DST 後之處方與 PZA/EMB 使用期間', note, cite('第四章', '4.3、4.5；第七章 表 7-1；第九章 9.3.2')));
     }
     if (d.cavitaryOrExtensive) {
       const sm = drugLine('SM', p, 'optional', '肺部廣泛或開洞病灶、或預期較高風險產生 RMP 獲得性抗藥者，可於加強期（前 2 個月）加入；需權衡耳毒性');
@@ -807,9 +853,15 @@ export function recommendTbRegimen(patientInput, diseaseInput) {
     const r = drReferral(p, d);
     return finalize(r, p, d, { noFdc: true, skipMonitoring: true });
   }
+  // 不可使用之一線藥＝因不良反應無法使用 ∪ 藥敏抗藥（EMB、PZA；4.5-3 → 第五章表 5-3／第十二章）
+  const resLetters = [d.dst.emb === 'R' ? 'E' : null, d.dst.pza === 'R' ? 'Z' : null].filter(Boolean);
+  d.resistantLetters = resLetters;
+  d.unusable = [...new Set([...d.intolerant, ...resLetters])];
   if (d.dst.inh === 'R') return hrTb(p, d);
-  const onlyZchild = p.isChild && d.intolerant.length === 1 && d.intolerant[0] === 'Z';
-  if (d.intolerant.length && !onlyZchild) return intolerance(p, d);
+  // 僅當不可使用之藥物確實在該病人之基礎處方內，才改變處方（M2）
+  const beyond = d.unusable.filter((L) => (p.isChild ? !['E', 'Z', 'B'].includes(L) : L !== 'B')); // 兒童之 E/Z 由表 8-1 處理；單獨 B 不影響以 RMP 為主之處方
+  const boosted = p.hiv.positive && isBoostedArt(p.hiv.art);
+  if (beyond.length || (!p.isChild && boosted && d.unusable.includes('B'))) return intolerance(p, d);
   if (p.isChild) return pediatric(p, d);
   return adult(p, d);
 }

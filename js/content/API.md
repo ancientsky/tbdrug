@@ -27,6 +27,7 @@ FdcCard  = { id, line:'fdc', source:'TW', names:string[], components:{[drug]:mg}
 資料註記（如實呈現指引原文的模糊處，並說明引擎的處理方式）：
 - 1HP rifapentine：指引原文「< 35 kg 300 mg；35-45 kg 450 mg；≥ 45 kg 600 mg」在 45 kg 重疊；卡片照原文引用並註明引擎於剛好 45 kg 採 600 mg。
 - PZA／EMB（40–55、56–75、≥ 76 kg）與 AKT-4／AKT-3（30–37、38–54、55–70、≥ 71 kg）級距之間的體重指引未定義；卡片註明引擎在達到下一級距下限前沿用較低級距。
+- rifamycin 與抗愛滋病毒藥物：RMP、RFB、RPT 三張卡的 `interactions` 依表 9-1 列出（rilpivirine、doravirine、etravirine、DRV/c、EVG/c、raltegravir 與每日 rifapentine、dolutegravir、bictegravir）；RFB 卡註明 9.3.1 內文與表 9-1／9-2 註的不一致。
 - INH 與 pyridoxine：依情境分別引用 4.6.2-1（結核病治療中的孕婦「應同時開給」）、10.2.4（LTBI 孕婦及哺乳婦女「可同時補充」）、4.2-4（「可以考慮」之情形）、6.1.1（「一般不建議常規使用」但孕婦等「最好同時投予」）、4.7（CCr < 30「應加開」）。
 
 ## cases.js — 分支式情境模擬（16 則，真正的決策圖）
@@ -43,15 +44,17 @@ Choice = { id, label, score:0|1|2, correct:boolean /* score===2 */, feedback, ne
 - DAG；每個決策恰有一個 2 分選項；同一幕的不同選項會通往不同的下一幕（後果場景、主線或結局）。
 - 每則至少 3 個結局，涵蓋 good／acceptable／adverse，且全部可抵達；每則至少 1 個後果場景，且後果場景的最佳選項（補救）不會通往不良結局。
 - 「全選最佳」的路徑唯一、結局為 good，其總分即 `validateCase().maxScore`；任何其他完整路徑的總分都較低。
+- **有害選擇規則**：路徑中只要有 0 分選擇（`HARMFUL_SCORE`；不符合指引或有風險，含超過指引最大劑量），最多只能到「可接受結局」。每個理想結局帶 `ifHarmful`，指向自動產生的 `<id>_after_harm` 可接受結局（`afterHarm:true`）；`scoreCasePath`、`enumerateCasePaths` 依 `resolveEnding` 判定實際結局。只含 1 分選擇的路徑仍可到理想結局。
 - 後果場景中的病程為教學用假設情節；處置依據與所有數值仍引自指引。
+- `hiv-coinfection` 的 `x4` 以表 9-1／9-2 為準（嵌入酶抑制劑為最佳），並把指引 9.3.1 內文（PI 配 rifabutin 減半）與表格（rifabutin 與 DRV/c 不建議同時使用、ritonavir 已無法取得）的不一致明列為教學重點。
 
 | export | 說明 |
 |---|---|
 | `CASES`, `getCase(id)` | id：`new-smear-positive, cavitary-month2-positive, retreatment-ltfu, drug-induced-hepatitis, emb-optic-neuritis, renal-hemodialysis, pregnancy, child-contact, hiv-coinfection, tb-meningitis, hr-tb, rr-mdr-referral, ltbi-regimen-choice, ltbi-interruption-switch, public-health-audit, pza-hyperuricemia` |
-| `OUTCOME_LABELS` | `{good:'理想結局', acceptable:'可接受結局', adverse:'不良結局'}` |
-| `validateCase(case)` | `{ok, errors[], maxScore /* 最佳路徑滿分 */, decisionCount /* 最佳路徑決策數 */, totalDecisions /* 圖中所有決策場景數 */, bestPath:string[], endings:{id,outcome,reachable}[], pathCount, branching}` |
-| `enumerateCasePaths(case)` | 所有完整路徑：`{choiceIds[], score, decisions, allBest, endingId, outcome}[]` |
-| `scoreCasePath(caseId, choiceIds[])` | `{caseId, complete, score, maxScore /* 已走決策數×2 */, percent, caseMaxScore /* 最佳路徑滿分 */, optimal, outcome, outcomeLabel, tookDetour, path:{stepId,choiceId,score,correct,feedback,cite,consequence}[], currentStep, ending}`；可傳入部分路徑以取得 `currentStep`（逐步互動用） |
+| `OUTCOME_LABELS`, `HARMFUL_SCORE`, `resolveEnding(case, endStep, harmful)` | 結局名稱；有害選擇的分數（0）；依是否含有害選擇取得實際結局節點 |
+| `validateCase(case)` | `{ok, errors[], maxScore /* 最佳路徑滿分 */, decisionCount /* 最佳路徑決策數 */, totalDecisions /* 圖中所有決策場景數 */, bestPath:string[], endings:{id,outcome,afterHarm,reachable}[], pathCount, branching}` |
+| `enumerateCasePaths(case)` | 所有完整路徑：`{choiceIds[], score, decisions, allBest, harmful, endingId, outcome}[]`（`endingId`／`outcome` 已套用有害選擇規則） |
+| `scoreCasePath(caseId, choiceIds[])` | `{caseId, complete, score, maxScore /* 已走決策數×2 */, percent, caseMaxScore /* 最佳路徑滿分 */, optimal, harmful, outcome, outcomeLabel, tookDetour, path:{stepId,choiceId,score,correct,harmful,feedback,cite,consequence}[], currentStep, ending /* 已套用有害選擇規則 */}`；可傳入部分路徑以取得 `currentStep`（逐步互動用） |
 
 ## quiz.js — 題庫（109 題：單選 59、複選 8、數值 19、排序 11、配對 12）
 
