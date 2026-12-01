@@ -169,7 +169,18 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
   if (res.reevaluation && res.reevaluation.required !== false && res.reevaluation.satisfied) {
     blocks.push(h('p.lt-check.small', icon('check'), h('span', res.reevaluation.message)));
   }
-  // 2. 結論（有前提時為條件式；有危險警示時絕不顯示為成功）
+  // 2. 結論（有前提時為條件式；有危險警示時絕不顯示為成功）。排程被拒時（例如所選服藥日），由 onSchedule 降為警示
+  let outcomeEl = null; let outcomeArgs = null;
+  const alertsHost = h('div.lt-alerts-host');
+  const drawAlerts = (refused) => mount(alertsHost, AlertList(refused ? res.alerts.filter((a) => a.level !== 'success') : res.alerts, { empty: '沒有額外提醒。' }));
+  const onSchedule = (refused) => {
+    drawAlerts(refused);
+    if (!outcomeEl || !outcomeArgs) return;
+    const args = refused && outcomeArgs.tone === 'success'
+      ? { ...outcomeArgs, tone: 'warning', sub: `${outcomeArgs.sub || ''} 但依目前的排程選擇無法排入（原因見下方「接續後的服藥提醒」）。` } : outcomeArgs;
+    const next = verdict(args); outcomeEl.replaceWith(next); outcomeEl = next;
+  };
+  drawAlerts(false);
   if (!sw && !retreat && !notStarted) {
     const cond = reeval ? '通過再評估後' : artFirst ? '指定 ART 並確認可併用後' : unchecked ? '確認處方仍適用後' : '';
     const known = ['continue', 'restart', 'completed'].includes(base);
@@ -178,13 +189,15 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
     if (gated && tone === 'danger') tone = 'warning';
     if ((hasDanger || res.reviewNeeded) && tone === 'success') tone = 'warning';
     const outcome = base === 'restart' ? '無法於完治期限內完成：應重啟治療' : base === 'continue' ? '可於完治期限內完成：接續完成原療程' : null;
-    blocks.push(verdict({ tone, headingLevel: 3,
+    outcomeArgs = ({ tone, headingLevel: 3,
       kicker: !known ? '評估結果' : cond && base !== 'completed' ? `${cond}：${base === 'restart' ? '重啟治療' : '可接續'}` : base === 'restart' ? '重啟治療' : late ? '超過完治期限' : base === 'completed' ? (res.reviewNeeded ? '已服滿・需檢視' : '已完成') : '可接續',
       label: late ? res.actionLabel : base === 'completed' && res.withinDeadline == null ? '已服滿劑次（未提供最後服藥日，無法確認是否在期限內）'
         : cond && outcome ? `${outcome}（${cond}）` : (outcome || res.actionLabel),
       sub: base === 'continue' ? `剩餘 ${res.remainingDoses} 劑，自 ${fmt.date(resumeDate)} 起不再中斷，預計 ${fmt.date(res.projectedEndDate)} 完成。`
         : base === 'restart' ? `自 ${fmt.date(resumeDate)} 起需重新服滿完整 ${res.restart ? res.restart.doses : res.totalDoses} 劑。`
-          : late ? `最後服藥日 ${fmt.date(res.projectedEndDate)} 晚於完治期限 ${fmt.date(res.deadlineDate)}；是否視為完治請與診治醫師及衛生單位確認。` : '已服滿療程劑次。' }));
+          : late ? `最後服藥日 ${fmt.date(res.projectedEndDate)} 晚於完治期限 ${fmt.date(res.deadlineDate)}；是否視為完治請與診治醫師及衛生單位確認。` : '已服滿療程劑次。' });
+    outcomeEl = verdict(outcomeArgs);
+    blocks.push(outcomeEl);
   }
   const rc = res.regimenCheck;
   if (rc && !rc.eligible && !sw && !retreat) {
@@ -230,9 +243,9 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
         h('p', h('strong', '目前不提供排程或提醒匯出')),
         h('p.small', { REEVALUATION_AFTER_GAP_REQUIRED: '須先完成中斷後之重新評估（身體檢查、臨床評估與中斷後 1 個月內胸部 X 光）。', LTBI_REGIMEN_INELIGIBLE: '原處方已不適用於此病人：請先轉換處方。', LTBI_ART_UNSPECIFIED: '請先指定 ART 藥物並確認可與 rifamycin 併用。', LTBI_RETREAT_INDEX_RESISTANT: '原療程因指標個案抗藥而無效：請在「處方建議」開立新處方。', LTBI_INDEX_RESISTANT: '指標個案對原處方抗藥：請以「轉換處方」排入新處方之完整療程。' }[res.blockedBy] || (retreat ? '原療程因指標個案抗藥而無效：請在「處方建議」開立新處方。' : '此情形不可排程。')))))
       : notStarted ? h('section.lt-actions.no-print', h('p.lt-ics-title', '排程'), h('p.small', '尚未開始之療程請在「處方建議」分頁以全新療程排程（開始前須有 1 個月內之胸部 X 光）。'))
-        : resumeIcs(res, { start, resumeDate, info, ctx, shared, interruption }));
+        : resumeIcs(res, { start, resumeDate, info, ctx, shared, interruption, onSchedule }));
   }
-  blocks.push(h('h3.lt-sub', '提醒事項'), AlertList(res.alerts, { empty: '沒有額外提醒。' }), limitationsNote(res.limitations), DecisionTrace(res.trace, { title: '決策邏輯', headingLevel: 4 }));
+  blocks.push(h('h3.lt-sub', '提醒事項'), alertsHost, limitationsNote(res.limitations), DecisionTrace(res.trace, { title: '決策邏輯', headingLevel: 4 }));
   return h('div.stack', blocks);
 }
 
@@ -246,7 +259,7 @@ function scheduleRefusal(sch) {
     (sch.errors || []).map((x) => h('p.small', x.message))));
 }
 
-function resumeIcs(res, { start, resumeDate, info, ctx, shared, interruption }) {
+function resumeIcs(res, { start, resumeDate, info, ctx, shared, interruption, onSchedule = () => {} }) {
   const msg = h('div.lt-ics-msg', { role: 'status' });
   const head = [h('p.lt-ics-title', '接續後的服藥提醒'),
     h('p.small.muted', '以隱私標題匯出（每次 08:00）：接續者為剩餘劑次，重啟者為自接續日起之完整療程；無法於完治期限內完成的療程不會產生提醒。')];
@@ -295,6 +308,7 @@ function resumeIcs(res, { start, resumeDate, info, ctx, shared, interruption }) 
   };
   const draw = () => {
     const { gate, sch } = build();
+    onSchedule(!gate.ok || !sch.ok); // 被拒時結論與提醒不得呈現為成功
     if (!gate.ok) mount(host, gateBlocked(gate));
     else if (!sch.ok) mount(host, scheduleRefusal(sch)); // 例：所選星期使第一劑距最後服藥日 >30 天而無重新評估紀錄
     else mount(host, Button(courseType === 'restart' ? '匯出重啟療程提醒（.ics）' : '匯出接續提醒（.ics）', { icon: 'download', onClick: run }), msg);
