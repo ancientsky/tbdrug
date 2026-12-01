@@ -590,6 +590,9 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
       ok((await overflow(page)) <= 0, `${L} ${tab}: horizontal overflow ${await overflow(page)} px`);
       ok((await page.locator('h1').count()) === 1, `${L}: expected one <h1>`);
       ok(!/\b(null|undefined|NaN)\b/.test(await page.innerText('.sc')), `${L} ${tab}: literal null/undefined/NaN rendered`);
+      // Playwright's clicks can leave an unrelated link half under the sticky top bar, which axe reports as an obscured
+      // target; position the page the way in-page navigation does (scroll-padding-top) before auditing.
+      await page.evaluate(() => document.querySelector('.sc-calcard').scrollIntoView({ block: 'start' }));
       await axe(page, `${L} ${tab}`);
       if (shotsDir) await page.screenshot({ path: path.join(shotsDir, `schedule-${vp.name}-${scheme}-${tab === '月曆' ? 'grid' : tab === '清單' ? 'list' : 'timeline'}.png`), fullPage: true });
     }

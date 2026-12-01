@@ -183,6 +183,8 @@ function verdict(rec, ctx) {
   if (indiv) flags.push(Badge('含需個別化確認之劑量', 'warning', 'warning'));
   const intol = rec.phases.some((ph) => ph.drugs.some((d) => ACTIVE_ROLES.includes(d.role) && intolerantHit(d, ctx.disease)));
   if (intol) flags.push(Badge('含病人無法使用之藥物（已排除）', 'danger', 'danger'));
+  if (rec.artReviewRequired || rec.artNoRifamycin) flags.push(Badge('需先檢視 ART（無可併用之 rifamycin）', 'danger', 'danger'));
+  if (rec.rifamycinSwappedForArt) flags.push(Badge('已依 ART 將 RMP 改為 rifabutin', 'warning', 'warning'));
   if (rec.incomplete) flags.push(Badge('處方不完整：不可照表開立', 'danger', 'danger'));
   const srcs = new Set([...rec.trace, ...rec.alerts].map((x) => x.source).filter(Boolean));
   if ([...srcs].some((x) => !['TW', 'TOOL'].includes(x))) flags.push(Badge('含補充來源', 'accent', 'external'));

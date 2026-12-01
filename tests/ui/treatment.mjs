@@ -218,7 +218,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
         const btn = page.locator('.tx-actions button', { hasText: '排入療程行事曆' });
         const engineOk = E.phasesFromRegimen(rec, 'min', { optional: {}, choices: {}, acknowledgedAlerts: [] }).ok !== false;
         ok(await btn.count() === 1 && (await btn.isDisabled()) === !engineOk, `${L}: schedule button state ≠ engine (${engineOk})`);
-        if (!engineOk) ok((await page.locator('.tx-sched-blocked').textContent()).length > 0, `${L}: not-schedulable reasons not shown`);
+        if (!engineOk) ok((await page.locator('.tx-sched-blocked').textContent({ timeout: 3000 }).catch(() => '')).length > 0, `${L}: not-schedulable reasons not shown`);
         const acks = rec.scheduling?.requiresAcknowledgement || [];
         for (const c of acks) ok(!(await page.locator(`input[name="tx-ack-${c}"]`).isChecked()), `${L}: acknowledgement ${c} pre-ticked`);
         if (acks.length && !s.expect?.gated) {

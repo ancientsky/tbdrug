@@ -65,3 +65,5 @@
 .ir-supp-vtitle svg { width: 20px; height: 20px; margin-top: 3px; flex: none; }
 .ir-supp-ref { overflow-wrap: anywhere; color: var(--ink-2); }
 .ir-supp .ir-sub { margin: 0; }
+.ir .alert-meta { align-items: center; row-gap: var(--sp-2); }
+.ir .alert-meta .rule-link { min-height: 28px; min-width: 28px; padding: 2px 4px; overflow-wrap: anywhere; }

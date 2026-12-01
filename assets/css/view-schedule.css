@@ -214,3 +214,5 @@ table.sc-grid { width: 100%; border-collapse: separate; border-spacing: 3px; tab
 .sc-acked p { margin: 0 0 var(--sp-2); }
 .sc-ev-desc { font-size: var(--fs-sm); color: var(--ink-2); white-space: pre-line; }
 .sc-export-acks { margin: 0; font-size: var(--fs-sm); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--success-bg); border: 1px solid var(--success); }
+.sc .alert-meta { align-items: center; row-gap: var(--sp-2); }
+.sc .alert-meta .rule-link { min-height: 28px; min-width: 28px; padding: 2px 4px; overflow-wrap: anywhere; }
