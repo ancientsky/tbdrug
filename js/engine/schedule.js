@@ -79,7 +79,7 @@ export function buildSchedule(input) {
     const freq = ph.frequency || 'daily';
     let wds = null;
     const pid = typeof ph.id === 'string' && ph.id ? ph.id.slice(0, 60) : `phase${phases.length + 1}`;
-    const out = { id: pid, label: typeof ph.label === 'string' && ph.label ? ph.label.slice(0, 120) : pid, frequency: freq, plannedDoses: ph.doses, weekdays: null, startDate: null, endDate: null, doseDates: [], missedDates: [] };
+    const out = { id: pid, label: ltbiManual && ph.ltbiRegimenId ? `潛伏結核感染治療（${String(ph.ltbiRegimenId).slice(0, 10)}；手動排程）` : typeof ph.label === 'string' && ph.label ? ph.label.slice(0, 120) : pid, frequency: freq, plannedDoses: ph.doses, weekdays: null, startDate: null, endDate: null, doseDates: [], missedDates: [] };
     let e = cur;
     while (out.doseDates.length < ph.doses) {
       if (e - startE > MAX_DAYS) { overflow = true; break; }
@@ -334,27 +334,32 @@ export function phasesFromLtbiRecommendation(recommendation, regimenId, selectio
   const lines0 = Array.isArray(reg.drugs) ? reg.drugs.filter((x) => x && typeof x.drug === 'string' && typeof x.name === 'string' && Number.isFinite(x.doseMg) && x.doseMg > 0) : [];
   const alt = reg.altDrug && typeof reg.altDrug.drug === 'string' && Number.isFinite(reg.altDrug.doseMg) ? reg.altDrug : null;
   let lines = lines0;
-  if (typeof sel.drug === 'string' && alt && sel.drug === alt.drug) lines = [alt];
+  if (typeof sel.drug === 'string' && alt && sel.drug === alt.drug) {
+    if (alt.schedulable === false) return block('selection.drug', 'LTBI_DRUG_NOT_SCHEDULABLE', `${alt.name} 於此病人之用法（腎功能不全時依第六章之通則每週 3 次）非表 10-5 所定義之每日劑次，僅供參考：不可排程，請由 TMTC 個別化；可排程之選項為 ${lines0.map((x) => x.name).join('、')}`);
+    lines = [alt];
+  }
   else if (sel.drug != null && !(lines0.some((x) => x.drug === sel.drug))) return block('selection.drug', 'INVALID_CHOICE', '所選藥物不在此處方之可用選項內');
   if (!lines.length) return block('regimenId', 'REGIMEN_NOT_SCHEDULABLE', '此處方無可用之劑量：無法排程');
   const usedDrugs = lines.map((x) => x.drug);
   const lineAlerts = lines.flatMap((x) => (Array.isArray(x.alerts) ? x.alerts : []));
   const dangers = [...alerts.filter((a) => a.level === 'danger' && (!Array.isArray(a.regimenIds) || a.regimenIds.includes(info.id)) && (!a.drug || usedDrugs.includes(a.drug))), ...(Array.isArray(reg.alerts) ? reg.alerts : []).filter((a) => a && a.level === 'danger'), ...lineAlerts.filter((a) => a && a.level === 'danger')];
   const needExpert = rec.expertConsult === true || reg.individualize === true || reg.needsArtSpecification === true || lines.some((x) => x.individualize === true);
-  const mustAck = [...new Set([...dangers.map((a) => a.code), ...(needExpert ? ['EXPERT_CONSULT_REQUIRED'] : [])])];
+  const needComed = reg.comedicationCaution === true; // Maj9：併用與 rifamycin 交互作用之藥物 → 排程前須確認已評估
+  const mustAck = [...new Set([...dangers.map((a) => a.code), ...(needExpert ? ['EXPERT_CONSULT_REQUIRED'] : []), ...(needComed ? ['COMEDICATION_REVIEW_REQUIRED'] : [])])];
   const expert = sel.confirmedByExpert === true;
   const ack = new Set(Array.isArray(sel.acknowledgedAlerts) ? sel.acknowledgedAlerts.filter((x) => typeof x === 'string') : []);
   const need = mustAck.filter((c) => !(expert || ack.has(c)));
   out.requiresAcknowledgement = mustAck;
   if (need.length) {
-    const titles = need.map((c) => (c === 'EXPERT_CONSULT_REQUIRED' ? '此處方需經專家（TMTC）討論或含需個別化之劑量' : (dangers.find((a) => a.code === c) || {}).title || '危險警示'));
+    const titles = need.map((c) => (c === 'COMEDICATION_REVIEW_REQUIRED' ? '病人併用會與 rifamycin 交互作用之藥物：須先評估並調整／監測併用藥' : c === 'EXPERT_CONSULT_REQUIRED' ? '此處方需經專家（TMTC）討論或含需個別化之劑量' : (dangers.find((a) => a.code === c) || {}).title || '危險警示'));
     return block('selection.acknowledgedAlerts', 'DANGER_ALERT_UNACKNOWLEDGED', `此處方有 ${need.length} 項須先確認之事項（${titles.join('；')}）：請逐項確認已閱讀並處理，或經專家確認後，才可排入行事曆`, { alertCodes: need, alertTitles: titles });
   }
   const taken = Number.isInteger(sel.dosesAlreadyTaken) && sel.dosesAlreadyTaken > 0 ? sel.dosesAlreadyTaken : 0;
   const doses = info.doses - taken;
   if (doses <= 0) return block('selection.dosesAlreadyTaken', 'LTBI_ALREADY_COMPLETED', '已服滿此處方之劑次：無剩餘劑次可排程');
   out.push({
-    id: info.id, label: info.name, doses, frequency: info.frequency === 'weekly' ? 'weekly' : 'daily', ltbiRegimenId: info.id, deadlineDays: info.deadlineDays, totalDoses: info.doses, dosesAlreadyTaken: taken,
+    // 階段名稱由實際排入之藥物產生（不沿用含「LFX 或 MFX」等之通稱）
+    id: info.id, label: `${info.id}（${lines.map((x) => x.name).join(' + ')}，${info.frequency === 'weekly' ? '每週 1 次' : '每日 1 次'}，共 ${info.doses} 次）`, doses, frequency: info.frequency === 'weekly' ? 'weekly' : 'daily', ltbiRegimenId: info.id, deadlineDays: info.deadlineDays, totalDoses: info.doses, dosesAlreadyTaken: taken,
     gate: LTBI_GATE,
     drugs: lines.map((x) => ({ drug: x.drug, name: x.name, doseMg: x.doseMg, frequency: x.frequency, frequencyLabel: x.frequencyLabel, perDose: x.perDose === true, dailyTotalMg: x.doseMg, role: 'core' })),
   });

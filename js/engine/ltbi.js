@@ -231,6 +231,8 @@ function regimenDoses(id, p, trace) {
     if (renalLfx && !mf.individualize) {
       fire(trace, 'LTBI-FQ-RENAL-MFX', { renal: p.renal }, '以 moxifloxacin 為主要選項（不需因腎功能調整）；LFX 列為需個別化之替代');
       mf.notes.push('腎功能不全：moxifloxacin 不需因腎功能調整給藥頻率及劑量（6.2.1 3-4），列為主要選項。');
+      // Maj10：每週 3 次之 LFX 為依 6.2.1 3-4 之推論，表 10-5 僅定義每日 180／270 劑次 → 僅供參考，不可排程
+      lf.schedulable = false; lf.referenceOnly = true; lf.notes.push('此劑量原則僅供參考（表 10-5 未定義腎功能不全之給藥方式）：本工具不提供此用法之排程，請由 TMTC 個別化；可排程之選項為 moxifloxacin。');
       out.drugs = [mf]; out.altDrug = lf; out.primaryFq = 'MFX';
       out.alternatives.push(`levofloxacin 於腎功能不全時第十章未提供調整方式，需由 TMTC 個別化（見替代藥物之警示）。`);
       out.alternatives.push('以 FQ 單方為主，可選擇性合併第二種藥物（EMB、prothionamide 或 cycloserine）；應進行 FQ 血中濃度檢驗以調整劑量。');
