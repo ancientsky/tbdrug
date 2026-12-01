@@ -483,6 +483,7 @@ test('fuzz：LTBI 不變量（4000 例）', () => {
     const taken = Math.floor(rnd() * (info.doses + 1));
     const last = E.addDays('2026-01-01', Math.max(0, taken - 1) * info.intervalDays + Math.floor(rnd() * 60));
     const resume = E.addDays(last, Math.floor(rnd() * 120));
+    if (taken === 0) { assert.equal(E.ltbiResume({ regimenId: id, startDate: '2026-01-01', dosesTaken: 0, lastDoseDate: last, resumeDate: resume }).ok, false, 'm6 已服 0 劑卻有最後服藥日'); assert.equal(E.ltbiResume({ regimenId: id, startDate: '2026-01-01', dosesTaken: 0, resumeDate: E.addDays(resume, 1) }).action, 'start_new_course'); continue; }
     const x = E.ltbiResume({ regimenId: id, startDate: '2026-01-01', dosesTaken: taken, lastDoseDate: last, resumeDate: resume });
     assert.equal(x.ok, true); assertClean(x); assertTrace(x);
     if (x.action === 'continue') assert.ok(x.projectedEndDate <= x.deadlineDate);

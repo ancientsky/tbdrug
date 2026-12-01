@@ -732,3 +732,30 @@ if (rec.ok && !rec.referral) {
 - **m5**：pyridoxine 建議等級為「應／最好」而審核未註明是否併用 → `B6_CHECK`（info）＋`verdictQualifier`「pyridoxine 是否併用未註明」，TB 與 LTBI 審核一致；`rx.pyridoxine === false` 時兩者皆為 warning（哺乳僅「可同時補充」→ info）。
 - **m6**：建議處方為待定（`pendingPrecondition`）時，TB 審核之 `verdictQualifier` 以「建議處方待定：尚待「…」」開頭；僅輸入 ART 類別而處方含 RMP／RFB → `RIFAMYCIN_ART_UNSPECIFIED`（danger）。`FDC_UNSUITABLE` 於其成分另有危險發現時升為 danger。
 - **`limitations: string[]`**（`recommendLtbi()`、`ltbiResume()`、`ltbiSwitch()`；常數 `LTBI_LIMITATIONS`）——本工具未模擬：（1）治療期間或治療後再次暴露（表 10-3：療程起日自再次暴露結束後起算）；（2）10.4.4-4 有效治療起日以終止有效暴露日後開始計算；（3）已轉換過處方之療程再次中斷後之接續。
+
+## 第十一輪審查後新增／變更
+
+### B1 重新評估之後置條件（LTBI 排程）
+
+`buildSchedule()` 於算出**實際服藥日**（已套用星期、中斷與階段）後，以完整序列判定：［先前療程之最後一劑（`interruption.lastDoseDate`，或依開始日與已服劑次推算）］＋本排程之每一服藥日。任兩個相鄰日期相距 >30 天者，須有涵蓋該段之重新評估紀錄，一律以 `ltbiReevaluation()` 判定：
+
+- 排程前之中斷（先前最後一劑 → **第一個實際服藥日**）：紀錄可來自 `selection.interruption`／`ltbiInterruption`，或落在第一劑之前的 `interruptions[k].reevaluation`；胸部 X 光須在第一個實際服藥日前 30 天內。
+- 排程內之中斷：`interruptions[k].reevaluation`。
+- 新療程而第一個實際服藥日距 `startDate` 超過 30 天（例如自第一天起中斷）：須有 `interruptions[k].reevaluation`（胸部 X 光在第一個實際服藥日前 30 天內），否則 `PRETREATMENT_CXR_REQUIRED`——指引原文為「治療評估時應有最近 1 個月內胸部 X 光」，以實際服藥日為準係本工具之處理（TOOL）。
+- 任一段未涵蓋 → `ok:false`、`phases:[]`、`ltbi.unevaluatedGap{from,to,days}`，不可匯出、不可以確認略過。通過者之每一段皆列於 `ltbi.reevaluations[]`（排程前者 `preSchedule:true`、新療程者 `pretreatment:true`），並各產生一則 `kind:'reevaluation'` 行事曆事件（m8）。
+- `LTBI_SCHEDULE_OK` 僅於結果無任何危險警示時出現。
+
+### 前提未滿足之拒絕
+
+`failure()` 之錯誤代碼皆屬臨床前提（`PRECONDITION_TITLES`：`REEVALUATION_AFTER_GAP_REQUIRED`、`PRETREATMENT_CXR_REQUIRED`、`NEEDS_CONFIRMATION`、`INELIGIBLE_TARGET`、`NEEDS_INPUT`）時，警示為 `PRECONDITION_NOT_MET`（標題為該前提，規則 `GEN-PRECONDITION`），不再以「輸入資料不完整或不合理」呈現。格式錯誤仍為 `INVALID_INPUT`。
+
+### 其他
+
+- **m1／m2**：LTBI 審核之接續／轉換剩餘劑次符合時，`verdictQualifier` 註明「完治期限與中斷後重新評估未檢核」；處方對病人不適用時不列 `LTBI_COUNT_REMAINDER`（已服劑次不採計）。
+- **m3**：`ltbiResume()` 之 `reevaluation`、`needCxr` 於所有行動（含指標抗藥之 `switch_regimen`）皆依中斷計算。
+- **m4**：`ltbiSwitch({ …, startDate })`——傳入原療程之開始日時，未提供最後服藥日亦可推算可能之最長中斷（與排程守門一致）。
+- **m5**：`auditLtbiPrescription` 之 `courseType:'restart'` 視為完整療程。
+- **m6**：`ltbiResume()` 已服 0 劑而提供最後服藥日 → `ok:false`。
+- **m7**：LTBI 審核於僅輸入 ART 類別而處方含 rifamycin 時，`LTBI_ART_UNSPECIFIED` 為 danger（與 TB 審核之 `RIFAMYCIN_ART_UNSPECIFIED` 同一規則 `AUD-RMP-ART`）。
+- **pyridoxine 未註明**：`verdictQualifier` 僅於最強之適應症加註（孕婦使用 INH——4.6.2-1；使用 cycloserine——6.2.5 2-6）；其餘「建議／可考慮」之適應症僅列 `B6_CHECK`（info）。
+- **m9**：`buildSchedule({ asOf })` 之 `progress` 計入 **as-of 當日（含）及之前**之應服劑次。

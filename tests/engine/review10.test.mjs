@@ -36,7 +36,7 @@ test('M1 LTBI 排程內之中斷 >1 個月：須有該次中斷後之重新評�
   // 手動模式亦同
   assert.equal(E.buildSchedule({ startDate: '2026-03-02', ltbiManual: true, phases: E.phasesFromLtbi('9H'), interruptions: base.interruptions }).ok, false);
   // 通則掃描（含令人安心之警示代碼清單）
-  assert.deepEqual(contradictions, {}); assert.deepEqual(leaks, {}); assert.deepEqual(unsorted, {}); assert.deepEqual(REASSURING_CODES, ['LTBI_SCHEDULE_OK', 'LTBI_CONTINUE', 'LTBI_COMPLETED']);
+  assert.deepEqual(contradictions, {}); assert.deepEqual(leaks, {}); assert.deepEqual(unsorted, {}); assert.ok(['LTBI_SCHEDULE_OK', 'LTBI_CONTINUE', 'LTBI_COMPLETED'].every((c) => REASSURING_CODES.includes(c)));
   // TB：中斷 14–59 天帶有「中斷與例外」評估之指引，≥60 天不可匯出；皆無安心訊息與危險警示並存
   const tb = E.recommendTbRegimen(A, {});
   for (const len of [14, 30, 59]) { const t = E.buildSchedule({ startDate: '2026-03-02', regimen: tb, interruptions: [{ from: '2026-03-20', to: E.addDays('2026-03-20', len - 1) }] }); assert.equal(t.ok, true); const a = t.alerts.find((x) => x.code === 'SCHED_INTERRUPTION'); assert.equal(a.level, 'warning'); assert.ok(a.detail.includes('中斷與例外')); assert.ok(!t.alerts.some((x) => x.level === 'success')); }

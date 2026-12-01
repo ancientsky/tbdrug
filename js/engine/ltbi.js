@@ -556,6 +556,7 @@ export function ltbiResume(input) {
   if (i.lastDoseDate != null && !isIsoDate(i.lastDoseDate)) errors.push({ field: 'lastDoseDate', code: 'INVALID_INPUT', message: '最後服藥日格式需為 YYYY-MM-DD' });
   if (!errors.length && diffDays(i.startDate, i.resumeDate) < 0) errors.push({ field: 'resumeDate', code: 'INVALID_INPUT', message: '接續日不可早於開始治療日' });
   if (!errors.length && i.lastDoseDate && (diffDays(i.startDate, i.lastDoseDate) < 0 || diffDays(i.lastDoseDate, i.resumeDate) < 0)) errors.push({ field: 'lastDoseDate', code: 'INVALID_INPUT', message: '最後服藥日需介於開始日與接續日之間' });
+  if (!errors.length && i.dosesTaken === 0 && i.lastDoseDate) errors.push({ field: 'lastDoseDate', code: 'INVALID_INPUT', message: '已服劑次為 0，卻提供了最後服藥日：兩者互相矛盾，請確認已服劑次或移除最後服藥日' });
   if (!errors.length && i.dosesTaken > info.doses) errors.push({ field: 'dosesTaken', code: 'INVALID_INPUT', message: `已服劑次超過療程總劑次（${info.doses}）` });
   if (!errors.length) { // 劑次與日期之合理性：自開始日至最後服藥日（或接續日前一天）最多可服幾劑
     const lastPossible = i.lastDoseDate || null; // 未提供最後服藥日：無法檢核劑次與日期之合理性
@@ -591,6 +592,9 @@ export function ltbiResume(input) {
     alerts.push(alert('info', 'RESUME_UNCHECKED', '未檢核原處方是否仍適用於此病人', '未提供病人資料：本結果僅依劑次與日期計算，未檢核年齡、懷孕及藥物交互作用等是否仍適用此處方（指標個案之藥敏如已輸入，已據以判定處方是否有效）；請傳入病人與評估資料後重新計算。', C10('10.4.3')));
     out.eligibilityChecked = false;
   };
+  // m3：重新評估之判定於所有行動前計算（共用函式），使 needCxr 於任何行動皆反映中斷長度
+  const rv = ltbiReevaluation({ lastDoseDate: i.lastDoseDate, resumeDate: i.resumeDate, reevaluatedAfterGap: i.reevaluatedAfterGap, reevaluationCxrDate: i.reevaluationCxrDate, startDate: i.startDate, dosesTaken: i.dosesTaken, regimenId: info.id });
+  const gapInfo = (o) => { o.reevaluation = { required: rv.required, satisfied: rv.satisfied, message: rv.message }; if (rv.required !== false) { o.needCxr = rv.required === 'unknown' ? 'unknown' : true; if (!rv.satisfied) { if (rv.required === true) alerts.push(alert('danger', 'LTBI_CXR', '中斷超過 1 個月：轉換或重新治療前須排除活動性結核病', rv.message, C10('10.4.4-1、10.4.4-5'))); else alerts.push(alert('warning', 'LTBI_GAP_UNKNOWN', '未提供最後服藥日：未能判定中斷是否超過 1 個月', rv.message, C10('10.4.4-1、10.4.4-5'))); } } };
   const retreatTargets = () => (regimenCheck ? regimenCheck.eligibleAlternatives : (lookup(TABLE_10_3_TARGETS, idxDst) || [])).map((id) => ({ regimenId: id, doses: LTBI_REGIMENS[id].doses }));
   // m1b：開始日已過而已服劑次為 0 → 療程尚未實際開始：以接續日為新療程之開始日（完治期限自該日起算），開始前須有 1 個月內之胸部 X 光（10.4.4-1）
   if (i.dosesTaken === 0 && diffDays(i.startDate, i.resumeDate) > 0 && !ineffective && !(regimenCheck && (!regimenCheck.eligible || regimenCheck.needsArtSpecification))) {
@@ -610,6 +614,7 @@ export function ltbiResume(input) {
     out.actionLabel = `指標個案藥敏為「${INDEX_DST[idxDst]}」，${info.id} 對此無效：不可接續或重啟原處方，已服劑次不採計；請依指標個案藥敏轉換處方並治療完整療程（${targets.map((t) => `${t.regimenId} ${t.doses} 劑次`).join('、') || '無適用處方，請轉介 TMTC／專家'}）`;
     out.alerts = alerts.filter((a) => a.code !== 'LTBI_REGIMEN_INELIGIBLE'); alerts.length = 0; alerts.push(...out.alerts); out.alerts = alerts;
     fire(trace, 'LTBI-RESUME-SWITCH', { regimenId: info.id, indexDst: idxDst, alternatives: out.switchTo, fullCourse: true }, '指標個案抗藥：轉換處方並重新治療完整療程');
+    gapInfo(out);
     alerts.push(alert('danger', 'LTBI_RETREAT_INDEX_RESISTANT', '原處方對指標個案之抗藥菌無效：請依指標藥敏轉換處方並治療完整療程', `10.4.4-4：接觸者於 LTBI 治療期間或已完成 LTBI 治療後，發現指標個案藥敏具抗藥性，請依指標個案藥敏情形重新治療（RMP 單一抗藥轉為 6H 或 9H；INH 單一抗藥轉為 4R；MDR-TB 接觸者轉介 TMTC，評估指標若非 FQ 抗藥可使用 6FQ/9FQ）。表 10-3：指標個案對原治療處方抗藥時，不採計已服用之比例。${targets.length ? `可用之處方：${targets.map((t) => `${t.regimenId}（完整 ${t.doses} 劑次）`).join('、')}${regimenCheck ? '' : '（未提供病人資料，尚未檢核年齡、懷孕與交互作用）'}` : '依輸入條件無適用處方，請轉介 TMTC／專家'}。中斷超過 1 個月者，轉換前須重新評估排除活動性結核病。`, C10('10.4.4-4、表 10-3')));
     unchecked();
     return out;
@@ -656,7 +661,7 @@ export function ltbiResume(input) {
     fire(trace, 'LTBI-RESUME-RESTART', { regimenId: info.id, remaining, resumeDate: i.resumeDate, projectedEndDate: projected, deadlineDate }, `重啟治療：自 ${i.resumeDate} 起重新服滿 ${info.doses} 劑次`);
     alerts.push(alert('warning', 'LTBI_RESTART', '應重啟治療', `即使自 ${i.resumeDate} 起不再中斷，也需至 ${projected} 才能服滿，已超過完治期限 ${deadlineDate}；應重啟治療（重新計算完整療程 ${info.doses} 劑次）。亦可與醫師討論轉換處方。`, C10('10.4.4-5、表 10-5')));
   }
-  const rv = ltbiReevaluation({ lastDoseDate: i.lastDoseDate, resumeDate: i.resumeDate, reevaluatedAfterGap: i.reevaluatedAfterGap, reevaluationCxrDate: i.reevaluationCxrDate, startDate: i.startDate, dosesTaken: i.dosesTaken, regimenId: info.id });
+
   out.reevaluation = { required: rv.required, satisfied: rv.satisfied, message: rv.message };
   if (rv.required !== false) {
     out.needCxr = rv.required === 'unknown' ? 'unknown' : true;
@@ -748,7 +753,7 @@ export function ltbiSwitch(input) {
   }
   if (targetCheck == null) alerts.push(alert('info', 'SWITCH_UNCHECKED', '未檢核新處方是否適用於此病人', '未提供病人資料：請另行確認新處方之年齡、懷孕、指標個案藥敏及藥物交互作用限制（可傳入 patient 與 ctx 由本工具檢核）。', C10('10.4.3')));
   // L1：轉換後之處方亦須通過中斷後重新評估之判定（與 ltbiResume、排程守門共用 ltbiReevaluation()）；未提供日期者視為無法判定
-  const rv = i.resumeDate == null && i.lastDoseDate == null ? { required: 'unknown', satisfied: false, gapDays: null, maxGapDays: null, errors: [], message: '未提供原處方之最後服藥日與新處方之開始日，無法判定中斷是否超過 1 個月：中斷超過 1 個月者，轉換前須再做身體檢查、臨床評估與 1 個月內的胸部 X 光以排除活動性結核病（10.4.4-1、10.4.4-5）。' } : ltbiReevaluation({ lastDoseDate: i.lastDoseDate, resumeDate: i.resumeDate, reevaluatedAfterGap: i.reevaluatedAfterGap, reevaluationCxrDate: i.reevaluationCxrDate, courseType: 'switch' });
+  const rv = i.resumeDate == null ? { required: 'unknown', satisfied: false, gapDays: null, maxGapDays: null, errors: [], message: '未提供原處方之最後服藥日與新處方之開始日，無法判定中斷是否超過 1 個月：中斷超過 1 個月者，轉換前須再做身體檢查、臨床評估與 1 個月內的胸部 X 光以排除活動性結核病（10.4.4-1、10.4.4-5）。' } : ltbiReevaluation({ lastDoseDate: i.lastDoseDate, resumeDate: i.resumeDate, reevaluatedAfterGap: i.reevaluatedAfterGap, reevaluationCxrDate: i.reevaluationCxrDate, courseType: 'switch', ...(isIsoDate(i.startDate) ? { startDate: i.startDate, dosesTaken: i.dosesTaken, regimenId: from.id } : {}) }); // m4
   if (rv.errors.length) return { ...failure(rv.errors), targetCheck, trace };
   let schedulable = true, blockedBy = null;
   if (rv.required !== false && !rv.satisfied) {

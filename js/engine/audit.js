@@ -50,7 +50,7 @@ export const FINDING_RULE = Object.freeze({
   RENAL_UNKNOWN: 'AUD-RENAL-UNKNOWN', MONOTHERAPY: 'AUD-MONO', B6_MISSING: 'AUD-B6-MISSING', PHASE_NOT_SPECIFIED: 'AUD-PHASE-ASSUMED', EXPERT_CONSULT: 'AUD-REC-ALERT', ART_DOSE_ADJUST: 'AUD-COMEDICATION', ART_INTERACTION: 'AUD-COMEDICATION', COMED_ANTICOAGULANT: 'AUD-COMEDICATION', COMED_TRANSPLANT: 'AUD-COMEDICATION', COMED_INTERACTING: 'AUD-COMEDICATION', COMED_ANTIEPILEPTIC: 'AUD-COMEDICATION', COMED_METHADONE: 'AUD-COMEDICATION', COMED_OCP: 'AUD-COMEDICATION', INH_IN_HR: 'AUD-HR-INH', LTBI_ART_UNLISTED: 'AUD-COMEDICATION',
   LTBI_INELIGIBLE: 'AUD-LTBI-INELIGIBLE', ACTIVE_TB_NOT_EXCLUDED: 'AUD-LTBI-ACTIVE-TB', LTBI_MISSING: 'AUD-LTBI-DRUGSET', LTBI_EXTRA: 'AUD-LTBI-DRUGSET', LTBI_FQ: 'AUD-LTBI-DRUGSET', LTBI_FQ_COMPANION: 'AUD-LTBI-DRUGSET',
   ITEM_NOT_CHECKED: 'AUD-LTBI-COMPANION', LTBI_FDC_BAND: 'AUD-LTBI-DOSE', LTBI_DOSE_HIGH: 'AUD-LTBI-DOSE', LTBI_DOSE_LOW: 'AUD-LTBI-DOSE', LTBI_DOSE_SLIGHTLY_LOW: 'AUD-LTBI-DOSE', LTBI_DOSE_VERY_HIGH: 'AUD-LTBI-DOSE', LTBI_DOSE_OVER_MAX: 'AUD-LTBI-DOSE',
-  LTBI_DOSE_INDIVIDUALIZE: 'AUD-LTBI-DOSE', LTBI_DOSE_DIFF: 'AUD-LTBI-DOSE', LTBI_FREQ: 'AUD-LTBI-FREQ', LTBI_COUNT_SHORT: 'AUD-LTBI-COUNT', LTBI_COUNT_LONG: 'AUD-LTBI-COUNT', LTBI_COUNT_REMAINDER: 'AUD-LTBI-COUNT', RIFAMYCIN_ART_UNSPECIFIED: 'AUD-RMP-ART', DOSES_NOT_CHECKED: 'AUD-LTBI-COUNT', LTBI_DOT: 'AUD-LTBI-DOT',
+  LTBI_DOSE_INDIVIDUALIZE: 'AUD-LTBI-DOSE', LTBI_DOSE_DIFF: 'AUD-LTBI-DOSE', LTBI_FREQ: 'AUD-LTBI-FREQ', LTBI_COUNT_SHORT: 'AUD-LTBI-COUNT', LTBI_COUNT_LONG: 'AUD-LTBI-COUNT', LTBI_COUNT_REMAINDER: 'AUD-LTBI-COUNT', RIFAMYCIN_ART_UNSPECIFIED: 'AUD-RMP-ART', LTBI_ART_UNSPECIFIED: 'AUD-RMP-ART', DOSES_NOT_CHECKED: 'AUD-LTBI-COUNT', LTBI_DOT: 'AUD-LTBI-DOT',
 });
 /**
  * 併用藥物之交互作用提醒（F2）：依「病人＋所開之 rifamycin」之事實產生，TB 與 LTBI 審核共用。
@@ -595,13 +595,13 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
   // m3：pyridoxine 之需求依「所開立之藥物」計算（與處方建議共用 pyridoxineAdjunct()），例如兒童腦膜炎選用 prothionamide
   const b6 = pyridoxineAdjunct(p, antiTb, drugsRx.CS ? drugsRx.CS.mg * (drugsRx.CS.frequency === 'bid' ? 2 : 1) : null);
   let b6QualifierTb = null;
-  if (b6 && r.pyridoxine == null && b6.strength !== 'consider' && !(antiTb.includes('TBN') || antiTb.includes('CS'))) { // m5：與 LTBI 審核一致——建議等級以上而未註明 → 提示並帶限定語
-    b6QualifierTb = 'pyridoxine 是否併用未註明';
+  if (b6 && r.pyridoxine == null && b6.strength !== 'consider' && !(antiTb.includes('TBN') || antiTb.includes('CS'))) { // m5：與 LTBI 審核一致——建議等級以上而未註明 → 提示；限定語僅用於最強之適應症（孕婦使用 INH：4.6.2-1；cycloserine：6.2.5 2-6）
+    if (p.pregnant && antiTb.includes('INH')) b6QualifierTb = 'pyridoxine 是否併用未註明';
     fire(T, 'AUD-B6-MISSING', { reasons: b6.reasons, strength: b6.strength, stated: false }, '未註明是否併用 pyridoxine');
     F.push(finding('info', 'B6_CHECK', '請確認是否併用 pyridoxine', `病人有下列情形：${b6.reasons.join('、')}；指引建議${b6.strength === 'should' ? '應' : '最好'}同時給予 pyridoxine（${b6.dose}）。本次審核未註明是否已開立。`, b6.dose, '未註明', b6.cite));
   }
   if (b6 && r.pyridoxine == null && (antiTb.includes('TBN') || antiTb.includes('CS'))) {
-    b6QualifierTb = 'pyridoxine 是否併用未註明';
+    if (antiTb.includes('CS') || (p.pregnant && antiTb.includes('INH'))) b6QualifierTb = 'pyridoxine 是否併用未註明';
     fire(T, 'AUD-B6-MISSING', { reasons: b6.reasons, strength: b6.strength, stated: false }, '未註明是否併用 pyridoxine');
     F.push(finding('info', 'B6_CHECK', `使用 ${antiTb.includes('CS') ? 'cycloserine' : 'prothionamide'}：請確認已併用 pyridoxine`, `指引建議${b6.strength === 'should' ? '必須' : ''}同時補充 pyridoxine（${b6.dose}）；本次審核未註明是否已開立。`, b6.dose, '未註明', b6.cite));
   }
@@ -803,7 +803,7 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
   }
   // m3：療程類型——接續（已服劑次）或轉換處方（原處方＋已服劑次）之剩餘劑次，以與排程相同之函式計算（ltbiSwitch／總劑次−已服劑次）
   let expectedDoses = info.doses, courseNote = null, courseUnknown = false;
-  const courseType = ['new', 'resume', 'switch'].includes(r.courseType) ? r.courseType : null;
+  const courseType = r.courseType === 'restart' ? 'new' : ['new', 'resume', 'switch'].includes(r.courseType) ? r.courseType : null; // m5：重啟＝完整療程
   if (courseType === 'resume' && Number.isInteger(r.dosesAlreadyTaken) && r.dosesAlreadyTaken >= 0 && r.dosesAlreadyTaken <= info.doses) { expectedDoses = info.doses - r.dosesAlreadyTaken; courseNote = `接續：已服 ${r.dosesAlreadyTaken}/${info.doses} 劑次，剩餘 ${expectedDoses} 劑次`; }
   else if (courseType === 'switch' && r.switchFrom && typeof r.switchFrom === 'object') {
     const sw = ltbiSwitch({ fromId: r.switchFrom.regimenId, toId: info.id, dosesTaken: r.switchFrom.dosesTaken, indexResistantToOriginal: r.switchFrom.indexResistantToOriginal === true, ctx: { indexDst: rec.indexDst } });
@@ -812,12 +812,13 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
   } else if (courseType === 'resume' || courseType === 'switch') courseUnknown = true;
   if (r.plannedDoses != null) {
     const st = r.plannedDoses === expectedDoses ? 'ok' : r.plannedDoses < expectedDoses ? 'short' : 'long';
+    if (courseNote) countQualifier = reg.eligible ? '接續／轉換之剩餘劑次：完治期限與中斷後重新評估未檢核' : '處方對此病人不適用：已服劑次不採計（表 10-3）'; // m1、m2
     const unknownRemainder = st === 'short' && (courseType == null || courseUnknown); // 未提供療程類型／原療程資料：可能為接續或轉換後之剩餘劑次
     fire(T, 'AUD-LTBI-COUNT', { plannedDoses: r.plannedDoses, required: expectedDoses, total: info.doses, courseType }, { ok: '劑次符合', short: unknownRemainder ? '少於完整療程：可能為剩餘劑次，需原療程資料' : '劑次不足', long: '劑次超過' }[st]);
-    if (st === 'short' && unknownRemainder) { countQualifier = '療程劑次少於完整療程，未提供原療程資料而未能檢核'; F.push(finding('warning', 'LTBI_COUNT_SHORT', '預計劑次少於完整療程', `${info.id} 完整療程為 ${info.doses} 劑次（完治期限 ${info.deadlineDays} 天），本處方為 ${r.plannedDoses} 劑次。若為接續或轉換後之剩餘劑次，請提供原療程資料（療程類型、已服劑次；轉換者另需原處方），本工具即以相同之計算方式檢核；若為新療程則劑次不足。`, `${info.doses} 劑次（新療程）`, `${r.plannedDoses} 劑次`, cite('第十章', '表 10-5、10.4.4-3、10.4.4-5'))); }
+    if (st === 'short' && unknownRemainder) { countQualifier = '療程劑次少於完整療程，未提供原療程資料而未能檢核；完治期限與中斷後重新評估未檢核'; F.push(finding('warning', 'LTBI_COUNT_SHORT', '預計劑次少於完整療程', `${info.id} 完整療程為 ${info.doses} 劑次（完治期限 ${info.deadlineDays} 天），本處方為 ${r.plannedDoses} 劑次。若為接續或轉換後之剩餘劑次，請提供原療程資料（療程類型、已服劑次；轉換者另需原處方），本工具即以相同之計算方式檢核；若為新療程則劑次不足。`, `${info.doses} 劑次（新療程）`, `${r.plannedDoses} 劑次`, cite('第十章', '表 10-5、10.4.4-3、10.4.4-5'))); }
     else if (st === 'short') F.push(finding('danger', 'LTBI_COUNT_SHORT', '預計劑次不足', `${courseNote ? `${courseNote}；` : `${info.id} 應服滿 ${info.doses} 劑次（完治期限 ${info.deadlineDays} 天）；`}本處方僅 ${r.plannedDoses} 劑次。`, `${expectedDoses} 劑次`, `${r.plannedDoses} 劑次`, cite('第十章', '表 10-5、10.4.4-3、10.4.4-5')));
     else if (st === 'long') F.push(finding('warning', 'LTBI_COUNT_LONG', '預計劑次超過療程', `${courseNote || `${info.id} 療程為 ${info.doses} 劑次`}。`, `${expectedDoses} 劑次`, `${r.plannedDoses} 劑次`, cite('第十章', '表 10-5')));
-    else if (courseNote) F.push(finding('info', 'LTBI_COUNT_REMAINDER', '劑次符合剩餘療程', `${courseNote}。`, `${expectedDoses} 劑次`, `${r.plannedDoses} 劑次`, cite('第十章', '10.4.4-3、10.4.4-5')));
+    else if (courseNote && reg.eligible) F.push(finding('info', 'LTBI_COUNT_REMAINDER', '劑次符合剩餘療程', `${courseNote}。完治期限與中斷後是否需重新評估，本審核未檢核。`, `${expectedDoses} 劑次`, `${r.plannedDoses} 劑次`, cite('第十章', '10.4.4-3、10.4.4-5')));
   }
   if (r.plannedDoses == null) {
     fire(T, 'AUD-LTBI-COUNT', { plannedDoses: null, required: info.doses }, '未提供預計劑次：未檢核');
@@ -842,14 +843,16 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
     surfaced.push(a.code);
     F.push(finding('warning', `REC_ALERT_${a.code}`, `處方建議端之警示：${a.title}`, a.detail, null, null, a.cite, a.source));
   }
-  if (reg.eligible && reg.needsArtSpecification && !surfaced.includes('LTBI_ART_UNSPECIFIED')) { surfaced.push('ART'); F.push(finding('warning', 'LTBI_ART_UNSPECIFIED', '未指定 ART 藥物', reg.cautions.join('；'), null, null, cite('第九章', '表 9-1'))); }
+  // m7：僅輸入 ART 類別而處方含 rifamycin → 與 TB 審核相同為不符合（指定藥物前無法判定可否併用）
+  if (reg.eligible && reg.needsArtSpecification) { const rifs = names.filter((x) => ['RMP', 'RPT', 'RFB'].includes(x)); surfaced.push('ART'); fire(T, 'AUD-RMP-ART', { art: p.hiv.art, classOnly: true, context: 'ltbi' }, '僅輸入 ART 類別：rifamycin 是否可併用無法判定'); F.push(finding(rifs.length ? 'danger' : 'warning', 'LTBI_ART_UNSPECIFIED', rifs.length ? `未指定抗愛滋病毒藥物卻開立 ${rifs.map((x) => DRUGS[x].name).join('、')}` : '未指定抗愛滋病毒藥物', `僅輸入抗愛滋病毒藥物之類別（${ART_LABEL[p.hiv.art] || 'ART'}）：同類藥物與 rifampin、rifapentine 之相容性差異很大（表 9-1、9.6），指定確切藥物前無法判定是否可併用；請輸入確切之抗愛滋病毒藥物後重新審核。${reg.cautions.join('；')}`, '先指定抗愛滋病毒藥物', rifs.join('+') || null, cite('第九章', '表 9-1、9.6'), 'TW', { drug: rifs[0] })); }
   if (reg.eligible && (p.pregnant || p.breastfeeding) && info.tmtcOnly) { surfaced.push('FQ_PREG'); F.push(finding('warning', 'LTBI_FQ_PREG', '懷孕/哺乳婦女使用 6FQ/9FQ：需 TMTC 個別評估', reg.cautions.filter((x) => /懷孕|哺乳/.test(x)).join('；'), null, null, cite('第十章', '10.2.4；第六章 6.2.1 3-3'))); }
   if (fdcBand) F.push(finding('info', 'LTBI_FDC_BAND', '以二合一複方依體重給藥（表 10-5 註**）', `${reg.fdc.label} 每日 ${reg.fdc.tablets} 錠符合複方之體重分級（${reg.fdc.note}）；各成分換算之 mg/kg 可能與表 10-5 單方之數值略有差異，屬指引表間之差異。`, null, null, cite('第十章', '表 10-5 註**；第六章 表 6-2'), 'TW', { product: reg.fdc.product }));
   if (reg.eligible && reg.artUnlisted) { surfaced.push('ART_UNLISTED'); F.push(finding('warning', 'LTBI_ART_UNLISTED', `${ART_LABEL[p.hiv.art] || 'ART'} 與 rifampin 之併用未列於表 9-1`, reg.cautions.join('；') || '表 9-1 未列此藥物與 rifampin 之交互作用，請與愛滋病專科醫師確認。', null, null, cite('第九章', '表 9-1、9.6'))); }
   { // n7：pyridoxine（rx.pyridoxine：true 已開立／false 未開立／未提供）
     const b6 = names.includes('INH') ? ltbiPyridoxine(p) : null;
     if (b6 && r.pyridoxine === false) { fire(T, 'AUD-B6-MISSING', { reasons: b6.reasons, strength: b6.strength, context: 'ltbi' }, '未開立 pyridoxine'); F.push(finding(b6.strength === 'recommended' ? 'warning' : 'info', 'B6_MISSING', '含 INH 之處方未併用 pyridoxine', `${b6.reasons.join('；')}。`, 'pyridoxine（劑量依臨床）', '未開立', b6.cite)); }
-    else if (b6 && r.pyridoxine == null) { if (b6.strength !== 'consider') b6Qualifier = 'pyridoxine 是否併用未註明'; fire(T, 'AUD-B6-MISSING', { reasons: b6.reasons, stated: false, context: 'ltbi' }, '未註明是否併用 pyridoxine'); F.push(finding('info', 'B6_CHECK', '含 INH 之處方：請確認是否併用 pyridoxine', `${b6.reasons.join('；')}。本次審核未註明是否已開立。`, 'pyridoxine（劑量依臨床）', '未註明', b6.cite)); }
+    else if (b6 && r.pyridoxine == null) { if (p.pregnant) b6Qualifier = 'pyridoxine 是否併用未註明'; // 僅最強之適應症（孕婦使用 INH）帶限定語
+      fire(T, 'AUD-B6-MISSING', { reasons: b6.reasons, stated: false, context: 'ltbi' }, '未註明是否併用 pyridoxine'); F.push(finding('info', 'B6_CHECK', '含 INH 之處方：請確認是否併用 pyridoxine', `${b6.reasons.join('；')}。本次審核未註明是否已開立。`, 'pyridoxine（劑量依臨床）', '未註明', b6.cite)); }
   }
   drugAlertFindings(F, T, names, p, { indication: 'ltbi' });
   const comedNotes = comedicationFindings(F, T, p, { RMP: names.includes('RMP'), RFB: false, RPT: names.includes('RPT'), INH: names.includes('INH') }, { rptDaily: info.id === '1HP', interactingDrugs: !!(ctx && ctx.interactingDrugs) });
