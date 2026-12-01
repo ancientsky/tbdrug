@@ -1,6 +1,6 @@
 // 活動性結核病診斷決策邏輯（台灣結核病診治指引第七版 第二、三、七、八、九章）
 // 純函式、無 DOM。所有結論皆附 trace（可回查 rules.js 規則目錄）。
-import { createTracer, alertFromRule, getRule } from './rules.js';
+import { createTracer, alertFromRule, getRule, sortAlerts } from './rules.js';
 
 export const TB_CLASSIFICATION = {
   confirmed: { code: 'confirmed', label: '細菌學確診之結核個案' },
@@ -11,9 +11,14 @@ export const TB_CLASSIFICATION = {
   ntm: { code: 'ntm', label: '非結核分枝桿菌（非結核病）' },
   evaluate_tb: { code: 'evaluate_tb', label: '審慎評估是否為肺結核' },
   presumptive: { code: 'presumptive', label: '疑似個案（檢查進行中）' },
+  reportable_suspect: { code: 'reportable_suspect', label: '疑似結核病（符合通報條件，待確定診斷）' },
   unlikely: { code: 'unlikely', label: '不像肺結核（優先考慮其他診斷）' },
   insufficient: { code: 'insufficient', label: '資料不足，需先完成胸部 X 光' },
 };
+
+/** 令人安心（傾向排除或無需立即處置）的分類代碼；此類分類不得與 danger 警示或應通報並存。 */
+export const REASSURING_CLASSIFICATIONS = ['unlikely', 'ntm', 'insufficient'];
+const REASSURING = ['unlikely', 'insufficient'];
 
 const MOLECULAR_DST_INDICATIONS = {
   retreatment: '結核病再治個案（治療失落、失敗及復發）',
@@ -70,7 +75,7 @@ export function extrapulmonaryAdvice(site, { ageYears } = {}) {
   if (site === 'miliary') { t.fire('DX-MILIARY-LP', { site }); alerts.push(alertFromRule('DX-MILIARY-LP', 'warning')); }
   if (site === 'pleural' || site === 'cns') { t.fire('DX-EP-NAAT-NEG', { site }); alerts.push(alertFromRule('DX-EP-NAAT-NEG', 'info')); }
   if (typeof ageYears === 'number' && ageYears < 5) { t.fire('DX-EP-UNDER5-BCG', { ageYears }); alerts.push(alertFromRule('DX-EP-UNDER5-BCG', 'warning')); }
-  return { site, known: true, label: a.label, specimens: a.specimens, notes: a.notes, alerts, trace: t.trace, cite: { chapter: '第七章', ref: a.ref } };
+  return { site, known: true, label: a.label, specimens: a.specimens, notes: a.notes, alerts: sortAlerts(alerts), trace: t.trace, cite: { chapter: '第七章', ref: a.ref } };
 }
 
 /** 是否符合快速分子抗藥性檢測之適用族群（3.3.5-3）。 */
@@ -127,7 +132,7 @@ export function interpretRifMolecular(input) {
       nextSteps.push('痰檢體送疾管署指定實驗室進行其他一線（如 isoniazid）及二線藥物之快速分子抗藥性檢測', '後續菌株送疾病管制署參考實驗室執行抗藥基因序列分析');
     }
   }
-  return { status, label, nextSteps, alerts, trace: t.trace };
+  return { status, label, nextSteps, alerts: sortAlerts(alerts), trace: t.trace };
 }
 
 function reportingAssessment(i, cls, t) {
@@ -211,7 +216,14 @@ export function assessTbDiagnosis(input = {}) {
     t.fire('DX-SMEARPOS-NAATPOS', { smear: i.smear, naat: i.naat }, '細菌學確診（塗片陽性且 NAAT 陽性）');
     if (i.culture === 'not_done') step('仍須同時送分枝桿菌培養（鑑定與藥敏所需）', 'DX-SMEAR-NEG-NOT-EXCLUDE');
   } else if (i.culture === 'ntm') {
-    if (i.naat === 'positive') {
+    if (i.clinicianDecidesFullCourse || i.pathologyCaseatingGranuloma) {
+      cls = i.clinicianDecidesFullCourse ? 'clinical' : 'evaluate_tb';
+      if (i.clinicianDecidesFullCourse) t.fire('DX-CLINICAL', { clinicianDecidesFullCourse: true }, '臨床診斷之結核個案');
+      t.fire('DX-NTM-CONFLICT-EVIDENCE', { culture: i.culture, naat: i.naat, pathologyCaseatingGranuloma: i.pathologyCaseatingGranuloma, clinicianDecidesFullCourse: i.clinicianDecidesFullCourse });
+      alerts.push(alertFromRule('DX-NTM-CONFLICT-EVIDENCE', 'warning'));
+      if (i.naat === 'positive') { t.fire('DX-NAAT-CONFLICT-NTM', { naat: i.naat, culture: i.culture }); alerts.push(alertFromRule('DX-NAAT-CONFLICT-NTM', 'warning')); }
+      step('綜合臨床、影像、病理與所有檢體結果判斷；建議聯絡疾管署區管中心安排專家諮詢', 'DX-EXPERT-CONSULT');
+    } else if (i.naat === 'positive') {
       cls = 'evaluate_tb';
       t.fire('DX-NAAT-CONFLICT-NTM', { naat: i.naat, culture: i.culture });
       alerts.push(alertFromRule('DX-NAAT-CONFLICT-NTM', 'warning'));
@@ -253,7 +265,7 @@ export function assessTbDiagnosis(input = {}) {
         cls = 'unlikely'; t.fire('DX-ABX-IMPROVED', { antibioticTrial: i.antibioticTrial });
       } else if (i.antibioticTrial === 'not_improved') {
         cls = 'evaluate_tb'; t.fire('DX-ABX-NOT-IMPROVED', { antibioticTrial: i.antibioticTrial });
-        alerts.push(alertFromRule('DX-CLINICAL', 'info', '若病人有典型臨床表現及胸部 X 光變化，經完整評估後可投予抗結核藥物；即使塗片、NAAT 及培養均陰性，治療後之臨床及胸部 X 光反應仍足以作為診斷依據。'));
+        t.fire('DX-BACT-NEG-NOT-EXCLUDE', {}); alerts.push(alertFromRule('DX-BACT-NEG-NOT-EXCLUDE', 'info', '若病人有典型臨床表現及胸部 X 光變化，經完整評估後可投予抗結核藥物；即使塗片、NAAT 及培養均陰性，治療後之臨床及胸部 X 光反應仍足以作為診斷依據。'));
       } else {
         cls = 'presumptive'; t.fire('DX-SMEARNEG-NAATNEG-HIGH', { cxr: i.cxr });
         step('給予抗生素（不含 fluoroquinolones 及 aminoglycoside 類）治療 1 星期後複查胸部 X 光', 'DX-SMEARNEG-NAATNEG-HIGH');
@@ -315,7 +327,7 @@ export function assessTbDiagnosis(input = {}) {
     alerts.push(alertFromRule('RPT-PATHOLOGY', 'warning', '已有伴隨乾酪性壞死之肉芽腫等典型病理報告：應通報，並以組織進行耐酸性染色與培養。'));
   }
   if (cls === 'unlikely' || cls === 'evaluate_tb' || cls === 'evaluate_ntm') {
-    if (i.culture === 'pending' || i.culture === 'not_done') alerts.push(alertFromRule('DX-CLINICAL', 'info', '細菌學檢查陰性並不能完全排除肺結核（近年確診肺結核痰塗片陽性僅約 40%、培養陽性約 80%）；請追蹤培養並持續臨床評估。'));
+    if (i.culture === 'pending' || i.culture === 'not_done') { t.fire('DX-BACT-NEG-NOT-EXCLUDE', {}); alerts.push(alertFromRule('DX-BACT-NEG-NOT-EXCLUDE', 'info', '細菌學檢查陰性並不能完全排除肺結核（近年確診肺結核痰塗片陽性僅約 40%、培養陽性約 80%）；請追蹤培養並持續臨床評估。')); }
   }
   if (i.hiv) {
     t.fire('DX-HIV-WORKUP', { hiv: true }); t.fire('DX-HIV-ATYPICAL', { hiv: true });
@@ -354,6 +366,14 @@ export function assessTbDiagnosis(input = {}) {
   }
 
   const reporting = reportingAssessment(i, cls, t);
+  // 分類不得與個案定義／通報結果矛盾：已符合 2.5 通報條件者，不以「不像肺結核」或「資料不足」作結。
+  let workupAssessment = null;
+  if (reporting.required && REASSURING.includes(cls)) {
+    workupAssessment = TB_CLASSIFICATION[cls];
+    t.fire('DX-REPORTABLE-OVERRIDE', { workup: cls, basis: reporting.basis.map((b) => b.ruleId) });
+    alerts.push(alertFromRule('DX-REPORTABLE-OVERRIDE', 'warning', `依檢驗流程（圖 3-1）之評估為「${workupAssessment.label}」，但已符合通報條件（${reporting.basis.map((b) => b.text).join('；')}）。請通報並完成診斷評估（含取得細菌學與病理證據）；通報後若排除診斷可銷案。`));
+    cls = 'reportable_suspect';
+  }
   if (reporting.required) { t.fire('RPT-REQUIRED', { basis: reporting.basis.map((b) => b.ruleId) }); alerts.unshift(alertFromRule('RPT-REQUIRED', 'danger', reporting.basis.map((b) => b.text).join('；'))); }
 
   const seenAlert = new Set();
@@ -362,6 +382,8 @@ export function assessTbDiagnosis(input = {}) {
 
   return {
     classification: TB_CLASSIFICATION[cls],
+    reassuring: REASSURING.includes(cls),
+    workupAssessment,
     discrepancy,
     symptomatic,
     coughThresholdNote: COUGH_THRESHOLD_NOTE,
@@ -369,7 +391,7 @@ export function assessTbDiagnosis(input = {}) {
     reporting,
     molecularDst: { indicated: molecularDst.indicated, reasons: molecularDst.reasons, cite: molecularDst.cite },
     extrapulmonary,
-    alerts,
+    alerts: sortAlerts(alerts),
     trace: t.trace,
     disclaimer: '本結果為依指引整理之輔助資訊，診斷仍須由醫師綜合臨床、影像與細菌學結果判斷。',
   };

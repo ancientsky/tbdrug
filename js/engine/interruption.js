@@ -40,7 +40,14 @@ export function assessInterruption(input) {
 
   /* ---- 臺灣指引 ---- */
   let tw;
-  if (days >= 60) {
+  if (rpoB === 'resistant') {
+    // C2：任何分支皆先檢查 RMP 抗藥（4.3-1、第十二章）——不得建議一線再治處方
+    out.classification = days >= 60 ? 'loss_to_follow_up' : 'interruption_lt_2_months';
+    fire(trace, 'INT-TW-RPOB-R', { rpoB, consecutiveDays: days }, 'RMP 抗藥：依第十二章處理並轉介 TMTC');
+    tw = { action: 'refer_dr', label: 'RMP 抗藥：停止原處方，轉介 TMTC', detail: `RMP 基因檢測為抗藥${days >= 60 ? '（且連續中斷治療 ≥2 個月，屬失落）' : ''}：不可繼續原處方，亦不適用第一線之再治處方；請依第十二章處理並轉介抗藥性結核病醫療照護體系（TMTC），同時協助解決中斷原因。` };
+    alerts.push(alert('danger', 'INT_RR', 'RMP 抗藥', tw.detail, cite('第十二章', '12.3.2；第四章 4.3-1')));
+    if (days >= 60) tests.push('痰塗片、培養及藥物感受性試驗（含二線藥）', '胸部 X 光', '肝腎功能等基礎檢查');
+  } else if (days >= 60) {
     out.classification = 'loss_to_follow_up';
     if (treatedBefore != null && treatedBefore < 28) {
       fire(trace, 'INT-TW-NEW-LT4W', { consecutiveDays: days, daysTreatedBefore: treatedBefore }, '曾接受治療少於 4 週：仍歸類新病人，重新開始完整療程');
@@ -55,11 +62,7 @@ export function assessInterruption(input) {
     tests.push('痰塗片、培養及藥物感受性試驗', 'INH 及 RMP 抗藥基因快速分子檢測（送疾管署）', '胸部 X 光', '肝腎功能等基礎檢查');
   } else {
     out.classification = 'interruption_lt_2_months';
-    if (rpoB === 'resistant') {
-      fire(trace, 'INT-TW-RPOB-R', { rpoB }, 'RMP 抗藥：依第十二章處理並轉介 TMTC');
-      tw = { action: 'refer_dr', label: 'RMP 抗藥：停止原處方，轉介 TMTC', detail: 'RMP 基因檢測為抗藥：不可繼續原處方，請依第十二章處理並轉介抗藥性結核病醫療照護體系。' };
-      alerts.push(alert('danger', 'INT_RR', 'RMP 抗藥', tw.detail, cite('第十二章', '12.3.2')));
-    } else if (rpoB === 'sensitive') {
+    if (rpoB === 'sensitive') {
       fire(trace, 'INT-TW-CONTINUE', { consecutiveDays: days, rpoB }, '可繼續原處方，待 DST 結果再依 4.5 調整');
       tw = { action: 'continue', label: '可繼續原處方', detail: '中斷治療少於二個月，且 RMP 基因檢測為敏感：可以繼續原處方，待取得 DST 結果後參考 4.5 調整。務必協助解決中斷原因並加強都治。' };
     } else if (days < SHORT_GAP_DAYS && !i.retreatment && !i.poorResponse && !i.suspectedResistance) {
@@ -74,7 +77,13 @@ export function assessInterruption(input) {
       tests.push('RMP（rpoB）抗藥基因快速分子檢測');
     }
   }
-  out.taiwan = { ...tw, source: 'TW', cite: cite('第四章', '4.3-4；第二章 2.3、2.6') };
+  out.taiwan = { ...tw, source: out.shortGap ? 'TOOL' : 'TW', cite: out.shortGap ? cite('第五章', '5.1.2-1（14 天之分界為本工具慣例）') : cite('第四章', '4.3-4；第二章 2.3、2.6') };
+  // 累計中斷 ≥2 個月但連續中斷 <2 個月：臺灣之「失落」定義係指連續中斷，累計中斷需臨床判斷
+  if (days < 60 && cum >= 60) {
+    out.cumulativeGapNote = true;
+    fire(trace, 'INT-TW-CUMULATIVE', { consecutiveDays: days, cumulativeMissedDays: cum }, '累計中斷 ≥2 個月（連續 <2 個月）：非定義上之失落，需臨床判斷');
+    alerts.push(alert('warning', 'INT_CUMULATIVE', '累計中斷已達 2 個月以上（但連續中斷未滿 2 個月）', `指引之「失落」定義為「連續」中斷治療兩個月以上（2.3、2.6）；本病人連續中斷 ${days} 天、累計中斷 ${cum} 天，定義上不屬失落，但多次中斷同樣增加治療失敗與抗藥風險：請由診治醫師依臨床、細菌學與影像判斷是否需重新評估（驗痰、分子抗藥性檢測）或重新治療，並加強都治。`, cite('第二章', '2.3、2.6；第四章 4.1'), 'TOOL'));
+  }
   out.action = tw.action; out.actionLabel = tw.label;
 
   /* ---- ATS 補充參考（僅 <2 個月且非抗藥時） ---- */

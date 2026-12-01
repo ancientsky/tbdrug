@@ -84,6 +84,14 @@ export const DIAGNOSIS_RULES = [
     condition: '非細菌學確診，但醫師以胸部 X 光、病理及其他臨床證據診斷為結核病，並決定施予一完整療程之抗結核藥物治療',
     action: '歸類為臨床診斷之結核個案並通報；即使塗片、NAAT 及培養均陰性，治療後臨床及胸部 X 光反應仍可作為診斷依據',
     cite: c('第二章', '2.1-2-2；第三章 3.4.1-2'), source: 'TW' },
+  { id: 'DX-BACT-NEG-NOT-EXCLUDE', title: '細菌學檢查陰性不能完全排除肺結核', domain: 'tb-diagnosis',
+    condition: '疑似肺結核病人之痰塗片、NAAT 或培養為陰性（或尚未有結果）',
+    action: '細菌學檢查陰性並不能完全排除肺結核（近年確診肺結核痰塗片陽性僅約 40%、培養陽性約 80%）；有典型臨床表現及胸部 X 光變化者，經完整評估後投予抗結核藥物，其治療後之臨床及胸部 X 光反應仍足以作為診斷依據',
+    cite: c('第三章', '3.4.1-2'), source: 'TW' },
+  { id: 'DX-REPORTABLE-OVERRIDE', title: '已符合通報條件：不得以「不像肺結核」作結', domain: 'tb-diagnosis',
+    condition: '依檢驗流程（圖 3-1）之評估為「不像肺結核」或「資料不足」，但已符合 2.5 所列任一通報條件（如典型病理報告、醫師高度懷疑）',
+    action: '分類改為「疑似結核病（符合通報條件，待確定診斷）」：應通報並完成診斷評估；流程評估結果另列供參，通報後若排除診斷可銷案',
+    cite: c('第二章', '2.1、2.5-3'), source: 'TW' },
   { id: 'DX-NAAT-PRIOR-TREATMENT', title: '曾接受抗結核治療者 NAAT 陽性須審慎', domain: 'tb-diagnosis',
     condition: '曾接受抗結核藥物治療的病人 NAAT 陽性',
     action: '須謹慎評估是否為偽陽性（死菌的分子檢驗仍可呈陽性），綜合臨床資料及培養結果判斷',
@@ -100,6 +108,10 @@ export const DIAGNOSIS_RULES = [
     condition: 'NAAT 陽性，但培養鑑定為非結核分枝桿菌',
     action: '指引未就此組合訂定判讀規則；診斷須綜合臨床資料及培養結果，建議與疾病管制署區管中心聯絡安排專家諮詢',
     cite: c('第三章', '3.3.5-2、表 3-1 註 4'), source: 'TW' },
+  { id: 'DX-NTM-CONFLICT-EVIDENCE', title: '培養為 NTM 但另有結核病證據', domain: 'tb-diagnosis',
+    condition: '培養鑑定為非結核分枝桿菌，但同時有典型結核病理報告（伴隨乾酪性壞死之肉芽腫），或醫師已決定施予完整療程',
+    action: '不可僅憑 NTM 培養結果排除結核病（兩者可並存，且病理檢體與培養檢體可能來自不同部位）；指引未就此組合訂定判讀規則，應綜合臨床、影像、病理與所有檢體結果判斷，並依 2.5 通報，建議安排專家諮詢',
+    cite: c('第二章', '2.1-2-2、2.5-3-4；第三章 3.3.5-2、表 3-1 註 4'), source: 'TW' },
   { id: 'DX-TST-IGRA-NOT-DIAGNOSTIC', title: 'TST／IGRA 不作為活動性結核病診斷依據', domain: 'tb-diagnosis',
     condition: '以 TST 或 IGRA 結果判斷是否為活動性結核病',
     action: 'TST 與 IGRA 無法區分潛伏結核感染與活動性結核病，不列為結核病診斷依據；陰性亦不能排除結核病',
@@ -550,4 +562,10 @@ export function createTracer() {
 export function alertFromRule(id, level, detail) {
   const r = getRule(id);
   return { level, code: r.id, title: r.title, detail: detail ?? r.action, cite: r.cite, source: r.source };
+}
+
+const LEVEL_ORDER = { danger: 0, warning: 1, info: 2, success: 3 };
+/** 依嚴重度排序（danger → warning → info → success），同級維持原順序；回傳新陣列。 */
+export function sortAlerts(alerts = []) {
+  return alerts.map((a, i) => [a, i]).sort((x, y) => (LEVEL_ORDER[x[0].level] ?? 9) - (LEVEL_ORDER[y[0].level] ?? 9) || x[1] - y[1]).map((x) => x[0]);
 }

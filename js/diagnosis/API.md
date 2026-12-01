@@ -19,11 +19,12 @@ type Rule  = { id:string; title:string; domain:string; condition:string; action:
 
 | export | 說明 |
 |---|---|
-| `DIAGNOSIS_RULES: Rule[]`（別名 `RULES`，同一陣列） | 121 條規則。`domain`：`tb-diagnosis`、`tb-reporting`、`tb-dst`、`ltbi-contact`、`ltbi-screening`、`ltbi-test`、`ltbi-pathway`、`ltbi-infant`、`ltbi-special`、`ltbi-monitoring` |
+| `DIAGNOSIS_RULES: Rule[]`（別名 `RULES`，同一陣列） | 124 條規則。`domain`：`tb-diagnosis`、`tb-reporting`、`tb-dst`、`ltbi-contact`、`ltbi-screening`、`ltbi-test`、`ltbi-pathway`、`ltbi-infant`、`ltbi-special`、`ltbi-monitoring` |
 | `getRule(id): Rule` | 找不到會 throw |
 | `findRules({domain?, text?}): Rule[]` | 依 domain 或關鍵字（id、標題、條件、動作、出處）搜尋 |
 | `createTracer(): {trace, fire(id, inputs?, outcome?), merge(trace[])}` | 內部用；`fire` 由目錄帶入 title／when／cite／source，重複規則不重複記錄；`merge` 併入子決策 trace |
 | `alertFromRule(id, level, detail?): Alert` | 由規則產生 Alert |
+| `sortAlerts(alerts): Alert[]` | 依 danger → warning → info → success 排序（同級維持原順序）。**所有決策函式回傳的 `alerts` 皆已依此排序** |
 
 ## tb.js — 活動性結核病診斷（第二、三、七、八、九章）
 
@@ -49,6 +50,8 @@ input = {
 }
 result = {
   classification: { code, label },  // 見 TB_CLASSIFICATION
+  reassuring: boolean,              // 分類是否屬「不像肺結核／資料不足」；為 true 時保證 reporting.required 為 false 且無 danger 警示
+  workupAssessment: null | { code, label },  // 僅 reportable_suspect 時：圖 3-1 檢驗流程本身的評估（unlikely 或 insufficient）
   discrepancy: null | { figure:string, text:string, cite },  // 圖 3-1 與內文寫法不同時並列兩者
   symptomatic: boolean, coughThresholdNote: string,
   nextSteps: { text, ruleId, cite, source }[],
@@ -59,7 +62,9 @@ result = {
 }
 ```
 
-`classification.code`：`confirmed` 細菌學確診｜`clinical` 臨床診斷｜`highly_suspected` 高度懷疑｜`presumptive_smear_positive` 塗片陽性待 NAAT｜`evaluate_ntm` 審慎評估 NTM｜`ntm`｜`evaluate_tb` 審慎評估是否為肺結核｜`presumptive` 疑似（檢查中）｜`unlikely` 不像肺結核｜`insufficient` 需先完成胸部 X 光。
+`classification.code`：`confirmed` 細菌學確診｜`clinical` 臨床診斷｜`highly_suspected` 高度懷疑｜`presumptive_smear_positive` 塗片陽性待 NAAT｜`evaluate_ntm` 審慎評估 NTM｜`ntm`｜`evaluate_tb` 審慎評估是否為肺結核｜`presumptive` 疑似（檢查中）｜`reportable_suspect` 疑似結核病（符合通報條件，待確定診斷）｜`unlikely` 不像肺結核｜`insufficient` 需先完成胸部 X 光。
+
+**一致性保證（200,000 筆隨機輸入之性質測試）**：分類在通報判定之後定案——已符合 2.5 通報條件而流程評估為 `unlikely`／`insufficient` 者，分類改為 `reportable_suspect`（原評估放在 `workupAssessment`，並有 `DX-REPORTABLE-OVERRIDE` 警示）；`REASSURING_CLASSIFICATIONS`（`unlikely`、`ntm`、`insufficient`）絕不與「應通報」或 danger 警示並存。培養為 NTM 但有典型病理或醫師決定完整療程時，不歸為 `ntm`（`DX-NTM-CONFLICT-EVIDENCE`）。
 
 判斷優先序：培養 MTBC → 塗片＋NAAT 皆陽性 → 培養 NTM → 醫師決定完整療程（臨床診斷）→ 塗片／NAAT 四象限（表 3-1、圖 3-1）→ 依胸部 X 光決定下一步。
 通報（2.5）獨立判斷，`reporting.required` 為 true 時 `alerts[0]` 為 `RPT-REQUIRED`（danger，亦在目錄與 trace 中）。
@@ -77,6 +82,8 @@ result = {
 ## ltbi.js — 潛伏結核感染診斷（第八、九、十章）
 
 處方選擇與劑量不在此模組（屬 `js/engine`）。
+
+`REASSURING_LTBI_DECISIONS`、`REASSURING_IGRA_FOLLOW_UPS`：屬觀察／停止／無需治療的代碼；性質測試保證這些結果不會與 danger 警示並存。
 
 | export | 輸入 | 回傳重點 |
 |---|---|---|

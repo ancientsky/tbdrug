@@ -38,7 +38,7 @@ async function axe(page, label) {
   await page.evaluate(axeSource);
   const res = await page.evaluate(async (tags) => window.axe.run(document, { runOnly: { type: 'tag', values: tags } }), AXE_TAGS);
   checks += 1;
-  for (const v of res.violations) fail(`${label}: axe ${v.id} (${v.impact}) — ${v.help} → ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
+  for (const v of res.violations) fail(`${label}: axe ${v.id} (${v.impact}) — ${v.help} → ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} ${(n.html || '').slice(0, 120)}`).join(' | ')}`);
 }
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 const panel = (page) => page.locator('.tab-panel:not([hidden])');
@@ -64,7 +64,8 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('request', (r) => { if (!r.url().startsWith(origin) && !/^(data|blob):/.test(r.url())) errors.push(`external request: ${r.url()}`); });
     const shot = async (n) => { if (shotsDir) await page.screenshot({ path: path.join(shotsDir, `ae-${vp.name}-${scheme}-${n}.png`), fullPage: true }); };
-    const checksAt = async (tag) => { ok((await overflow(page)) <= 0, `${L} ${tag}: horizontal overflow ${await overflow(page)} px`); await axe(page, `${L} ${tag}`); };
+    const checksAt = async (tag) => { await page.evaluate(() => window.scrollTo(0, 0)); // fixed top/tab bars otherwise overlap controls and trip axe target-size
+      ok((await overflow(page)) <= 0, `${L} ${tag}: horizontal overflow ${await overflow(page)} px`); await axe(page, `${L} ${tag}`); };
 
     await page.goto(`${origin}/index.html#/adverse`);
     await page.evaluate(() => localStorage.clear());

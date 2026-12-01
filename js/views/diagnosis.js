@@ -44,6 +44,7 @@ const SYMPTOMS = opts({ hemoptysis: '咳血', fever: '發燒', weightLoss: '體�
 const CLASS_TONE = {
   confirmed: 'danger', clinical: 'danger', highly_suspected: 'danger', presumptive_smear_positive: 'warning',
   evaluate_ntm: 'warning', evaluate_tb: 'warning', presumptive: 'warning', ntm: 'info', unlikely: 'info', insufficient: 'info',
+  reportable_suspect: 'danger',
 };
 const RIF_STATUS_TONE = { presumed_sensitive: 'success', resistant: 'danger', needs_confirmation: 'warning', discordant: 'danger' };
 const DECISION_TONE = {
@@ -288,6 +289,8 @@ function tbTab(ctx, env) {
     const rep = r.reporting;
     return h('div.stack',
       verdict({ tone, kicker: '診斷分類', label: r.classification.label }),
+      // 分類因符合通報條件而提升時，一併顯示檢驗流程原本的評估，讓使用者知道原因。
+      r.workupAssessment && r.workupAssessment.label ? h('p.muted.small', `依檢驗流程之評估：${r.workupAssessment.label}（因已符合通報條件，分類以通報判定為準）`) : null,
       facts([
         { k: '通報', v: rep.required ? '應通報' : '未達通報條件', tone: rep.required ? 'danger' : 'neutral', icon: rep.required ? 'danger' : 'info' },
         { k: '快速分子抗藥性檢測', v: r.molecularDst.indicated ? '符合適用族群' : '未勾選適用族群', tone: r.molecularDst.indicated ? 'warning' : 'neutral', icon: r.molecularDst.indicated ? 'warning' : 'info' },

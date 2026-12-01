@@ -560,6 +560,20 @@ function finalize(result, p, d, opts = {}) {
     const g = (x.alerts || []).find((a) => a.level === 'danger');
     if (g) { x.gatedBy = g.code; x.gateKind = 'acknowledge'; }
   }
+  // C1：fluoroquinolone 之臨床前提——所有類別（Hr-TB、表 5-3、兒童、再治、ART 換藥…）之每一條 FQ 藥物列／擇一選項，皆於此共同步驟套用同一判定
+  const fqPre = fqPrecondition(p, d);
+  result.fqPrecondition = fqPre;
+  if (fqPre.required && !fqPre.satisfied) {
+    let any = false;
+    for (const ph of result.phases) for (const x of [...ph.drugs, ...ph.choices.flatMap((c) => c.options)]) {
+      if (!['LFX', 'MFX'].includes(x.drug) || x.role === 'omitted' || x.contraindicated) continue;
+      gateFq(x, fqPre.kind, fqPre.message); any = true;
+    }
+    if (any && !result.alerts.some((a) => a.level === 'danger' && ['HR_RMP_UNKNOWN', 'HR_RECENT_MOLECULAR'].includes(a.code))) {
+      fire(result.trace, 'TB-HR-RMP-UNKNOWN', { kind: fqPre.kind, category: result.category }, '未排除 RMP 抗藥：fluoroquinolone 不可使用');
+      result.alerts.push(alert('danger', d.hrIdentifiedAfterStart ? 'HR_RECENT_MOLECULAR' : 'HR_RMP_UNKNOWN', d.hrIdentifiedAfterStart ? '請採集最新痰檢體進行快速分子檢測：排除續發 RMP 抗藥前不可加入 fluoroquinolone' : 'RMP 敏感性尚未確認：先排除 RMP 抗藥', `${fqPre.message}。若病人其實已為 MDR-TB，單獨加上 fluoroquinolone 很可能製造 pre-XDR-TB。`, cite(p.isChild ? '第十三章' : '第十二章', p.isChild ? '13.3.1' : '12.3.1')));
+    }
+  }
   // 閘門分兩類：(a) acknowledge——危險警示屬提醒性質，使用者確認已閱讀並處理後即可排入；(b) precondition——有臨床前提之禁止（RMP 抗藥未排除前不得加 FQ），
   // 須於輸入中滿足前提（dst.rmp='S' 或 rmpMolecular='sensitive'）才解除，確認警示或專家確認皆不能解除
   result.pendingDrugs = result.phases.flatMap((ph) => ph.drugs.filter((x) => x.gateKind === 'precondition' && x.role !== 'omitted' && !x.contraindicated).map((x) => ({ phaseId: ph.id, drug: x.drug, name: x.name, role: x.role, gatedBy: x.gatedBy, precondition: x.gatePrecondition, message: 'fluoroquinolone 待排除 RMP 抗藥後加入：請送驗快速分子抗藥性檢測，確認 RMP 敏感並更新藥敏資料後重新產生建議' })));
@@ -621,6 +635,36 @@ function finalText(result) {
   for (const ph of result.phases) if (typeof ph.note === 'string' && ph.note && !ph.note.startsWith('【說明')) ph.note = `【說明】${ph.note}`;
 }
 
+/**
+ * 共用判定（處方建議 finalize()、排程守門、審核皆呼叫此函式）：INH 抗藥之病人使用 fluoroquinolone 前，是否已排除 RMP 抗藥。
+ *  - 治療一段時間後才得知 INH 抗藥（12.3.1(2)）：僅「最新痰檢體」之快速分子檢測敏感可滿足
+ *  - 兒童（13.3.1）：須快速分子檢測（GeneXpert）敏感
+ *  - 其餘（12.3.1(1)）：傳統藥敏或分子檢測任一證實 RMP 敏感
+ * @returns {{required:boolean, satisfied:boolean, kind:string|null, message:string}}
+ */
+export function fqPrecondition(p, d) {
+  const none = { required: false, satisfied: true, kind: null, message: '' };
+  if (!p || !d || !d.dst || d.dst.inh !== 'R') return none;
+  if (d.dst.rmp === 'R' || d.rmpMolecular === 'resistant' || d.rmpMolecularRecent === 'resistant') return none; // RR/MDR：另依第十二章（轉介）
+  const recentS = d.rmpMolecularRecent === 'sensitive';
+  if (d.hrIdentifiedAfterStart) return { required: true, satisfied: recentS, kind: 'rmp_molecular_recent_sensitive', message: 'fluoroquinolone 待排除續發 RMP 抗藥後加入：治療一段時間後才得知 INH 抗藥者，須以「最新的痰檢體」進行快速分子抗藥性檢測（12.3.1(2)）；治療起始時之藥敏或分子檢測結果不足以排除' };
+  if (p.isChild) return { required: true, satisfied: recentS || d.rmpMolecular === 'sensitive', kind: 'rmp_molecular_sensitive', message: 'fluoroquinolone 待排除 RMP 抗藥後加入：13.3.1 建議先以 GeneXpert（快速分子檢測）檢驗是否已有 RMP 抗藥' };
+  return { required: true, satisfied: recentS || d.rmpMolecular === 'sensitive' || d.dst.rmp === 'S', kind: 'rmp_susceptibility_documented', message: 'fluoroquinolone 待排除 RMP 抗藥後加入：尚未確認 RMP 敏感，須先以分子檢測排除 RMP 抗藥（12.3.1）' };
+}
+/**
+ * 治療中才得知 Hr-TB 時之續發 RMP 抗藥風險（12.3.1(2)）：依指引所列條件判定，手動旗標（hrHighRisk）僅能提高風險。
+ * 高風險：EMB 抗藥、肺部廣泛性病灶／開洞、痰液陰轉慢（第 2 個月培養仍陽性）、因副作用等導致藥物種類不足。
+ */
+export function hrLateRisk(d) {
+  const criteria = [];
+  if (!d || !d.dst) return { level: 'low', criteria };
+  if (d.dst.emb === 'R') criteria.push('EMB 抗藥');
+  if (d.cavitaryOrExtensive) criteria.push('肺部廣泛性病灶／開洞');
+  if (d.month2CulturePositive) criteria.push('痰液陰轉慢（第 2 個月培養仍陽性）');
+  if ((d.intolerant || []).length) criteria.push('因副作用導致藥物種類不足');
+  if (d.hrHighRisk) criteria.push('臨床判定為高風險');
+  return { level: criteria.length ? 'high' : 'low', criteria };
+}
 /** 有臨床前提之閘門代碼（非警示代碼，不可被「確認」）：INH 抗藥而 RMP 抗藥尚未排除時之 fluoroquinolone */
 export const FQ_GATE = 'FQ_PENDING_RMP_DST';
 function gateFq(x, precondition, note) { x.gatedBy = FQ_GATE; x.gateKind = 'precondition'; x.gatePrecondition = precondition; x.roleNote = note; return x; }
@@ -628,17 +672,18 @@ const H_NOTE = '是否續用 INH 無定論；無副作用且為配合複方便�
 function hrTb(p, d) {
   const result = blank('hr_tb');
   const A = result.alerts, T = result.trace;
-  const late = !!d.hrIdentifiedAfterStart, high = late && !!d.hrHighRisk;
+  const pre = fqPrecondition(p, d), risk = hrLateRisk(d);
+  const late = !!d.hrIdentifiedAfterStart, high = late && risk.level === 'high';
   const recentS = d.rmpMolecularRecent === 'sensitive';
   const baselineS = d.dst.rmp === 'S' || d.rmpMolecular === 'sensitive';
+  if (late) result.hrRisk = risk;
   const lfx = drugLine('LFX', p);
   if (p.isChild) {
     // 13.3.1：兒童 INH 單一抗藥、RMP 敏感 → RMP、PZA、EMB（未滿 4 歲不建議）及 INH，治療六個月；考慮加上 LFX(or MFX) 前以 GeneXpert 檢驗是否已有 RMP 抗藥
     result.hrPath = 'pediatric_13_3_1';
-    const molS = recentS || (!late && d.rmpMolecular === 'sensitive');
+    const molS = pre.satisfied;
     lfx.role = 'optional';
-    if (!molS) gateFq(lfx, 'rmp_molecular_sensitive', 'fluoroquinolone 待排除 RMP 抗藥後加入：13.3.1 建議先以 GeneXpert（快速分子檢測）檢驗是否已有 RMP 抗藥');
-    else lfx.roleNote = '13.3.1：可考慮加上 LFX（或 MFX）；快速分子檢測已排除 RMP 抗藥';
+    if (molS) lfx.roleNote = '13.3.1：可考慮加上 LFX（或 MFX）；快速分子檢測已排除 RMP 抗藥';
     const inhLine = drugLine('INH', p, 'core', '13.3.1：兒童較不易產生 INH 相關副作用，且部分 INH 低濃度抗藥可由使用 INH 得到治療上的好處'); inhLine.keepDespiteResistance = true;
     const drugs = [inhLine, drugLine('RMP', p), drugLine('PZA', p), ...(p.ageYears < 4 ? [] : [drugLine('EMB', p)]), lfx];
     if (p.ageYears < 4) { fire(T, 'TB-PEDS-EMB-LT4', { ageYears: round1(p.ageYears) }, '未滿 4 歲：處方不含 EMB'); A.push(alert('info', 'PEDS_EMB_LT4', '未滿 4 歲：處方不含 EMB', '13.3.1：未滿 4 歲不建議使用 EMB。', cite('第十三章', '13.3.1'))); }
@@ -659,19 +704,17 @@ function hrTb(p, d) {
     const inh = drugLine('INH', p, 'optional', H_NOTE);
     if (high) {
       lfx.role = 'core';
-      if (!recentS) gateFq(lfx, 'rmp_molecular_recent_sensitive', 'fluoroquinolone 待排除續發 RMP 抗藥後加入：須以「最新的痰檢體」進行快速分子抗藥性檢測（12.3.1(2)）；治療起始時之藥敏或分子檢測結果不足以排除');
-      else lfx.roleNote = '最新痰檢體之快速分子檢測已排除續發 RMP 抗藥；治療時間自加上 LFX 起算滿 6 個月';
+      if (recentS) lfx.roleNote = '最新痰檢體之快速分子檢測已排除續發 RMP 抗藥；治療時間自加上 LFX 起算滿 6 個月';
       result.title = '治療中才得知 INH 抗藥（續發 RMP 抗藥風險高）';
-      result.summary = '12.3.1(2) 續發 RIF 抗藥風險高（EMB 抗藥、肺部廣泛性病灶、痰液陰轉慢，或因副作用等導致藥物種類不足）：建議加上 LFX，並應採集最新的痰檢體進行快速分子抗藥性檢測以排除續發 RIF 抗藥；可考慮同時加上另一種二線藥直到痰液陰轉，之後維持 RIF、EMB、PZA、FQ ± INH；治療時間從加上 LFX 開始起滿六個月。';
+      result.summary = `12.3.1(2) 續發 RIF 抗藥風險高（本病人：${risk.criteria.join('、')}；指引所列條件為 EMB 抗藥、肺部廣泛性病灶、痰液陰轉慢，或因副作用等導致藥物種類不足）：`+'建議加上 LFX，並應採集最新的痰檢體進行快速分子抗藥性檢測以排除續發 RIF 抗藥；可考慮同時加上另一種二線藥直到痰液陰轉，之後維持 RIF、EMB、PZA、FQ ± INH；治療時間從加上 LFX 開始起滿六個月。';
     } else {
       lfx.role = 'optional';
-      if (!recentS) gateFq(lfx, 'rmp_molecular_recent_sensitive', 'fluoroquinolone 待排除續發 RMP 抗藥後加入：如考慮加上 LFX，須先以「最新的痰檢體」進行快速分子抗藥性檢測（12.3.1(2)）');
-      else lfx.roleNote = '如考慮加上 LFX：最新痰檢體之快速分子檢測已排除續發 RMP 抗藥；治療時間自加上 LFX 起算滿 6 個月';
+      if (recentS) lfx.roleNote = '如考慮加上 LFX：最新痰檢體之快速分子檢測已排除續發 RMP 抗藥；治療時間自加上 LFX 起算滿 6 個月';
       result.title = '治療中才得知 INH 抗藥（續發 RMP 抗藥風險低）';
       result.summary = '12.3.1(2) 續發 RIF 抗藥風險低（輕度肺結核、痰液陰轉、影像改善、臨床進步、無明顯副作用）：可以維持原來第一線藥物治療（RIF、EMB、PZA ± INH）至少六個月。如果考慮加上 LFX，可送最新的痰檢體進行快速分子抗藥性檢測以排除續發 RIF 抗藥，治療時間從加上 LFX 開始起算要滿六個月。';
     }
     result.phases = [mkPhase('full', '全程（自得知 INH 抗藥並調整處方起）', 6, 6, [drugLine('RMP', p), drugLine('EMB', p), drugLine('PZA', p), lfx, inh])];
-    fire(T, 'TB-HR-LATE', { hrHighRisk: high, rmpMolecularRecent: d.rmpMolecularRecent }, high ? '續發 RMP 抗藥風險高：建議加 LFX（須最新痰檢體分子檢測排除續發抗藥），可同時加另一種二線藥至痰陰轉；自加上 LFX 起滿 6 個月' : '續發 RMP 抗藥風險低：維持 R、E、Z ± H 至少 6 個月；LFX 為選擇性且須最新痰檢體分子檢測');
+    fire(T, 'TB-HR-LATE', { hrHighRisk: high, criteria: risk.criteria, rmpMolecularRecent: d.rmpMolecularRecent }, high ? '續發 RMP 抗藥風險高：建議加 LFX（須最新痰檢體分子檢測排除續發抗藥），可同時加另一種二線藥至痰陰轉；自加上 LFX 起滿 6 個月' : '續發 RMP 抗藥風險低：維持 R、E、Z ± H 至少 6 個月；LFX 為選擇性且須最新痰檢體分子檢測');
     A.push(alert('warning', 'HR_LATE', '治療一段時間後才得知 Hr-TB', result.summary + (high ? ' 建議照會專家。' : ''), C12('12.3.1')));
     A.push(alert('info', 'HR_LFX_CLOCK', '若加上 LFX：療程自加上 LFX 當日起算滿 6 個月', '12.3.1(2)：治療時間從加上 LFX 開始起算要滿六個月。本工具之排程以輸入之開始日起算 6 個月；請以「加上 LFX 之日」（未加 LFX 者為調整為 R、E、Z ± H 之日）作為排程開始日，本工具無法自行推算該日期。', C12('12.3.1')));
     if (!recentS) {
@@ -688,7 +731,7 @@ function hrTb(p, d) {
     A.push(alert('warning', 'HR_EXCLUDE_RR', '加上 LFX 前須排除 RMP 抗藥', '若病人已產生 RMP 抗藥（MDR-TB），單獨加上 LFX 可能製造 pre-XDR-TB。請將菌株送分子抗藥性檢測排除 borderline/續發性 RMP 抗藥；LFX 於腎功能不全需調整。', C12('12.3.1')));
     if (!baselineS) {
       result.expertConsult = true;
-      lfx.role = 'optional'; gateFq(lfx, 'rmp_susceptibility_documented', 'fluoroquinolone 待排除 RMP 抗藥後加入：尚未確認 RMP 敏感，須先以分子檢測排除 RMP 抗藥');
+      lfx.role = 'optional';
       result.title = 'INH 抗藥（RMP 藥敏尚未確認）';
       result.summary = 'INH 抗藥但 RMP 敏感性尚未確認：請立即送驗 rpoB 快速分子檢測。確認 RMP 敏感前維持 RMP、EMB、PZA（± INH），不可單獨加上 LFX；確認敏感後採 6 個月 (H)REZ + LFX（自加上 LFX 起算）。若為 RMP 抗藥則依 MDR-TB 轉介 TMTC。';
       fire(T, 'TB-HR-RMP-UNKNOWN', { dstRmp: d.dst.rmp, rmpMolecular: d.rmpMolecular }, '先排除 RMP 抗藥；未確認前不加 LFX');
@@ -777,7 +820,7 @@ function intolerance(p, d) {
     result.alerts.push(alert('warning', 'FIRST_LINE_RESISTANCE', `藥敏顯示對 ${d.resistantLetters.map((L) => INTOL_MAP[L]).join('、')} 抗藥`, '指引 4.5-3：DST 發現對任一個一線抗結核藥物為抗藥，請參考第十二章並與專家討論。第十二章未列 EMB/PZA 單獨抗藥之處方，本工具比照「無法使用該藥」套用表 5-3（工具之處理）；EMB、PZA 之藥敏結果較不穩定（4.5-1），請對照臨床並照會專家。', C4('4.5；第五章 表 5-3')));
   }
   if (boosted && isBoostedArt(p.hiv.art) && !noRfb(p)) boostedAlert(result, p);
-  const rmpConfirmed = d.dst.rmp === 'S' || d.rmpMolecular === 'sensitive';
+  const rmpConfirmed = fqPrecondition(p, d).satisfied || !!d.hrIdentifiedAfterStart; // 治療中才得知者之警示由 finalize() 之共同步驟提出
   if (hr) {
     fire(result.trace, 'TB-HR-TABLE53', { dstInh: 'R', unusable: d.unusable }, 'INH 抗藥合併其他一線藥不可使用：依表 5-3 多藥列');
     result.alerts.push(alert('warning', 'HR_TABLE53', 'INH 抗藥且另有一線藥不可使用：不適用 6 個月 (H)REZ+LFX', '第十二章之 Hr-TB 處方需 RMP、EMB、PZA 皆可使用；另有藥物不可使用時，本工具將 INH 視為不可使用並依表 5-3 之多藥列（療程 9–18 個月）處理，請照會專家個別化以維持足夠之有效用藥。', C12('12.3.1；第五章 表 5-3')));
@@ -805,7 +848,7 @@ function intolerance(p, d) {
   result.notes = q.notes;
   q.parsed.forEach((seg, i) => {
     const drugs = [];
-    for (const L of seg.core) { const x = drugLine(LETTER_TO_DRUG[L], p, 'core', L === 'Q' ? 'FQ：levofloxacin 或 moxifloxacin（400 mg/日）擇一' : ''); if (L === 'Q' && hr && !rmpConfirmed) gateFq(x, 'rmp_susceptibility_documented', 'fluoroquinolone 待排除 RMP 抗藥後加入：尚未確認 RMP 敏感前不可使用（12.3.1）'); drugs.push(x); }
+    for (const L of seg.core) { const x = drugLine(LETTER_TO_DRUG[L], p, 'core', L === 'Q' ? 'FQ：levofloxacin 或 moxifloxacin（400 mg/日）擇一' : ''); drugs.push(x); }
     for (const L of seg.optional) drugs.push(drugLine(LETTER_TO_DRUG[L], p, 'optional', '痰塗片陰轉後即可停止'));
     result.phases.push(mkPhase(q.parsed.length === 1 ? 'full' : `phase${i + 1}`, q.parsed.length === 1 ? '全程' : `第 ${i + 1} 階段`, seg.months, seg.months, drugs));
   });

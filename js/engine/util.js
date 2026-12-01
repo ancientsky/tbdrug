@@ -94,8 +94,39 @@ export function fire(trace, ruleId, inputs = {}, outcome = '') {
 const CONDITION_KEYS = [
   'diabetes', 'malnutrition', 'alcoholism', 'chronicLiverDisease', 'peripheralNeuropathy',
   'gout', 'visualImpairment', 'anticoagulant', 'transplant', 'epilepsy', 'psychiatric',
-  'hearingImpairment', 'myastheniaGravis', 'uremia',
+  'hearingImpairment', 'myastheniaGravis', 'uremia', 'methadone',
 ];
+/**
+ * 共用：病人「確有使用」而會與 rifamycin 交互作用之併用藥物（4.2-5、4.2-6、10.2.4）。
+ * 處方建議（TB、LTBI）、LTBI 排程守門與審核皆以此為準。
+ * @returns {Array<{key:string, label:string, note:string}>}
+ */
+export function comedications(patient, ctx) {
+  const c = (patient && patient.conditions) || {}, out = [];
+  if (c.anticoagulant) out.push({ key: 'anticoagulant', label: '口服抗凝血劑（warfarin／NOAC）', note: 'RMP、rifapentine 會降低抗凝血劑之作用；rifabutin 影響較低。須通知開立抗凝血劑之醫師並追蹤凝血功能與血栓、出血風險。' });
+  if (c.transplant) out.push({ key: 'transplant', label: '器官移植之抗排斥藥', note: 'rifamycin 類會降低抗排斥藥濃度：應依血清濃度調整劑量，並與器官移植專家、感染科及結核病專家共同討論。' });
+  if (c.epilepsy) out.push({ key: 'antiepileptic', label: '抗癲癇藥（如 phenytoin）', note: 'RMP 及 RPT 活化 CYP450 會使 phenytoin 等抗癲癇藥濃度偏低；須監測藥物濃度與發作情形。' });
+  if (c.methadone) out.push({ key: 'methadone', label: 'methadone', note: 'RMP 及 RPT 會使 methadone 濃度偏低而可能引發戒斷症狀；須與成癮治療醫師討論劑量調整。' });
+  if (ctx && ctx.interactingDrugs) out.push({ key: 'other', label: '其他易與 rifamycin 交互作用之藥物', note: '如 coumadin、methadone、phenytoin 等：若併用藥療效不足可能危及生命時要格外謹慎。' });
+  return out;
+}
+/** 共用：警示排序（danger → warning → info → success），原順序為次要鍵；深層之 alerts 陣列一併排序 */
+const ALERT_ORDER = { danger: 0, warning: 1, info: 2, success: 3 };
+export function sortAlerts(list) {
+  if (!Array.isArray(list)) return list;
+  const idx = new Map(list.map((a, k) => [a, k]));
+  return list.sort((a, b) => ((ALERT_ORDER[a && a.level] ?? 9) - (ALERT_ORDER[b && b.level] ?? 9)) || (idx.get(a) - idx.get(b)));
+}
+export function sortAlertsDeep(o, depth = 0, seen = new Set()) {
+  if (!o || typeof o !== 'object' || depth > 10 || seen.has(o)) return o;
+  seen.add(o);
+  for (const k of Object.keys(o)) {
+    const v = o[k];
+    if (k === 'alerts' && Array.isArray(v)) sortAlerts(v);
+    if (v && typeof v === 'object' && k !== 'trace') sortAlertsDeep(v, depth + 1, seen);
+  }
+  return o;
+}
 /** 輸入合理性檢核：成人（≥18 歲）體重下限（本工具之輸入防呆，非指引數值） */
 export const ADULT_MIN_WEIGHT_KG = 15;
 export const RENAL_VALUES = ['normal', 'ccr_lt30', 'hemodialysis', 'unknown'];

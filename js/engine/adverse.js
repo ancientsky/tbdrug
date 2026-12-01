@@ -130,10 +130,26 @@ export function assessAdr(input) {
     case 'uric_acid': {
       if (!isNum(i.uricAcid) || i.uricAcid < 0 || i.uricAcid > 40) return failure([{ field: 'uricAcid', code: 'INVALID_INPUT', message: '請輸入血清尿酸值（mg/dL）' }]);
       const arth = i.arthritis || 'none';
-      if (i.uricAcid > 13 || arth === 'severe' || i.aki) {
+      if (i.aki) {
+        // 5.2.1 2-4、5.2.2-7：高尿酸血症併急性腎功能惡化 → 停止抗結核藥物、安排檢查或照會腎臟科；不建議 NSAID（腎毒性）
+        fire(trace, 'ADR-URIC-AKI', { uricAcid: i.uricAcid, arthritis: arth, aki: true }, '停止抗結核藥物並鑑別腎功能惡化原因；照會腎臟科；不使用 NSAID');
+        set('stop_all', '高尿酸血症併急性腎功能惡化：停止抗結核藥物並鑑別原因'); out.stopDrugs = ['ALL'];
+        steps.push('高尿酸血症併急性腎功能惡化（5.2.1 2-4）：停止抗結核藥物治療（PZA 尤應停用），並安排進一步檢查或照會腎臟科醫師鑑別診斷（高尿酸造成 crystal uropathy、RMP 導致 interstitial nephritis，或其他原因之急性腎損傷；5.2.2-7）。');
+        steps.push('腎功能惡化時不建議使用非類固醇抗發炎藥物（NSAID）止痛；亦不建議使用 allopurinol（與 PZA 有交互作用）。止痛方式請與腎臟科討論。');
+        steps.push('待腎功能恢復或穩定後，再逐一上藥；PZA 是否重新使用請與專家討論（停用 PZA 之處方見表 5-3）。');
+        alerts.push(alert('danger', 'URIC_AKI', '高尿酸血症併急性腎功能惡化：停止抗結核藥物並照會腎臟科', '一旦發現腎功能惡化，除了停止抗結核藥物治療以外，也應安排進一步檢查或照會腎臟科醫師鑑別診斷；待腎功能恢復或穩定後再逐一上藥。此時不可使用 NSAID。', C5('5.2.1-2-4、5.2.2-7')));
+      } else if (i.uricAcid > 13 && arth !== 'severe' && i.afterHydrationAndDiet !== true) {
+        // 5.2.1 2-4／5.2.2-6：須「已經攝取足夠水分且接受低普林飲食之後」尿酸仍 >13 mg/dL 才停用 PZA
+        fire(trace, 'ADR-URIC-RECHECK', { uricAcid: i.uricAcid, afterHydrationAndDiet: i.afterHydrationAndDiet ?? null }, '先補充水分與低普林飲食後複驗；仍 >13 mg/dL 則停用 PZA');
+        set('recheck_after_measures', '尿酸 >13 mg/dL：先確認已攝取足夠水分並採低普林飲食後複驗；仍 >13 mg/dL 即停用 PZA');
+        out.needsInput = ['afterHydrationAndDiet'];
+        steps.push('指引之停藥條件為「已經攝取足夠水分且接受低普林飲食之後，血清尿酸值仍高於 13 mg/dL」（5.2.1 2-4、5.2.2-6）。請先確認病人已足量飲水並採低普林飲食，短期內複驗尿酸。');
+        steps.push('複驗仍高於 13 mg/dL，或出現嚴重無法緩解之痛風症狀、急性腎功能惡化：停用 PZA（或依情況停止抗結核藥物）。');
+        alerts.push(alert('warning', 'URIC_RECHECK', '尿酸 >13 mg/dL：請確認水分與飲食措施後複驗', '尚未確認已採足夠水分與低普林飲食之措施；若措施後仍 >13 mg/dL 應停用 PZA。', C5('5.2.1-2-4、5.2.2-6')));
+      } else if (i.uricAcid > 13 || arth === 'severe') {
         fire(trace, 'ADR-URIC-STOP', { uricAcid: i.uricAcid, arthritis: arth, aki: !!i.aki }, '停用 PZA；NSAID 緩解；不用 allopurinol');
         set('stop_drug', '停止使用 PZA'); out.stopDrugs = ['PZA'];
-        steps.push('已攝取足夠水分並接受低普林飲食後，仍症狀嚴重、尿酸 >13 mg/dL，或高尿酸血症併急性腎功能惡化：停止使用 PZA。');
+        steps.push('已攝取足夠水分並接受低普林飲食後，仍症狀嚴重或尿酸 >13 mg/dL：停止使用 PZA。');
         steps.push('可給予一般非類固醇止痛藥緩解症狀；因與 PZA 有交互作用，不建議使用 allopurinol（第五章 5.2.2-6）。');
         steps.push('若需長期使用 PZA，可考慮採用 benzbromarone 類降尿酸藥治療高尿酸血症（出處：第六章 6.1.3 4-2）。');
         steps.push('停用 PZA 後療程需調整（參考表 5-3：無法使用 Z → 9HRE / 9HR(E)）。');
@@ -220,11 +236,28 @@ export function assessAdr(input) {
       out.cite = C5('5.2.2-5'); break;
     }
     case 'neuropathy':
+      if (sev === 'severe' || sev === 'moderate') {
+        // 5.2.1-1-6 僅就「輕微」末梢神經麻木說明不必停藥；較嚴重者依 5.2.1-2 之原則處理（確定由特定藥物所致可直接停止該藥）
+        fire(trace, 'ADR-SEVERE-OTHER', { type: 'neuropathy', severity: sev }, '非輕微之周邊神經病變：停用可疑藥物並評估');
+        set('stop_suspected', sev === 'severe' ? '嚴重周邊神經病變：停用可疑藥物並立即評估' : '中度周邊神經病變：評估並考慮停用可疑藥物'); out.stopDrugs = ['INH'];
+        steps.push('指引僅說明「輕微」末梢神經麻木可使用 pyridoxine 改善（5.2.1-1-6）；症狀非輕微時不可僅以 pyridoxine 處理而繼續原處方。');
+        steps.push('停用最可能之藥物（INH；處方含 linezolid、cycloserine 者亦須考慮），給予 pyridoxine，並鑑別其他原因（糖尿病、酒精、營養不良、腎功能不全）；必要時照會神經科。停藥後之處方見表 5-3。');
+        alerts.push(alert(sev === 'severe' ? 'danger' : 'warning', 'NEUROPATHY_SEVERE', '周邊神經病變非輕微：不可僅補充 pyridoxine 而繼續用藥', '須停藥之原則（5.2.1-2）：若確定不良反應由某一特定藥物所致可直接停止該藥，否則建議停止所有抗結核藥物，俟改善後逐一嘗試。', C5('5.2.1-2、5.2.1-1-6'), 'TOOL'));
+        out.cite = C5('5.2.1-2、5.2.1-1-6'); break;
+      }
       fire(trace, 'ADR-NEUROPATHY', {}, '輕微末梢神經麻木：使用 pyridoxine');
       set('continue', '不必停藥，給予 pyridoxine');
       steps.push('輕微的末梢神經麻木，可以使用 pyridoxine 改善。');
       out.cite = C5('5.2.1-1-6'); break;
     case 'flu_like':
+      if (sev === 'severe') {
+        fire(trace, 'ADR-SEVERE-OTHER', { type: 'flu_like', severity: sev }, '嚴重類流感症狀／發燒：評估並考慮停藥');
+        set('clinical_evaluation', '嚴重類流感症狀：需立即臨床評估，考慮停用可疑藥物');
+        steps.push('指引所述為一般類流感症狀之處理（心理支持、睡前服藥、退燒藥；5.2.1-1-7、5.2.2-8）。症狀嚴重（如呼吸短促、持續高燒、無法規則服藥）時不可僅觀察：請立即評估是否為藥物熱、過敏反應或其他原因（含免疫重建、合併感染）。');
+        steps.push('若判斷為藥物所致且無法緩解：依 5.2.1-2 停止可疑藥物（常為 RMP）或所有抗結核藥物，俟改善後逐一嘗試用藥。');
+        alerts.push(alert('danger', 'FLU_SEVERE', '嚴重類流感症狀：不可僅觀察', '請立即臨床評估；必要時停藥並逐一嘗試用藥以找出致病藥物（5.2.1-2）。', C5('5.2.1-2、5.2.2-8'), 'TOOL'));
+        out.cite = C5('5.2.1-2、5.2.2-8'); break;
+      }
       fire(trace, 'ADR-FLU', {}, '心理支持、睡前服藥或 acetaminophen');
       set('continue', '不必停藥');
       steps.push('類流感症狀（多與 RMP/INH 有關）：給予心理支持或改為睡前服藥，或使用 acetaminophen 退燒、止痛；一般會自行恢復。');

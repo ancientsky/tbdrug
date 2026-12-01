@@ -2,7 +2,7 @@
 import { DRUGS, FDC_PRODUCTS, FREQ_LABEL, lookup } from './drugs.js';
 import { calcDose, checkDoseAgainstRange, RENAL_ADJUSTED } from './dosing.js';
 import { fdcDose } from './fdc.js';
-import { recommendTbRegimen, normalizeDisease, MIN_CORE_DRUGS } from './regimen.js';
+import { recommendTbRegimen, normalizeDisease, MIN_CORE_DRUGS, fqPrecondition } from './regimen.js';
 import { recommendLtbi, LTBI_REGIMENS } from './ltbi.js';
 import { RULES } from './rules.js';
 import { normalizePatient, failure, fire, cite, isNum, round1, echo, artRifamycin, ART_LABEL } from './util.js';
@@ -324,9 +324,9 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
   // (a) INH 抗藥而 RMP 敏感性未確認：任何情境下加入 FQ 皆不符合（12.3.1）
   const rmpR = d.dst.rmp === 'R' || d.rmpMolecular === 'resistant';
   const rmpConfirmedS = !rmpR && (d.dst.rmp === 'S' || d.rmpMolecular === 'sensitive');
-  // 前提依情境而異：治療前即知（藥敏或分子檢測敏感）；治療中才得知（須最新痰檢體之分子檢測，12.3.1(2)）；兒童（GeneXpert，13.3.1）
-  const fqGatedInRec = rec.phases.some((ph) => ph.drugs.some((q) => ['LFX', 'MFX'].includes(q.drug) && q.gateKind === 'precondition'));
-  const fqPreconditionUnmet = d.dst.inh === 'R' && !rmpR && (fqGatedInRec || (d.hrIdentifiedAfterStart ? d.rmpMolecularRecent !== 'sensitive' : !rmpConfirmedS));
+  // C1：與處方建議共用同一判定函式 fqPrecondition()
+  const fqPre = fqPrecondition(p, d);
+  const fqPreconditionUnmet = fqPre.required && !fqPre.satisfied;
   if (fqPreconditionUnmet && (antiTb.includes('LFX') || antiTb.includes('MFX'))) {
     fire(T, 'AUD-HR-FQ-UNCONFIRMED', { dstRmp: d.dst.rmp, rmpMolecular: d.rmpMolecular, category: rec.category }, 'RMP 敏感性未確認即加入 FQ');
     F.push(finding('danger', 'FQ_BEFORE_RR_EXCLUDED', 'INH 抗藥且 RMP 敏感性尚未確認，卻已加入 fluoroquinolone', '加上 fluoroquinolone 前最重要的是排除 RIF 抗藥；若病人其實為 MDR-TB，單獨加上 LFX 很可能產生續發性 LFX 抗藥（pre-XDR-TB）。請先以快速分子檢測排除 RMP 抗藥' + (d.hrIdentifiedAfterStart ? '——治療一段時間後才得知 INH 抗藥者，須以「最新的痰檢體」檢測以排除續發 RIF 抗藥（12.3.1(2)），治療起始時之敏感結果不足。' : p.isChild ? '（13.3.1：建議以 GeneXpert 檢驗是否已有 RMP 抗藥）。' : '。'), '確認 RMP 敏感後才加入 FQ', antiTb.join('+'), cite('第十二章', '12.3.1'), 'TW', { drug: antiTb.includes('LFX') ? 'LFX' : 'MFX' }));
