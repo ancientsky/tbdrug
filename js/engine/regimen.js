@@ -556,8 +556,13 @@ function finalize(result, p, d, opts = {}) {
   for (const ph of result.phases) for (const x of [...ph.drugs, ...ph.choices.flatMap((c) => c.options)]) {
     if (x.role === 'omitted' || x.contraindicated || x.gatedBy) continue;
     const g = (x.alerts || []).find((a) => a.level === 'danger');
-    if (g) x.gatedBy = g.code;
+    if (g) { x.gatedBy = g.code; x.gateKind = 'acknowledge'; }
   }
+  // 閘門分兩類：(a) acknowledge——危險警示屬提醒性質，使用者確認已閱讀並處理後即可排入；(b) precondition——有臨床前提之禁止（RMP 抗藥未排除前不得加 FQ），
+  // 須於輸入中滿足前提（dst.rmp='S' 或 rmpMolecular='sensitive'）才解除，確認警示或專家確認皆不能解除
+  result.pendingDrugs = result.phases.flatMap((ph) => ph.drugs.filter((x) => x.gateKind === 'precondition' && x.role !== 'omitted' && !x.contraindicated).map((x) => ({ phaseId: ph.id, drug: x.drug, name: x.name, role: x.role, gatedBy: x.gatedBy, precondition: x.gatePrecondition, message: 'fluoroquinolone 待排除 RMP 抗藥後加入：請送驗快速分子抗藥性檢測，確認 RMP 敏感並更新藥敏資料後重新產生建議' })));
+  if (result.pendingDrugs.length && !/待排除 RMP 抗藥後加入/.test(result.summary || '')) result.summary = `${result.summary || ''} fluoroquinolone 待排除 RMP 抗藥後加入：確認 RMP 敏感前，僅可使用其餘藥物（需照會專家維持足夠之有效用藥），不得將 fluoroquinolone 排入。`.trim();
+  const needsExpertAck = result.expertConsult === true || result.phases.some((ph) => [...ph.drugs, ...ph.choices.flatMap((c) => c.options)].some((x) => x.individualize === true && x.role !== 'omitted' && !x.contraindicated && x.doseMg != null));
   for (const ph of result.phases) ph.choices.forEach((c, k) => { if (typeof c.id !== 'string' || !c.id) c.id = `${ph.id}_choice${k + 1}`; });
   result.scheduling = {
     schedulable: result.phases.length > 0 && !result.referral,
@@ -567,12 +572,14 @@ function finalize(result, p, d, opts = {}) {
       const lines = result.phases.flatMap((ph) => [...ph.drugs, ...ph.choices.flatMap((c) => c.options)]);
       const off = (x) => x.role === 'omitted' || x.contraindicated === true || x.doseMg == null;
       const inactive = new Set(lines.filter(off).flatMap((x) => x.alerts || [])), active = new Set(lines.filter((x) => !off(x)).flatMap((x) => (x.alerts || []).map((a) => a.code)));
-      return [...new Set(result.alerts.filter((a) => a.level === 'danger' && !(inactive.has(a) && !active.has(a.code))).map((a) => a.code))];
+      // F9：需專家討論（expertConsult）或含需個別化劑量之處方，另須明確確認 EXPERT_CONSULT_REQUIRED
+      return [...new Set([...result.alerts.filter((a) => a.level === 'danger' && !(inactive.has(a) && !active.has(a.code))).map((a) => a.code), ...(needsExpertAck && result.phases.length ? ['EXPERT_CONSULT_REQUIRED'] : [])])];
     })(),
     hemodialysis: p.renal === 'hemodialysis',
+    pendingDrugs: result.pendingDrugs,
     requiresChoice: result.phases.flatMap((ph) => ph.choices.filter((c) => c.options.length).map((c) => ({ phaseId: ph.id, choiceId: c.id, mandatory: c.mandatory !== false, label: c.label, options: c.options.filter((o) => !o.contraindicated && o.doseMg != null).map((o) => ({ drug: o.drug, gatedBy: o.gatedBy || null })) }))),
     optionalDrugs: result.phases.flatMap((ph) => ph.drugs.filter((x) => x.role === 'optional' && !x.contraindicated).map((x) => ({ phaseId: ph.id, drug: x.drug, gatedBy: x.gatedBy || null }))),
-    gatedDrugs: result.phases.flatMap((ph) => ph.drugs.filter((x) => x.gatedBy && x.role !== 'omitted').map((x) => ({ phaseId: ph.id, drug: x.drug, role: x.role, gatedBy: x.gatedBy }))),
+    gatedDrugs: result.phases.flatMap((ph) => ph.drugs.filter((x) => x.gatedBy && x.role !== 'omitted').map((x) => ({ phaseId: ph.id, drug: x.drug, role: x.role, gatedBy: x.gatedBy, gateKind: x.gateKind || 'acknowledge' }))),
     pendingPhases: result.phases.filter((ph) => ph.pending).map((ph) => ph.id),
     requiresExpertConfirmation: result.alerts.filter((a) => a.level === 'danger' && EXPERT_GATES.includes(a.code)).map((a) => a.code),
   };
@@ -592,7 +599,7 @@ function hrTb(p, d) {
   const rmpConfirmed = d.dst.rmp === 'S' || d.rmpMolecular === 'sensitive';
   if (!rmpConfirmed) {
     result.expertConsult = true;
-    lfx.role = 'optional'; lfx.gatedBy = 'HR_RMP_UNKNOWN';
+    lfx.role = 'optional'; lfx.gatedBy = 'HR_RMP_UNKNOWN'; lfx.gateKind = 'precondition'; lfx.gatePrecondition = 'rmp_susceptibility_documented';
     lfx.roleNote = '尚未確認 RMP 敏感：須先以分子檢測排除 RMP 抗藥後才可加入 LFX';
     result.title = 'INH 抗藥（RMP 藥敏尚未確認）';
     result.summary = 'INH 抗藥但 RMP 敏感性尚未確認：請立即送驗 rpoB 快速分子檢測。確認 RMP 敏感前維持 RMP、EMB、PZA（± INH），不可單獨加上 LFX；確認敏感後採 6 個月 (H)REZ + LFX（自加上 LFX 起算）。若為 RMP 抗藥則依 MDR-TB 轉介 TMTC。';
@@ -716,7 +723,7 @@ function intolerance(p, d) {
   result.notes = q.notes;
   q.parsed.forEach((seg, i) => {
     const drugs = [];
-    for (const L of seg.core) { const x = drugLine(LETTER_TO_DRUG[L], p, 'core', L === 'Q' ? 'FQ：levofloxacin 或 moxifloxacin（400 mg/日）擇一' : ''); if (L === 'Q' && hr && !rmpConfirmed) x.gatedBy = 'HR_RMP_UNKNOWN'; drugs.push(x); }
+    for (const L of seg.core) { const x = drugLine(LETTER_TO_DRUG[L], p, 'core', L === 'Q' ? 'FQ：levofloxacin 或 moxifloxacin（400 mg/日）擇一' : ''); if (L === 'Q' && hr && !rmpConfirmed) { x.gatedBy = 'HR_RMP_UNKNOWN'; x.gateKind = 'precondition'; x.gatePrecondition = 'rmp_susceptibility_documented'; x.roleNote = 'fluoroquinolone 待排除 RMP 抗藥後加入：尚未確認 RMP 敏感前不可使用（12.3.1）'; } drugs.push(x); }
     for (const L of seg.optional) drugs.push(drugLine(LETTER_TO_DRUG[L], p, 'optional', '痰塗片陰轉後即可停止'));
     result.phases.push(mkPhase(q.parsed.length === 1 ? 'full' : `phase${i + 1}`, q.parsed.length === 1 ? '全程' : `第 ${i + 1} 階段`, seg.months, seg.months, drugs));
   });

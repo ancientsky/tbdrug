@@ -1,4 +1,5 @@
 // 潛伏結核感染（LTBI）：檢驗選擇、處方資格與劑量、中斷接續、處方轉換（第十章、表 8-4、第九章 9.6）
+import { fdcDose } from './fdc.js';
 import { calcDose, pickDose, tabletsFor } from './dosing.js';
 import { FDC_PRODUCTS } from './drugs.js';
 import { normalizePatient, failure, fire, alert, cite, round1, roundToStep, isNum, isIsoDate, addDays, diffDays, isBoostedArt, artRifamycin, ART_LABEL, table, lookup, echo } from './util.js';
@@ -191,6 +192,7 @@ function regimenDoses(id, p, trace) {
     il.tablets = [{ strengthMg: 300, count: 1, label: 'isoniazid 300 mg × 1 顆' }];
     const rl = line('RPT', 'rifapentine', r, 'daily', w, { maxMg: 600 });
     rl.tablets = [{ strengthMg: 150, count: r / 150, label: `rifapentine 150 mg × ${r / 150} 顆` }];
+    if (w === 45) { const n45 = '表 10-5 之 1HP rifapentine 體重分級於 45 kg 重疊（35–45 kg：450 mg；≥45 kg：600 mg）；體重恰為 45 kg 時本工具採 600 mg，亦可依臨床判斷給 450 mg。'; rl.notes = [...(rl.notes || []), n45]; rl.bandOverlap = true; out.alternatives.push(n45); }
     out.drugs = [il, rl];
     if (r === 600) out.fdc = { product: 'HP-FDC', label: 'HP 複方（INH 300 mg / RPT 300 mg）', tablets: null, note: '1HP 可使用單劑型或複方劑型；複方每顆含 INH 300 mg/RPT 300 mg，INH 每次固定 300 mg，請依公費藥規定搭配。' };
   } else if (id === '3HR') {
@@ -200,8 +202,14 @@ function regimenDoses(id, p, trace) {
       const code = w >= 50 ? 'RFN300' : 'RFN150';
       out.fdc = { product: code, label: FDC_PRODUCTS[code].label, tablets: w >= 50 ? 2 : 3, note: '表 6-2：≥50 kg Rifinah 300 每日 2 錠；<50 kg Rifinah 150 每日 3 錠。' };
     } else if (p.isChild && w >= 4 && w < 25) {
+      // 僅在複方各成分落於 LTBI 單方之 mg/kg 範圍（且不超過最大劑量）時才建議複方；表 8-3 以整數公斤分級，分級之間（如 7.9 kg）或成分不在範圍者不建議，改用單方
+      const fd = fdcDose('RH-DT', p);
       const band = FDC_PRODUCTS['RH-DT'].bands.find(([lo, hi]) => w >= lo && w < hi);
-      out.fdc = { product: 'RH-DT', label: FDC_PRODUCTS['RH-DT'].label, tablets: band[2], note: '兒童複方可溶錠 RH 75/50 之體重分級取自表 8-3（結核病治療持續期）；表 10-5 註** 僅述 3HR 可依體重使用二合一劑型，用於 LTBI 之顆數請由醫師確認。可避免單方膠囊/錠劑需調劑分包。' };
+      const t = band ? band[2] : null;
+      const fits = (d, mg) => { const v = mg / w, r = d.rangeMgPerKg; return isNum(d.maxMg) ? mg <= d.maxMg && (!r || (v >= r[0] - 0.05 && v <= r[1] + 0.05)) : false; };
+      if (t && fd.ok && fd.suitable && !fd.bandGap && fits(out.drugs[0], 50 * t) && fits(out.drugs[1], 75 * t)) {
+        out.fdc = { product: 'RH-DT', label: FDC_PRODUCTS['RH-DT'].label, tablets: t, note: '兒童複方可溶錠 RH 75/50 之體重分級取自表 8-3（結核病治療持續期）；表 10-5 註** 僅述 3HR 可依體重使用二合一劑型，用於 LTBI 之顆數請由醫師確認。可避免單方膠囊/錠劑需調劑分包。' };
+      } else out.alternatives.push('兒童複方可溶錠（RH 75/50）：此體重落在表 8-3 分級之間，或依分級之顆數換算後 INH／RMP 不在表 10-5 之劑量範圍內，本工具不建議複方顆數；請以單方依體重給藥，或由醫師個別決定。');
     }
   } else if (id === '4R') {
     out.drugs = [rmpDaily(p, trace)];
@@ -344,7 +352,7 @@ export function recommendLtbi(patientInput, ctxInput) {
       fire(trace, 'LTBI-HIV-PI', { art }, '含 rifamycin 之處方不適用');
       alerts.push(alert('warning', 'LTBI_HIV_PI', 'HIV 感染者使用蛋白酶抑制劑/cobicistat', '含 rifapentine/rifampin 之處方會影響愛滋治療（表 9-1）；請選擇 6H/9H，或與愛滋病專科醫師討論。', cite('第九章', '9.6、表 9-1')));
     } else if (art !== 'none') {
-      const unspecified = states.includes('unspecified') || states.includes('unknown');
+      const unspecified = states.includes('unspecified'); // 僅輸入類別；'unknown' 為已指定之藥物但表 9-1 未列（如 efavirenz 與 rifampin）
       fire(trace, 'LTBI-HIV-ART', { art, hp3: artState['3HP'].status, hp1: artState['1HP'].status, rmp: artState['4R'].status }, unspecified ? '未指定 ART 藥物：含 rifamycin 處方不列為優先，請指定藥物' : '依表 9-1 逐一判定各處方可否併用');
       if (unspecified) {
         res.expertConsult = true;
@@ -390,12 +398,14 @@ export function recommendLtbi(patientInput, ctxInput) {
 
   // 組裝
   const artBlocksPreferred = (id) => { const st = artState[id]; return !!st && ['unspecified', 'unknown'].includes(st.status); };
+  const artUnspecified = (id) => { const st = artState[id]; return !!st && st.status === 'unspecified'; };
+  const artUnlisted = (id) => { const st = artState[id]; return !!st && st.status === 'unknown'; };
   const anyShort = defs.some((d) => d.eligible && LTBI_REGIMENS[d.id].short && !artBlocksPreferred(d.id));
   for (const d of defs) {
     const info = LTBI_REGIMENS[d.id];
     const reg = {
       ...info, eligible: d.eligible, preferred: false, reasons: d.reasons, cautions: d.cautions,
-      drugs: [], fdc: null, alternatives: [], alerts: [], individualize: false, needsArtSpecification: d.eligible && artBlocksPreferred(d.id),
+      drugs: [], fdc: null, alternatives: [], alerts: [], individualize: false, needsArtSpecification: d.eligible && artUnspecified(d.id), artUnlisted: d.eligible && artUnlisted(d.id),
       dotLabel: info.dot === 'required' ? '必須加入都治（DOPT）' : '鼓勵加入都治',
       cite: C10('10.4.3、表 10-5'),
     };
@@ -412,7 +422,7 @@ export function recommendLtbi(patientInput, ctxInput) {
       }
       void lines;
       if (reg.individualize) { res.individualize = true; res.expertConsult = true; reg.cautions.push('劑量需個別化（見警示）'); }
-      if (reg.needsArtSpecification) reg.preferred = false;
+      if (reg.needsArtSpecification || reg.artUnlisted) reg.preferred = false;
       else if (info.short) reg.preferred = true;
       else if (!anyShort && !info.tmtcOnly) reg.preferred = true;
       else if (info.tmtcOnly && indexDst === 'mdr' && d.id === '9FQ') reg.preferred = true;

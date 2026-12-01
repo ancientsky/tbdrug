@@ -40,6 +40,8 @@ export function buildSchedule(input) {
   const hdDays = Array.isArray(i.dialysisWeekdays) && i.dialysisWeekdays.length > 0 && i.dialysisWeekdays.length <= 7 && i.dialysisWeekdays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) ? [...new Set(i.dialysisWeekdays)].sort() : null;
   if (i.dialysisWeekdays != null && !hdDays) errors.push({ field: 'dialysisWeekdays', code: 'INVALID_INPUT', message: 'dialysisWeekdays 需為 0–6（週日＝0）之整數陣列' });
   const partial = Array.isArray(i.phases) && i.phases.partial === true;
+  const pendingDrugs = Array.isArray(i.phases) && Array.isArray(i.phases.pendingDrugs) ? i.phases.pendingDrugs.filter((x) => x && typeof x.drug === 'string' && typeof x.name === 'string') : [];
+  const pendingPhases = Array.isArray(i.phases) && Array.isArray(i.phases.pendingPhases) ? i.phases.pendingPhases.filter((x) => typeof x === 'string') : [];
   const excluded = Array.isArray(i.phases) && Array.isArray(i.phases.excluded) ? i.phases.excluded : [];
   if (!isIsoDate(i.startDate)) errors.push({ field: 'startDate', code: 'INVALID_INPUT', message: '開始日期格式需為 YYYY-MM-DD' });
   if (!Array.isArray(i.phases) || !i.phases.length) errors.push({ field: 'phases', code: 'INVALID_INPUT', message: '至少需要一個治療階段' });
@@ -168,10 +170,16 @@ export function buildSchedule(input) {
     longestInterruptionDays: longest, totalInterruptionDays: totalOff,
     mode: ltbi ? 'ltbi' : 'tb', valid: ltbi ? ltbi.valid : !(longest >= 60), ltbi,
     phases, alerts, trace, errors: [],
-    partial, endUndefined: partial, excluded,
+    partial, endUndefined: partial, excluded, pendingDrugs, pendingPhases,
     acknowledgedAlerts: Array.isArray(i.phases.acknowledgedAlerts) ? [...i.phases.acknowledgedAlerts] : [],
     dialysis: hd ? { hemodialysis: true, weekdays: hdDays, note: '透析當天的藥建議於透析後服用（4.7）' } : null,
   };
+  if (hd) { fire(trace, 'DOSE-HD-TIMING', { dialysisWeekdays: hdDays }, '透析當天的藥於透析後服用'); alerts.push(alert('info', 'DIALYSIS_TIMING', '血液透析：透析當天的藥於透析後服用', hdDays ? '已依輸入之透析日於行事曆加註；透析當天的藥建議於透析後吃（4.7）。' : '未提供固定透析日：行事曆每一則提醒皆加註「透析當天的藥建議於透析後吃」（4.7）。', cite('第四章', '4.7'))); }
+  if (partial) {
+    fire(trace, 'SCHED-PENDING', { pendingPhases, pendingDrugs: pendingDrugs.map((x) => x.drug) }, '待定階段／待確認藥物不排入：完治日未定');
+    if (pendingDrugs.length) alerts.unshift(alert('warning', 'SCHEDULE_DRUG_PENDING', 'fluoroquinolone 待排除 RMP 抗藥後加入', `本排程不含 ${[...new Set(pendingDrugs.map((x) => x.name))].join('、')}：INH 抗藥而 RMP 敏感性尚未確認，須先以快速分子檢測排除 RMP 抗藥；確認敏感並更新藥敏資料後，請重新產生建議與排程（療程自加入後重新計算，${endDate} 並非完治日）。`, cite('第十二章', '12.3.1'), 'TOOL'));
+    if (pendingPhases.length || !pendingDrugs.length) alerts.unshift(alert('warning', 'SCHEDULE_END_UNDEFINED', '後續階段尚未決定：此排程不含完治日', `本排程僅涵蓋已確定之階段（至 ${endDate}）；後續階段之藥物與長度須依藥敏結果與專家建議決定，${endDate} 並非完治日，請於該日前回診決定後續處方。`, cite('第四章', '4.3'), 'TOOL'));
+  }
   if (hd) { fire(trace, 'DOSE-HD-TIMING', { dialysisWeekdays: hdDays }, '透析當天的藥於透析後服用'); alerts.push(alert('info', 'DIALYSIS_TIMING', '血液透析：透析當天的藥於透析後服用', hdDays ? '已依輸入之透析日於行事曆加註；透析當天的藥建議於透析後吃（4.7）。' : '未提供固定透析日：行事曆每一則提醒皆加註「透析當天的藥建議於透析後吃」（4.7）。', cite('第四章', '4.7'))); }
   if (partial) {
     fire(trace, 'SCHED-PENDING', { excluded: excluded.filter((x) => x.reason === 'pending_phase').map((x) => x.phaseId) }, '待定階段不排入：完治日未定');
@@ -205,7 +213,7 @@ export function buildSchedule(input) {
  */
 export function phasesFromRegimen(regimen, durationChoice = 'min', selection) {
   const out = [];
-  out.ok = false; out.errors = []; out.excluded = []; out.partial = false; out.blocked = true;
+  out.ok = false; out.errors = []; out.excluded = []; out.partial = false; out.blocked = true; out.pendingDrugs = []; out.pendingPhases = [];
   const block = (code, message) => { out.length = 0; out.ok = false; out.blocked = true; out.errors.push({ field: 'regimen', code, message }); return out; };
   if (!regimen || typeof regimen !== 'object' || !regimen.ok) return block('INVALID_INPUT', '需傳入有效的處方建議結果');
   if (regimen.referral || !Array.isArray(regimen.phases) || !regimen.phases.length) return block('REGIMEN_NOT_SCHEDULABLE', '本工具未輸出此病人之處方（需轉介／專家個別化）：無法排程');
@@ -221,14 +229,15 @@ export function phasesFromRegimen(regimen, durationChoice = 'min', selection) {
   const chosen = (c, phId) => { const ch = sel.choices && typeof sel.choices === 'object' ? sel.choices : {}; const v = (c.id && Object.prototype.hasOwnProperty.call(ch, c.id)) ? ch[c.id] : (Object.prototype.hasOwnProperty.call(ch, phId) ? ch[phId] : null); return typeof v === 'string' ? v : null; };
   // I2′（通則）：處方帶有任何危險等級警示 → 每一項皆須明確確認（acknowledgedAlerts）或經專家確認（confirmedByExpert），否則不可排程
   const dangerAlerts = (Array.isArray(regimen.alerts) ? regimen.alerts : []).filter((x) => x && x.level === 'danger' && typeof x.code === 'string');
-  const mustAck = regimen.scheduling && Array.isArray(regimen.scheduling.requiresAcknowledgement) ? regimen.scheduling.requiresAcknowledgement.filter((c) => typeof c === 'string') : [...new Set(dangerAlerts.map((x) => x.code))];
+  const mustAck = regimen.scheduling && Array.isArray(regimen.scheduling.requiresAcknowledgement) ? regimen.scheduling.requiresAcknowledgement.filter((c) => typeof c === 'string') : [...new Set([...dangerAlerts.map((x) => x.code), ...(regimen.expertConsult === true ? ['EXPERT_CONSULT_REQUIRED'] : [])])];
   const need = mustAck.filter((c) => !acked(c));
   if (need.length) {
     out.requiresAcknowledgement = need;
-    const titles = need.map((c) => { const a = dangerAlerts.find((x) => x.code === c); return a && typeof a.title === 'string' ? a.title : c; });
+    const titles = need.map((c) => { if (c === 'EXPERT_CONSULT_REQUIRED') return '此處方需經結核病專家討論或含需個別化之劑量'; const a = dangerAlerts.find((x) => x.code === c); return a && typeof a.title === 'string' ? a.title : '危險警示'; });
     const expertOnly = ((regimen.scheduling && Array.isArray(regimen.scheduling.requiresExpertConfirmation) ? regimen.scheduling.requiresExpertConfirmation : [])).some((c) => need.includes(c));
     out.length = 0; out.ok = false; out.blocked = true;
-    out.errors.push({ field: 'selection.acknowledgedAlerts', code: expertOnly ? 'REQUIRES_EXPERT_CONFIRMATION' : 'DANGER_ALERT_UNACKNOWLEDGED', alertCodes: need, message: `此處方帶有 ${need.length} 項危險警示（${titles.join('；')}）：須逐項確認已處理（selection.acknowledgedAlerts）或經專家確認（selection.confirmedByExpert）後才可排入行事曆` });
+    // 訊息僅含使用者可讀之文字；程式欄位名稱另置於 field
+    out.errors.push({ field: 'selection.acknowledgedAlerts', code: expertOnly ? 'REQUIRES_EXPERT_CONFIRMATION' : 'DANGER_ALERT_UNACKNOWLEDGED', alertCodes: need, alertTitles: titles, message: `此處方有 ${need.length} 項須先確認之事項（${titles.join('；')}）：請逐項確認已閱讀並處理，或經專家確認後，才可排入行事曆` });
     return out;
   }
   out.acknowledgedAlerts = [...mustAck];
@@ -237,7 +246,7 @@ export function phasesFromRegimen(regimen, durationChoice = 'min', selection) {
   for (const ph of regimen.phases) {
     if (!ph || typeof ph !== 'object' || typeof ph.id !== 'string' || typeof ph.label !== 'string' || !ph.months || typeof ph.months !== 'object' || !Array.isArray(ph.drugs) || (ph.choices != null && !Array.isArray(ph.choices))) return block('INVALID_INPUT', '處方階段資料格式錯誤');
     if (ph.drugs.some((x) => !x || typeof x !== 'object' || typeof x.drug !== 'string' || typeof x.name !== 'string' || (x.doseMg != null && !(Number.isFinite(x.doseMg) && x.doseMg > 0))) || (ph.choices || []).some((c) => !c || typeof c !== 'object' || typeof c.label !== 'string' || !Array.isArray(c.options) || c.options.some((o) => !o || typeof o.drug !== 'string' || typeof o.name !== 'string'))) return block('INVALID_INPUT', '處方藥物資料格式錯誤');
-    if (ph.pending) { out.partial = true; out.excluded.push({ phaseId: ph.id, reason: 'pending_phase', message: `「${ph.label}」之藥物組成與長度尚待藥敏／專家決定：未排入` }); continue; }
+    if (ph.pending) { out.partial = true; out.pendingPhases.push(ph.id); out.excluded.push({ phaseId: ph.id, reason: 'pending_phase', message: `「${ph.label}」之藥物組成與長度尚待藥敏／專家決定：未排入` }); continue; }
     let months = durationChoice === 'max' ? ph.months.max : ph.months.min;
     if (durationChoice && typeof durationChoice === 'object' && Number.isFinite(durationChoice[ph.id])) months = Math.min(ph.months.max, Math.max(ph.months.min, durationChoice[ph.id]));
     if (!Number.isFinite(months) || months <= 0) return block('INVALID_INPUT', '處方階段長度無效');
@@ -247,24 +256,29 @@ export function phasesFromRegimen(regimen, durationChoice = 'min', selection) {
     for (const x of ph.drugs) {
       if (x.role !== 'core' && x.role !== 'optional') continue;
       if (x.contraindicated || x.doseMg == null) { if (x.role === 'core') errs.push({ field: 'regimen', code: 'DRUG_NOT_SCHEDULABLE', message: `${x.name} 無可用劑量（禁忌或需個別化）：不可排程` }); continue; }
+      if (x.gateKind === 'precondition') { // (b) 有臨床前提之禁止：不因確認警示、選擇或專家確認而解除，須於輸入中滿足前提
+        out.partial = true; out.pendingDrugs.push({ phaseId: ph.id, drug: x.drug, name: x.name, gatedBy: x.gatedBy, precondition: x.gatePrecondition || null });
+        out.excluded.push({ phaseId: ph.id, drug: x.drug, reason: 'precondition', gatedBy: x.gatedBy, optional: x.role === 'optional', message: `${x.name} 待排除 RMP 抗藥後加入：確認 RMP 敏感（並更新藥敏資料）前不排入` });
+        continue;
+      }
       if (x.role === 'optional') {
-        if (!wantOpt.includes(x.drug)) { out.excluded.push({ phaseId: ph.id, drug: x.drug, reason: x.gatedBy ? 'gated' : 'optional_not_selected', optional: true, ...(x.gatedBy ? { gatedBy: x.gatedBy } : {}), message: x.gatedBy ? `${x.name} 為選擇性藥物且帶有危險警示（${x.gatedBy}）：未選擇且未確認，不排入` : `${x.name} 為選擇性藥物：未明確選擇，不排入` }); continue; }
-        if (x.gatedBy && !acked(x.gatedBy)) { out.excluded.push({ phaseId: ph.id, drug: x.drug, reason: 'gated', gatedBy: x.gatedBy, message: `${x.name} 帶有危險警示（${x.gatedBy}）：未確認前不排入` }); continue; }
+        if (!wantOpt.includes(x.drug)) { out.excluded.push({ phaseId: ph.id, drug: x.drug, reason: x.gatedBy ? 'gated' : 'optional_not_selected', optional: true, ...(x.gatedBy ? { gatedBy: x.gatedBy } : {}), message: x.gatedBy ? `${x.name} 為選擇性藥物且帶有危險警示：未選擇且未確認，不排入` : `${x.name} 為選擇性藥物：未明確選擇，不排入` }); continue; }
+        if (x.gatedBy && !acked(x.gatedBy)) { out.excluded.push({ phaseId: ph.id, drug: x.drug, reason: 'gated', gatedBy: x.gatedBy, message: `${x.name} 帶有危險警示：未確認前不排入` }); continue; }
         drugs.push(line(x, 'optional')); continue;
       }
-      if (x.gatedBy && !acked(x.gatedBy)) { errs.push({ field: 'regimen', code: 'DRUG_GATED', gatedBy: x.gatedBy, message: `${x.name} 帶有危險警示（${x.gatedBy}）：須先處理或明確確認（selection.acknowledgedAlerts）後才可排程` }); continue; }
+      if (x.gatedBy && !acked(x.gatedBy)) { errs.push({ field: 'regimen', code: 'DRUG_GATED', gatedBy: x.gatedBy, message: `${x.name} 帶有危險警示：須先確認已閱讀並處理後才可排程` }); continue; }
       drugs.push(line(x, 'core'));
     }
     for (const c of ph.choices || []) {
       const usable = (c.options || []).filter((o) => !o.contraindicated && o.doseMg != null);
       const pick = chosen(c, ph.id);
-      const o = pick ? usable.find((u) => u.drug === pick) : null;
+      const o = pick ? usable.find((u) => u.drug === pick && u.gateKind !== 'precondition') : null;
       if (!o) {
         if (pick) errs.push({ field: 'selection.choices', code: 'INVALID_CHOICE', message: `所選藥物不在「${c.label}」之可用選項內` });
-        else if (c.mandatory !== false) errs.push({ field: 'selection.choices', code: 'CHOICE_REQUIRED', choiceId: c.id || ph.id, phaseId: ph.id, options: usable.map((u) => u.drug), message: `「${c.label}」為必要藥物，須先選定其一（selection.choices）才可排程` });
+        else if (c.mandatory !== false) errs.push({ field: 'selection.choices', code: 'CHOICE_REQUIRED', choiceId: c.id || ph.id, phaseId: ph.id, options: usable.map((u) => u.drug), message: `「${c.label}」為必要藥物，須先選定其一才可排程` });
         continue;
       }
-      if (o.gatedBy && !acked(o.gatedBy)) { errs.push({ field: 'selection.choices', code: 'DRUG_GATED', gatedBy: o.gatedBy, message: `${o.name} 帶有危險警示（${o.gatedBy}）：須先處理或明確確認後才可排程` }); continue; }
+      if (o.gatedBy && !acked(o.gatedBy)) { errs.push({ field: 'selection.choices', code: 'DRUG_GATED', gatedBy: o.gatedBy, message: `${o.name} 帶有危險警示：須先確認已閱讀並處理後才可排程` }); continue; }
       drugs.push(line({ ...o, onlyFirstMonths: o.onlyFirstMonths || c.months }, 'core'));
     }
     // 階段長度＝月數×30 個治療日（4.2）；部分藥物每週 3 次時（如 CCr <30 之 EMB、PZA）階段日數不變

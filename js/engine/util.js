@@ -162,6 +162,10 @@ export function normalizePatient(input) {
   const hivIn = p.hiv && typeof p.hiv === 'object' ? p.hiv : {};
   const art = hivIn.art == null ? 'none' : hivIn.art;
   if (!ART_VALUES.includes(art)) errors.push(err('hiv.art', `ART 類別需為 ${ART_VALUES.join(' / ')}`));
+  // 提供了 ART 藥物即表示為 HIV 感染者；若同時明確標示 HIV 陰性則為互相矛盾之輸入（不得默默忽略 ART）
+  const artGiven = ART_VALUES.includes(art) && art !== 'none';
+  if (artGiven && hivIn.positive === false) errors.push(err('hiv.positive', '已輸入抗愛滋病毒藥物，卻標示為非 HIV 感染者：請確認 HIV 狀態'));
+  const hivPos = hivIn.positive === true || (artGiven && hivIn.positive == null);
   if (hivIn.cd4 != null && (!isNum(hivIn.cd4) || hivIn.cd4 < 0 || hivIn.cd4 > 5000)) errors.push(err('hiv.cd4', 'CD4 需介於 0–5000'));
   const pregnant = !!p.pregnant;
   const breastfeeding = !!p.breastfeeding;
@@ -177,7 +181,7 @@ export function normalizePatient(input) {
     pregnant,
     breastfeeding,
     renal: RENAL_VALUES.includes(renal) ? renal : 'normal',
-    hiv: { positive: !!hivIn.positive, art: ART_VALUES.includes(art) ? art : 'none', cd4: isNum(hivIn.cd4) ? hivIn.cd4 : null, boosted: !!hivIn.positive && BOOSTED_ART.includes(art) },
+    hiv: { positive: hivPos || !!hivIn.positive, art: ART_VALUES.includes(art) ? art : 'none', cd4: isNum(hivIn.cd4) ? hivIn.cd4 : null, boosted: (hivPos || !!hivIn.positive) && BOOSTED_ART.includes(art), impliedByArt: artGiven && hivIn.positive == null },
     conditions,
     isChild: isNum(age) ? age < 18 : false, // 指引 8.1：兒童指未滿 18 歲
     renalImpaired: renal === 'ccr_lt30' || renal === 'hemodialysis',
