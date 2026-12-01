@@ -303,7 +303,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     if (isMode('tb')) {
       const rx = { items };
       if (X.phaseId.value && !String(X.phaseId.value).startsWith('__')) rx.phaseId = X.phaseId.value;
-      if (X.month.value != null) rx.monthOfTreatment = X.month.value;
+      if (X.month.value != null && X.phaseId.value !== '__unknown') rx.monthOfTreatment = X.month.value;
       if (X.planned.value != null) rx.plannedTotalMonths = X.planned.value;
       if (X.injectableMonths.value != null && !injWrap.hidden) rx.injectableMonths = X.injectableMonths.value;
       const b6 = triBool(X.pyridoxine.value); if (b6 !== undefined) rx.pyridoxine = b6;
@@ -354,7 +354,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     const sel = X.phaseId.input;
     let phases = [];
     try { const rec = recommendTbRegimen(p, d); if (rec.ok) phases = rec.phases; } catch { phases = []; }
-    const opts = [['', '請選擇治療階段'], ['__month', '依治療月份判斷（請填下方月份）'], ['__unknown', '不清楚（以第一階段審核）'], ...phases.filter((ph) => !ph.pending).map((ph) => [ph.id, `${ph.label}（${ph.months.min === ph.months.max ? ph.months.min : `${ph.months.min}–${ph.months.max}`} 個月）`]), ...phases.filter((ph) => ph.pending).map((ph) => [ph.id, `${ph.label}（處方未定）`])];
+    const opts = [['', '請選擇治療階段'], ['__month', '依治療月份判斷（請填下方月份）'], ['__unknown', '不清楚（以第一階段審核，不採用月份）'], ...phases.filter((ph) => !ph.pending).map((ph) => [ph.id, `${ph.label}（${ph.months.min === ph.months.max ? ph.months.min : `${ph.months.min}–${ph.months.max}`} 個月）`]), ...phases.filter((ph) => ph.pending).map((ph) => [ph.id, `${ph.label}（處方未定）`])];
     const sig = opts.map((o) => o.join(':')).join('|');
     if (sel.dataset.sig !== sig) {
       sel.replaceChildren(...opts.map(([v, t]) => h('option', { value: v }, t)));
@@ -514,7 +514,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     if (tb && res.phaseAssumed) out.push(h('div.au-qa', h('p', '未指定治療階段或月份，已以加強期（第一階段）審核。'), Button('指定治療階段', { small: true, icon: 'arrow', onClick: () => X.phaseId.focus() })));
     if (tb && res.durationChecked === false && !res.recommendation.referral) {
       const floor = res.recommendation.durationFloor;
-      out.push(h('div.au-qa', h('p', `未填「醫師預計總療程」，因此未檢核療程是否足夠${floor ? `（此情境最短 ${floor.months} 個月）` : ''}。`), Button('填寫預計總療程', { small: true, icon: 'arrow', onClick: () => X.planned.focus() })));
+      out.push(h('div.au-qa', h('p', `未填「醫師預計總療程」，因此未檢核療程是否足夠${floor && floor.months > 0 ? `（此情境最短 ${floor.months} 個月）` : ''}。`), Button('填寫預計總療程', { small: true, icon: 'arrow', onClick: () => X.planned.focus() })));
     }
     if (!tb && res.dosesChecked === false) out.push(h('div.au-qa', h('p', '未填「預計總劑次」，因此未檢核劑次是否足夠。'), Button('填寫預計總劑次', { small: true, icon: 'arrow', onClick: () => L.plannedDoses.focus() })));
     return out.length ? out : null;

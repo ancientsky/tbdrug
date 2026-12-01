@@ -64,7 +64,7 @@ const SCENARIOS = [
   { id: 'hiv-drv-40kg', name: 'HIV（DRV/c）40 kg：rifabutin 112.5 mg 需調劑', patient: { ageYears: 30, weightKg: 40, sex: 'M', hiv: { positive: true, art: 'drv_cobi' } }, disease: {}, expect: { drug: 'RFB' } },
   { id: 'child-cns', name: '6 歲腦膜炎（第四種藥必選）', patient: { ageYears: 6, weightKg: 20 }, disease: { site: 'cns' }, expect: { choice: true, mustChoose: 'fourth_drug' } },
   { id: 'hr-rmp-unknown', name: 'Hr-TB、RMP 未確認（LFX 受限）', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' } }, expect: { gated: { drug: 'LFX', code: 'HR_RMP_UNKNOWN', phase: 'full' } } },
-  { id: 'hr-intol-r', name: 'Hr-TB＋RMP 不耐 → 9BEZ', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' }, intolerant: ['R'] }, expect: { code: '9BEZ' } },
+  { id: 'hr-intol-r', name: 'Hr-TB＋RMP 不耐 → 9BEZ', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R', rmp: 'S' }, intolerant: ['R'] }, expect: { code: '9BEZ' } },
   { id: 'child-hiv-drv-b', name: '兒童 HIV（DRV/c）＋rifabutin 不耐 → 轉介', patient: { ageYears: 8, weightKg: 25, hiv: { positive: true, art: 'drv_cobi' } }, disease: { intolerant: ['B'] }, expect: { referral: true } },
   { id: 'retreat-cavity', name: '復發、開洞（SM 選用）', patient: { ageYears: 45, weightKg: 70 }, disease: { history: 'relapse', cavitaryOrExtensive: true } },
 ];
@@ -210,6 +210,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       }
       if (s.expect?.code) ok(rec.regimenCode === s.expect.code, `${L}: engine regimen ${rec.regimenCode} ≠ expected ${s.expect.code}`);
       // scheduling gate: the button state mirrors the engine for an empty selection
+      await page.waitForTimeout(350); // let any pending debounced recompute settle
       if (rec.ok && !rec.referral) {
         const btn = page.locator('.tx-actions button', { hasText: '排入療程行事曆' });
         const engineOk = E.phasesFromRegimen(rec, 'min', { optional: {}, choices: {}, acknowledgedAlerts: [] }).ok !== false;
@@ -219,7 +220,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       if (s.expect?.mustChoose) {
         const btn = page.locator('.tx-actions button', { hasText: '排入療程行事曆' });
         ok(await btn.isDisabled(), `${L}: schedule enabled before mandatory choice`);
-        await page.locator(`input[name="tx-choice-${s.expect.mustChoose}"]`).first().check({ force: true });
+        await page.locator(`label.choice:has(input[name="tx-choice-${s.expect.mustChoose}"])`).first().click();
         ok(await page.waitForFunction(() => !document.querySelector('.tx-actions button[disabled]'), null, { timeout: 2000 }).then(() => true, () => false), `${L}: schedule not enabled after choosing`);
       }
       if (s.expect?.gated) {
@@ -283,7 +284,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       await setForm(page, rc); await codeIs(page, E.recommendTbRegimen(rc.patient, rc.disease).regimenCode);
       await page.waitForTimeout(350);
       ok(await page.locator('.tx-actions button', { hasText: '排入療程行事曆' }).isDisabled(), `${L0}: hand-off allowed before 4th drug chosen`);
-      await page.locator('input[name="tx-choice-fourth_drug"][value="MFX"]').check({ force: true });
+      await page.locator('label.choice:has(input[name="tx-choice-fourth_drug"][value="MFX"])').click();
       await page.locator('.tx-actions button', { hasText: '排入療程行事曆' }).click();
       await page.waitForFunction(() => location.hash === '#/schedule');
       const st2 = await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1')));
