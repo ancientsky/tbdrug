@@ -115,7 +115,8 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       ok((await page.evaluate(() => location.hash)) === '#/rules', `${label}: Enter on a nav link did not navigate`);
 
       // skip link moves focus to main without re-rendering the view
-      await page.waitForSelector('#view h1'); // 等待檢視載入完成（規則目錄模組較大），避免在載入中檢查
+      // 等待檢視載入完成並把焦點移到標題（規則目錄模組較大）；否則路由稍後的 focusHeading 會把焦點從 main 移走
+      await page.waitForFunction(() => location.hash === '#/rules' && document.activeElement?.tagName === 'H1' && /決策邏輯/.test(document.activeElement.textContent || ''));
       await page.focus('.skip-link'); await page.keyboard.press('Enter');
       ok(await page.evaluate(() => document.activeElement.id === 'main' && !!document.querySelector('#view h1')), `${label}: skip link did not focus main content`);
     } else {

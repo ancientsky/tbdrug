@@ -31,7 +31,7 @@ test('標準 6 個月：60+120 劑，無中斷時 180 天完成', () => {
   assert.deepEqual(phasesFromRegimen(cns, 'max').map((p) => p.doses), [60, 480]);
   assert.deepEqual(phasesFromRegimen(cns, { continuation: 12 }).map((p) => p.doses), [60, 360]);
   assert.deepEqual(phasesFromRegimen(cns, { continuation: 99 }).map((p) => p.doses), [60, 480]);
-  assert.deepEqual(phasesFromRegimen({ ok: false }), []);
+  assert.equal(phasesFromRegimen({ ok: false }).length, 0); assert.equal(phasesFromRegimen({ ok: false }).ok, false);
 });
 
 test('中斷：漏服日順延，劑次總數不變', () => {

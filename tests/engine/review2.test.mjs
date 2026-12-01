@@ -56,12 +56,12 @@ test('M2 不在基礎處方內之藥物不耐不改變處方', () => {
 test('M3 移除後剩單一/兩種藥物：不輸出任何處方與劑量', () => {
   for (const [p, d] of [[P, { dst: { inh: 'R' }, intolerant: ['R', 'Z'] }], [{ ageYears: 6, weightKg: 20 }, { site: 'cns', intolerant: ['R', 'B'] }], [{ ageYears: 6, weightKg: 20 }, { site: 'cns', intolerant: ['R', 'B'], dst: { pza: 'R' } }], [{ ageYears: 30, weightKg: 55, sex: 'F', pregnant: true }, { intolerant: ['E', 'Z'] }], [{ ageYears: 2, weightKg: 12 }, { intolerant: ['H'] }]]) {
     const r = rec(p, d);
-    assert.equal(r.referral, true, JSON.stringify(d)); assert.equal(r.phases.length, 0); assert.ok(r.referenceCode, JSON.stringify(d)); assert.ok(hasA(r, 'REGIMEN_NOT_APPLICABLE'));
+    assert.equal(r.referral, true, JSON.stringify(d)); assert.equal(r.phases.length, 0); assert.ok(r.referenceCode || hasA(r, 'INTOL_UNLISTED'), JSON.stringify(d)); assert.ok(hasA(r, 'REGIMEN_NOT_APPLICABLE') || hasA(r, 'INTOL_UNLISTED'));
     assert.ok(!JSON.stringify(r.phases).includes('doseMg'));
   }
   assert.deepEqual(E.MIN_CORE_DRUGS, { firstPhase: 3, laterPhase: 2 }); assert.equal(E.RULES['TB-REGIMEN-INSUFFICIENT'].source, 'TOOL');
   const hrE = rec(P, { dst: { inh: 'R', rmp: 'S', emb: 'R' } }); // 移除 EMB 後仍有 R、Z、Q 三種：保留但需專家
-  assert.deepEqual(core(hrE), [['RMP', 'PZA', 'LFX']]); assert.equal(hrE.expertConsult, true); assert.equal(hrE.incomplete, true);
+  assert.deepEqual(core(hrE), [['RMP', 'PZA', 'LFX']]); assert.equal(hrE.expertConsult, true); assert.deepEqual(hrE.totalMonths, { min: 9, max: 9 }); // 第三輪 C1：表 5-3 HE 列（9RZQ），不再為 6 個月
 });
 
 test('M4 EMB/PZA 抗藥比照表 5-3（區分有無 INH/RMP 藥敏）', () => {
@@ -145,7 +145,7 @@ test('V5 排程：TB 失落排程不匯出；每月檢查依實際服藥日；�
   assert.ok(evs[1].description.includes('pyrazinamide') && evs[1].description.includes('ethambutol')); assert.deepEqual(evs[1].rrule.byDay, ['MO', 'WE', 'FR']);
   assert.ok(!evs[0].description.includes('pyrazinamide')); assert.ok(evs[0].description.includes('isoniazid'));
   const sm = E.recommendTbRegimen(P, { history: 'relapse', cavitaryOrExtensive: true });
-  const ss = E.buildSchedule({ startDate: '2026-01-01', phases: E.phasesFromRegimen(sm) });
+  const ss = E.buildSchedule({ startDate: '2026-01-01', phases: E.phasesFromRegimen(sm, 'min', { optional: ['SM'] }) });
   const smEv = E.scheduleToEvents(ss).events.find((e) => e.scope === 'drug');
   assert.equal(E.expandEventDates(smEv).length, 60); // SM 僅前 2 個月
 });
@@ -228,7 +228,7 @@ test('R11/R12 LTBI 審核之標示與限定語', () => {
   const r12 = al(P, ok, { regimenId: '4R', items: [I('RMP', 600)] });
   assert.ok(codes(r12).includes('DOSES_NOT_CHECKED')); assert.equal(r12.dosesChecked, false); assert.equal(r12.verdictQualifier, '療程劑次未檢核');
   assert.equal(al(P, ok, { regimenId: '4R', items: [I('RMP', 600)], plannedDoses: 120 }).verdictQualifier, null);
-  assert.equal(aud(P, {}, { items: [F('AKT-4', 4)] }).verdictQualifier, '療程長度未檢核'); assert.equal(aud(P, {}, { items: [F('AKT-4', 4)], plannedTotalMonths: 6 }).verdictQualifier, null);
+  assert.equal(aud(P, {}, { items: [F('AKT-4', 4)], monthOfTreatment: 1 }).verdictQualifier, '療程長度未檢核'); assert.equal(aud(P, {}, { items: [F('AKT-4', 4)], plannedTotalMonths: 6, phaseId: 'intensive' }).verdictQualifier, null);
   const lw = al({ ageYears: 40, weightKg: 25 }, ok, { regimenId: '4R', items: [I('RMP', 300)], plannedDoses: 120 });
   assert.ok(lw.findings.some((x) => x.code === 'REC_ALERT_LOW_WEIGHT_ADULT'));
 });

@@ -205,9 +205,9 @@ test('#14 成人 LFX 依表 6-3 選擇；審核以 mg/kg 檢核', () => {
 
 test('#15 #16 FDC 邊界與表 6-1（<50 kg）', () => {
   assert.equal(aud({ ageYears: 40, weightKg: 75 }, {}, { items: [F('AKT-4', 4)], monthOfTreatment: 1 }).verdict, 'pass');
-  assert.equal(aud({ ageYears: 40, weightKg: 71 }, {}, { items: [F('AKT-4', 5)], monthOfTreatment: 1 }).verdict, 'pass');
+  assert.equal(aud({ ageYears: 40, weightKg: 71 }, {}, { items: [F('AKT-4', 5)], monthOfTreatment: 1 }).verdict, 'caution'); /* 第三輪 m7：與處方建議端同為 warning */
   const big = aud({ ageYears: 40, weightKg: 200 }, {}, { items: [F('AKT-4', 5)], monthOfTreatment: 1 });
-  assert.equal(big.verdict, 'pass'); const note = big.findings.find((f) => f.code === 'FDC_BAND_NOTE');
+  assert.equal(big.verdict, 'caution'); const note = big.findings.find((f) => f.code === 'FDC_BAND_NOTE');
   assert.ok(note.detail.includes('高於單方最大劑量')); assert.ok(!JSON.stringify(big.findings).includes('非開立錯誤'));
   assert.ok(!JSON.stringify(E.fdcDose('RFT', { ageYears: 40, weightKg: 50 })).includes('非開立錯誤'));
   assert.equal(aud({ ageYears: 40, weightKg: 45 }, {}, { items: [I('INH', 300), I('RMP', 450), I('PZA', 1000), I('EMB', 800)], monthOfTreatment: 1 }).verdict, 'pass');

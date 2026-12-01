@@ -28,7 +28,11 @@ export function buildSchedule(input) {
   // I2：可直接傳入 regimen（＋durationChoice、selection），由 phasesFromRegimen 套用排程守門
   if (i.regimen != null && i.phases == null) i = { ...i, phases: phasesFromRegimen(i.regimen, i.durationChoice || 'min', i.selection) };
   const gate = Array.isArray(i.phases) && i.phases.blocked === true && Array.isArray(i.phases.errors) ? i.phases.errors : null;
-  if (gate && gate.length) return failure(gate.map((g) => ({ ...g })), { phases: [], blocked: true });
+  if (gate && gate.length) {
+    const fl = failure(gate.map((g) => ({ ...g })), { phases: [], blocked: true });
+    fl.alerts = [alert('danger', 'NOT_SCHEDULABLE', '此處方不可直接排入行事曆', gate.map((g) => g.message).join('；') + '。', null, 'TOOL')];
+    return fl;
+  }
   const partial = Array.isArray(i.phases) && i.phases.partial === true;
   const excluded = Array.isArray(i.phases) && Array.isArray(i.phases.excluded) ? i.phases.excluded : [];
   if (!isIsoDate(i.startDate)) errors.push({ field: 'startDate', code: 'INVALID_INPUT', message: '開始日期格式需為 YYYY-MM-DD' });

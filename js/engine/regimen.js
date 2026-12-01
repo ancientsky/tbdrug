@@ -486,7 +486,7 @@ function finalize(result, p, d, opts = {}) {
   sanitize(result, p, d);
   let why = insufficientAfterRemoval(result);
   // 必要之「擇一」藥物組已無任何可用選項（m2）
-  if (!why && result.phases.some((ph) => ph.choices.some((c) => c.mandatory !== false && c.options.length === 0))) why = '指引處方中必要之「擇一」藥物已無任何可用選項';
+  if (!why && result.phases.some((ph) => ph.choices.some((c) => c.mandatory !== false && c.options.length === 0))) { why = '指引處方中必要之「擇一」藥物已無任何可用選項'; result.noChoiceAvailable = true; }
   // I1：不含 rifamycin（RMP 或 rifabutin）之處方，僅在其為表 5-3 之原列（未經移除藥物）時才輸出
   if (!why && result.phases.length) {
     const noRif = result.phases.some((ph) => !ph.pending && !ph.drugs.some((x) => ['RMP', 'RFB'].includes(x.drug) && x.role === 'core' && !x.contraindicated));

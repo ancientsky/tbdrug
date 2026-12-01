@@ -529,7 +529,7 @@ export function checkDoseAgainstRange(drugCode, doseMg, patient, ctx, frequency)
     if (v < 7.5 - 0.05 && rxDaily < 1000) { out.status = 'low'; return out; }
     if (v > 10 + 0.05 && inAbs && rxDaily > 500) {
       if (rxDaily === 750 && v <= 15 + 0.05) { out.note = `750 mg 為指引 6.2.1 所述「通常」劑量；換算 ${round1(v)} mg/kg 高於表 6-3 之 7.5–10 mg/kg。`; out.tableConformant = true; return out; }
-      out.status = rxDaily > 750 && v > 15 + 0.05 ? 'very_high' : 'high'; return out; // 500–1000 mg 絕對範圍內；惟高於通常劑量且 >15 mg/kg（表 6-3 上限之 1.5 倍）列為明顯過量（本工具分級）
+      out.status = rxDaily > 750 && w < 50 ? 'very_high' : 'high'; return out; // 500–1000 mg 絕對範圍內；惟體重 <50 kg（表 6-3 換算上限 ≤500 mg）卻高於通常劑量 750 mg（≥20 mg/kg）列為明顯過量（本工具分級）
     }
     return out;
   }

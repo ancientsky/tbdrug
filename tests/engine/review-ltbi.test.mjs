@@ -234,7 +234,7 @@ test('A1–A7 審核介面回報', () => {
   // A3
   const p3 = { ageYears: 30, weightKg: 43 }; // 15×43 = 645 → 600 或 650
   const hp = (mg) => al(p3, ok, { regimenId: '3HP', items: [{ code: 'INH', doseMg: mg, frequency: 'weekly' }, { code: 'RPT', doseMg: 750, frequency: 'weekly' }] });
-  assert.equal(hp(650).verdict, 'pass'); assert.equal(hp(600).verdict, 'pass'); assert.equal(hp(700).verdict, 'caution'); assert.equal(hp(550).verdict, 'fail'); assert.equal(hp(950).verdict, 'fail');
+  assert.equal(hp(650).verdict, 'pass'); assert.equal(hp(600).verdict, 'pass'); assert.equal(hp(700).verdict, 'fail'); /* 第三輪 M4：高於最接近之 50 mg 即不符合 */ assert.equal(hp(550).verdict, 'fail'); assert.equal(hp(950).verdict, 'fail');
   assert.ok(hp(700).findings[0].detail.includes('計算至最靠近的 50 mg'));
   // A4
   const std = { ageYears: 40, weightKg: 64.5 };

@@ -91,8 +91,8 @@ test('Hr-TB：6 (H)REZ + LFX', () => {
   const renal = rec(adult(62, { renal: 'ccr_lt30' }), { dst: { inh: 'R', rmp: 'S' }, rmpMolecular: 'sensitive' });
   const f = Object.fromEntries(renal.phases[0].drugs.map((x) => [x.drug, x.frequency]));
   assert.equal(f.EMB, 'tiw'); assert.equal(f.PZA, 'tiw'); assert.equal(f.LFX, 'tiw'); assert.equal(f.RMP, 'daily');
-  const extra = rec(adult(62), { dst: { inh: 'R', rmp: 'S', emb: 'R' } });
-  assert.equal(extra.expertConsult, true); assert.ok(hasAlert(extra, 'HR_EXTRA'));
+  const extra = rec(adult(62), { dst: { inh: 'R', rmp: 'S', emb: 'R' } }); // 第三輪 C1：Hr-TB 另有一線藥不可用 → 表 5-3 HE 列
+  assert.equal(extra.expertConsult, true); assert.equal(extra.category, 'intolerance'); assert.equal(extra.referenceCode, '9RZQ'); assert.ok(hasAlert(extra, 'HR_TABLE53'));
   const late = rec(adult(62), { dst: { inh: 'R', rmp: 'S' }, hrIdentifiedAfterStart: true, hrHighRisk: true });
   assert.ok(ids(late).includes('TB-HR-LATE'));
 });
