@@ -159,7 +159,7 @@ export function scheduleToEvents(schedule, opts) {
     events.push({
       uidLocal: `r-${series}-${seq++}`, discreet,
       title: discreet ? '回診紀錄' : `${baseTitle}｜中斷後重新評估（胸部 X 光）`,
-      description: discreet ? '請依醫囑回診。' : `中斷超過 1 個月（${q.gapFrom} 至 ${q.gapTo}，${q.gapDays} 天）後之重新評估：身體檢查、臨床評估與胸部 X 光，已排除活動性結核病後才接續服藥（預計接續日 ${q.gapTo}）。`,
+      description: discreet ? '請依醫囑回診。' : q.pretreatment ? `開始服藥前之重新評估（距原訂開始日已超過 1 個月）：身體檢查、臨床評估與胸部 X 光，已排除活動性結核病後才開始服藥（第一個服藥日 ${q.gapTo}）。` : `中斷超過 1 個月（${q.gapFrom ? `${q.gapFrom} 至 ${q.gapTo}` : `至 ${q.gapTo}`}${Number.isFinite(q.gapDays) ? `，${q.gapDays} 天` : ''}）後之重新評估：身體檢查、臨床評估與胸部 X 光，已排除活動性結核病後才接續服藥（預計接續日 ${q.gapTo}）。`,
       date: q.cxrDate, time: time || undefined, durationMinutes: opts.durationMinutes || 15,
       rrule: { freq: 'DAILY', count: 1, byDay: undefined }, exdates: [], alarmMinutesBefore: alarm, kind: 'reevaluation', phaseId: schedule.phases[0].id, scope: 'reevaluation',
     });

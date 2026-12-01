@@ -307,13 +307,27 @@ export function normalizePatient(input) {
 }
 
 function failTrace(errors) { const t = []; fire(t, 'GEN-INVALID-INPUT', { fields: (Array.isArray(errors) ? errors : []).map((e) => (e && typeof e.field === 'string' ? e.field : '')).slice(0, 20) }, '輸入無效：不輸出結果'); return t; }
+/** 臨床前提未滿足（非輸入格式錯誤）之拒絕：以專屬之標題與規則呈現，不稱為「輸入資料不完整或不合理」 */
+export const PRECONDITION_TITLES = Object.freeze({
+  REEVALUATION_AFTER_GAP_REQUIRED: '須先完成中斷後重新評估（身體檢查、臨床評估與 1 個月內胸部 X 光）',
+  PRETREATMENT_CXR_REQUIRED: '開始服藥前須有 1 個月內之胸部 X 光並排除活動性結核病',
+  NEEDS_CONFIRMATION: '請先確認體重與年齡無誤',
+  INELIGIBLE_TARGET: '所選之處方不適用於此病人或指標個案之藥敏',
+  NEEDS_INPUT: '尚缺必要之臨床資料',
+});
 export function failure(errors, extra = {}) {
+  const list = Array.isArray(errors) ? errors : [];
+  const pre = list.length && list.every((e) => e && typeof e.code === 'string' && Object.prototype.hasOwnProperty.call(PRECONDITION_TITLES, e.code)) ? list[0].code : null;
+  const trace = failTrace(list);
+  if (pre) fire(trace, 'GEN-PRECONDITION', { codes: [...new Set(list.map((e) => e.code))] }, '臨床前提未滿足：不輸出結果');
   return {
     ok: false,
     errors,
-    alerts: [alert('danger', 'INVALID_INPUT', '輸入資料不完整或不合理',
-      errors.map((e) => e.message).join('；') + '。未輸出任何劑量或處方，請修正後再試，或個別化評估。', null, 'TOOL')],
-    trace: failTrace(errors),
+    alerts: [pre
+      ? alert('danger', 'PRECONDITION_NOT_MET', PRECONDITION_TITLES[pre], list.map((e) => e.message).join('；') + (/[。」]$/.test(String(list[list.length - 1].message)) ? '' : '。') + '未輸出排程、劑量或處方；請完成上述事項後再試。', null, 'TOOL', 'GEN-PRECONDITION')
+      : alert('danger', 'INVALID_INPUT', '輸入資料不完整或不合理',
+        list.map((e) => e.message).join('；') + '。未輸出任何劑量或處方，請修正後再試，或個別化評估。', null, 'TOOL')],
+    trace,
     ...extra,
   };
 }
