@@ -174,7 +174,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
 
   /* ───────── 結核病：處方情境 ───────── */
   const X = {
-    phaseId: selectField({ label: '處方屬於哪個治療階段', name: 'phaseId', options: [{ value: '', label: '依治療月份判斷' }], value: '', hint: '不清楚可選「依治療月份判斷」；月份也未填時以第一階段（加強期）審核' }),
+    phaseId: selectField({ label: '處方屬於哪個治療階段', name: 'phaseId', required: true, options: [{ value: '', label: '請選擇治療階段' }], value: '', hint: '必選。可直接選階段、選「依治療月份判斷」並填月份，或選「不清楚」（將以第一階段審核並在結果中註明）' }),
     month: numberField({ label: '目前是治療第幾個月', name: 'month', integer: true, value: s.tbRx.month, hint: '例如開始治療後第 3 個月填 3；不清楚可留空' }),
     planned: numberField({ label: '醫師預計總療程', name: 'planned', unit: '個月', value: s.tbRx.planned, hint: '未填時不會檢核療程長度' }),
     injectableMonths: numberField({ label: '針劑預計使用月數', name: 'injectableMonths', unit: '個月', value: s.tbRx.injectableMonths, hint: '用於檢核針劑累積總劑量（不超過 120 g）；不清楚可留空' }),
@@ -302,7 +302,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     const { items, rowIndex } = itemsOf(isMode('tb') ? tbRows : ltbiRows);
     if (isMode('tb')) {
       const rx = { items };
-      if (X.phaseId.value) rx.phaseId = X.phaseId.value;
+      if (X.phaseId.value && !String(X.phaseId.value).startsWith('__')) rx.phaseId = X.phaseId.value;
       if (X.month.value != null) rx.monthOfTreatment = X.month.value;
       if (X.planned.value != null) rx.plannedTotalMonths = X.planned.value;
       if (X.injectableMonths.value != null && !injWrap.hidden) rx.injectableMonths = X.injectableMonths.value;
@@ -354,7 +354,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     const sel = X.phaseId.input;
     let phases = [];
     try { const rec = recommendTbRegimen(p, d); if (rec.ok) phases = rec.phases; } catch { phases = []; }
-    const opts = [['', '依治療月份判斷'], ...phases.map((ph) => [ph.id, `${ph.label}（${ph.months.min === ph.months.max ? ph.months.min : `${ph.months.min}–${ph.months.max}`} 個月）`])];
+    const opts = [['', '請選擇治療階段'], ['__month', '依治療月份判斷（請填下方月份）'], ['__unknown', '不清楚（以第一階段審核）'], ...phases.filter((ph) => !ph.pending).map((ph) => [ph.id, `${ph.label}（${ph.months.min === ph.months.max ? ph.months.min : `${ph.months.min}–${ph.months.max}`} 個月）`]), ...phases.filter((ph) => ph.pending).map((ph) => [ph.id, `${ph.label}（處方未定）`])];
     const sig = opts.map((o) => o.join(':')).join('|');
     if (sel.dataset.sig !== sig) {
       sel.replaceChildren(...opts.map(([v, t]) => h('option', { value: v }, t)));
@@ -411,6 +411,8 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     if (P.age.value == null) missing.push({ label: '年齡', focus: () => P.age.focus() });
     if (P.weightKg.value == null) missing.push({ label: '體重', focus: () => P.weightKg.focus() });
     if (!rx.items.length) missing.push({ label: '至少一項處方藥品', focus: () => editor.focusRow(0, 'code') });
+    if (isMode('tb') && !X.phaseId.value) missing.push({ label: '治療階段（可選「不清楚」）', focus: () => X.phaseId.focus() });
+    if (isMode('tb') && X.phaseId.value === '__month' && X.month.value == null) missing.push({ label: '目前是治療第幾個月', focus: () => X.month.focus() });
     rx.items.forEach((it, k) => { if ((it.tablets ?? it.doseMg) == null) missing.push({ label: `第 ${rowIndex[k] + 1} 項的每次數量`, focus: () => editor.focusRow(rowIndex[k]) }); });
     if (missing.length) { show(waitingView(missing), null); lastKey = null; return; }
 
@@ -467,7 +469,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       if (d.rmpMolecular) out.push(`RMP 基因檢測：${labelOf(MOLECULAR_OPTIONS, d.rmpMolecular)}`);
       if (d.intolerant) out.push(`無法使用：${d.intolerant.map((x) => labelOf(INTOLERANT_OPTIONS, x)).join('、')}`);
       const { rx } = rxInput();
-      if (rx.phaseId) out.push(`階段：${X.phaseId.input.selectedOptions[0]?.textContent || rx.phaseId}`);
+      out.push(`階段：${X.phaseId.input.selectedOptions[0]?.textContent || '未選'}`);
       if (rx.monthOfTreatment != null) out.push(`治療第 ${rx.monthOfTreatment} 個月`);
       if (rx.plannedTotalMonths != null) out.push(`預計 ${rx.plannedTotalMonths} 個月`);
       if (rx.pyridoxine !== undefined) out.push(`B6：${rx.pyridoxine ? '有' : '沒有'}`);
@@ -508,12 +510,14 @@ function buildView({ say, sayResult, prefilled, onReset }) {
   /** 判定限定語（未檢核）→ 橫幅內的補填按鈕 */
   function qualifierAction(res, tb) {
     if (!res.verdictQualifier) return null;
+    const out = [];
+    if (tb && res.phaseAssumed) out.push(h('div.au-qa', h('p', '未指定治療階段或月份，已以加強期（第一階段）審核。'), Button('指定治療階段', { small: true, icon: 'arrow', onClick: () => X.phaseId.focus() })));
     if (tb && res.durationChecked === false && !res.recommendation.referral) {
       const floor = res.recommendation.durationFloor;
-      return [h('p', `未填「醫師預計總療程」，因此未檢核療程是否足夠${floor ? `（此情境最短 ${floor.months} 個月）` : ''}。`), Button('填寫預計總療程', { small: true, icon: 'arrow', onClick: () => X.planned.focus() })];
+      out.push(h('div.au-qa', h('p', `未填「醫師預計總療程」，因此未檢核療程是否足夠${floor ? `（此情境最短 ${floor.months} 個月）` : ''}。`), Button('填寫預計總療程', { small: true, icon: 'arrow', onClick: () => X.planned.focus() })));
     }
-    if (!tb && res.dosesChecked === false) return [h('p', '未填「預計總劑次」，因此未檢核劑次是否足夠。'), Button('填寫預計總劑次', { small: true, icon: 'arrow', onClick: () => L.plannedDoses.focus() })];
-    return null;
+    if (!tb && res.dosesChecked === false) out.push(h('div.au-qa', h('p', '未填「預計總劑次」，因此未檢核劑次是否足夠。'), Button('填寫預計總劑次', { small: true, icon: 'arrow', onClick: () => L.plannedDoses.focus() })));
+    return out.length ? out : null;
   }
   /** 抗藥性／轉介情境：說明本工具的檢核範圍 */
   function drScope(res, tb) {

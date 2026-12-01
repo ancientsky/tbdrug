@@ -93,37 +93,37 @@ export const EXAMPLES = [
   {
     id: 'pass', label: '符合指引：成人標準處方', tone: 'success',
     desc: '60 kg 新病人，加強期 AKuriT-4 每日 4 錠，預計 6 個月。',
-    state: { mode: 'tb', patient: adult(), disease: {}, tbRx: { rows: [row('AKT-4', 4)], month: 1, planned: 6, pyridoxine: 'unknown' } },
+    state: { mode: 'tb', patient: adult(), disease: {}, tbRx: { rows: [row('AKT-4', 4)], phaseId: '__month', month: 1, planned: 6, pyridoxine: 'unknown' } },
   },
   {
     id: 'low', label: '劑量不足', tone: 'danger',
     desc: '70 kg 新病人，INH 與 RMP 單方劑量低於依體重之容許範圍。',
-    state: { mode: 'tb', patient: adult({ weightKg: 70 }), disease: {}, tbRx: { rows: [row('INH', 1, { strength: 100 }), row('RMP', 2, { strength: 150 }), row('PZA', 3), row('EMB', 3)], month: 1, planned: 6 } },
+    state: { mode: 'tb', patient: adult({ weightKg: 70 }), disease: {}, tbRx: { rows: [row('INH', 1, { strength: 100 }), row('RMP', 2, { strength: 150 }), row('PZA', 3), row('EMB', 3)], phaseId: '__month', month: 1, planned: 6 } },
   },
   {
-    id: 'band', label: '複方顆數與體重分級不符', tone: 'warning',
+    id: 'band', label: '複方顆數與體重分級不符', tone: 'danger',
     desc: '60 kg，AKuriT-4 每日僅 2 錠（體重分級應為 4 錠）。',
-    state: { mode: 'tb', patient: adult(), disease: {}, tbRx: { rows: [row('AKT-4', 2)], month: 1, planned: 6 } },
+    state: { mode: 'tb', patient: adult(), disease: {}, tbRx: { rows: [row('AKT-4', 2)], phaseId: '__month', month: 1, planned: 6 } },
   },
   {
     id: 'renal', label: '腎功能不全頻率錯誤', tone: 'danger',
     desc: 'CCr < 30 mL/min，EMB 與 PZA 仍開立每日服用。',
-    state: { mode: 'tb', patient: adult({ renal: 'ccr_lt30' }), disease: {}, tbRx: { rows: [row('RFN300', 2), row('PZA', 3), row('EMB', 3)], month: 1, planned: 6 } },
+    state: { mode: 'tb', patient: adult({ renal: 'ccr_lt30' }), disease: {}, tbRx: { rows: [row('RFN300', 2), row('PZA', 3), row('EMB', 3)], phaseId: '__month', month: 1, planned: 6 } },
   },
   {
     id: 'peds', label: '符合指引：兒童可溶錠', tone: 'success',
     desc: '5 歲 18 kg，RHZ 可溶錠 4 錠加 EMB 400 mg。',
-    state: { mode: 'tb', patient: adult({ age: 5, weightKg: 18, sex: 'F' }), disease: {}, tbRx: { rows: [row('RHZ-DT', 4), row('EMB', 1)], month: 1, planned: 6 } },
+    state: { mode: 'tb', patient: adult({ age: 5, weightKg: 18, sex: 'F' }), disease: {}, tbRx: { rows: [row('RHZ-DT', 4), row('EMB', 1)], phaseId: '__month', month: 1, planned: 6 } },
   },
   {
     id: 'cns', label: '腦膜炎卻只規劃 6 個月', tone: 'danger',
     desc: '結核性腦膜炎（中樞神經系統），AKuriT-4 4 錠，醫師預計總療程 6 個月（指引 12–18 個月）。',
-    state: { mode: 'tb', patient: adult(), disease: { site: 'cns' }, tbRx: { rows: [row('AKT-4', 4)], month: 1, planned: 6 } },
+    state: { mode: 'tb', patient: adult(), disease: { site: 'cns' }, tbRx: { rows: [row('AKT-4', 4)], phaseId: '__month', month: 1, planned: 6 } },
   },
   {
     id: 'hr', label: 'Hr-TB：未排除 RMP 抗藥即加 LFX', tone: 'danger',
     desc: 'INH 抗藥、RMP 藥敏與基因檢測皆未知，處方 RMP＋PZA＋EMB＋levofloxacin。',
-    state: { mode: 'tb', patient: adult(), disease: { dstInh: 'R' }, tbRx: { rows: [row('RMP', 2, { strength: 300 }), row('PZA', 3), row('EMB', 3), row('LFX', 1, { strength: 750 })], month: 1, planned: 6 } },
+    state: { mode: 'tb', patient: adult(), disease: { dstInh: 'R' }, tbRx: { rows: [row('RMP', 2, { strength: 300 }), row('PZA', 3), row('EMB', 3), row('LFX', 1, { strength: 750 })], phaseId: '__month', month: 1, planned: 6 } },
   },
   {
     id: 'infant-mdr', label: '6 kg 嬰兒 MDR 接觸者 LFX 250 mg', tone: 'danger',
@@ -137,12 +137,12 @@ export const EXAMPLES = [
   {
     id: 'rif2', label: 'RMP 與 rifabutin 同時開立', tone: 'danger',
     desc: '60 kg 新病人，AKuriT-4 4 錠，又另開 rifabutin 300 mg（同類重複）。',
-    state: { mode: 'tb', patient: adult(), disease: {}, tbRx: { rows: [row('AKT-4', 4), row('RFB', 2)], month: 1, planned: 6 } },
+    state: { mode: 'tb', patient: adult(), disease: {}, tbRx: { rows: [row('AKT-4', 4), row('RFB', 2)], phaseId: '__month', month: 1, planned: 6 } },
   },
   {
     id: 'peds-cns', label: '兒童腦膜炎只開 HRZ', tone: 'danger',
     desc: '6 歲 20 kg 結核性腦膜炎，RHZ 可溶錠 4 錠，缺第四種藥物（擇一）。',
-    state: { mode: 'tb', patient: adult({ age: 6, weightKg: 20, sex: 'F' }), disease: { site: 'cns' }, tbRx: { rows: [row('RHZ-DT', 4)], month: 1, planned: 12 } },
+    state: { mode: 'tb', patient: adult({ age: 6, weightKg: 20, sex: 'F' }), disease: { site: 'cns' }, tbRx: { rows: [row('RHZ-DT', 4)], phaseId: '__month', month: 1, planned: 12 } },
   },
   {
     id: 'fq-emb', label: '9FQ 合併 EMB 5000 mg', tone: 'danger',

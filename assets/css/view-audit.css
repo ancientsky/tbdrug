@@ -241,3 +241,8 @@
 .au-scope .au-scope-title { font-weight: 800; font-size: var(--fs-md); margin-bottom: 2px; }
 .au-noref { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-sm); background: var(--surface-2); border: 1px dashed var(--line-strong); font-size: var(--fs-sm); }
 .au-noref svg { width: 18px; height: 18px; margin-top: 3px; color: var(--info); }
+.au-verdict-action { display: grid; gap: var(--sp-2); }
+.au-qa { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.au-qa p { margin: 0; font-size: var(--fs-sm); flex: 1 1 14em; }
+.au-gcite { font-size: var(--fs-xs); color: var(--muted); align-self: center; }
+.au-finding-meta { align-items: center; }

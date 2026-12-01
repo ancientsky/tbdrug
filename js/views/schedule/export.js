@@ -23,7 +23,13 @@ export function buildExportEvents({ sched, fuEvents, opts, seriesId }) {
   }
   if (opts.fu && fuEvents?.length) {
     const r = followUpsToEvents(fuEvents, { discreet: opts.discreet, alarmMinutesBefore: opts.fuAlarm === 'none' ? null : Number(opts.fuAlarm), seriesId });
-    if (r.ok) { events.push(...r.events); trace.push(...r.trace); } else errors.push(...r.errors);
+    if (r.ok) {
+      // 後續階段未定時，scheduleToEvents 與 buildFollowUps 都會在同一天加上「回診決定後續處方」：只保留一則
+      const visitDays = new Set(events.filter((e) => e.kind === 'visit').map((e) => e.date));
+      const dupDays = new Set(fuEvents.filter((f) => f.type === 'visit' && f.label === '回診決定後續處方' && visitDays.has(f.date)).map((f) => f.date));
+      events.push(...r.events.filter((e) => !(e.followUpType === 'visit' && dupDays.has(e.date))));
+      trace.push(...r.trace);
+    } else errors.push(...r.errors);
   }
   return { events, trace, errors };
 }
@@ -100,7 +106,7 @@ export function createExporter({ store, announce }) {
     if (!events.length) { mount(preview, h('p.muted', '請至少勾選一項要匯出的內容。')); countLine.textContent = '沒有可匯出的事件'; mount(traceHost); return; }
     const occ = events.reduce((s, e) => s + expandEventDates(e).length, 0);
     countLine.textContent = `共 ${events.length} 個事件、${occ} 次提醒`;
-    const meds = events.filter((e) => e.kind === 'medication'); const fus = events.filter((e) => e.kind === 'followup');
+    const meds = events.filter((e) => e.kind === 'medication'); const fus = events.filter((e) => e.kind !== 'medication');
     mount(preview,
       ctx.pending ? Alert({ level: 'warning', title: '只匯出已定處方的階段', detail: '其後階段之處方與長度未定（依藥敏結果與專家建議），不產生提醒；處方確定後請更新排程並重新匯出。' }) : null,
       h('p.sc-preview-sum', Badge(`${events.length} 個事件`, 'primary', 'calendar'), ' ', Badge(`${occ} 次提醒`, null, 'check'),

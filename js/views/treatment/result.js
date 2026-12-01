@@ -241,7 +241,7 @@ function adjuncts(rec) {
   return h('section.tx-sec', { 'aria-labelledby': 'tx-adj-h' },
     h('h3#tx-adj-h.tx-sec-title', icon('pill'), '輔助用藥'),
     h('ul.tx-adjuncts', rec.adjuncts.map((a) => h('li.tx-adjunct', { dataset: { adjunct: a.id } },
-      h('div.tx-adjunct-head', h('strong', a.name), a.strength === 'should' ? Badge('應給予', 'primary', 'check') : Badge('可考慮', 'info', 'info')),
+      h('div.tx-adjunct-head', h('strong', a.name), a.strength === 'should' ? Badge('應給予', 'primary', 'check') : a.strength === 'recommended' ? Badge('建議給予', 'primary', 'check') : Badge('可考慮', 'info', 'info')),
       h('p.tx-adjunct-dose', a.dose),
       a.reasons?.length ? h('p.small.muted', `理由：${a.reasons.join('、')}`) : null,
       h('div.row', CiteChip(a.cite))))));
@@ -369,7 +369,7 @@ export function textSummary(rec, { patient, disease, mode }) {
     (ph.choices || []).forEach((c) => L.push(`  ${c.label}：${c.options.filter((o) => !o.contraindicated).map((o) => `${o.drug} ${o.doseMg} mg`).join(' 或 ')}`));
     ph.drugs.filter((d) => !isActive(d, disease)).forEach((d) => L.push(`  （不列入：${d.drug}－${excludedReason(d, disease)}）`));
   }
-  if (rec.adjuncts.length) { L.push(''); rec.adjuncts.forEach((a) => L.push(`輔助：${a.name} ${a.dose}（${a.strength === 'should' ? '應給予' : '可考慮'}）`)); }
+  if (rec.adjuncts.length) { L.push(''); rec.adjuncts.forEach((a) => L.push(`輔助：${a.name} ${a.dose}（${{ should: '應給予', recommended: '建議給予' }[a.strength] || '可考慮'}）`)); }
   const imp = rec.alerts.filter((a) => a.level === 'danger' || a.level === 'warning');
   if (imp.length) { L.push(''); imp.forEach((a) => L.push(`[${LEVEL_META[a.level].label}] ${a.title}`)); }
   L.push(''); L.push(`決策規則：${[...new Set(rec.trace.map((t) => t.ruleId))].join('、')}`);

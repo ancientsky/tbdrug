@@ -20,9 +20,8 @@ const count = (findings, level) => findings.filter((f) => f.level === level).len
 
 /** 出處 chip：非臺灣指引（cite.external）不加「指引」前綴，改用 cite.label，並保留補充來源徽章 */
 export function Cite(cite, source) {
-  // kit 之 CiteChip 已處理 cite.external／cite.tool（不加「指引」前綴）與來源徽章；
-  // 本工具慣例（cite.tool）一律標示為 TOOL，避免被誤認為指引條文。
-  return CiteChip(cite, cite && cite.tool ? 'TOOL' : source);
+  // 來源徽章取自 finding 本身（source 與其規則一致）；kit 之 CiteChip 處理 cite.external／cite.tool 不加「指引」前綴。
+  return CiteChip(cite, source || (cite && cite.tool ? 'TOOL' : 'TW'));
 }
 const citeText = (c) => citeLabel(c);
 /** 判定標籤（含未檢核限定語），例：「符合指引（療程長度未檢核）」 */
@@ -58,7 +57,9 @@ function FindingItem(f) {
       (f.expected || f.actual) ? h('dl.au-ea',
         h('div.au-ea-item.is-rx', h('dt', '醫師處方'), h('dd', f.actual || '—')),
         h('div.au-ea-item.is-gl', h('dt', '指引建議'), h('dd', f.expected || '—'))) : null,
-      h('div.au-finding-meta', Cite(f.cite, f.source))));
+      h('div.au-finding-meta', Cite(f.cite, f.source),
+        f.guidelineCite && f.cite && f.cite.tool ? h('span.au-gcite', '相關指引背景：', citeLabel(f.guidelineCite)) : null,
+        f.ruleId ? h('a.rule-link', { href: `#/rules?id=${encodeURIComponent(f.ruleId)}` }, `查看規則 ${f.ruleId}`) : null)));
 }
 
 export function FindingsSection(findings, headingLevel = 3) {

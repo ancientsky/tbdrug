@@ -8,6 +8,7 @@ import * as ENG from '../engine/index.js';
 const { recommendTbRegimen, rxItemFromDose } = ENG;
 import { buildForm } from './treatment/form.js';
 import { renderResult, textSummary, printHeader, disclaimer, isActive } from './treatment/result.js';
+import { selectionPanel, statusNode, evaluate, emptySelection, engineSelection } from './treatment/selection.js';
 
 /* 本頁顯示偏好（不含病人資料）。病人／疾病條件存於共用 appState.patient / appState.disease。 */
 const prefs = createStore({ mode: 'single', ageMode: 'years' }, { persistKey: 'treatment:v1' });
@@ -29,39 +30,69 @@ export default {
     let last = null; // { rec, patient, disease }
     let lastSummary = null; let first = true; let timer = null;
 
+    let sel = emptySelection(); let selKey = null;
+    const keyOf = (rec) => `${rec.regimenCode}|${JSON.stringify(rec.scheduling || {})}`;
+
+    /** 動作區：排程前選擇＋引擎可排程判定＋按鈕。選擇變更只更新此區（不重繪整個結果）。 */
     const actions = () => {
-      const can = last && last.rec.ok && !last.rec.referral;
-      return h('div.tx-actions.no-print', { role: 'group', 'aria-label': '處方動作' },
-        PrintButton({ label: '列印處方摘要' }),
-        CopyButton(() => textSummary(last.rec, { ...last, mode: prefs.get('mode') }), { label: '複製文字' }),
-        can ? Button('排入療程行事曆', { icon: 'calendar', small: true, onClick: toSchedule }) : null,
-        last && last.rec.ok ? Button('送去處方審核', { icon: 'audit', small: true, onClick: toAudit }) : null);
+      const wrap = h('div.tx-actions-area.stack');
+      const paint = (focusName) => {
+        const { rec } = last;
+        const can = rec.ok && !rec.referral;
+        const ev = can ? evaluate(rec, sel) : null;
+        const panel = can ? selectionPanel(rec, sel, (structural) => {
+          if (structural) { const n = document.activeElement?.name; paint(n); } else { const e2 = evaluate(rec, sel); mount(statusEl, statusNode(e2, rec)); schedBtn.disabled = !e2.ok; }
+        }) : null;
+        const statusEl = h('div.tx-sched-status');
+        if (ev) mount(statusEl, statusNode(ev, rec));
+        const schedBtn = Button('排入療程行事曆', { icon: 'calendar', small: true, onClick: toSchedule, 'aria-describedby': 'tx-sched-why' });
+        schedBtn.disabled = !(ev && ev.ok);
+        statusEl.id = 'tx-sched-why';
+        mount(wrap,
+          panel,
+          can ? statusEl : null,
+          h('div.tx-actions.no-print', { role: 'group', 'aria-label': '處方動作' },
+            PrintButton({ label: '列印處方摘要' }),
+            CopyButton(() => textSummary(last.rec, { ...last, mode: prefs.get('mode') }), { label: '複製文字' }),
+            can ? schedBtn : null,
+            rec.ok ? Button('送去處方審核', { icon: 'audit', small: true, onClick: toAudit }) : null));
+        if (focusName) wrap.querySelector(`[name="${focusName}"]`)?.focus();
+      };
+      paint();
+      return wrap;
     };
 
     function saveInputs(r) {
       ctx.state.update('patient', r.patient);
       ctx.state.update('disease', r.disease);
     }
+    /** RxItem：以引擎排程結果（含使用者之選擇）的第一階段藥物為準；不可排程時退回必要藥物。 */
     function rxItems(rec, disease) {
-      const ph = rec.phases[0];
-      return ph ? ph.drugs.filter((d) => isActive(d, disease) && d.role === 'core' && d.doseMg != null).map((d) => (typeof rxItemFromDose === 'function' ? rxItemFromDose(d) : { code: d.drug, doseMg: d.doseMg, frequency: d.frequency })) : [];
+      const toItem = (d) => (typeof rxItemFromDose === 'function' ? rxItemFromDose(d) : { code: d.drug, doseMg: d.doseMg, frequency: d.frequency });
+      const ev = evaluate(rec, sel);
+      const ph0 = rec.phases[0];
+      if (!ph0) return [];
+      const pool = [...ph0.drugs, ...ph0.choices.flatMap((c) => c.options)];
+      if (ev.ok && ev.phases[0]) return ev.phases[0].drugs.map((x) => pool.find((d) => d.drug === x.drug && d.doseMg != null)).filter(Boolean).map(toItem);
+      return ph0.drugs.filter((d) => isActive(d, disease) && d.role === 'core' && d.doseMg != null).map(toItem);
     }
-    /* 排程交接：待定階段（pending，無藥物）不可當成服藥階段。 */
-    const forSchedule = (rec) => ({ ...rec, phases: rec.phases.filter((ph) => !ph.pending), pendingPhases: rec.phases.filter((ph) => ph.pending).map((ph) => ({ id: ph.id, label: ph.label, months: ph.months, note: ph.note || null })) });
+    function handoff(rec, disease) {
+      const selection = engineSelection(sel);
+      return { regimen: rec, regimenCode: rec.regimenCode, selection, items: rxItems(rec, disease), phaseId: rec.phases[0]?.id || null, source: 'treatment', savedAt: new Date().toISOString() };
+    }
     function toSchedule() {
-      const { rec: full, patient, disease } = last;
-      const rec = forSchedule(full);
+      const { rec, patient, disease } = last;
+      if (!evaluate(rec, sel).ok) return;
       saveInputs({ patient, disease });
-      const rx = { ...(ctx.state.get('rx') || {}), regimen: rec, regimenCode: rec.regimenCode, items: rxItems(rec, disease), phaseId: rec.phases[0]?.id || null, source: 'treatment', savedAt: new Date().toISOString() };
-      ctx.state.set({ rx, schedule: { ...(ctx.state.get('schedule') || {}), regimen: rec, regimenCode: rec.regimenCode, source: 'treatment' } });
+      const ho = handoff(rec, disease);
+      ctx.state.set({ rx: { ...(ctx.state.get('rx') || {}), ...ho }, schedule: { ...(ctx.state.get('schedule') || {}), regimen: rec, regimenCode: rec.regimenCode, selection: ho.selection, source: 'treatment' } });
       toast('已將處方帶入療程行事曆');
       ctx.navigate('/schedule');
     }
     function toAudit() {
-      const { rec: full, patient, disease } = last;
-      const rec = forSchedule(full);
+      const { rec, patient, disease } = last;
       saveInputs({ patient, disease });
-      ctx.state.set({ rx: { ...(ctx.state.get('rx') || {}), regimen: rec, regimenCode: rec.regimenCode, items: rxItems(rec, disease), phaseId: rec.phases[0]?.id || null, source: 'treatment', savedAt: new Date().toISOString() } });
+      ctx.state.set({ rx: { ...(ctx.state.get('rx') || {}), ...handoff(rec, disease) } });
       ctx.navigate('/audit');
     }
 
@@ -107,6 +138,7 @@ export default {
       }
       const rec = recommendTbRegimen(r.patient, r.disease);
       last = { rec, patient: r.patient, disease: r.disease };
+      if (rec.ok && keyOf(rec) !== selKey) { sel = emptySelection(); selKey = keyOf(rec); }
       draw();
       const s = !rec.ok ? `輸入資料有誤：${rec.errors.map((e) => e.message).join('；')}`
         : rec.referral ? `需轉介：${rec.title}`

@@ -85,6 +85,12 @@ async function patient(page, { age, ageUnit, weight, sex, pregnant, renal = 'nor
   if (renal !== null) await selectByLabel(page, /^腎功能/, renal || 'normal'); // default form value is 'unknown'
 }
 async function submit(page) {
+  // 治療階段為必選：測試依情境選「依治療月份判斷」（有填月份）或「不清楚」（engine 不給 phaseId／monthOfTreatment）
+  const phase = form(page).locator('select[name="phaseId"]');
+  if (await phase.isVisible() && (await phase.inputValue()) === '') {
+    const month = await fieldByLabel(page, /^目前是治療第幾個月/).locator('input').inputValue();
+    await phase.selectOption(month ? '__month' : '__unknown');
+  }
   await page.getByRole('button', { name: '查看審核結果' }).click();
   await page.waitForSelector('.au-result-body .au-verdict, .au-result-body .au-error, .au-result-body .au-waiting', { timeout: 5000 });
 }
@@ -98,6 +104,7 @@ async function shown(page) {
     findings: [...document.querySelectorAll('.au-finding')].map((li) => { const t = li.querySelector('.au-finding-title').cloneNode(true); t.querySelector('.au-finding-level')?.remove(); t.querySelector('.au-flag')?.remove(); return { code: li.dataset.code, level: li.dataset.level, title: t.textContent }; }),
     noReference: !!document.querySelector('[data-state="no-reference"]'),
     drScope: !!document.querySelector('[data-state="dr-scope"]'),
+    ruleLinksOk: [...document.querySelectorAll('.au-finding')].map((li) => li.querySelector('a.rule-link')?.getAttribute('href') || null),
     toolBadges: [...document.querySelectorAll('.au-finding')].filter((li) => li.querySelector('.au-finding-meta')?.textContent.includes('本工具慣例（非指引條文）')).length,
     flagged: document.querySelectorAll('.au-finding.is-unchecked .au-flag').length,
     traceCount: document.querySelectorAll('.trace .trace-step').length,
@@ -112,7 +119,8 @@ function compare(L, name, ui, res) {
   const vt = `${res.verdictLabel}${res.verdictQualifier ? `（${res.verdictQualifier}）` : ''}`;
   ok(ui.label === vt, `${L} ${name}: verdict label “${ui.label}” ≠ “${vt}”`);
   ok(ui.qualifier === (res.verdictQualifier || ''), `${L} ${name}: verdict qualifier not shown`);
-  ok(ui.toolBadges === res.findings.filter((f) => f.source === 'TOOL' || f.cite?.tool).length, `${L} ${name}: 本工具慣例 badges do not match TOOL findings`);
+  ok(ui.toolBadges === res.findings.filter((f) => f.source === 'TOOL').length, `${L} ${name}: 本工具慣例 badges do not match TOOL findings`);
+  ok(JSON.stringify(ui.ruleLinksOk) === JSON.stringify(res.findings.map((f) => (f.ruleId ? `#/rules?id=${encodeURIComponent(f.ruleId)}` : null))), `${L} ${name}: finding rule links do not match ruleId`);
   ok(ui.flagged === res.findings.filter((f) => f.code === 'ITEM_NOT_CHECKED').length, `${L} ${name}: ITEM_NOT_CHECKED must be flagged 未能檢核`);
   ok(ui.drScope === (res.findings.some((f) => f.code === 'DR_AUDIT_SCOPE') || !!res.recommendation?.referral) || res.expected.regimenId != null, `${L} ${name}: DR/referral scope notice mismatch`);
   const a = ui.findings.map((f) => `${f.level}:${f.code}:${f.title}`); const b = res.findings.map((f) => `${f.level}:${f.code}:${f.title}`);
@@ -121,7 +129,7 @@ function compare(L, name, ui, res) {
   ok(ui.ruleLinks === res.trace.length, `${L} ${name}: every trace step must deep-link to #/rules?id=`);
   const tbReferral = res.expected.regimenId == null && res.recommendation.referral;
   ok(tbReferral ? (ui.noReference && !ui.table) : ui.table, `${L} ${name}: ${tbReferral ? 'referral should say there is no regimen to compare' : 'comparison table with caption missing'}`);
-  ok(ui.supplementary === res.findings.filter((f) => f.source && f.source !== 'TW').length, `${L} ${name}: 補充來源 badges do not match non-TW findings`);
+  ok(ui.supplementary === res.findings.filter((f) => f.source && f.source !== 'TW' && f.source !== 'TOOL').length, `${L} ${name}: 補充來源 badges do not match non-TW findings`);
 }
 
 /* ───────── 情境（UI 操作 + 同一輸入之 engine 呼叫） ───────── */
@@ -267,6 +275,72 @@ const SCENARIOS = [
     expect: null,
   },
   {
+    name: 'insufficient-regimen-pregnant',
+    ui: async (page) => {
+      await patient(page, { age: 30, weight: 55, sex: 'F', pregnant: true });
+      for (const x of ['RMP', 'rifabutin', 'PZA']) await form(page).locator('fieldset', { has: page.locator('legend', { hasText: '因不良反應已無法使用' }) }).locator('label.choice', { hasText: x }).first().click();
+      await form(page).locator('select[name="phaseId"]').selectOption('__unknown');
+      await addRow(page, { code: 'INH', strength: 100, qty: 3 }); await addRow(page, { code: 'EMB', strength: 400, qty: 2 });
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 30, weightKg: 55, sex: 'F', pregnant: true, renal: 'normal' }, { intolerant: ['R', 'B', 'Z'] }, { items: [{ code: 'INH', doseMg: 300 }, { code: 'EMB', doseMg: 800 }] }),
+    expect: 'fail', code: 'INSUFFICIENT_REGIMEN',
+  },
+  {
+    name: 'hr-tb-high-dose-inh',
+    ui: async (page) => {
+      await patient(page, { age: 45, weight: 60 }); await selectByLabel(page, /^INH 藥敏/, 'R'); await selectByLabel(page, /^RMP 藥敏/, 'S');
+      await addRow(page, { code: 'INH', strength: 300, qty: 3 }); await addRow(page, { code: 'RMP', strength: 300, qty: 2 }); await addRow(page, { code: 'PZA', strength: 500, qty: 3 });
+      await addRow(page, { code: 'EMB', strength: 400, qty: 3 }); await addRow(page, { code: 'LFX', strength: 750, qty: 1 });
+      await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6);
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { dst: { inh: 'R', rmp: 'S' } }, { items: [{ code: 'INH', doseMg: 900 }, { code: 'RMP', doseMg: 600 }, { code: 'PZA', doseMg: 1500 }, { code: 'EMB', doseMg: 1200 }, { code: 'LFX', doseMg: 750 }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
+    expect: 'caution', code: 'HIGH_DOSE_INH_HR',
+  },
+  {
+    name: 'hr-tb-emb-intolerant-6-months',
+    ui: async (page) => {
+      await patient(page, { age: 45, weight: 60 }); await selectByLabel(page, /^INH 藥敏/, 'R'); await selectByLabel(page, /^RMP 藥敏/, 'S');
+      await form(page).locator('fieldset', { has: page.locator('legend', { hasText: '因不良反應已無法使用' }) }).locator('label.choice', { hasText: 'EMB' }).first().click();
+      await addRow(page, { code: 'RMP', strength: 300, qty: 2 }); await addRow(page, { code: 'PZA', strength: 500, qty: 3 }); await addRow(page, { code: 'LFX', strength: 750, qty: 1 });
+      await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6);
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { dst: { inh: 'R', rmp: 'S' }, intolerant: ['E'] }, { items: [{ code: 'RMP', doseMg: 600 }, { code: 'PZA', doseMg: 1500 }, { code: 'LFX', doseMg: 750 }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
+    expect: 'fail', code: 'DURATION_SHORT',
+  },
+  {
+    name: 'child-meningitis-renal-amikacin',
+    ui: async (page) => {
+      await patient(page, { age: 8, weight: 25, renal: 'ccr_lt30' }); await selectByLabel(page, /^結核病部位/, 'cns');
+      await addRow(page, { code: 'RHZ-DT', qty: 4 }); await addRow(page, { code: 'AMK', strength: 500, qty: 1 });
+      await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 12);
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 8, weightKg: 25, renal: 'ccr_lt30' }, { site: 'cns' }, { items: [{ code: 'RHZ-DT', tablets: 4 }, { code: 'AMK', doseMg: 500 }], monthOfTreatment: 1, plannedTotalMonths: 12 }),
+    expect: 'fail', code: 'REC_ALERT_PEDS_AG_RENAL',
+  },
+  {
+    name: 'akt4-5tabs-80kg',
+    ui: async (page) => { await patient(page, { age: 45, weight: 80 }); await addRow(page, { code: 'AKT-4', qty: 5 }); await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6); },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 80, renal: 'normal' }, {}, { items: [{ code: 'AKT-4', tablets: 5 }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
+    expect: 'caution', code: 'FDC_BAND_NOTE',
+  },
+  {
+    name: 'ltbi-3hp-rpt-off-band',
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 45, weight: 60 });
+      await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await addRow(page, { code: 'INH', strength: 300, qty: 3, freq: 'weekly' }); await addRow(page, { code: 'RPT', strength: 150, qty: 5, freq: 'weekly' });
+      await fill(page, /^預計總劑次/, 12);
+    },
+    engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '3HP', items: [{ code: 'INH', doseMg: 900, frequency: 'weekly' }, { code: 'RPT', doseMg: 750, frequency: 'weekly' }], plannedDoses: 12 }),
+    expect: 'fail',
+  },
+  {
+    name: 'standard-phase-unspecified',
+    ui: async (page) => { await patient(page, { age: 45, weight: 60 }); await addRow(page, { code: 'AKT-4', qty: 4 }); },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, {}, { items: [{ code: 'AKT-4', tablets: 4 }] }),
+    expect: 'pass', code: 'PHASE_NOT_SPECIFIED',
+  },
+  {
     name: 'pediatric-conforming',
     ui: async (page) => { await patient(page, { age: 5, weight: 18 }); await addRow(page, { code: 'RHZ-DT', qty: 4 }); await addRow(page, { code: 'EMB', strength: 400, qty: 1 }); await fill(page, /^目前是治療第幾個月/, 1); },
     engine: () => E.auditTbPrescription({ ageYears: 5, weightKg: 18 , renal: 'normal' }, {}, { items: [{ code: 'RHZ-DT', tablets: 4 }, { code: 'EMB', doseMg: 400 }], monthOfTreatment: 1 }),
@@ -314,8 +388,9 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
       if (sc.code) ok(res.findings.some((f) => f.code === sc.code), `${L} ${sc.name}: engine has no ${sc.code}`);
       compare(L, sc.name, await shown(page), res);
       if (sc.extra) await sc.extra(page, L);
-      const wantJump = (res.durationChecked === false && !res.recommendation.referral) ? '填寫預計總療程' : (res.dosesChecked === false ? '填寫預計總劑次' : null);
-      ok((await page.locator('.au-verdict-action button').count()) === (wantJump ? 1 : 0) && (!wantJump || (await page.locator('.au-verdict-action button').textContent()).includes(wantJump)), `${L} ${sc.name}: qualifier jump button mismatch (${wantJump})`);
+      const want = [res.phaseAssumed ? '指定治療階段' : null, (res.durationChecked === false && !res.recommendation.referral) ? '填寫預計總療程' : null, res.dosesChecked === false ? '填寫預計總劑次' : null].filter(Boolean);
+      const got = await page.locator('.au-verdict-action button').allTextContents();
+      ok(JSON.stringify(got.map((t) => t.trim())) === JSON.stringify(want), `${L} ${sc.name}: qualifier jump buttons ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`);
       if (res.expected && res.expected.eligible === false) ok((await page.locator('.au-alts li').count()) === (res.expected.eligibleAlternatives || []).length, `${L} ${sc.name}: eligible alternatives not all shown`);
       ok(await page.evaluate(() => document.activeElement?.id === 'au-result-h'), `${L} ${sc.name}: focus not moved to the result heading after 查看審核結果`);
       // 播報（去抖動後）

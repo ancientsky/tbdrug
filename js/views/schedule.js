@@ -31,7 +31,7 @@
 // 本頁自己的表單狀態另存於 createStore(…, { persistKey: 'schedule-view:v1' })，不寫回 appState.schedule。
 import {
   h, icon, mount, Card, Alert, AlertList, Badge, Button, DataTable, DecisionTrace, Progress, toast, createStore,
-  numberField, dateField, selectField, checkboxGroup, segmented, toggle, textField, formGrid, formSection, fmt,
+  numberField, dateField, selectField, checkboxGroup, radioGroup, segmented, toggle, textField, formGrid, formSection, fmt,
 } from '../ui/index.js';
 import * as E from '../engine/index.js';
 import { WEEKDAY_ZH, WEEKDAY_OPTIONS, todayIso, monthOf, debounce, refocus, overlaps, rangeDays, shortDate } from './schedule/common.js';
@@ -55,7 +55,7 @@ const SOURCE_NAME = { treatment: '結核病處方', ltbi: '潛伏結核感染', 
 const DEFAULTS = {
   kind: 'tb', preset: 'std6', phases: clone(PRESETS.std6.phases), handoff: null,
   ltbiId: '3HP', ltbiWeekday: 'auto', ltbiTaken: 0, ltbiStart: '', start: '', asOf: '', renal: null, renalDays: [1, 3, 5],
-  positive: false, conversion: '', embUntil: 'auto', postYears: 3, lft: false, interruptions: [],
+  choices: {}, positive: false, conversion: '', embUntil: 'auto', postYears: 3, lft: false, interruptions: [],
   tab: 'grid', month: null, selected: null, sig: null,
 };
 const S = createStore(DEFAULTS, { persistKey: 'schedule-view:v1' });
@@ -95,17 +95,17 @@ function consumeHandoff(state, model) {
       model.ltbiWeekday = Number.isInteger(rest.ltbiWeekday) ? rest.ltbiWeekday : 'auto';
     } else if (kind === 'tb') {
       const useRegimen = rest.regimen && rest.regimen.ok && (rest.source === 'treatment' || !Array.isArray(rest.phases) || !rest.phases.length);
-      if (useRegimen && rest.regimen.referral) referral = true;
-      else if (useRegimen) {
-        const base = E.phasesFromRegimen(rest.regimen, rest.durationChoice || 'min');
-        // 處方未定之階段（phase.pending：依藥敏結果與專家建議）不排服藥日；phasesFromRegimen 未標示，故以原處方階段判斷
-        phases = base.map((b, i) => {
-          const src = rest.regimen.phases[i] || {};
-          return src.pending
-            ? { id: b.id, label: src.label || b.label, months: src.months?.min ?? b.months, monthsMax: src.months?.max ?? null, drugs: [], pending: true, note: src.note || '' }
-            : { id: b.id, label: b.label, months: b.months, drugs: b.drugs || [], ...(src.limitedDrugs ? { limitedDrugs: src.limitedDrugs } : {}), ...(src.note ? { note: src.note } : {}) };
-        });
-        if (phases.some((p) => p.drugs.some((d) => TIW_DRUGS.includes(d.drug) && d.frequency === 'tiw'))) model.renal = true;
+      if (useRegimen) {
+        // 處方由 engine 守門排程：buildSchedule({regimen, durationChoice, selection})；本頁只保存原處方與使用者在此選定的「擇一」藥物
+        const reg = rest.regimen;
+        phases = (reg.phases || []).map((ph) => ({
+          id: ph.id, label: ph.label, months: ph.months?.min ?? 0, monthsMin: ph.months?.min ?? 0, monthsMax: ph.months?.max ?? ph.months?.min ?? 0,
+          drugs: (ph.drugs || []).filter((d) => d.role === 'core').map((d) => d.drug), ...(ph.pending ? { pending: true } : {}), ...(ph.note ? { note: ph.note } : {}),
+        }));
+        if (rest.durationChoice === 'max') phases.forEach((p) => { p.months = p.monthsMax; });
+        else if (rest.durationChoice && typeof rest.durationChoice === 'object') phases.forEach((p) => { if (Number.isFinite(rest.durationChoice[p.id])) p.months = Math.min(p.monthsMax, Math.max(p.monthsMin, rest.durationChoice[p.id])); });
+        model.choices = {};
+        if (reg.referral) referral = true;
       } else if (Array.isArray(rest.phases) && rest.phases.length) {
         phases = rest.phases.map((p, i) => ({
           id: String(p.id || `phase${i + 1}`), label: p.label || p.id || `第 ${i + 1} 階段`,
@@ -115,7 +115,11 @@ function consumeHandoff(state, model) {
       }
       if (phases) {
         model.kind = 'tb';
-        model.handoff = { label: (rest.source === 'treatment' ? (rest.regimenCode || rest.regimen?.regimenCode) : rest.title || rest.regimenCode || rest.regimen?.regimenCode) || '帶入的處方', phases: clone(phases), source: rest.source || null };
+        model.handoff = {
+          label: (rest.source === 'treatment' ? (rest.regimenCode || rest.regimen?.regimenCode) : rest.title || rest.regimenCode || rest.regimen?.regimenCode) || '帶入的處方', phases: clone(phases), source: rest.source || null,
+          // 原處方與 selection（{optional, choices, acknowledgedAlerts | confirmedByExpert}）原封不動交給 engine；選擇性與帶危險警示之藥物不會被本頁自行加入
+          regimen: useRegimen ? rest.regimen : null, selection: useRegimen && rest.selection && typeof rest.selection === 'object' ? rest.selection : null,
+        };
         model.preset = 'handoff'; model.phases = clone(phases);
       }
     }
@@ -127,7 +131,7 @@ function consumeHandoff(state, model) {
     if (typeof rest.renalTiw === 'boolean') model.renal = rest.renalTiw;
     model.month = null; model.selected = null;
     notes.banner = referral
-      ? { level: 'warning', title: '帶入的處方需轉介，未產生排程', detail: '抗藥性結核病（RR/MDR-TB）處方由專家／TMTC 個別設計，本頁不外推日期；以下為手動選擇的療程。' }
+      ? { level: 'warning', title: `已帶入「${SOURCE_NAME[rest.source] || rest.source || '其他頁面'}」的結果：此病人需轉介，無可排程之處方`, detail: '本工具不為需轉介之處方（如 RR/MDR-TB）外推日期；原因見右側。可改用「處方與療程長度」手動選擇療程。' }
       : { level: 'info', title: `已帶入${rest.source ? `「${SOURCE_NAME[rest.source] || rest.source}」的` : ''}處方：${model.kind === 'ltbi' ? E.LTBI_REGIMENS[model.ltbiId].name : model.handoff?.label || ''}`, detail: '可直接修改下方任何欄位；之後在原頁面重新帶入才會覆蓋。' };
   }
   if (Array.isArray(pendingInterruptions) && pendingInterruptions.length) {
@@ -160,7 +164,7 @@ export default {
     const resultHost = h('div.sc-result.stack');
     const intMeta = new Map(); // row index → meta node (更新漏服劑次)
     const intFields = []; // row index → { from, to } 欄位（不存入 model，避免序列化 DOM）
-    let binds = []; let lastSay = null; let first = true; let lastOk = null;
+    let binds = []; let lastSay = null; let first = true; let lastOk = null; let focusAfter = null;
 
     const cal = createCalendar({ onState: (p) => { Object.assign(model, p); save(); } });
     const exporter = createExporter({ store: S, announce: ctx.announce });
@@ -231,7 +235,11 @@ export default {
       const dosesOut = h('p.sc-doses', { 'aria-live': 'off' });
       const sync = () => { mount(dosesOut, icon('pill'), ` 共 ${dosesOf(p)} 個治療日（每日）`, p.drugs?.length ? h('span.muted', `　${p.drugs.map((d) => DRUG_ABBR[codeOf(d)] || codeOf(d)).join('')}`) : null); };
       const label = editable ? bindField(textField({ label: '階段名稱', name: `p${i}-label`, value: p.label, required: true }), (v) => { p.label = v || `第 ${i + 1} 階段`; }) : null;
-      const months = bindField(numberField({ label: '月數', name: `p${i}-months`, unit: '個月', value: p.months, min: 0.5, max: 24, required: true, hint: '1 個月以 30 天計' }), (v) => { if (Number.isFinite(v) && v >= 0.5 && v <= 24) p.months = v; sync(); });
+      // 帶入之處方：月數只能在處方建議的範圍內調整（engine 以 durationChoice 夾限）；固定長度者不可改
+      const lo = Number.isFinite(p.monthsMin) ? p.monthsMin : 0.5; const hi = Number.isFinite(p.monthsMax) ? p.monthsMax : 24;
+      const months = lo === hi
+        ? h('p.sc-fixed', h('span.field-label', '月數'), ` ${lo} 個月（處方固定）`)
+        : bindField(numberField({ label: '月數', name: `p${i}-months`, unit: '個月', value: p.months, min: lo, max: hi, required: true, hint: '1 個月以 30 天計' }), (v) => { if (Number.isFinite(v) && v >= lo && v <= hi) p.months = v; sync(); });
       sync();
       const remove = editable && model.phases.length > 1 ? Button(`移除${p.label}`, { icon: 'trash', small: true, variant: 'ghost', onClick: () => { pull(); model.phases.splice(i, 1); buildForm(); refocus(formHost, 'preset'); recompute.run(); } }) : null;
       return h('fieldset.sc-phase', { class: `ph-${i % 4}` },
@@ -251,6 +259,13 @@ export default {
     }
 
     function renalSection() {
+      if (regimenMode()) {
+        // 帶入之處方已依病人腎功能決定各藥頻率（calcDose）；本頁只讓使用者指定每週 3 次藥物的星期，不改變藥物頻率
+        const tiw = (model.handoff.regimen.phases || []).some((ph) => (ph.drugs || []).some((d) => d.role === 'core' && (d.frequency === 'tiw' || d.frequency === 'biw_tiw')));
+        if (!tiw) return null;
+        const days = bindField(checkboxGroup({ label: '每週 3 次藥物的服藥日', name: 'renal-days', options: WEEKDAY_OPTIONS, value: model.renalDays, validate: (v) => (v.length === 3 ? null : `請剛好選 3 天（目前 ${v.length} 天）`) }), (v) => { model.renalDays = v; });
+        return formSection('劑量時程調整', h('p.field-hint', '處方中有每週 3 次之藥物（依腎功能）。'), days);
+      }
       const on = bindField(toggle({ label: '腎功能不全：EMB／PZA 每週 3 次', name: 'renal', value: model.renal, hint: 'CCr < 30 mL/min 或血液透析：INH、RMP 仍每日服用，PZA、EMB 只在每週固定 3 天服用（透析者於透析後給藥）。階段長度仍為月數 × 30 個治療日；月曆以「3×」標示並列出當日應服藥物。' }), (v) => { model.renal = v; }, { structural: true });
       const days = model.renal ? bindField(checkboxGroup({ label: '每週 3 次藥物的服藥日', name: 'renal-days', options: WEEKDAY_OPTIONS, value: model.renalDays, validate: (v) => (v.length === 3 ? null : `請剛好選 3 天（目前 ${v.length} 天）`) }), (v) => { model.renalDays = v; }) : null;
       return formSection('劑量時程調整', on, days);
@@ -323,6 +338,11 @@ export default {
     const ctxLabel = (f) => { const fs = f.el.parentElement?.closest('fieldset.sc-phase, fieldset.sc-int'); return `${fs ? `${fs.querySelector('legend').textContent.trim()}・` : ''}${fieldLabel(f)}`; };
 
     /* ───────── 計算與呈現 ───────── */
+    const regimenMode = () => model.kind === 'tb' && model.preset === 'handoff' && !!model.handoff?.regimen;
+    /** 帶入之 selection 原封不動，只補上使用者在本頁明確選定的「擇一」藥物 */
+    const selectionFor = () => { const sel = model.handoff?.selection || {}; return { ...sel, choices: { ...(sel.choices || {}), ...(model.choices || {}) } }; };
+    const durationFor = () => Object.fromEntries(model.phases.filter((p) => !p.pending).map((p) => [p.id, Number(p.months)]));
+
     function enginePhases() {
       if (model.kind === 'ltbi') {
         return E.phasesFromLtbi(model.ltbiId, Number(model.ltbiTaken) || 0).map((p) => ({ ...p, label: `${p.ltbiRegimenId} 療程`, ...(p.frequency === 'weekly' && model.ltbiWeekday !== 'auto' ? { weekdays: [Number(model.ltbiWeekday)] } : {}) }));
@@ -341,17 +361,19 @@ export default {
         say(`輸入有誤：${bad.map(ctxLabel).join('、')}，排程暫停更新`);
         return;
       }
-      const phases = enginePhases();
-      if (!phases.length) {
+      const ints = model.interruptions.map((r) => ({ from: r.from, to: r.to }));
+      const rm = regimenMode();
+      const phases = rm ? null : enginePhases();
+      if (!rm && !phases.length) {
         outputs.hidden = true; lastOk = null;
         mount(resultHost, model.kind === 'ltbi'
           ? Alert({ level: 'success', title: '已服滿此處方的劑次', detail: '沒有剩餘劑次需要排程。' })
           : Alert({ level: 'warning', title: '處方未定，無法排程', detail: '所有階段之處方皆待藥敏結果與專家建議決定。' }));
         say('沒有可排程的階段'); return;
       }
-      const ints = model.interruptions.map((r) => ({ from: r.from, to: r.to }));
-      const sched = E.buildSchedule({ startDate: model.start, phases, interruptions: ints, asOf: model.asOf || undefined, ...(model.kind === 'tb' && model.renal ? { tiwWeekdays: model.renalDays } : {}), ...(model.kind === 'ltbi' && model.ltbiTaken > 0 && E.isIsoDate(model.ltbiStart) ? { ltbiStartDate: model.ltbiStart } : {}) });
+      const sched = E.buildSchedule({ startDate: model.start, ...(rm ? { regimen: model.handoff.regimen, durationChoice: durationFor(), selection: selectionFor() } : { phases }), interruptions: ints, asOf: model.asOf || undefined, ...(model.kind === 'tb' && (model.renal || rm) && model.renalDays?.length === 3 ? { tiwWeekdays: model.renalDays } : {}), ...(model.kind === 'ltbi' && model.ltbiTaken > 0 && E.isIsoDate(model.ltbiStart) ? { ltbiStartDate: model.ltbiStart } : {}) });
       const pendingPhases = model.kind === 'tb' ? model.phases.filter((p) => p.pending) : [];
+      if (!sched.ok && sched.blocked) { outputs.hidden = true; lastOk = null; renderBlocked(sched); return; }
       if (!sched.ok) {
         outputs.hidden = true; lastOk = null;
         mount(resultHost, AlertList(sched.alerts));
@@ -366,21 +388,19 @@ export default {
       let fu = null;
       if (model.kind === 'tb') {
         let embPhase = model.embUntil;
-        if (embPhase === 'auto') {
-          const known = model.phases.some((p) => p.drugs?.length);
-          const idx = known ? model.phases.map((p) => (p.drugs || []).some((d) => codeOf(d) === 'EMB')).lastIndexOf(true) : model.phases.length - 1;
-          embPhase = idx > -1 ? model.phases[idx].id : 'none';
+        if (embPhase === 'auto') { // 依 engine 實際排入之藥物（drugSchedules）判斷 EMB 使用到哪個階段
+          const known = sched.phases.some((p) => p.drugSchedules?.length);
+          const idx = known ? sched.phases.map((p) => (p.drugSchedules || []).some((d) => d.drug === 'EMB')).lastIndexOf(true) : sched.phases.length - 1;
+          embPhase = idx > -1 ? sched.phases[idx].id : 'none';
         }
         const embEnd = embPhase === 'none' ? null : sched.phases.find((p) => p.id === embPhase)?.endDate || null;
         fu = E.buildFollowUps({
-          schedule: sched, startDate: firstDose, endDate: sched.endDate, embEndDate: embEnd || undefined, positiveAtBaseline: model.positive,
+          schedule: sched, ...(pendingPhases.length && !sched.endUndefined ? { endUndefined: true } : {}), startDate: firstDose, endDate: sched.endDate, embEndDate: embEnd || undefined, positiveAtBaseline: model.positive,
           conversionDate: model.positive && E.isIsoDate(model.conversion) ? model.conversion : undefined, postTreatmentYears: Number(model.postYears) || 3,
         });
       } else {
         fu = E.buildFollowUps({ startDate: firstDose, endDate: sched.endDate, ltbiRegimenId: model.ltbiId, lftMonthly: !!model.lft });
       }
-      // 有處方未定之後續階段時，engine 會把「完治時」與「完治後」追蹤排在已定階段的結束日——那不是完治日，故不顯示也不匯出。
-      if (fu?.ok && pendingPhases.length) fu = { ...fu, events: fu.events.filter((e) => e.type !== 'post' && !/^完治/.test(e.label)) };
       // 每週 3 次之藥物（engine drugSchedules）：月曆「3×」與額外提醒
       // （每週 3 次與限期藥物之提醒由 engine scheduleToEvents 依 drugSchedules 自動產生，本頁不再另加）
       const tiwDates = new Set();
@@ -388,6 +408,7 @@ export default {
       const ltbi = sched.ltbi || null;
 
       renderResult({ sched, fu, ltbi, firstDose, ints, pendingPhases });
+      if (focusAfter) { focusAfter = null; const t = resultHost.querySelector('.sc-summary .card-title'); if (t) { t.setAttribute('tabindex', '-1'); t.focus(); } }
       updateIntMeta(sched);
       // 月曆
       const fuEv = fu?.ok ? fu.events : [];
@@ -402,7 +423,7 @@ export default {
       pendingPhases.forEach((p) => tl.segments.push({ label: `${p.label}（長度未定，約 ${p.months}${p.monthsMax && p.monthsMax !== p.months ? `–${p.monthsMax}` : ''} 個月）`, days: Math.round(p.months * E.DAYS_PER_MONTH), detail: '處方未定：不排服藥日、無法推算結束日' }));
       cal.update({ map, total: sched.totalPlannedDoses, minMonth, maxMonth, today, start: firstDose, end: sched.endDate, segments: tl.segments, markers: tl.markers, month: keepSel && model.month ? model.month : monthOf(sel), selected: sel, tab: model.tab });
       // 匯出
-      exporter.update({ sched, fuEvents: fuEv, kind: model.kind, seriesId: model.seriesId, pending: pendingPhases.length > 0 });
+      exporter.update({ sched, fuEvents: fuEv, kind: model.kind, seriesId: model.seriesId, pending: pendingPhases.length > 0 || !!sched.endUndefined });
 
       const s = `已更新排程：預計 ${fmt.date(sched.endDate)} 完成，共 ${sched.totalPlannedDoses} 劑${sched.delayDays > 0 ? `，因中斷順延 ${sched.delayDays} 天` : ''}${ltbi && !ltbi.valid ? `，超過完治期限 ${-ltbi.slackDays} 天，應重啟治療` : ''}${sched.mode === 'tb' && !sched.valid ? '，連續中斷 ≥2 個月須重新評估' : ''}`;
       lastOk = sched;
@@ -465,7 +486,7 @@ export default {
       const pr = sched.progress;
       const delayed = sched.delayDays > 0;
       const hero = h('div.sc-hero', { class: !sched.valid ? 'is-bad' : delayed ? 'is-delayed' : '' },
-        h('p.sc-hero-k', pendingPhases.length ? '已定處方部分之最後一劑（非完治日）' : '預計完成日（最後一劑）'),
+        h('p.sc-hero-k', sched.endUndefined || pendingPhases.length ? '已定處方部分之最後一劑（非完治日）' : '預計完成日（最後一劑）'),
         h('p.sc-hero-date', { dataset: { iso: sched.endDate } }, fmt.date(sched.endDate)),
         h('p.sc-hero-sub', `共 ${sched.totalPlannedDoses} 劑・日曆 ${sched.calendarDays} 天・首劑 ${fmt.date(firstDose)}`),
         h('div.row',
@@ -513,7 +534,7 @@ export default {
       const invalidCode = sched.mode === 'ltbi' ? 'LTBI_SCHEDULE_INVALID' : null;
       const headAlert = !sched.valid ? sched.alerts.find((a) => a.code === invalidCode) : null;
       const cxrAlert = !sched.valid && sched.mode === 'ltbi' ? sched.alerts.find((a) => a.code === 'LTBI_CXR') : null;
-      const alerts = sched.alerts.filter((a) => a !== headAlert && a !== cxrAlert);
+      const alerts = sched.alerts.filter((a) => a !== headAlert && a !== cxrAlert && a.code !== 'SCHEDULE_END_UNDEFINED');
       const longGap = sched.longestInterruptionDays >= 14 && model.kind === 'tb';
       const trace = [...sched.trace, ...(fu?.trace || [])];
 
@@ -539,7 +560,10 @@ export default {
           h('p', '屬「失落」，應依再治原則重新評估（驗痰、分子抗藥性檢測、胸部 X 光）後重新排程；以下日期僅供參考，不匯出服藥提醒。'),
           h('div.row', h('a.btn.btn-sm.btn-primary', { href: interruptionLink(sched, [...ints].sort((x, y) => E.diffDays(x.from, x.to) - E.diffDays(y.from, y.to)).pop()) }, icon('pause'), '進行中斷評估')));
       }
-      const pendingNote = pendingPhases.length ? Alert({ level: 'warning', title: '完成日無法推算：其後階段處方未定',
+      // 後續階段未定：regimen 路徑由 engine 標示（endUndefined＋SCHEDULE_END_UNDEFINED）；手動帶入之待定階段由本頁說明
+      const endAlert = sched.alerts.find((a) => a.code === 'SCHEDULE_END_UNDEFINED');
+      const fuEndAlert = (fu?.alerts || []).find((a) => a.code === 'FOLLOWUP_END_UNDEFINED');
+      const pendingNote = endAlert ? h('div.stack', Alert(endAlert), fuEndAlert ? Alert(fuEndAlert) : null) : pendingPhases.length ? Alert({ level: 'warning', title: '完成日無法推算：其後階段處方未定',
         detail: [`「${pendingPhases.map((p) => p.label).join('、')}」之藥物與長度需依藥敏結果與專家建議決定（約 ${pendingPhases.map((p) => `${p.months}${p.monthsMax && p.monthsMax !== p.months ? `–${p.monthsMax}` : ''}`).join('、')} 個月），本頁不排服藥日。`,
           '上方日期只到已定處方之階段結束；完治時與完治後追蹤待處方確定後再排。', ...pendingPhases.map((p) => p.note).filter(Boolean)] }) : null;
       mount(resultHost,
@@ -547,10 +571,68 @@ export default {
         pendingNote,
         Card({ title: '排程結果', icon: 'calendar', tone: 'primary', class: 'sc-summary' },
           hero, ltbiBlock, stats, progress, table,
+          excludedBlock(sched), choicesBlock(),
           alerts.length ? h('div.stack', h('h3.sc-sub', '提示'), AlertList(alerts)) : null,
           longGap || (ints.length && model.kind === 'tb') ? h('p.sc-assess', icon('pause'), h('span', '中斷後是否可直接接續、需補哪些檢查，請逐一按中斷旁的「評估此中斷」，或前往 ', h('a', { href: '#/interruption' }, '中斷與例外'), '。')) : null,
           model.kind === 'ltbi' && ints.length ? h('p.sc-assess', icon('shield'), h('span', 'LTBI 中斷後的接續、重啟與轉換處方，請見 ', h('a', { href: '#/ltbi' }, '潛伏結核感染'), '。')) : null,
           DecisionTrace(trace, { title: '排程決策邏輯' })));
+    }
+
+    /** engine 未排入的藥物／階段（選擇性未選、帶危險警示未確認、待定階段）及原因 */
+    function excludedBlock(sched) {
+      const ex = sched.excluded || [];
+      if (!ex.length) return null;
+      const why = { optional_not_selected: '選擇性藥物，未選擇', gated: '帶危險警示，未確認', pending_phase: '階段處方未定' };
+      return h('section.sc-excluded', { 'aria-labelledby': 'sc-ex-h' },
+        h('h3#sc-ex-h.sc-sub', icon('info'), `未排入行事曆（${ex.length}）`),
+        h('ul', ex.map((x) => {
+          // 選擇性藥物若另帶危險警示（scheduling.gatedDrugs），一併標示警示名稱
+          const reg = regimenMode() ? model.handoff.regimen : null;
+          const g = reg && x.drug ? (reg.scheduling?.gatedDrugs || []).find((d) => d.drug === x.drug && d.phaseId === x.phaseId) : null;
+          const ga = g ? (reg.alerts || []).find((a) => a.code === g.gatedBy) : null;
+          return h('li', Badge(why[x.reason] || x.reason, x.reason === 'gated' ? 'danger' : x.reason === 'pending_phase' ? 'warning' : 'info'), h('span', x.message),
+            g && x.reason !== 'gated' ? Badge(`另有危險警示：${ga?.title || g.gatedBy}`, 'danger', 'danger') : null);
+        })),
+        h('p.small.muted', '選擇性藥物與帶危險警示之藥物不會自動加入；需加入時請回「', h('a', { href: '#/treatment' }, '結核病處方'), '」選擇或確認後重新帶入。'));
+    }
+    /** 使用者在本頁選定的「擇一」藥物（可更改） */
+    function choicesBlock() {
+      const ch = Object.entries(model.choices || {});
+      if (!ch.length || !regimenMode()) return null;
+      const all = model.handoff.regimen.phases.flatMap((p) => p.choices || []);
+      return h('ul.sc-choices', ch.map(([id, drug]) => {
+        const c = all.find((x) => x.id === id); const o = c?.options.find((x) => x.drug === drug);
+        return h('li', icon('check'), h('span', `${c?.label || id}：`, h('strong', o ? `${o.name}（${o.drug}）` : drug), '（於本頁選定）'),
+          Button(`更改${c?.label || ''}`, { small: true, variant: 'ghost', onClick: () => { delete model.choices[id]; focusAfter = 'choice'; recompute.now(); } }));
+      }));
+    }
+
+    /** 守門失敗（buildSchedule blocked）：顯示 engine 原因；必要之「擇一」藥物可在此選定 */
+    function renderBlocked(sched) {
+      const reg = model.handoff?.regimen;
+      const allChoices = reg ? reg.phases.flatMap((p) => (p.choices || []).map((c) => ({ ...c, phaseId: p.id }))) : [];
+      const choiceErrs = sched.errors.filter((e) => e.code === 'CHOICE_REQUIRED');
+      const other = sched.errors.filter((e) => e.code !== 'CHOICE_REQUIRED');
+      const pickers = choiceErrs.map((e) => {
+        const c = allChoices.find((x) => x.id === e.choiceId || x.phaseId === e.choiceId) || { label: e.choiceId, options: [] };
+        const f = radioGroup({
+          label: c.label, name: `choice-${e.choiceId}`, vertical: true, required: true,
+          hint: c.note || (c.months ? `使用 ${c.months} 個月` : null),
+          options: e.options.map((code) => { const o = c.options.find((x) => x.drug === code) || { drug: code, name: code };
+            return { value: code, label: `${o.name}（${o.drug}）${o.doseMg != null ? ` ${fmt.mg(o.doseMg)}` : ''}`, description: [o.frequencyLabel, o.onlyFirstMonths ? `僅前 ${o.onlyFirstMonths} 個月` : '', o.notes?.[0]].filter(Boolean).join('・') || null }; }),
+        });
+        f.on((v) => { if (v) { model.choices = { ...(model.choices || {}), [e.choiceId]: v }; focusAfter = 'summary'; recompute.now(); ctx.announce(`已選定 ${v}，排程已更新`); } });
+        return f;
+      });
+      mount(resultHost, h('section.sc-blocked.card', { 'aria-labelledby': 'sc-blk-h' },
+        h('h2#sc-blk-h', icon('danger'), choiceErrs.length && !other.length ? '請先選定必要藥物，才能排程' : '此處方目前無法排程'),
+        AlertList(sched.alerts),
+        other.length ? h('ul.sc-blk-reasons', other.map((e) => h('li', e.message))) : null,
+        pickers.length ? h('div.stack', h('p', '以下「擇一」藥物為處方的必要部分，請選定其一（選項與劑量取自處方建議）：'), pickers) : null,
+        h('div.row', h('a.btn.btn-sm', { href: '#/treatment' }, icon('pill'), '回到結核病處方'),
+          Button('改用手動選擇療程', { small: true, variant: 'ghost', onClick: () => { model.preset = 'std6'; model.phases = clone(PRESETS.std6.phases); rebuild('preset'); } }))));
+      say(choiceErrs.length ? `需先選定：${choiceErrs.map((e) => allChoices.find((x) => x.id === e.choiceId)?.label || e.choiceId).join('、')}` : `無法排程：${sched.errors.map((e) => e.message).join('；')}`);
+      if (focusAfter) { focusAfter = null; resultHost.querySelector('#sc-blk-h')?.setAttribute('tabindex', '-1'); resultHost.querySelector('#sc-blk-h')?.focus(); }
     }
 
     /* ───────── 組裝 ───────── */

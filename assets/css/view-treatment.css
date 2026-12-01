@@ -174,3 +174,15 @@
 .tx-phase-note svg { flex: none; margin-top: 3px; color: var(--info); }
 .tx-limited { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
 .tx-drug .dose-amount { white-space: normal; text-align: end; }
+.tx-select { padding: var(--sp-4); border-radius: var(--r-md); border: 1.5px solid var(--primary); background: var(--primary-soft); }
+.tx-select .tx-sec-title svg { color: var(--primary); }
+.tx-select .choice { background: var(--surface); }
+.tx-gate { display: grid; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-sm); background: var(--surface); border: 1.5px dashed var(--danger); }
+.tx-gate-k { margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; font-weight: 700; color: var(--danger); }
+.tx-gate-k svg { width: 18px; height: 18px; }
+.tx-sched-ok, .tx-sched-blocked { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); font-size: var(--fs-sm); }
+.tx-sched-ok { background: var(--success-bg); color: var(--ink); border: 1px solid var(--success); }
+.tx-sched-blocked { background: var(--warning-bg); color: var(--ink); border: 1px solid var(--warning); }
+.tx-sched-ok svg { color: var(--success); flex: none; margin-top: 3px; } .tx-sched-blocked svg { color: var(--warning); flex: none; margin-top: 3px; }
+.tx-sched-ok p, .tx-sched-blocked p { margin: 0; } .tx-sched-blocked ul { margin: var(--sp-1) 0 0; padding-inline-start: 1.2em; }
+.tx-actions-area .tx-actions .btn[disabled] { cursor: not-allowed; }

@@ -62,6 +62,10 @@ const SCENARIOS = [
   { id: 'hiv-drv-cobi-h', name: 'HIV（DRV/c）＋INH 不耐', patient: { ageYears: 30, weightKg: 52, sex: 'F', hiv: { positive: true, art: 'drv_cobi', cd4: 40 } }, disease: { intolerant: ['H'] }, expect: { expert: true, drug: 'RFB' } },
   { id: 'child-cns-intol-e', name: '6 歲腦膜炎、EMB 不耐（處方不變、第四種藥擇一）', patient: { ageYears: 6, weightKg: 20 }, disease: { site: 'cns', intolerant: ['E'] }, expect: { choice: true, adjunct: 'steroid' } },
   { id: 'hiv-drv-40kg', name: 'HIV（DRV/c）40 kg：rifabutin 112.5 mg 需調劑', patient: { ageYears: 30, weightKg: 40, sex: 'M', hiv: { positive: true, art: 'drv_cobi' } }, disease: {}, expect: { drug: 'RFB' } },
+  { id: 'child-cns', name: '6 歲腦膜炎（第四種藥必選）', patient: { ageYears: 6, weightKg: 20 }, disease: { site: 'cns' }, expect: { choice: true, mustChoose: 'fourth_drug' } },
+  { id: 'hr-rmp-unknown', name: 'Hr-TB、RMP 未確認（LFX 受限）', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' } }, expect: { gated: { drug: 'LFX', code: 'HR_RMP_UNKNOWN', phase: 'full' } } },
+  { id: 'hr-intol-r', name: 'Hr-TB＋RMP 不耐 → 9BEZ', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' }, intolerant: ['R'] }, expect: { code: '9BEZ' } },
+  { id: 'child-hiv-drv-b', name: '兒童 HIV（DRV/c）＋rifabutin 不耐 → 轉介', patient: { ageYears: 8, weightKg: 25, hiv: { positive: true, art: 'drv_cobi' } }, disease: { intolerant: ['B'] }, expect: { referral: true } },
   { id: 'retreat-cavity', name: '復發、開洞（SM 選用）', patient: { ageYears: 45, weightKg: 70 }, disease: { history: 'relapse', cavitaryOrExtensive: true } },
 ];
 
@@ -204,6 +208,31 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
           await setMode(page, 'single');
         }
       }
+      if (s.expect?.code) ok(rec.regimenCode === s.expect.code, `${L}: engine regimen ${rec.regimenCode} ≠ expected ${s.expect.code}`);
+      // scheduling gate: the button state mirrors the engine for an empty selection
+      if (rec.ok && !rec.referral) {
+        const btn = page.locator('.tx-actions button', { hasText: '排入療程行事曆' });
+        const engineOk = E.phasesFromRegimen(rec, 'min', { optional: {}, choices: {}, acknowledgedAlerts: [] }).ok !== false;
+        ok(await btn.count() === 1 && (await btn.isDisabled()) === !engineOk, `${L}: schedule button state ≠ engine (${engineOk})`);
+        if (!engineOk) ok((await page.locator('.tx-sched-blocked').textContent()).length > 0, `${L}: not-schedulable reasons not shown`);
+      }
+      if (s.expect?.mustChoose) {
+        const btn = page.locator('.tx-actions button', { hasText: '排入療程行事曆' });
+        ok(await btn.isDisabled(), `${L}: schedule enabled before mandatory choice`);
+        await page.locator(`input[name="tx-choice-${s.expect.mustChoose}"]`).first().check({ force: true });
+        ok(await page.waitForFunction(() => !document.querySelector('.tx-actions button[disabled]'), null, { timeout: 2000 }).then(() => true, () => false), `${L}: schedule not enabled after choosing`);
+      }
+      if (s.expect?.gated) {
+        const g = s.expect.gated;
+        const box = page.locator(`input[name="tx-opt-${g.phase}-${g.drug}"]`);
+        ok(await box.isDisabled(), `${L}: gated ${g.drug} selectable without acknowledgement`);
+        ok((await page.locator(`.tx-gate[data-gate="${g.code}"]`).textContent()).includes('暫不可使用'), `${L}: gate notice missing`);
+        await page.locator(`label.toggle:has(input[name="tx-ack-${g.code}"])`).click();
+        ok(!(await page.locator(`input[name="tx-opt-${g.phase}-${g.drug}"]`).isDisabled()), `${L}: gated drug still disabled after acknowledgement`);
+        await page.locator(`input[name="tx-opt-${g.phase}-${g.drug}"]`).check({ force: true });
+        const ev = E.phasesFromRegimen(rec, 'min', { optional: { [g.phase]: [g.drug] }, acknowledgedAlerts: [g.code] });
+        ok(ev.ok !== false && ev.some((p) => p.drugs.some((d) => d.drug === g.drug)) && (await page.locator('.tx-sched-ok').textContent()).includes(g.drug), `${L}: acknowledged ${g.drug} not schedulable`);
+      }
       // every alert and flag the engine returns is rendered
       for (const a of rec.alerts) ok(await page.locator(`.tx-out [data-code="${a.code}"]`).count() >= 1, `${L}: engine alert ${a.code} not rendered`);
       const flagsTxt = await page.locator('.tx-flags').textContent().catch(() => '');
@@ -250,13 +279,16 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       const st = await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1')));
       ok(st.patient?.weightKg === 60 && Array.isArray(st.rx?.items) && st.rx.items.length > 0, `${L0}: patient context not preserved for audit`);
       await page.goto(`${origin}/index.html#/treatment`); await page.waitForSelector('.tx-code');
-      const rc = SCENARIOS.find((x) => x.id === 'relapse-cns');
+      const rc = SCENARIOS.find((x) => x.id === 'child-cns');
       await setForm(page, rc); await codeIs(page, E.recommendTbRegimen(rc.patient, rc.disease).regimenCode);
+      await page.waitForTimeout(350);
+      ok(await page.locator('.tx-actions button', { hasText: '排入療程行事曆' }).isDisabled(), `${L0}: hand-off allowed before 4th drug chosen`);
+      await page.locator('input[name="tx-choice-fourth_drug"][value="MFX"]').check({ force: true });
       await page.locator('.tx-actions button', { hasText: '排入療程行事曆' }).click();
       await page.waitForFunction(() => location.hash === '#/schedule');
       const st2 = await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1')));
-      ok(st2.schedule?.regimen?.regimenCode && st2.rx?.regimen?.phases?.length > 0, `${L0}: regimen not stored for schedule`);
-      ok(!st2.schedule.regimen.phases.some((ph) => ph.pending), `${L0}: pending phase handed to schedule as dosing phase`);
+      ok(st2.schedule?.regimen?.regimenCode && st2.schedule?.selection?.choices?.fourth_drug === 'MFX', `${L0}: chosen 4th drug not in schedule selection`);
+      ok(st2.rx?.items?.some((i) => i.code === 'MFX'), `${L0}: chosen 4th drug not in rx.items`);
       errors.splice(0); // other views are built concurrently; their errors are not ours
       await page.goto(`${origin}/index.html#/treatment`); await page.waitForSelector('.tx-code');
     }

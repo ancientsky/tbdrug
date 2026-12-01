@@ -288,28 +288,101 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
 
   ok(errors.length === 0, `scenario console errors → ${errors.join(' ; ')}`);
 
-  // 9b. regimen with a pending phase (依藥敏結果與專家建議): never scheduled; completion cannot be projected
+  const handoff = async (reg, extra = {}) => {
+    await fresh(page);
+    await page.evaluate(([r, x]) => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'treatment', regimen: r, regimenCode: r.regimenCode, ...x }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); }, [reg, extra]);
+    await page.reload(); await page.waitForSelector('.sc-result > *');
+  };
+
+  // 9b. relapse + CNS: pending phase → engine schedules only the defined part (partial/endUndefined)
   {
     const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'relapse', site: 'cns' });
     ok(reg.phases.some((p) => p.pending), 'engine: relapse + CNS should yield a pending phase');
-    await fresh(page);
-    await page.evaluate((r) => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'treatment', regimen: r, regimenCode: r.regimenCode }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); }, reg);
-    await page.reload(); await page.waitForSelector('.sc-hero-date');
+    await handoff(reg);
     const start = await page.inputValue('input[name="start"]');
-    const defined = E.phasesFromRegimen(reg, 'min').filter((_, i) => !reg.phases[i].pending);
-    const sp = E.buildSchedule({ startDate: start, phases: defined });
+    const sp = E.buildSchedule({ startDate: start, regimen: reg, durationChoice: { full: 6 } });
+    ok(sp.ok && sp.endUndefined && sp.partial, 'engine: relapse + CNS schedule should be partial/endUndefined');
     await waitHero(page, sp.endDate, 'pending phase: last dose of the defined part');
     ok((await page.textContent('.sc-hero')).includes('非完治日'), 'pending phase: hero must not call it the completion date');
-    ok((await page.textContent('.sc-result')).includes('完成日無法推算'), 'pending phase: missing “cannot be projected” notice');
+    ok(await page.locator('.sc-result [data-code="SCHEDULE_END_UNDEFINED"]').count() === 1, 'pending phase: engine SCHEDULE_END_UNDEFINED alert not shown');
+    ok(await page.locator('.sc-result [data-code="FOLLOWUP_END_UNDEFINED"]').count() === 1, 'pending phase: engine FOLLOWUP_END_UNDEFINED alert not shown');
+    ok((await page.textContent('.sc-excluded')).includes('階段處方未定'), 'pending phase: excluded phase not listed');
     ok(await page.locator('fieldset.sc-phase.is-pending').count() === 1 && await page.locator('input[name="p1-months"]').count() === 0, 'pending phase: should be shown without editable doses');
     eq((await page.$$eval('.sc-summary table [data-iso]', (els) => els.map((e) => e.dataset.iso))), sp.phases.flatMap((p) => [p.startDate, p.endDate]), 'pending phase: only defined phases scheduled');
     await page.click('.sc-cal [role="tab"]:has-text("時間軸")');
     ok((await page.textContent('.sc-tlhost')).includes('長度未定'), 'pending phase: timeline lacks the undefined-length segment');
     const evs = E.parseIcs(await downloadIcs(page));
-    const fuDates = E.buildFollowUps({ schedule: sp, startDate: sp.phases[0].startDate, endDate: sp.endDate, embEndDate: sp.endDate, postTreatmentYears: 3 }).events.filter((e) => e.type !== 'post' && !/^完治/.test(e.label)).map((e) => e.date).sort();
-    eq(evs.filter((e) => e.summary === '回診/檢查提醒').map((e) => e.date).sort(), fuDates, 'pending phase: no completion/post-treatment follow-ups exported');
+    const fu = E.buildFollowUps({ schedule: sp, startDate: sp.phases[0].startDate, endDate: sp.endDate, embEndDate: sp.endDate, postTreatmentYears: 3 });
+    ok(fu.endUndefined && !fu.events.some((e) => e.type === 'post'), 'engine: no post-treatment follow-ups when endUndefined');
+    eq(evs.filter((e) => e.summary === '回診/檢查提醒').map((e) => e.date).sort(), fu.events.filter((e) => !(e.type === 'visit' && e.date === sp.endDate)).map((e) => e.date).sort(), 'pending phase: follow-ups exported = engine (minus the duplicated end visit)');
+    ok(evs.filter((e) => e.date === sp.endDate && /回診/.test(e.summary || '') && !/檢查/.test(e.summary)).length === 1, 'pending phase: exactly one “decide next regimen” visit on the last day');
     eq([...new Set(evs.filter((e) => e.summary === '服藥提醒').flatMap((e) => E.expandEventDates(e)))].sort(), allDoses(sp), 'pending phase: exported doses = defined part only');
     await axe(page, 'pending phase');
+  }
+
+  // 9e. child TB meningitis without a 4th-drug choice → blocked with an engine-labelled choice; schedulable after choosing
+  {
+    const reg = E.recommendTbRegimen({ ageYears: 6, weightKg: 20 }, { history: 'new', site: 'cns' });
+    const choice = reg.phases.flatMap((p) => p.choices || []).find((c) => c.mandatory);
+    ok(!!choice, 'engine: child meningitis should have a mandatory choice');
+    await handoff(reg);
+    await page.waitForSelector('.sc-blocked');
+    ok(await page.locator('.sc-blocked [data-code="NOT_SCHEDULABLE"]').count() === 1, 'meningitis: NOT_SCHEDULABLE alert missing');
+    ok(await page.locator('.sc-calcard').isHidden(), 'meningitis: calendar must be hidden while blocked');
+    const legend = await page.textContent(`.sc-blocked fieldset[id] legend`);
+    ok(legend.includes(choice.label), `meningitis: choice not labelled from the engine (${legend})`);
+    const shown = await page.$$eval(`.sc-blocked input[name="choice-${choice.id}"]`, (els) => els.map((e) => e.value));
+    eq(shown, E.buildSchedule({ startDate: '2026-12-01', regimen: reg }).errors.find((e) => e.code === 'CHOICE_REQUIRED').options, 'meningitis: choice options = engine options');
+    ok(await page.locator('.sc-blocked a[href="#/treatment"]').count() === 1, 'meningitis: link back to #/treatment missing');
+    await axe(page, 'meningitis blocked');
+    await page.click(`.sc-blocked input[name="choice-${choice.id}"][value="LFX"]`);
+    await page.waitForSelector('.sc-hero-date');
+    const start = await page.inputValue('input[name="start"]');
+    const sm = E.buildSchedule({ startDate: start, regimen: reg, selection: { choices: { [choice.id]: 'LFX' } }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
+    await waitHero(page, sm.endDate, 'meningitis after choosing LFX');
+    const lfx = sm.phases[0].drugSchedules.find((d) => d.drug === 'LFX');
+    ok(lfx && lfx.dates.length === Math.round(choice.months * 30), 'engine: chosen LFX limited to the choice period');
+    ok(await page.evaluate(() => document.activeElement?.classList.contains('card-title')), 'meningitis: focus should move to the result heading after choosing');
+    ok((await page.textContent('.sc-choices')).includes('LFX'), 'meningitis: chosen drug not shown');
+  }
+
+  // 9f. Hr-TB with RMP unconfirmed: gated LFX (optional, HR_RMP_UNKNOWN) never added silently
+  {
+    const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'new', dst: { inh: 'R' } });
+    ok(reg.scheduling.gatedDrugs.some((d) => d.drug === 'LFX'), 'engine: Hr-TB LFX should be gated');
+    await handoff(reg);
+    await page.waitForSelector('.sc-hero-date');
+    await setStart(page, '2026-12-01');
+    const sh = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
+    await waitHero(page, sh.endDate, 'Hr-TB');
+    ok(!sh.phases.some((p) => p.drugSchedules.some((d) => d.drug === 'LFX')), 'engine: LFX must not be scheduled without selection');
+    ok((await page.textContent('.sc-excluded')).includes('levofloxacin'), 'Hr-TB: excluded LFX not explained');
+    await page.click('.sc-calnav-jump button:has-text("療程開始")');
+    await page.click('.sc-grid td[data-date="2026-12-01"]');
+    ok(!(await page.textContent('.sc-detail')).includes('LFX'), 'Hr-TB: LFX listed as due');
+    await page.click('label.toggle:has-text("隱私模式")');
+    const ics = await downloadIcs(page);
+    ok(!/levofloxacin|LFX/i.test(ics), 'Hr-TB: LFX appears in a reminder');
+    await page.click('label.toggle:has-text("隱私模式")');
+    // pass-through of the treatment view's selection: acknowledged + selected → scheduled
+    await handoff(reg, { selection: { optional: ['LFX'], acknowledgedAlerts: ['HR_RMP_UNKNOWN'] } });
+    await page.waitForSelector('.sc-hero-date');
+    await setStart(page, '2026-12-01');
+    await page.click('.sc-calnav-jump button:has-text("療程開始")');
+    await page.click('.sc-grid td[data-date="2026-12-02"]');
+    await page.waitForFunction(() => document.querySelector('.sc-detail')?.textContent.includes('LFX'));
+    ok(true, 'Hr-TB: selection passed through to the engine');
+  }
+
+  // 9g. referral regimen (RMP resistant) → nothing schedulable
+  {
+    const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'new', dst: { rmp: 'R' } });
+    ok(reg.referral, 'engine: RR-TB is a referral');
+    await handoff(reg);
+    await page.waitForSelector('.sc-blocked');
+    ok((await page.textContent('.sc-blocked')).includes(E.buildSchedule({ startDate: '2026-12-01', regimen: reg }).errors[0].message), 'referral: engine reason not shown');
+    ok(await page.locator('.sc-blocked input[type="radio"]').count() === 0 && await page.locator('.sc-calcard').isHidden() && await page.locator('.sc-export').isHidden(), 'referral: nothing should be schedulable/exportable');
+    ok((await page.textContent('.sc-banner')).includes('需轉介'), 'referral: banner missing');
   }
 
   // 9c. time-limited injectable (KM ≤ 4 months within a 6-month phase): listed only for its own period
@@ -319,7 +392,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     await page.evaluate((r) => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'treatment', regimen: r, regimenCode: r.regimenCode }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); }, reg);
     await page.reload(); await page.waitForSelector('.sc-hero-date');
     await setStart(page, '2026-12-01');
-    const sk = E.buildSchedule({ startDate: '2026-12-01', phases: E.phasesFromRegimen(reg, 'min') });
+    const sk = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
     await waitHero(page, sk.endDate, 'limited injectable: completion date');
     const km = sk.phases[0].drugSchedules.find((d) => d.drug === 'KM');
     ok(km && km.dates.length === 120, 'engine: KM limited to 120 treatment days');
