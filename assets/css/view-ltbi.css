@@ -158,6 +158,8 @@
 .lt-gated { margin: 0; display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--danger-bg); color: var(--ink); border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); }
 .lt-gated svg { flex: none; width: 18px; height: 18px; margin-top: 3px; color: var(--danger); }
 .lt-art { display: grid; gap: var(--sp-2); }
+.lt-art .badge, .lt-rx .table tbody th[scope="row"] { white-space: nowrap; }
+.lt-fu .table { min-width: 560px; }
 .lt-td-sub { display: block; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); }
 .lt-dose > .alert-list { margin-top: var(--sp-2); }
 .lt-card-doses .badge { vertical-align: middle; }

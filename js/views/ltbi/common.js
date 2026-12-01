@@ -49,11 +49,11 @@ export function fdcText(f) {
 /* 表 9-1：ART 與 rifamycin（引擎 artRifamycin） */
 export const ART_STATUS = {
   ok: { text: '可併用', tone: 'success', icon: 'check' },
-  adjust: { text: '可併用・需調整 ART 劑量', tone: 'warning', icon: 'warning' },
-  caution: { text: '資料有限・需監測病毒量', tone: 'warning', icon: 'warning' },
-  no: { text: '不建議／不能併用', tone: 'danger', icon: 'danger' },
-  unspecified: { text: '需指定藥物才能判定', tone: 'danger', icon: 'danger' },
-  unknown: { text: '表 9-1 未列・請諮詢', tone: 'info', icon: 'info' },
+  adjust: { text: '需調整 ART 劑量', tone: 'warning', icon: 'warning' },
+  caution: { text: '需監測病毒量', tone: 'warning', icon: 'warning' },
+  no: { text: '不建議併用', tone: 'danger', icon: 'danger' },
+  unspecified: { text: '需指定藥物', tone: 'danger', icon: 'danger' },
+  unknown: { text: '表 9-1 未列', tone: 'info', icon: 'info' },
 };
 export function artTable(art) {
   const rows = [

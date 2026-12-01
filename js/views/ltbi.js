@@ -3,7 +3,7 @@
 // 臨床判斷全部來自 js/engine（recommendLtbi 等）；本檔只負責輸入、驗證與呈現，不自行推論。
 import {
   h, icon, mount, fmt, uid, appState, Card, Alert, AlertList, Badge, CiteChip, Tabs, DecisionTrace, DosePill, Button,
-  CopyButton, KeyValue, DataTable, downloadFile, toast, numberField, selectField, radioGroup, checkboxGroup, segmented, toggle,
+  CopyButton, KeyValue, DataTable, Disclosure, downloadFile, toast, numberField, selectField, radioGroup, checkboxGroup, segmented, toggle,
   formSection, formGrid, dateField, textField,
 } from '../ui/index.js';
 import * as E from '../engine/index.js';
@@ -344,11 +344,11 @@ export default {
         sub: r.individualize ? '請由 TMTC／專家依病人狀況確認劑量後再開立；本處方不提供排程與行事曆匯出。' : '未指定藥物前無法依表 9-1 判定此處方與 ART 的交互作用；本處方暫不提供排程與行事曆匯出。' }) : null;
       const lft = !!(lastInputs.patient.conditions.chronicLiverDisease || lastInputs.patient.conditions.alcoholism || lastInputs.patient.hiv.positive || lastInputs.patient.pregnant);
       const fu = start && sched && sched.ok ? E.buildFollowUps({ startDate: start, endDate: sched.endDate, ltbiRegimenId: r.id, lftMonthly: lft }) : null;
-      const fuTable = fu && fu.ok && fu.events.length ? DataTable({
+      const fuTable = fu && fu.ok && fu.events.length ? Disclosure({ summary: `回診與追蹤檢查（${fu.events.length} 項，將一併匯出至行事曆）`, icon: 'calendar' }, h('div.lt-fu', DataTable({
         caption: `回診與追蹤檢查（${fu.events.length} 項）`, rowHeader: 'date',
         columns: [{ key: 'date', label: '日期', render: (e) => fmt.date(e.date) }, { key: 'label', label: '項目' }, { key: 'detail', label: '說明' }],
         rows: fu.events,
-      }) : null;
+      }))) : null;
       const altList = r.alternatives.filter((a) => !(r.altDrug && a.startsWith(`或 ${r.altDrug.name}`)));
       const altNotes = altList.length ? h('ul.lt-notes', altList.map((a) => h('li', a))) : null;
 
