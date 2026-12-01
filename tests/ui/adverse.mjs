@@ -171,6 +171,13 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       ok(await page.waitForFunction(() => !!document.querySelector('.tab-panel:not([hidden]) .ae-result .ae-verdict.tone-danger'), null, { timeout: 5000 }).then(() => true, () => false), `${L}: no-rifamycin rechallenge not shown as danger`);
       for (const x of rsNone.alerts) ok(await panel(page).locator(`.ae-result [data-code="${x.code}"]`).count() >= 1, `${L}: rechallenge alert ${x.code} not rendered`);
     }
+    await page.selectOption('select[name="reArt"]', 'insti');
+    const rsCls = E.rechallengeSchedule({ type: 'rash', startDate: '2026-12-01', includePza: true, drugs: ['INH', 'RMP', 'EMB', 'PZA'], patient: { weightKg: 60, ageYears: 40, renal: 'normal', hiv: { positive: true, art: 'insti' } } });
+    if (rsCls.ok) {
+      await page.waitForTimeout(600);
+      for (const x of rsCls.alerts) ok(await panel(page).locator(`.ae-result [data-code="${x.code}"]`).count() >= 1, `${L}: class-only ART alert ${x.code} not rendered`);
+      if (rsCls.rifamycin == null) ok(!/RMP|RFB/.test(await panel(page).locator('.ae-result tbody').textContent()), `${L}: rifamycin steps shown for class-only ART`);
+    }
     await page.selectOption('select[name="reArt"]', 'none');
     await checksAt('rechallenge');
     await shot('rechallenge');

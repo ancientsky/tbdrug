@@ -152,6 +152,16 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
   ok((await page.inputValue('input[name="start"]')) === '2026-10-15', 'C apply: retreatment schedule should start on the resume date');
   ok((await page.textContent('.sc-banner')).includes('中斷與例外'), 'C apply: hand-off banner missing');
 
+  // C2. ≥ 2 months with rpoB resistant → refer (RMP resistance checked first), danger alert, no apply button
+  await fresh(page);
+  await page.click('.ir-ex-list button:has-text("失落再治")');
+  await page.waitForSelector('.ir-verdict-label');
+  await page.click('label.choice:has-text("抗藥")');
+  const rr = await check(page, '≥2 months, rpoB resistant', { phase: 'intensive', consecutiveDays: 75, dosesTakenInPhase: 40, dosesPlannedInPhase: 60, daysTreatedBefore: 40, initialSmearPositive: true, rpoB: 'resistant', phaseStartDate: '2026-06-22', resumeDate: '2026-10-15' });
+  ok(rr.action === 'refer_dr' && rr.alerts.some((a) => a.level === 'danger'), 'engine: ≥2 months + rpoB resistant should refer with a danger alert');
+  ok(await page.locator('.ir-apply button').count() === 0, '≥2 months + rpoB resistant: no apply button');
+  ok(!/HRZE|6–9 個月/.test(await page.textContent('.ir-verdict')), '≥2 months + rpoB resistant: verdict must not suggest a first-line regimen');
+
   // D. same length typed in days (manual), < 4 weeks treated → restart as a new patient
   await fresh(page);
   await page.click('label.seg:has-text("只知天數")');

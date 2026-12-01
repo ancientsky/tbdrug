@@ -349,38 +349,23 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     ok((await page.textContent('.sc-choices')).includes('LFX'), 'meningitis: chosen drug not shown');
   }
 
-  // 9f. Hr-TB + intolerant Z with RMP unconfirmed: LFX is a precondition gate — never scheduled, whatever is acknowledged;
-  //     listed as pending on screen, timeline and export. Recording RMP sensitive in the hand-off schedules it.
+  // 9f. Hr-TB + intolerant Z with RMP unconfirmed: the table 5-3 row needs LFX, which awaits an RMP test →
+  //     engine returns a pending-precondition referral: nothing schedulable, the awaited test is named, link back to #/treatment.
+  //     Recording RMP sensitive in the hand-off makes the regimen schedulable with LFX.
   {
     const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'new', dst: { inh: 'R' }, intolerant: ['Z'] });
-    ok(reg.scheduling.gatedDrugs.some((d) => d.drug === 'LFX' && d.gateKind === 'precondition'), 'engine: LFX should be a precondition gate');
+    ok(reg.referral && reg.pendingPrecondition && reg.referencePhases?.length, 'engine: Hr-TB + Z with RMP unconfirmed should be a pending-precondition referral');
     await handoff(reg);
     await page.waitForSelector('.sc-blocked');
-    const codes = reg.scheduling.requiresAcknowledgement;
-    ok(codes.includes('EXPERT_CONSULT_REQUIRED'), 'engine: table 5-3 regimen requires EXPERT_CONSULT_REQUIRED');
-    ok((await page.textContent('.sc-blocked .sc-precond')).includes('levofloxacin 仍不會排入'), 'Hr-TB: the HR_RMP_UNKNOWN checkbox must say it does not add the FQ');
-    ok(await page.locator('.sc-blocked .sc-precond a[href="#/treatment"]').count() >= 1, 'Hr-TB: no pointer to record the RMP result in #/treatment');
-    for (const c of codes) await page.check(`.sc-acks input[value="${c}"]`);
-    await page.click('.sc-blocked button:has-text("確認以上警示並排程")');
-    await page.waitForSelector('.sc-hero-date');
-    await setStart(page, '2026-12-01');
-    const sh = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { acknowledgedAlerts: codes, confirmedByExpert: true, optional: ['LFX'] }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
-    ok(sh.ok && sh.partial && sh.pendingDrugs.some((d) => d.drug === 'LFX'), 'engine: LFX pending even with every acknowledgement, expert confirmation and selection');
-    await waitHero(page, sh.endDate, 'Hr-TB + Z (LFX pending)');
-    ok((await page.textContent('.sc-pending-drugs h3')).includes('尚未排入：levofloxacin（待排除 RMP 抗藥）'), 'Hr-TB: pending LFX not conspicuous on the summary');
-    ok(!sh.phases.some((p) => p.drugSchedules.some((d) => d.drug === 'LFX')), 'engine: LFX must not be in drugSchedules');
-    await page.click('.sc-calnav-jump button:has-text("療程開始")');
-    await page.click('.sc-grid td[data-date="2026-12-01"]');
-    ok(!(await page.textContent('.sc-detail')).includes('LFX'), 'Hr-TB: LFX listed as due');
-    await page.click('.sc-cal [role="tab"]:has-text("時間軸")');
-    ok((await page.textContent('.sc-tl-note')).includes('尚未排入：levofloxacin'), 'Hr-TB: timeline lacks the pending-drug note');
-    await page.click('.sc-cal [role="tab"]:has-text("月曆")');
-    ok((await page.textContent('.sc-export-pending')).includes('尚未排入：levofloxacin（待排除 RMP 抗藥）'), 'Hr-TB: export preview lacks the pending-drug statement');
-    await page.click('label.toggle:has-text("隱私模式")');
-    const ics = await downloadIcs(page);
-    ok(!/levofloxacin|LFX/i.test(ics), 'Hr-TB: LFX appears in a reminder');
-    await page.click('label.toggle:has-text("隱私模式")');
-    await axe(page, 'Hr-TB pending FQ');
+    ok((await page.textContent('.sc-await h3')).includes(reg.pendingPrecondition.neededTest), 'pending precondition: awaited test not named');
+    ok((await page.textContent('.sc-await')).includes(reg.pendingPrecondition.message), 'pending precondition: engine message not shown');
+    ok((await page.textContent('.sc-await')).includes('levofloxacin（待檢驗）'), 'pending precondition: reference regimen should mark the awaited FQ');
+    ok(!/\d+ mg/.test(await page.textContent('.sc-await')), 'pending precondition: reference phases must not show doses');
+    ok(await page.locator('.sc-blocked input[type="checkbox"]').count() === 0, 'pending precondition: no acknowledgement can unlock it');
+    ok(await page.locator('.sc-await a[href="#/treatment"]').count() === 1, 'pending precondition: link back to #/treatment missing');
+    ok(await page.locator('.sc-calcard').isHidden() && await page.locator('.sc-export').isHidden(), 'pending precondition: nothing schedulable/exportable');
+    ok((await page.textContent('.sc-banner')).includes('等待檢驗結果'), 'pending precondition: banner should say a test result is awaited');
+    await axe(page, 'pending precondition');
     const regS = E.recommendTbRegimen({ ageYears: 40, weightKg: 60 }, { history: 'new', dst: { inh: 'R', rmp: 'S' }, intolerant: ['Z'] });
     await handoff(regS, { selection: { acknowledgedAlerts: regS.scheduling.requiresAcknowledgement } });
     await page.waitForSelector('.sc-hero-date');
@@ -627,6 +612,29 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     ok(await page.locator('.sc-clock [data-code="HR_LFX_CLOCK"] h2').count() === 1, 'HR late: HR_LFX_CLOCK not shown prominently');
     ok((await page.textContent('.sc-hero')).includes('非最終完治日'), 'HR late: completion date presented as final');
     ok((await page.textContent('.sc-pending-drugs')).includes('levofloxacin'), 'HR late: LFX not listed as pending');
+  }
+
+  // 9p. resumed LTBI course after a gap > 1 month without re-evaluation → refused by the engine; no acknowledgement offered
+  {
+    const patient = { ageYears: 40, weightKg: 62 }; const lctx = { indexDst: 'susceptible', activeTbExcluded: true, cxrWithinMonth: true };
+    const interruption = { lastDoseDate: '2026-10-02', resumeDate: '2026-12-04' };
+    const rec = E.recommendLtbi(patient, lctx);
+    const g = E.phasesFromLtbiRecommendation(rec, '3HP', { interruption, dosesAlreadyTaken: 4, confirmedByExpert: true });
+    ok(!g.ok && g.errors.some((e) => e.code === 'REEVALUATION_AFTER_GAP_REQUIRED'), 'engine: LTBI resume after >1 month without re-evaluation must be refused');
+    await fresh(page);
+    await page.evaluate(([p, c, i]) => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'ltbi', kind: 'ltbi', regimenId: '3HP', startDate: '2026-12-04', ltbiStartDate: '2026-09-04', dosesAlreadyTaken: 4, patient: p, ctx: c, selection: { interruption: i, dosesAlreadyTaken: 4 } }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); }, [patient, lctx, interruption]);
+    await page.reload(); await page.waitForSelector('.sc-blocked');
+    const msg = g.errors.find((e) => e.code === 'REEVALUATION_AFTER_GAP_REQUIRED').message;
+    ok((await page.textContent('.sc-blocked')).includes(msg), 'LTBI resume: re-evaluation reason not shown');
+    ok(await page.locator('.sc-blocked input[type="checkbox"]').count() === 0 && await page.locator('.sc-blocked a[href="#/ltbi"]').count() === 1, 'LTBI resume: must not offer acknowledgement; link to #/ltbi expected');
+    // with the re-evaluation recorded (CXR after the last dose, ≤30 days before resuming) the course is schedulable
+    const okSel = { interruption: { ...interruption, reevaluatedAfterGap: true, reevaluationCxrDate: '2026-11-25' }, dosesAlreadyTaken: 4 };
+    const g2 = E.phasesFromLtbiRecommendation(rec, '3HP', okSel);
+    if (g2.ok) {
+      await page.evaluate((sel) => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1')); st.schedule = { ...st.schedule, selection: sel, updatedAt: 'x' }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); }, okSel);
+      await page.reload(); await page.waitForSelector('.sc-hero-date');
+      ok(true, 'LTBI resume: schedulable after re-evaluation');
+    } else ok(false, `engine: re-evaluated LTBI resume still refused: ${JSON.stringify(g2.errors)}`);
   }
 
   // 10. end-to-end: #/ltbi 「排入行事曆」 → #/schedule (shape written by js/views/ltbi.js)

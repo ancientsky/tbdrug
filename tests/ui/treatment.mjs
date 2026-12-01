@@ -62,7 +62,7 @@ const SCENARIOS = [
   { id: 'hiv-drv-cobi-h', name: 'HIV（DRV/c）＋INH 不耐', patient: { ageYears: 30, weightKg: 52, sex: 'F', hiv: { positive: true, art: 'drv_cobi', cd4: 40 } }, disease: { intolerant: ['H'] }, expect: { expert: true, drug: 'RFB' } },
   { id: 'child-cns-intol-e', name: '6 歲腦膜炎、EMB 不耐（處方不變、第四種藥擇一）', patient: { ageYears: 6, weightKg: 20 }, disease: { site: 'cns', intolerant: ['E'] }, expect: { choice: true, adjunct: 'steroid' } },
   { id: 'hiv-drv-40kg', name: 'HIV（DRV/c）40 kg：rifabutin 112.5 mg 需調劑', patient: { ageYears: 30, weightKg: 40, sex: 'M', hiv: { positive: true, art: 'drv_cobi' } }, disease: {}, expect: { drug: 'RFB' } },
-  { id: 'child-cns', name: '6 歲腦膜炎（第四種藥必選）', patient: { ageYears: 6, weightKg: 20 }, disease: { site: 'cns' }, expect: { choice: true, mustChoose: 'fourth_drug' } },
+  { id: 'child-cns', name: '6 歲腦膜炎（第四種藥必選）', patient: { ageYears: 6, weightKg: 20 }, disease: { site: 'cns' }, expect: { choice: true, mustChoose: 'fourth_drug', adjunctChoice: 'TBN' } },
   { id: 'hr-rmp-unknown', name: 'Hr-TB、RMP 未確認（LFX 受限）', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' } }, expect: { gated: { drug: 'LFX', code: 'HR_RMP_UNKNOWN', phase: 'full' } } },
   { id: 'hr-intol-r', name: 'Hr-TB＋RMP 不耐 → 9BEZ', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R', rmp: 'S' }, intolerant: ['R'] }, expect: { code: '9BEZ' } },
   { id: 'child-hiv-drv-b', name: '兒童 HIV（DRV/c）＋rifabutin 不耐 → 轉介', patient: { ageYears: 8, weightKg: 25, hiv: { positive: true, art: 'drv_cobi' } }, disease: { intolerant: ['B'] }, expect: { referral: true } },
@@ -72,6 +72,7 @@ const SCENARIOS = [
   { id: 'hr-late-high', name: '治療中才得知 Hr-TB、高風險（LFX 待最新分子檢測）', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R', rmp: 'S' }, hrIdentifiedAfterStart: true, hrHighRisk: true }, expect: { lateHigh: 'LFX' } },
   { id: 'hr-late-high-recent-s', name: '同上，最新檢體 rpoB 敏感', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R', rmp: 'S' }, hrIdentifiedAfterStart: true, hrHighRisk: true, rmpMolecularRecent: 'sensitive' } },
   { id: 'adult-80kg', name: '80 kg 成人（AKT 無理想錠數）', patient: { ageYears: 45, weightKg: 80, sex: 'M' }, disease: {} },
+  { id: 'hr-known-recent-s', name: 'Hr-TB 治療前已知、最新 rpoB 敏感', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' }, rmpMolecularRecent: 'sensitive' } },
   { id: 'retreat-cavity', name: '復發、開洞（SM 選用）', patient: { ageYears: 45, weightKg: 70 }, disease: { history: 'relapse', cavitaryOrExtensive: true } },
 ];
 
@@ -197,10 +198,14 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       if (s.expect?.referral) ok(rec.referral, `${L}: engine no longer refers this scenario (expected referral)`);
       if (rec.referral) {
         ok(rec.referral && await page.locator('.dose').count() === 0, `${L}: referral must show no doses`);
-        ok(await page.locator('.tx-flags').textContent().then((t) => t.includes('轉介')), `${L}: referral flag missing`);
+        ok(await page.locator('.tx-flags').textContent().then((t) => t.includes(rec.pendingPrecondition ? '待檢驗結果' : '轉介')), `${L}: referral/pending flag missing`);
+        if (rec.pendingPrecondition) {
+          const pp = await page.locator('.tx-pending-precondition').textContent().catch(() => '');
+          ok(pp.includes('待檢驗結果') && pp.includes(rec.pendingPrecondition.neededTest) && pp.includes('專家'), `${L}: pending-precondition state not rendered`);
+        }
         if (rec.referenceCode) ok((await page.locator('.tx-out').textContent()).includes(rec.referenceCode), `${L}: referenceCode ${rec.referenceCode} not shown`);
-        for (const r of rec.removedDrugs || []) ok((await page.locator('.tx-adjust').textContent().catch(() => '')).includes(r.why), `${L}: removal reason for ${r.drug} not shown`);
-        if (rec.insufficientReason) ok((await page.locator('.tx-adjust').textContent()).includes(rec.insufficientReason.slice(0, 15)), `${L}: insufficientReason not shown`);
+        if (!rec.pendingPrecondition) for (const r of rec.removedDrugs || []) ok((await page.locator('.tx-adjust').textContent().catch(() => '')).includes(r.why), `${L}: removal reason for ${r.drug} not shown`);
+        if (rec.insufficientReason && !rec.pendingPrecondition) ok((await page.locator('.tx-adjust').textContent()).includes(rec.insufficientReason.slice(0, 15)), `${L}: insufficientReason not shown`);
         ok(await page.locator('.tx-actions button', { hasText: '排入療程行事曆' }).count() === 0, `${L}: schedule action offered for a referral`);
       } else {
         await compareSingle(page, rec, s.disease, L);
@@ -269,6 +274,11 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
         if (s.expect.twice) ok((await page.locator('.tx-sched-status').textContent()).includes(s.expect.twice), `${L}: chosen ${s.expect.twice} not in schedulable set`);
         ok(await page.waitForFunction(() => !document.querySelector('.tx-actions button[disabled]'), null, { timeout: 2000 }).then(() => true, () => false), `${L}: schedule not enabled after choosing`);
       }
+      if (s.expect?.adjunctChoice && typeof E.adjunctsFor === 'function') {
+        await page.locator(`label.choice:has(input[name="tx-choice-${s.expect.mustChoose}"][value="${s.expect.adjunctChoice}"])`).click();
+        const adj = E.adjunctsFor(rec, { choices: { [s.expect.mustChoose]: s.expect.adjunctChoice } }, s.patient);
+        ok(await page.waitForFunction((ids) => ids.every((id) => document.querySelector(`#tx-adj-wrap [data-adjunct="${id}"]`)) && document.querySelectorAll('#tx-adj-wrap [data-adjunct]').length === ids.length, adj.map((a) => a.id), { timeout: 3000 }).then(() => true, () => false), `${L}: adjuncts not recomputed for chosen ${s.expect.adjunctChoice} (${adj.map((a) => a.id)})`);
+      }
       if (s.expect?.gated) {
         const g = s.expect.gated;
         const box = page.locator(`input[name="tx-opt-${g.phase}-${g.drug}"]`);
@@ -311,6 +321,24 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       if (shotsDir && (full || vp.name === 'mobile')) await page.screenshot({ path: path.join(shotsDir, `tx-${vp.name}-${scheme}-${s.id}.png`), fullPage: true });
     }
 
+    // extreme weight-for-age → explicit confirmation (unticked, resets when weight changes)
+    {
+      const xs = { patient: { ageYears: 3, weightKg: 45 }, disease: {} };
+      const pre = E.recommendTbRegimen(xs.patient, {});
+      if (!pre.ok && pre.errors.some((e) => e.code === 'NEEDS_CONFIRMATION')) {
+        await setForm(page, xs);
+        ok(await page.waitForFunction(() => !!document.querySelector('input[name="weightConfirmed"]'), null, { timeout: 4000 }).then(() => true, () => false), `${L0}: weight confirmation checkbox missing`);
+        ok(!(await page.locator('input[name="weightConfirmed"]').isChecked()) && await page.locator('.tx-out .dose').count() === 0, `${L0}: confirmation pre-ticked or doses shown before confirming`);
+        await page.locator('label.toggle:has(input[name="weightConfirmed"])').click();
+        const conf = E.recommendTbRegimen({ ...xs.patient, weightConfirmed: true }, {});
+        ok(await codeIs(page, conf.regimenCode), `${L0}: confirmed extreme weight not computed`);
+        for (const a of conf.alerts.filter((x) => x.code === 'WEIGHT_EXTREME_FOR_AGE')) ok(await page.locator(`.tx-out [data-code="${a.code}"]`).count() >= 1, `${L0}: ${a.code} warning not visible`);
+        await page.fill('input[name="weightKg"]', '46');
+        ok(await page.waitForFunction(() => { const i = document.querySelector('input[name="weightConfirmed"]'); return i && !i.checked && !document.querySelector('.tx-out .dose'); }, null, { timeout: 4000 }).then(() => true, () => false), `${L0}: confirmation not reset after weight change`);
+        await axe(page, `${L0} weight confirmation`);
+        await setForm(page, SCENARIOS[0]); await codeIs(page, E.recommendTbRegimen(SCENARIOS[0].patient, {}).regimenCode);
+      }
+    }
     // invalid weight → inline error, field described, no doses
     await page.fill('input[name="weightKg"]', '0');
     await page.waitForFunction(() => !!document.querySelector('input[name="weightKg"][aria-invalid="true"]') && !document.querySelector('.tx-out .dose'), null, { timeout: 4000 }).catch(() => {});

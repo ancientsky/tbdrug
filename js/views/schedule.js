@@ -795,9 +795,10 @@ export default {
       mount(resultHost, h('section.sc-blocked.card', { 'aria-labelledby': 'sc-blk-h' },
         h('h2#sc-blk-h', icon('danger'), pp ? '等待檢驗結果，目前無法排程' : codes.length && !other.length ? '請先確認危險警示，才能排程' : choiceErrs.length && !other.length ? '請先選定必要藥物，才能排程' : '此處方目前無法排程'),
         ppBox,
-        RuleAlertList(pp ? [...(reg.alerts || []).filter((a) => a.code === 'REGIMEN_PENDING_PRECONDITION'), ...sched.alerts] : sched.alerts),
+        // 等待檢驗結果時，具體說明已在上方；不再重複 engine 一般性的「未輸出處方」訊息
+        RuleAlertList(pp ? (reg.alerts || []).filter((a) => a.code === 'REGIMEN_PENDING_PRECONDITION') : sched.alerts),
         ackPanel,
-        other.length ? h('ul.sc-blk-reasons', other.map((e) => h('li', e.message, e.eligibleAlternatives?.length ? h('span', `（此病人可用：${e.eligibleAlternatives.join('、')}）`) : null))) : null,
+        other.length && !pp ? h('ul.sc-blk-reasons', other.map((e) => h('li', e.message, e.eligibleAlternatives?.length ? h('span', `（此病人可用：${e.eligibleAlternatives.join('、')}）`) : null))) : null,
         pickers.length ? h('div.stack', h('p', '以下「擇一」藥物為處方的必要部分，請選定其一（選項與劑量取自處方建議）：'), pickers) : null,
         kind === 'ltbi'
           ? h('div.row', h('a.btn.btn-sm', { href: '#/ltbi' }, icon('shield'), '回到潛伏結核感染'),

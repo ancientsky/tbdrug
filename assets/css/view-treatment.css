@@ -204,3 +204,8 @@
 .tx-fdc.is-noclean { border-inline-start-color: var(--warning); }
 .tx-fdc-opts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
 .tx-discrepancy { margin: 0; color: var(--ink-2); }
+.tx-pending-precondition { padding: var(--sp-4); border-radius: var(--r-md); border: 2px dashed var(--danger); background: var(--danger-bg); }
+.tx-pending-precondition p { margin: 0; }
+.tx-pp-interim { display: flex; gap: var(--sp-2); align-items: flex-start; font-weight: 600; }
+.tx-pp-interim svg { flex: none; margin-top: 3px; color: var(--danger); }
+.tx-pp-ref { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); }

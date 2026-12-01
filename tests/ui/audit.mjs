@@ -84,6 +84,11 @@ async function patient(page, { age, ageUnit, weight, sex, pregnant, renal = 'nor
   if (pregnant) await sw(page, '目前懷孕');
   if (renal !== null) await selectByLabel(page, /^腎功能/, renal || 'normal'); // default form value is 'unknown'
 }
+async function condition(page, label) {
+  const d = form(page).locator('details', { hasText: '共病與用藥狀況' });
+  if (!(await d.getAttribute('open') !== null)) await d.locator('summary').click();
+  await form(page).locator('label.choice', { hasText: label }).click();
+}
 async function submit(page) {
   // 治療階段為必選：測試依情境選「依治療月份判斷」（有填月份）或「不清楚」（engine 不給 phaseId／monthOfTreatment）
   const phase = form(page).locator('select[name="phaseId"]');
@@ -455,6 +460,69 @@ const SCENARIOS = [
     expect: 'pass',
   },
   {
+    name: 'hr-pending-precondition-insufficient',
+    ui: async (page) => {
+      await patient(page, { age: 45, weight: 60 }); await selectByLabel(page, /^INH 藥敏/, 'R');
+      await form(page).locator('fieldset', { has: page.locator('legend', { hasText: '因不良反應已無法使用' }) }).locator('label.choice', { hasText: 'EMB' }).first().click();
+      await addRow(page, { code: 'RMP', strength: 300, qty: 2 }); await addRow(page, { code: 'PZA', strength: 500, qty: 3 });
+      await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 9);
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { dst: { inh: 'R' }, intolerant: ['E'] }, { items: [{ code: 'RMP', doseMg: 600 }, { code: 'PZA', doseMg: 1500 }], monthOfTreatment: 1, plannedTotalMonths: 9 }),
+    expect: 'fail', code: 'INSUFFICIENT_REGIMEN',
+    extra: async (page, L) => { const t = await page.locator('[data-state="no-reference"]').textContent().catch(() => ''); ok(t.includes('尚待檢驗結果'), `${L}: pending-precondition text missing → ${t}`); },
+  },
+  {
+    name: 'myasthenia-lfx',
+    ui: async (page) => {
+      await patient(page, { age: 45, weight: 60 }); await condition(page, '重症肌無力');
+      await selectByLabel(page, /^INH 藥敏/, 'R'); await selectByLabel(page, /^RMP 藥敏/, 'S');
+      await addRow(page, { code: 'RMP', strength: 300, qty: 2 }); await addRow(page, { code: 'PZA', strength: 500, qty: 3 }); await addRow(page, { code: 'EMB', strength: 400, qty: 3 }); await addRow(page, { code: 'LFX', strength: 750, qty: 1 });
+      await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6);
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal', conditions: { myastheniaGravis: true } }, { dst: { inh: 'R', rmp: 'S' } }, { items: [{ code: 'RMP', doseMg: 600 }, { code: 'PZA', doseMg: 1500 }, { code: 'EMB', doseMg: 1200 }, { code: 'LFX', doseMg: 750 }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
+    expect: 'caution', code: 'DRUG_ALERT_FQ_MYASTHENIA',
+  },
+  {
+    name: 'hr-known-recent-molecular-lfx',
+    ui: async (page) => {
+      await patient(page, { age: 45, weight: 60 }); await selectByLabel(page, /^INH 藥敏/, 'R'); await selectByLabel(page, /^最新痰檢體/, 'sensitive');
+      await addRow(page, { code: 'RMP', strength: 300, qty: 2 }); await addRow(page, { code: 'PZA', strength: 500, qty: 3 }); await addRow(page, { code: 'EMB', strength: 400, qty: 3 }); await addRow(page, { code: 'LFX', strength: 750, qty: 1 });
+      await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6);
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { dst: { inh: 'R' }, rmpMolecularRecent: 'sensitive' }, { items: [{ code: 'RMP', doseMg: 600 }, { code: 'PZA', doseMg: 1500 }, { code: 'EMB', doseMg: 1200 }, { code: 'LFX', doseMg: 750 }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
+    expect: 'pass',
+  },
+  {
+    name: 'child-inh-28kg-discontinuity',
+    ui: async (page) => {
+      await patient(page, { age: 9, weight: 28 });
+      await addRow(page, { code: 'INH', strength: 100, qty: 1.5 }); await addRow(page, { code: 'RMP', strength: 150, qty: 3 }); await addRow(page, { code: 'PZA', strength: 500, qty: 2 }); await addRow(page, { code: 'EMB', strength: 400, qty: 1.5 });
+      await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6);
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 9, weightKg: 28, renal: 'normal' }, {}, { items: [{ code: 'INH', doseMg: 150 }, { code: 'RMP', doseMg: 450 }, { code: 'PZA', doseMg: 1000 }, { code: 'EMB', doseMg: 600 }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
+    expect: 'caution', code: 'INH_TABLE_DISCONTINUITY',
+  },
+  {
+    name: 'ltbi-9fq-pregnancy',
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 30, weight: 60, sex: 'F', pregnant: true });
+      await selectByLabel(page, /^指標個案/, 'mdr'); await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await selectByLabel(page, /^醫師開立的 LTBI 處方/, '9FQ'); await addRow(page, { code: 'LFX', strength: 750, qty: 1, freq: 'daily' }); await fill(page, /^預計總劑次/, 270);
+    },
+    engine: () => E.auditLtbiPrescription({ ageYears: 30, weightKg: 60, sex: 'F', pregnant: true, renal: 'normal' }, { indexDst: 'mdr', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '9FQ', items: [{ code: 'LFX', doseMg: 750, frequency: 'daily' }], plannedDoses: 270 }),
+    expect: 'caution',
+  },
+  {
+    name: 'ltbi-6h-epilepsy',
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 45, weight: 60 }); await condition(page, '癲癇');
+      await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await selectByLabel(page, /^醫師開立的 LTBI 處方/, '6H'); await addRow(page, { code: 'INH', strength: 300, qty: 1, freq: 'daily' }); await fill(page, /^預計總劑次/, 180);
+    },
+    engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 60, renal: 'normal', conditions: { epilepsy: true } }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '6H', items: [{ code: 'INH', doseMg: 300, frequency: 'daily' }], plannedDoses: 180 }),
+    expect: 'caution', code: 'INH_ANTIEPILEPTIC',
+  },
+  {
     name: 'pediatric-conforming',
     ui: async (page) => { await patient(page, { age: 5, weight: 18 }); await addRow(page, { code: 'RHZ-DT', qty: 4 }); await addRow(page, { code: 'EMB', strength: 400, qty: 1 }); await fill(page, /^目前是治療第幾個月/, 1); },
     engine: () => E.auditTbPrescription({ ageYears: 5, weightKg: 18 , renal: 'normal' }, {}, { items: [{ code: 'RHZ-DT', tablets: 4 }, { code: 'EMB', doseMg: 400 }], monthOfTreatment: 1 }),
@@ -462,7 +530,7 @@ const SCENARIOS = [
   },
 ];
 
-const EXAMPLE_VERDICTS = { '符合指引：成人標準處方': 'pass', '劑量不足': 'fail', '複方顆數與體重分級不符': 'fail', '腎功能不全頻率錯誤': 'fail', '符合指引：兒童可溶錠': 'pass', 'LTBI 處方不適用（1 歲用 3HP）': 'fail', '腦膜炎卻只規劃 6 個月': 'fail', 'Hr-TB：未排除 RMP 抗藥即加 LFX': 'fail', '6 kg 嬰兒 MDR 接觸者 LFX 250 mg': 'fail', 'RMP 與 rifabutin 同時開立': 'fail', '兒童腦膜炎只開 HRZ': 'fail', '9FQ 合併 EMB 5000 mg': 'fail', '符合指引：兒童 INH 抗藥 HRZE': 'pass', 'HIV（DTG）＋標準處方：需注意': 'caution' };
+const EXAMPLE_VERDICTS = { '符合指引：成人標準處方': 'pass', '劑量不足': 'fail', '複方顆數與體重分級不符': 'fail', '腎功能不全頻率錯誤': 'fail', '符合指引：兒童可溶錠': 'pass', 'LTBI 處方不適用（1 歲用 3HP）': 'fail', '腦膜炎卻只規劃 6 個月': 'fail', 'Hr-TB：未排除 RMP 抗藥即加 LFX': 'fail', '6 kg 嬰兒 MDR 接觸者 LFX 250 mg': 'fail', 'RMP 與 rifabutin 同時開立': 'fail', '兒童腦膜炎只開 HRZ': 'fail', '9FQ 合併 EMB 5000 mg': 'fail', '符合指引：兒童 INH 抗藥 HRZE': 'pass', 'HIV（DTG）＋標準處方：需注意': 'caution' }; // re-checked against the engine in every run below
 
 const browser = await chromium.launch();
 if (shotsDir) await mkdir(shotsDir, { recursive: true });
@@ -534,6 +602,20 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     const bad2 = E.auditTbPrescription({ ageYears: 45, weightKg: 14, renal: 'normal' }, {}, { items: [{ code: 'INH', doseMg: 100 }] });
     ok(!bad2.ok && await page.locator('.au-verdict').count() === 0 && (await page.locator('.au-result-body').textContent()).includes(bad2.errors[0].message), `${L}: adult <15 kg must show engine message and no verdict`);
     ok(await fieldByLabel(page, /^體重/).locator('input').getAttribute('aria-invalid') === 'true', `${L}: engine error not attached to the weight field`);
+    // 年齡別極端體重：需勾選確認（預設不勾；改年齡/體重即重設）
+    await fresh(page);
+    await patient(page, { age: 3, weight: 45 });
+    await addRow(page, { code: 'RHZ-DT', qty: 4 }); await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6);
+    await submit(page);
+    const wc = E.auditTbPrescription({ ageYears: 3, weightKg: 45, renal: 'normal' }, {}, { items: [{ code: 'RHZ-DT', tablets: 4 }], monthOfTreatment: 1, plannedTotalMonths: 6 });
+    const box = form(page).locator('input[name="weightConfirmed-yes"]');
+    ok(!wc.ok && wc.errors[0].code === 'NEEDS_CONFIRMATION' && await page.locator('.au-verdict').count() === 0 && await box.isVisible() && !(await box.isChecked()), `${L}: weight confirmation not requested`);
+    ok((await page.locator('.au-result-body').textContent()).includes(wc.errors[0].message), `${L}: NEEDS_CONFIRMATION message not shown`);
+    await box.check(); await submit(page); await page.waitForSelector('.au-verdict');
+    const wc2 = E.auditTbPrescription({ ageYears: 3, weightKg: 45, renal: 'normal', weightConfirmed: true }, {}, { items: [{ code: 'RHZ-DT', tablets: 4 }], monthOfTreatment: 1, plannedTotalMonths: 6 });
+    compare(L, 'weight-confirmed', await shown(page), wc2);
+    await fill(page, /^體重/, 44); await page.waitForTimeout(500);
+    ok(!(await box.isChecked()), `${L}: weight confirmation must reset when weight changes`);
     await pageChecks('engine-error');
 
     // 數量錯誤：列內錯誤訊息須以 aria-describedby 與輸入關聯

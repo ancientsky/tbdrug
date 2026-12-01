@@ -156,7 +156,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
   };
   const ageRow = h('div.au-age', P.age.el, P.ageUnit.el);
   /* 體重明顯超出年齡別範圍時，引擎要求確認（NEEDS_CONFIRMATION）：預設不勾，年齡或體重變更即重設 */
-  const weightConfirm = checkboxGroup({ label: '體重確認', name: 'weightConfirmed', options: [{ value: 'yes', label: '我已核對處方單，此體重正確' }], value: [] });
+  const weightConfirm = checkboxGroup({ label: '體重確認', name: 'weightConfirmed', options: [{ value: 'yes', label: '體重已確認（已核對處方單，此體重正確）' }], value: [] });
   const weightConfirmMsg = h('p.au-wc-msg', { id: 'au-wc-msg' });
   const weightConfirmWrap = h('div.au-wc', { hidden: true }, weightConfirmMsg, weightConfirm.el);
   weightConfirm.el.setAttribute('aria-describedby', 'au-wc-msg');

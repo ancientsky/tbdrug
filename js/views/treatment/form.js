@@ -146,8 +146,11 @@ export function buildForm(prefs) {
     show(F.severe, child && !['pulmonary', 'cns'].includes(F.site.value));
     show(F.bilateral, F.cavitary.value);
     const inhR = dst.inh.value === 'R';
-    show(F.hrLate, inhR); show(F.hrHighRisk, inhR && F.hrLate.value); show(F.rmpRecent, inhR && F.hrLate.value);
+    show(F.hrLate, inhR); show(F.hrHighRisk, inhR && F.hrLate.value); show(F.rmpRecent, inhR);
     F.hrLate.el.parentElement.hidden = !inhR;
+    F.rmpRecent.input.closest('.field')?.querySelector('.field-hint') && (F.rmpRecent.el.querySelector('.field-hint').textContent = F.hrLate.value
+      ? '治療中才得知 INH 抗藥：須以最新檢體排除續發 RMP 抗藥（12.3.1）；治療起始時之結果不能取代'
+      : 'INH 抗藥：證實 RMP 敏感（rpoB 未突變）後才可加入 fluoroquinolone（12.3.1）');
   }
 
   function read() {

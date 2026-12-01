@@ -76,6 +76,9 @@ export default {
     const age = numberField({ label: '年齡', name: 'ageYears', unit: '歲', min: 0, max: 120, required: true, value: pick('ageYears', sharedPatient.ageYears ?? null), hint: '可填小數（如 1.5）' });
     const ageMonths = numberField({ label: '月齡', name: 'ageMonths', unit: '個月', min: 0, max: 1440, integer: true, required: true, value: pick('ageMonths', sharedPatient.ageMonths ?? null), hint: '適用於嬰幼兒（例：18 個月）' });
     const weight = numberField({ label: '體重', name: 'weightKg', unit: 'kg', min: 1, max: 300, required: true, value: pick('weightKg', sharedPatient.weightKg ?? null), hint: '劑量依體重計算' });
+    // 年齡別體重超出常見範圍（引擎 NEEDS_CONFIRMATION）：明確確認，預設未勾選，年齡或體重變更即重設
+    const weightOk = checkboxGroup({ label: '體重確認', name: 'weightConfirmed', options: [{ value: 'yes', label: '我已再次確認此體重正確（年齡別體重超出常見範圍）' }], value: [] });
+    weightOk.el.hidden = true;
     const sex = segmented({ label: '生理性別', name: 'sex', options: SEX, value: pick('sex', sharedPatient.sex || 'U') });
     const pregnant = toggle({ label: '懷孕中', name: 'pregnant', value: pick('pregnant', !!sharedPatient.pregnant), hint: '孕婦不使用 3HP／1HP' });
     const breastfeeding = toggle({ label: '哺乳中', name: 'breastfeeding', value: pick('breastfeeding', !!sharedPatient.breastfeeding) });
@@ -92,7 +95,7 @@ export default {
     const excl = checkboxGroup({ label: '排除活動性結核病', name: 'exclusion', options: EXCL, value: pick('exclusion', []), vertical: true, hint: '兩項皆完成才可開始 LTBI 治療' });
 
     const fields = { ageUnit, age, ageMonths, weight, sex, pregnant, breastfeeding, hiv, art, hivPoor, liver, renal, comed, interacting, tnf, dst, fqAlt, excl };
-    const allFields = Object.values(fields);
+    const allFields = [...Object.values(fields), weightOk];
     const numeric = [age, ageMonths, weight];
 
     const pregWrap = h('div.lt-cond', pregnant.el, breastfeeding.el);
@@ -112,7 +115,7 @@ export default {
     const formCard = Card({ title: '病人與接觸情境', icon: 'people', class: 'lt-form-card', subtitle: '只需臨床條件；不要輸入姓名、身分證號等個人識別資料。' },
       h('form.lt-form', { novalidate: true, 'aria-label': '潛伏結核感染處方條件', onsubmit: (e) => { e.preventDefault(); recompute(true); } },
         formSection('基本資料',
-          formGrid(h('div.span-all', ageUnit.el), age, ageMonths, weight),
+          formGrid(h('div.span-all', ageUnit.el), age, ageMonths, weight), weightOk,
           sex, pregWrap),
         formSection('共病與併用藥物',
           hiv, hivWrap,
@@ -150,6 +153,7 @@ export default {
           ...Object.fromEntries(COMED_KEYS.map((k) => [k, comed.value.includes(k)])) },
       };
       if (months) patient.ageMonths = ageMonths.value; else patient.ageYears = age.value;
+      if (weightOk.value.includes('yes')) patient.weightConfirmed = true;
       const ex = excl.value;
       const c = {
         indexDst: dst.value || 'unknown',
@@ -181,10 +185,21 @@ export default {
       appState.set({ ltbi: { ...(appState.get('ltbi') || {}), form, regimenId: selected, regimenPicked: userPicked, startDate: startField.value || null }, patient: nextPatient });
     }
 
+    let ageWeightKey = null;
+    function syncWeightConfirm() {
+      const { patient } = readInputs();
+      const key = JSON.stringify([ageUnit.value, age.value, ageMonths.value, weight.value]);
+      if (ageWeightKey !== null && key !== ageWeightKey) weightOk.value = []; // 年齡／體重變更：確認失效
+      ageWeightKey = key;
+      const needs = E.normalizePatient({ ...patient, weightConfirmed: false }).errors.some((e) => e.code === 'NEEDS_CONFIRMATION');
+      weightOk.el.hidden = !needs;
+      if (!needs) weightOk.value = [];
+    }
     function clearEngineErrors() { numeric.forEach((f) => { if (!f.input.value.trim()) f.setError(null); }); }
 
     function recompute(fromSubmit = false) {
       syncVisibility();
+      syncWeightConfirm();
       persist();
       clearEngineErrors();
       const bad = invalidNumbers(numeric);
@@ -201,6 +216,16 @@ export default {
       rec = E.recommendLtbi(inputs.patient, inputs.ctx);
       acks = new Set(); // 條件變更：確認須重新進行
       lastInputs = inputs;
+      if (!rec.ok && (rec.errors || []).some((e) => e.code === 'NEEDS_CONFIRMATION')) {
+        shared.rec = null; shared.inputs = null; shared.listeners.forEach((fn) => fn(null));
+        const e = rec.errors.find((x) => x.code === 'NEEDS_CONFIRMATION');
+        mount(statusHost, h('div.stack',
+          Alert({ level: 'warning', code: 'NEEDS_CONFIRMATION', title: '請確認體重', detail: e.message }),
+          h('div.row', Button('前往體重確認', { small: true, icon: 'arrow', onClick: () => weightOk.focus() }))));
+        mount(compareHost); mount(rxHost);
+        say(`請確認體重：${e.message}。確認前不輸出任何劑量。`);
+        return;
+      }
       if (!rec.ok) {
         shared.rec = null; shared.inputs = null; shared.listeners.forEach((fn) => fn(null));
         (rec.errors || []).forEach((e) => { const f = fields[ERR_FIELD[e.field]]; if (f && !f.el.hidden && f.input?.tagName === 'INPUT' && f.input.type === 'text') f.setError(e.message); });
@@ -584,6 +609,14 @@ export default {
       ],
       onChange: (id) => appState.update('ltbi', { tab: id }),
     });
+    shared.openSwitch = (pf) => {
+      appState.update('ltbi', { switch: { ...((appState.get('ltbi') || {}).switch || {}), fromId: pf.fromId, dosesTaken: pf.dosesTaken, toId: pf.toId, indexResistantToOriginal: false } });
+      tabs.select('switch');
+      if (shared.switchApi) shared.switchApi.prefill(pf);
+      const head = root.querySelector('.tab-panel:not([hidden]) .card-title');
+      if (head) { head.setAttribute('tabindex', '-1'); head.focus(); }
+      ctx.announce(`已開啟轉換處方：${pf.fromId} → ${pf.toId}，已帶入已服 ${pf.dosesTaken} 劑。`);
+    };
     const root = h('div.lt', tabs.el);
     container.append(root);
     syncVisibility();

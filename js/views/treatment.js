@@ -1,7 +1,7 @@
 // 結核病處方（#/treatment）：依病人與疾病條件即時產生活動性結核病處方建議。
 // 所有劑量、療程與判定皆來自 js/engine 的 recommendTbRegimen()；本檔只負責輸入、驗證、呈現與動作。
 import {
-  h, icon, mount, Card, Alert, Button, CopyButton, PrintButton, segmented, createStore, toast,
+  h, icon, mount, Card, Alert, Button, CopyButton, PrintButton, segmented, toggle, createStore, toast,
 } from '../ui/index.js';
 import * as ENG from '../engine/index.js';
 
@@ -31,6 +31,7 @@ export default {
     let lastSummary = null; let first = true; let timer = null;
 
     let sel = emptySelection(); let selKey = null;
+    let weightConfirmed = false; let weightKey = null; // 極端體重之確認：不保存，年齡或體重變更即重設
     const keyOf = (rec) => `${rec.regimenCode}|${JSON.stringify(rec.scheduling || {})}`;
 
     /** 動作區：排程前選擇＋引擎可排程判定＋按鈕。選擇變更只更新此區（不重繪整個結果）。 */
@@ -116,15 +117,24 @@ export default {
       if (!last) return;
       const { rec, patient, disease } = last;
       if (!rec.ok) {
+        const needs = rec.errors.find((e) => e.code === 'NEEDS_CONFIRMATION' && e.needsInput === 'weightConfirmed');
+        let confirmEl = null;
+        if (needs) {
+          const t = toggle({ label: '體重已確認無誤（年齡與體重皆已核對）', name: 'weightConfirmed', value: false, hint: '勾選後才會依此體重計算；年齡或體重變更時會自動取消勾選' });
+          t.on((v) => { weightConfirmed = v; if (v) run(); });
+          confirmEl = h('div.tx-gate.tx-weight-confirm', t);
+        }
         mount(out,
           h('div.stack',
-            Alert({ level: 'danger', title: '輸入資料不完整或不合理：未輸出任何劑量或處方', detail: rec.errors.map((e) => e.message) }),
+            Alert({ level: needs ? 'warning' : 'danger', title: needs ? '體重對此年齡為極端值：請確認後再計算（未輸出任何劑量）' : '輸入資料不完整或不合理：未輸出任何劑量或處方', detail: rec.errors.map((e) => e.message) }),
+            confirmEl,
             disclaimer()));
         return;
       }
       const wasOpen = !!out.querySelector('.tx-trace-card details.trace[open]');
       mount(out, printHeader(patient, disease, rec, sel.acknowledgedAlerts), renderResult(rec, { patient, disease, mode: prefs.get('mode'), modeControl: modeCtl.el, actions: actions() }));
       if (wasOpen) out.querySelector('.tx-trace-card details.trace')?.setAttribute('open', '');
+      refreshAdjuncts();
     }
 
     function run() {
@@ -150,7 +160,9 @@ export default {
         lastSummary = null; first = false;
         return;
       }
-      const rec = recommendTbRegimen(r.patient, r.disease);
+      const wk = `${r.patient.ageYears}|${r.patient.ageMonths}|${r.patient.weightKg}`;
+      if (wk !== weightKey) { weightKey = wk; weightConfirmed = false; }
+      const rec = recommendTbRegimen(weightConfirmed ? { ...r.patient, weightConfirmed: true } : r.patient, r.disease);
       last = { rec, patient: r.patient, disease: r.disease };
       if (rec.ok && keyOf(rec) !== selKey) { sel = emptySelection(); selKey = keyOf(rec); }
       draw();
