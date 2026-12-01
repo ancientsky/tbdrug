@@ -252,7 +252,7 @@ function tbTab(ctx, env) {
     p.reset(); go(0, false); runner.run(); toast('已清除評估條件'); env.say('已清除評估條件');
   } });
 
-  const wizardCard = Card({ title: '逐步輸入', icon: 'doctor', subtitle: '可依任意順序點選步驟；每次變更都會即時更新右側結果。', actions: [resetBtn] },
+  const wizardCard = Card({ title: '逐步輸入', icon: 'doctor', subtitle: '可依任意順序點選步驟；每次變更都會即時更新評估結果。', actions: [resetBtn] },
     nav, h('div.dx-step-wrap', sections), h('div.dx-wizard-foot', prev, progress, next), mini);
 
   function input() {
@@ -764,7 +764,7 @@ function flowTab(ctx, env) {
     const map = h('div.flow-map', svg, layers.map((ids) => h('div.flow-layer', ids.map((id) => {
       const n = flow.nodes[id];
       const b = h('button.flow-node', { type: 'button', class: `type-${n.type}${n.tone ? ` tone-${n.tone}` : ''}`, dataset: { id }, onclick: () => jump(id) },
-        h('span.flow-node-type', NODE_TYPE[n.type] || n.type), h('span.flow-node-text', n.text),
+        h('span.flow-node-type', NODE_TYPE[n.type] || n.type, h('span.sr-only', '：')), h('span.flow-node-text', n.text),
         h('span.flow-node-state'));
       btns.set(id, b);
       return b;
@@ -813,8 +813,7 @@ function flowTab(ctx, env) {
         b.classList.toggle('is-path', passed); b.classList.toggle('is-current', cur);
         if (cur) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
         b.querySelector('.flow-node-state').replaceChildren(
-          cur ? h('span.flow-badge', icon('arrow'), '目前') : passed ? h('span.flow-badge.is-passed', icon('check'), h('span.sr-only', '已經過')) : '');
-        b.setAttribute('aria-label', `${NODE_TYPE[flow.nodes[id].type]}：${flow.nodes[id].text}${cur ? '（目前位置）' : passed ? '（已經過）' : ''}`);
+          cur ? h('span.flow-badge', icon('arrow'), '目前', h('span.sr-only', '位置')) : passed ? h('span.flow-badge.is-passed', icon('check'), h('span.sr-only', '已經過')) : '');
       });
       // 目前步驟
       const n = w.end;

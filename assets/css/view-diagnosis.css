@@ -227,3 +227,11 @@
 /* grid children must be allowed to shrink (tab list scrolls inside itself) */
 .dx, .dx .stack, .dx .stack-lg, .dx .tab-panel > * { grid-template-columns: minmax(0, 1fr); }
 .dx > *, .dx .stack > *, .dx .stack-lg > * { min-width: 0; }
+
+/* card headers: let actions wrap below the title on narrow screens */
+.dx .card-head { flex-wrap: wrap; }
+.dx .card-head > .card-title { min-width: min(100%, 11em); }
+.dx-tool-name { flex-wrap: wrap; }
+.dx-tool-btn[aria-pressed="true"] .dx-tool-name::after { content: "使用中"; white-space: nowrap; padding: 0 7px; border-radius: var(--r-pill); background: var(--primary); color: var(--primary-ink); line-height: 1.6; }
+@media (max-width: 479px) { .dx-progress { order: -1; flex-basis: 100%; text-align: start; } }
+.dx-mini > .small { flex-basis: 100%; }
