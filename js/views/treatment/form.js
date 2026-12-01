@@ -3,7 +3,9 @@
 import {
   h, icon, numberField, selectField, segmented, toggle, checkboxGroup, formGrid, formSection, Disclosure,
 } from '../../ui/index.js';
-import { HISTORIES, SITES, normalizePatient } from '../../engine/index.js';
+import * as ENG from '../../engine/index.js';
+
+const { HISTORIES, SITES, normalizePatient } = ENG;
 
 const opts = (obj) => Object.entries(obj).map(([value, label]) => ({ value, label }));
 
@@ -11,7 +13,8 @@ export const RENAL_OPTIONS = [
   { value: 'normal', label: '正常（CCr ≥30 mL/min）' },
   { value: 'ccr_lt30', label: 'CCr <30 mL/min（未透析）' },
   { value: 'hemodialysis', label: '血液透析' },
-];
+  { value: 'unknown', label: '不明（未檢驗）' },
+].filter((o) => normalizePatient({ ageYears: 30, weightKg: 60, renal: o.value }).ok);
 export const ART_OPTIONS = [
   { value: 'none', label: '尚未使用 ART' },
   { value: 'insti', label: '嵌入酶抑制劑（DTG、RAL 等）' },
@@ -22,8 +25,11 @@ export const ART_OPTIONS = [
   { value: 'nnrti', label: 'NNRTI（EFV、RPV 等）' },
   { value: 'other', label: '其他' },
 ];
-/* 只列出引擎接受的 ART 值（引擎可能尚未支援細分類別）。 */
-export const ART_OPTIONS_SUPPORTED = ART_OPTIONS.filter((o) => normalizePatient({ ageYears: 30, weightKg: 60, hiv: { positive: true, art: o.value } }).ok);
+/* 引擎提供 ART_VALUES/ART_LABEL 時以之為準（含個別藥物）；只列出引擎接受的值。 */
+const ART_SRC = Array.isArray(ENG.ART_VALUES) && ENG.ART_LABEL
+  ? ENG.ART_VALUES.map((v) => ({ value: v, label: ENG.ART_LABEL[v] || ART_OPTIONS.find((o) => o.value === v)?.label || v }))
+  : ART_OPTIONS;
+export const ART_OPTIONS_SUPPORTED = ART_SRC.filter((o) => normalizePatient({ ageYears: 30, weightKg: 60, hiv: { positive: true, art: o.value } }).ok);
 export const COMORBID = [
   { value: 'diabetes', label: '糖尿病' },
   { value: 'malnutrition', label: '營養不良' },
@@ -34,6 +40,7 @@ export const COMORBID = [
   { value: 'epilepsy', label: '癲癇' },
   { value: 'psychiatric', label: '精神疾病' },
   { value: 'myastheniaGravis', label: '重症肌無力' },
+  { value: 'uremia', label: '尿毒症' },
 ];
 export const LIVER = [
   { value: 'chronicLiverDisease', label: '慢性肝病／病毒性肝炎' },

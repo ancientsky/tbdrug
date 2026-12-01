@@ -20,35 +20,40 @@ const count = (findings, level) => findings.filter((f) => f.level === level).len
 
 /** 出處 chip：非臺灣指引（cite.external）不加「指引」前綴，改用 cite.label，並保留補充來源徽章 */
 export function Cite(cite, source) {
-  if (cite && cite.external) {
-    const label = [cite.label, cite.ref].filter(Boolean).join(' ');
-    return [h('span.cite-chip.is-external', icon('book'), h('span.sr-only', '出處：'), label),
-      Badge(`補充來源：${SOURCE_LABEL[source] || source || '非臺灣指引'}`, 'accent', 'external')];
-  }
-  return CiteChip(cite, source);
+  // kit 之 CiteChip 已處理 cite.external／cite.tool（不加「指引」前綴）與來源徽章；
+  // 本工具慣例（cite.tool）一律標示為 TOOL，避免被誤認為指引條文。
+  return CiteChip(cite, cite && cite.tool ? 'TOOL' : source);
 }
-const citeText = (c) => (c && c.external ? [c.label, c.ref].filter(Boolean).join(' ') : citeLabel(c));
+const citeText = (c) => citeLabel(c);
+/** 判定標籤（含未檢核限定語），例：「符合指引（療程長度未檢核）」 */
+export const verdictText = (res) => `${res.verdictLabel}${res.verdictQualifier ? `（${res.verdictQualifier}）` : ''}`;
+const UNCHECKED_CODES = ['ITEM_NOT_CHECKED'];
 
 /** 判定橫幅：圖示＋文字＋顏色（不只靠顏色） */
-export function VerdictBanner(res) {
+export function VerdictBanner(res, { action } = {}) {
   const v = VERDICT[res.verdict];
   const n = GROUPS.map((g) => `${g.short} ${count(res.findings, g.level)} 項`).join('・');
-  return h('div.au-verdict', { class: `tone-${v.tone}`, dataset: { verdict: res.verdict } },
+  const unchecked = res.findings.filter((f) => UNCHECKED_CODES.includes(f.code)).length;
+  const q = res.verdictQualifier;
+  const lead = q && res.verdict === 'pass' ? `依已輸入的資料未發現與指引不一致之處，但${q}，此結果並不完整。` : v.lead;
+  return h('div.au-verdict', { class: `tone-${v.tone}${q ? ' is-qualified' : ''}`, dataset: { verdict: res.verdict, qualifier: q || '' } },
     h('span.au-verdict-icon', { 'aria-hidden': 'true' }, icon(v.icon)),
     h('div.au-verdict-body',
       h('p.au-verdict-kicker', '審核判定'),
-      h('p.au-verdict-label', res.verdictLabel),
-      h('p.au-verdict-lead', v.lead),
-      h('p.au-verdict-counts', n)));
+      h('p.au-verdict-label', res.verdictLabel, q ? h('span.au-verdict-qual', `（${q}）`) : null),
+      h('p.au-verdict-lead', lead),
+      h('p.au-verdict-counts', n, unchecked ? h('span.au-verdict-unchecked', icon('warning'), `未能檢核 ${unchecked} 項`) : null),
+      action ? h('div.au-verdict-action.no-print', action) : null));
 }
 
 /** 單一發現：等級文字、說明、期望 vs 實際、出處 chip（非 TW 來源加「補充來源」） */
 function FindingItem(f) {
   const g = GROUPS.find((x) => x.level === f.level) || GROUPS[2];
-  return h('li.au-finding', { class: `level-${f.level}`, dataset: { code: f.code, level: f.level } },
+  const unchecked = UNCHECKED_CODES.includes(f.code);
+  return h('li.au-finding', { class: `level-${f.level}${unchecked ? ' is-unchecked' : ''}`, dataset: { code: f.code, level: f.level } },
     h('span.au-finding-icon', { 'aria-hidden': 'true' }, icon(g.icon)),
     h('div.au-finding-body',
-      h('p.au-finding-title', h('span.au-finding-level', `${g.short}：`), f.title),
+      h('p.au-finding-title', h('span.au-finding-level', `${g.short}：`), f.title, unchecked ? h('span.au-flag', icon('warning'), '未能檢核') : null),
       f.detail ? h('p.au-finding-detail', f.detail) : null,
       (f.expected || f.actual) ? h('dl.au-ea',
         h('div.au-ea-item.is-rx', h('dt', '醫師處方'), h('dd', f.actual || '—')),
@@ -197,7 +202,7 @@ export const Trace = (res) => DecisionTrace(traceForDisplay(res.trace), { title:
 export function summaryText({ res, mode, date, inputLines, rxLines }) {
   const L = [];
   L.push(`【處方審核｜${mode === 'tb' ? '活動性結核病' : '潛伏結核感染'}】${date}`);
-  L.push(`審核判定：${res.verdictLabel}（${GROUPS.map((g) => `${g.short} ${count(res.findings, g.level)}`).join('、')}）`);
+  L.push(`審核判定：${verdictText(res)}（${GROUPS.map((g) => `${g.short} ${count(res.findings, g.level)}`).join('、')}）`);
   L.push(`病人條件：${inputLines.join('；')}`);
   L.push(`處方內容：${rxLines.join('；')}`);
   if (mode === 'tb') L.push(`指引建議：${res.expected.title}${res.expected.regimenCode ? `（${res.expected.regimenCode}）` : ''}${res.expected.phaseLabel ? `，審核階段：${res.expected.phaseLabel}` : ''}`);
@@ -206,7 +211,7 @@ export function summaryText({ res, mode, date, inputLines, rxLines }) {
     L.push(`指引建議：${e.name}${e.eligible ? '' : `（不適用於此病人${e.ineligibleReasons?.length ? `：${e.ineligibleReasons.join('；')}` : ''}）`}`);
     if (!e.eligible && e.eligibleAlternatives?.length) L.push(`可考慮的適用處方：${e.eligibleAlternatives.map((x) => `${x.id}${x.preferred ? '（優先）' : ''}`).join('、')}`);
   }
-  if (mode === 'tb' && res.durationChecked === false && !res.recommendation.referral) L.push('療程長度：未審核（未提供預計總療程）');
+  if (res.verdictQualifier) L.push(`未檢核：${res.verdictQualifier}${res.findings.some((f) => f.code === 'DR_AUDIT_SCOPE') ? '；抗藥性結核病處方之設計屬 TMTC 團隊權責，本工具僅做基本檢核' : ''}`);
   if (res.findings.length) {
     L.push('審核發現：');
     res.findings.forEach((f, i) => {
