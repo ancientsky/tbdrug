@@ -10,7 +10,7 @@
 //   { source:'ltbi', kind:'ltbi', regimenId:'3HP', regimenName, startDate:'YYYY-MM-DD', ltbiStartDate:'YYYY-MM-DD',
 //     dosesAlreadyTaken:0,
 //     patient:{…recommendLtbi 的 patient 輸入…}, ctx:{…recommendLtbi 的 ctx 輸入…},
-//     selection:{ acknowledgedAlerts:[code…], dosesAlreadyTaken:0 },
+//     selection:{ courseType:'new', acknowledgedAlerts:[code…], dosesAlreadyTaken:0 },
 //     phases:[…phasesFromLtbiRecommendation 的結果（已通過守門，含 gate 與 drugs）…], updatedAt }
 //   #/schedule 可用 E.phasesFromLtbiRecommendation(E.recommendLtbi(patient, ctx), regimenId, selection) 自行重算。
 import {
@@ -394,7 +394,7 @@ export default {
       const gate = gated ? verdict({ tone: r.individualize ? 'danger' : 'warning', headingLevel: 3,
         kicker: r.individualize ? '劑量需個別化' : '需指定 ART 藥物',
         label: r.individualize ? '以下為參考劑量，不可直接開立' : '請先在條件中指定病人使用的 ART 藥物',
-        sub: r.individualize ? '請由 TMTC／專家依病人狀況確認劑量後再開立；經專家確認並於下方逐項勾選後，才可排程與匯出。' : '未指定藥物前無法依表 9-1 判定此處方與 ART 的交互作用；請指定藥物，或經專家確認並逐項勾選後才可排程。' }) : null;
+        sub: r.individualize ? '請由 TMTC／專家依病人狀況確認劑量後再開立；經專家確認並於下方逐項勾選後，才可排程與匯出。' : '未指定藥物前無法依表 9-1 判定此處方與 ART 的交互作用；指定確切藥物前不可排程或轉換（此前提無法以確認略過）。' }) : null;
       const lft = !!(lastInputs.patient.conditions.chronicLiverDisease || lastInputs.patient.conditions.alcoholism || lastInputs.patient.hiv.positive || lastInputs.patient.pregnant);
       const fu = start && sched && sched.ok ? E.buildFollowUps({ startDate: start, endDate: sched.endDate, ltbiRegimenId: r.id, lftMonthly: lft }) : null;
       const fuTable = fu && fu.ok && fu.events.length ? Disclosure({ summary: `回診與追蹤檢查（${fu.events.length} 項，將一併匯出至行事曆）`, icon: 'calendar' }, h('div.lt-fu', DataTable({
@@ -462,14 +462,15 @@ export default {
     discreet.on((v) => appState.update('ltbi', { discreet: v }));
 
     let acks = new Set();
-    const evalGate = (r) => E.phasesFromLtbiRecommendation(rec, r.id, { acknowledgedAlerts: [...acks] });
+    // 處方分頁只排「全新療程」（courseType:'new'）；接續／重啟／轉換由各工具分頁帶入 courseType 與 interruption
+    const evalGate = (r) => E.phasesFromLtbiRecommendation(rec, r.id, { courseType: 'new', acknowledgedAlerts: [...acks] });
 
     function actions(r, start, sched, fu) {
       const id = uid('act');
       const msg = h('div.lt-ics-msg', { role: 'status' });
       const exportHost = h('div.lt-export');
       const gate0 = evalGate(r);
-      const codes = gate0.ok ? [] : (gate0.requiresAcknowledgement || []);
+      const codes = !gate0.ok && (gate0.errors || []).some((e) => e.code === 'DANGER_ALERT_UNACKNOWLEDGED') ? (gate0.requiresAcknowledgement || []) : [];
       const activeTb = (gate0.errors || []).some((e) => e.code === 'ACTIVE_TB_NOT_EXCLUDED');
       const titleOf = gateTitleOf(rec, r, gate0);
       const drawExport = () => {
@@ -477,7 +478,8 @@ export default {
         if (!gate.ok) {
           const e0 = (gate.errors || [])[0] || {};
           mount(exportHost, gateBlocked(gate, e0.code === 'ACTIVE_TB_NOT_EXCLUDED'
-            ? Button('前往「排除活動性結核病」', { small: true, icon: 'arrow', onClick: () => { tabs.select('rx'); fields.excl.focus(); } }) : null));
+            ? Button('前往「排除活動性結核病」', { small: true, icon: 'arrow', onClick: () => { tabs.select('rx'); fields.excl.focus(); } })
+            : e0.code === 'LTBI_ART_UNSPECIFIED' ? Button('前往「抗病毒治療（ART）」欄位', { small: true, icon: 'arrow', onClick: () => { tabs.select('rx'); fields.art.focus(); } }) : null));
           return gate;
         }
         mount(exportHost,
@@ -515,7 +517,7 @@ export default {
       if (!start) { startField.validate(); startField.focus(); toast('請先輸入預計開始治療日', { tone: 'danger' }); return; }
       const gate = evalGate(r);
       if (!gate.ok) { toast(gate.errors?.[0]?.message || '無法排程', { tone: 'danger' }); return; }
-      const selection = { acknowledgedAlerts: [...(gate.acknowledgedAlerts || [])], dosesAlreadyTaken: 0 };
+      const selection = { courseType: 'new', acknowledgedAlerts: [...(gate.acknowledgedAlerts || [])], dosesAlreadyTaken: 0 };
       appState.set({
         ltbi: { ...(appState.get('ltbi') || {}), regimenId: r.id, startDate: start },
         schedule: { ...(appState.get('schedule') || {}), source: 'ltbi', kind: 'ltbi', regimenId: r.id, regimenName: r.name, startDate: start, ltbiStartDate: start,
@@ -609,8 +611,9 @@ export default {
       ],
       onChange: (id) => appState.update('ltbi', { tab: id }),
     });
+    shared.openTab = (id) => { tabs.select(id); const head = root.querySelector('.tab-panel:not([hidden]) .card-title, .tab-panel:not([hidden]) h2'); if (head) { head.setAttribute('tabindex', '-1'); head.focus(); } };
     shared.openSwitch = (pf) => {
-      appState.update('ltbi', { switch: { ...((appState.get('ltbi') || {}).switch || {}), fromId: pf.fromId, dosesTaken: pf.dosesTaken, toId: pf.toId, indexResistantToOriginal: false } });
+      appState.update('ltbi', { switch: { ...((appState.get('ltbi') || {}).switch || {}), fromId: pf.fromId, dosesTaken: pf.dosesTaken, toId: pf.toId, lastDoseDate: pf.lastDoseDate || '', switchStart: pf.resumeDate || '', indexResistantToOriginal: false } });
       tabs.select('switch');
       if (shared.switchApi) shared.switchApi.prefill(pf);
       const head = root.querySelector('.tab-panel:not([hidden]) .card-title');

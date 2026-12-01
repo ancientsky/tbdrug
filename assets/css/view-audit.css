@@ -262,3 +262,6 @@
 .au-wc { padding: var(--sp-3); border-radius: var(--r-sm); border: 2px solid var(--warning); background: var(--warning-bg); display: grid; gap: var(--sp-2); }
 .au-wc-msg { margin: 0; display: flex; gap: 6px; align-items: flex-start; font-size: var(--fs-sm); font-weight: 600; }
 .au-wc-msg svg { width: 18px; height: 18px; color: var(--warning); margin-top: 2px; flex: none; }
+.au-art-note { margin: var(--sp-1) 0 0; display: flex; gap: 6px; align-items: flex-start; font-size: var(--fs-sm); color: var(--warning); font-weight: 600; }
+.au-art-note svg { width: 16px; height: 16px; margin-top: 3px; flex: none; }
+.au-noref-wrap { display: grid; gap: var(--sp-2); justify-items: start; }

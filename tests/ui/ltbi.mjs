@@ -349,7 +349,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     ok(rs.needCxr && outR.includes('胸部 X 光'), `${tag}: resume requires CXR re-evaluation`);
     ok((await panel(page).locator('.lt-strip').first().getAttribute('aria-label')).includes(`已服 ${rs.dosesTaken} 劑、剩餘 ${rs.remainingDoses} 劑`), `${tag}: dose strip text alternative`);
     ok(outR.includes(fmtDate(rs.restart.deadlineDate)), `${tag}: restart deadline shown`);
-    ok(rs.schedulable === false && rs.blockedBy === 'REEVALUATION_AFTER_GAP_REQUIRED' && await panel(page).getByRole('button', { name: '匯出接續提醒（.ics）' }).count() === 0
+    ok(rs.schedulable === false && rs.blockedBy === 'REEVALUATION_AFTER_GAP_REQUIRED' && await panel(page).getByRole('button', { name: /匯出.*提醒（\.ics）/ }).count() === 0
       && await panel(page).locator('.lt-gated[data-code="REEVALUATION_AFTER_GAP_REQUIRED"]').count() === 1, `${tag}: gap >1 month without re-evaluation → no export, reason shown`);
     ok(await panel(page).locator('label.toggle', { hasText: '已完成中斷後之重新評估' }).locator('input').isChecked() === false
       && await field(page, '中斷後胸部 X 光日期').locator('input').inputValue() === '', `${tag}: re-evaluation inputs unticked/empty by default`);
@@ -359,18 +359,21 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     await sw(page, '已完成中斷後之重新評估'); await fill(page, '中斷後胸部 X 光日期', '2026-11-20'); await settled(page);
     const rsOk = E.ltbiResume({ regimenId: '3HP', startDate: '2026-08-01', dosesTaken: 6, lastDoseDate: '2026-09-05', resumeDate: '2026-12-01', reevaluatedAfterGap: true, reevaluationCxrDate: '2026-11-20', patient: switchPatient.patient, ctx: switchPatient.ctx });
     ok(rsOk.action === 'restart' && rsOk.reevaluation.satisfied, 'engine: re-evaluated → restart');
-    await panel(page).getByRole('button', { name: '匯出接續提醒（.ics）' }).click();
-    ok(await panel(page).locator('.lt-ics-msg .alert[data-code="LTBI_SCHEDULE_INVALID"]').count() === 1, `${tag}: re-evaluated but invalid LTBI course → no reminders, reason shown`);
+    const [dlR] = await Promise.all([page.waitForEvent('download'), panel(page).getByRole('button', { name: '匯出重啟療程提醒（.ics）' }).click()]);
+    const icsR = await readFile(await dlR.path(), 'utf8');
+    const gR = E.phasesFromLtbiRecommendation(E.recommendLtbi(switchPatient.patient, switchPatient.ctx), '3HP', { courseType: 'restart', dosesAlreadyTaken: 0, interruption: { lastDoseDate: '2026-09-05', resumeDate: '2026-12-01', reevaluatedAfterGap: true, reevaluationCxrDate: '2026-11-20', startDate: '2026-08-01' } });
+    const evR = (E.parseIcs(icsR).events || E.parseIcs(icsR))[0];
+    ok(gR.ok && gR[0].courseType === 'restart' && E.expandEventDates(evR).length === 12, `${tag}: re-evaluated restart → full 12-dose course exported with courseType restart`);
     /* 治療前的胸部 X 光（早於最後服藥日）不可作為重新評估 */
     await fill(page, '中斷後胸部 X 光日期', '2026-07-25'); await settled(page);
     const rsPre = E.ltbiReevaluation({ lastDoseDate: '2026-09-05', resumeDate: '2026-12-01', reevaluatedAfterGap: true, reevaluationCxrDate: '2026-07-25' });
-    ok(!rsPre.satisfied && await panel(page).getByRole('button', { name: '匯出接續提醒（.ics）' }).count() === 0, `${tag}: pre-treatment CXR cannot satisfy re-evaluation`);
+    ok(!rsPre.satisfied && await panel(page).getByRole('button', { name: /匯出.*提醒（\.ics）/ }).count() === 0, `${tag}: pre-treatment CXR cannot satisfy re-evaluation`);
     await sw(page, '已完成中斷後之重新評估'); await fill(page, '中斷後胸部 X 光日期', '');
     ok((await panel(page).locator('.lt-check').first().innerText()).includes('仍適用'), `${tag}: resume shows regimen check from engine`);
     /* 未提供最後服藥日 → 未檢核合理性 */
     await fill(page, '最後服藥日', ''); await settled(page);
     const noLast = E.ltbiResume({ regimenId: '3HP', startDate: '2026-08-01', dosesTaken: 6, resumeDate: '2026-12-01' });
-    ok(noLast.needCxr === 'unknown' && /^reevaluate_then_/.test(noLast.action) && (await panel(page).locator('.lt-tool-out').first().innerText()).includes(noLast.actionLabel) && await panel(page).getByRole('button', { name: '匯出接續提醒（.ics）' }).count() === 0, `${tag}: needCxr unknown → re-evaluation required, explained, no export`);
+    ok(noLast.needCxr === 'unknown' && /^reevaluate_then_/.test(noLast.action) && (await panel(page).locator('.lt-tool-out').first().innerText()).includes(noLast.actionLabel) && await panel(page).getByRole('button', { name: /匯出.*提醒（\.ics）/ }).count() === 0, `${tag}: needCxr unknown → re-evaluation required, explained, no export`);
     ok(noLast.ok && noLast.plausibilityChecked === false && (await panel(page).locator('.alert[data-code="PLAUSIBILITY_UNCHECKED"]').count()) === 1, `${tag}: resume without last-dose date says plausibility not checked`);
     /* 已服滿但超過完治期限 */
     await fill(page, '已服劑次', 12); await fill(page, '最後服藥日', '2026-12-01'); await fill(page, '預計接續日', '2026-12-02'); await settled(page);
@@ -391,12 +394,12 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     await seg(page, '直接輸入已服劑次');
     await select(page, '處方', '9H'); await fill(page, '開始治療日', '2026-09-01'); await fill(page, '已服劑次', 20); await fill(page, '最後服藥日', '2026-09-20'); await fill(page, '預計接續日', '2026-11-01'); await settled(page);
     const r9 = E.ltbiResume({ regimenId: '9H', startDate: '2026-09-01', dosesTaken: 20, lastDoseDate: '2026-09-20', resumeDate: '2026-11-01', patient: switchPatient.patient, ctx: switchPatient.ctx });
-    ok(r9.action === 'reevaluate_then_continue' && await panel(page).getByRole('button', { name: '匯出接續提醒（.ics）' }).count() === 0, `${tag}: 9H gap 42 days without re-evaluation → gated`);
+    ok(r9.action === 'reevaluate_then_continue' && await panel(page).getByRole('button', { name: /匯出.*提醒（\.ics）/ }).count() === 0, `${tag}: 9H gap 42 days without re-evaluation → gated`);
     ok(!(await panel(page).locator('.lt-tool-out .lt-verdict.tone-success').count()), `${tag}: nothing renders as success while re-evaluation is pending`);
     await sw(page, '已完成中斷後之重新評估'); await fill(page, '中斷後胸部 X 光日期', '2026-10-25'); await settled(page);
     const r9b = E.ltbiResume({ regimenId: '9H', startDate: '2026-09-01', dosesTaken: 20, lastDoseDate: '2026-09-20', resumeDate: '2026-11-01', reevaluatedAfterGap: true, reevaluationCxrDate: '2026-10-25', patient: switchPatient.patient, ctx: switchPatient.ctx });
     ok(r9b.action === 'continue' && r9b.schedulable, 'engine: 9H re-evaluated → continue');
-    const [dl9] = await Promise.all([page.waitForEvent('download'), panel(page).getByRole('button', { name: '匯出接續提醒（.ics）' }).click()]);
+    const [dl9] = await Promise.all([page.waitForEvent('download'), panel(page).getByRole('button', { name: /匯出.*提醒（\.ics）/ }).click()]);
     const ics9 = await readFile(await dl9.path(), 'utf8');
     ok(/SUMMARY:服藥提醒/.test(ics9) && !/isoniazid|mg/.test(ics9), `${tag}: re-evaluated 9H continuation exported (discreet)`);
     await common(`${tag} resume re-evaluated`);
@@ -404,11 +407,18 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
 
     /* 轉換處方 9H → 4R（病人條件沿用：成人 62 kg） */
     await page.getByRole('tab', { name: '轉換處方' }).click();
-    await select(page, '原處方', '9H'); await fill(page, '原處方已服劑次', 90); await select(page, '新處方', '4R'); await settled(page);
-    const swr = E.ltbiSwitch({ fromId: '9H', dosesTaken: 90, toId: '4R' });
+    await select(page, '原處方', '9H'); await fill(page, '原處方已服劑次', 90); await select(page, '新處方', '4R');
+    /* 中斷 >1 個月、未重新評估 → 不可排程（不可略過） */
+    await fill(page, '原處方最後服藥日', '2026-09-01'); await fill(page, '新處方開始日', '2026-12-01'); await settled(page);
+    const swGap = E.ltbiSwitch({ fromId: '9H', dosesTaken: 90, toId: '4R', lastDoseDate: '2026-09-01', resumeDate: '2026-12-01', patient: switchPatient.patient, ctx: switchPatient.ctx });
+    ok(swGap.schedulable === false && swGap.blockedBy === 'REEVALUATION_AFTER_GAP_REQUIRED' && (await panel(page).locator('.lt-tool-out').first().innerText()).includes('轉換前必做') && !(await panel(page).locator('.lt-tool-out .lt-verdict.tone-success').count()), `${tag}: switch after gap without re-evaluation → blocked`);
+    ok(await panel(page).locator('.lt-reeval').first().isVisible() && !(await panel(page).locator('label.toggle', { hasText: '已完成中斷後之重新評估' }).locator('input').isChecked()), `${tag}: switch tool shows unticked re-evaluation inputs`);
+    await fill(page, '原處方最後服藥日', '2026-11-25'); await settled(page);
+    const swr = E.ltbiSwitch({ fromId: '9H', dosesTaken: 90, toId: '4R', lastDoseDate: '2026-11-25', resumeDate: '2026-12-01' });
+    ok(swr.schedulable === true && (await panel(page).locator('.lt-tool-note').innerText()).includes('完治期限') && (await panel(page).locator('.lt-tool-note').innerText()).includes('本工具慣例'), `${tag}: switch shows TOOL deadline note`);
     const outS = await panel(page).locator('.lt-tool-out').first().innerText();
     ok(outS.includes(`需再服 ${swr.remainingDoses} 劑`) && outS.includes(`${swr.remainingDoses} / ${swr.toTotalDoses} 劑`), `${tag}: switch 9H→4R remaining ${swr.remainingDoses}`);
-    const swEng = E.ltbiSwitch({ fromId: '9H', dosesTaken: 90, toId: '4R', patient: switchPatient.patient, ctx: switchPatient.ctx });
+    const swEng = E.ltbiSwitch({ fromId: '9H', dosesTaken: 90, toId: '4R', lastDoseDate: '2026-11-25', resumeDate: '2026-12-01', patient: switchPatient.patient, ctx: switchPatient.ctx });
     const rmp = swEng.targetCheck.drugs[0];
     eq(await panel(page).locator('.lt-dose[data-drug]').evaluateAll((els) => els.map((e) => [e.dataset.drug, Number(e.dataset.doseMg)])), [[rmp.drug, rmp.doseMg]], `${tag}: switch shows 4R dose from engine (with patient)`);
     await select(page, '新處方', '6FQ'); await settled(page);
@@ -433,8 +443,9 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     await setup(page, { ageYears: 40, weightKg: 62, indexDst: 'rmp_r', excluded: true });
     const rP = lastSetup;
     await page.getByRole('tab', { name: '轉換處方' }).click();
-    await select(page, '原處方', '4R'); await fill(page, '原處方已服劑次', 60); await select(page, '新處方', '9H'); await settled(page);
-    const swR = E.ltbiSwitch({ fromId: '4R', dosesTaken: 60, toId: '9H', patient: rP.patient, ctx: rP.ctx });
+    await select(page, '原處方', '4R'); await fill(page, '原處方已服劑次', 60); await select(page, '新處方', '9H');
+    await fill(page, '原處方最後服藥日', '2026-11-25'); await fill(page, '新處方開始日', '2026-12-01'); await settled(page);
+    const swR = E.ltbiSwitch({ fromId: '4R', dosesTaken: 60, toId: '9H', lastDoseDate: '2026-11-25', resumeDate: '2026-12-01', patient: rP.patient, ctx: rP.ctx });
     const outR2 = await panel(page).locator('.lt-tool-out').first().innerText();
     ok(swR.ok && swR.remainingDoses === 270 && outR2.includes('須服完整 270 劑') && outR2.includes('表 10-3'), `${tag}: switch 4R→9H with RMP-resistant index → full 270 doses`);
     ok(await panel(page).locator('label.toggle', { hasText: '指標個案對原處方抗藥' }).isHidden(), `${tag}: manual resistance toggle hidden when index DST specifies resistance`);
@@ -451,7 +462,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     const rpg = E.ltbiResume({ regimenId: '3HP', startDate: '2026-11-01', dosesTaken: 4, lastDoseDate: '2026-11-22', resumeDate: '2026-12-01', patient: pP.patient, ctx: pP.ctx });
     const outP = await panel(page).locator('.lt-tool-out').first().innerText();
     ok(rpg.action === 'switch_regimen' && outP.includes('需轉換處方') && !(await panel(page).locator('.lt-tool-out .lt-verdict.tone-success').count()), `${tag}: pregnant resuming 3HP → switch verdict`);
-    ok(await panel(page).getByRole('button', { name: '匯出接續提醒（.ics）' }).count() === 0 && await panel(page).locator('.lt-gated[data-code="LTBI_REGIMEN_INELIGIBLE"]').count() === 1, `${tag}: switch_regimen → no export`);
+    ok(await panel(page).getByRole('button', { name: /匯出.*提醒（\.ics）/ }).count() === 0 && await panel(page).locator('.lt-gated[data-code="LTBI_REGIMEN_INELIGIBLE"]').count() === 1, `${tag}: switch_regimen → no export`);
     await common(`${tag} resume switch_regimen`);
     await shot('resume-switch');
     await panel(page).getByRole('button', { name: `以「轉換處方」試算 3HP → ${rpg.switchTo[0]}` }).click(); await settled(page);
@@ -481,6 +492,43 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     ok(xwOk.ok && await page.locator('.lt-rg .lt-card').count() === xwOk.regimens.filter((r) => r.eligible).length, `${tag}: confirmed weight → recommendations shown`);
     await fill(page, '體重', 61); await settled(page);
     ok(!(await wbox.isChecked()) && await page.locator('.lt-rg .lt-card').count() === 0, `${tag}: changing weight resets the confirmation`);
+    /* 完成 6H 但指標個案 INH 抗藥 → 須以 4R 完整重新治療（危險，非「已完成」） */
+    await fresh(page);
+    await setup(page, { ageYears: 40, weightKg: 62, indexDst: 'inh_r', excluded: true });
+    const iP = lastSetup;
+    await page.getByRole('tab', { name: '中斷與接續' }).click();
+    await select(page, '處方', '6H'); await fill(page, '開始治療日', '2026-01-01'); await fill(page, '已服劑次', 180); await fill(page, '最後服藥日', '2026-06-29'); await fill(page, '預計接續日', '2026-12-01'); await settled(page);
+    const rt = E.ltbiResume({ regimenId: '6H', startDate: '2026-01-01', dosesTaken: 180, lastDoseDate: '2026-06-29', resumeDate: '2026-12-01', patient: iP.patient, ctx: iP.ctx });
+    const vt = await panel(page).locator('.lt-tool-out .lt-verdict').first();
+    ok(rt.action === 'retreat_full_course' && rt.retreatWith[0].regimenId === '4R' && (await vt.getAttribute('class')).includes('tone-danger') && (await vt.innerText()).includes('完整重新治療') && (await vt.innerText()).includes('4R') && (await vt.innerText()).includes(`${rt.retreatWith[0].doses} 劑`), `${tag}: completed 6H with INH-resistant index → retreat 4R (danger)`);
+    ok(!(await panel(page).locator('.lt-tool-out .lt-verdict.tone-success').count()) && !(await panel(page).locator('.lt-tool-out').first().innerText()).includes('已完成\n') && await panel(page).getByRole('button', { name: /匯出.*提醒（\.ics）/ }).count() === 0, `${tag}: retreat never shows success or export`);
+    await common(`${tag} resume retreat`);
+    await shot('resume-retreat');
+    await panel(page).getByRole('button', { name: '前往「處方建議」開立新處方' }).click();
+    ok((await page.getByRole('tab', { name: '處方建議' }).getAttribute('aria-selected')) === 'true', `${tag}: retreat button opens prescription tab`);
+    /* 接續但未輸入病人條件 → 未檢核，不顯示成功 */
+    await fresh(page);
+    await page.getByRole('tab', { name: '中斷與接續' }).click();
+    await select(page, '處方', '3HP'); await fill(page, '開始治療日', '2026-11-01'); await fill(page, '已服劑次', 4); await fill(page, '最後服藥日', '2026-11-22'); await fill(page, '預計接續日', '2026-12-01'); await settled(page);
+    const ru = E.ltbiResume({ regimenId: '3HP', startDate: '2026-11-01', dosesTaken: 4, lastDoseDate: '2026-11-22', resumeDate: '2026-12-01' });
+    ok(ru.eligibilityChecked === false && !(await panel(page).locator('.lt-tool-out .lt-verdict.tone-success').count()) && (await panel(page).locator('.alert[data-code="RESUME_UNCHECKED"]').count()) === 1 && (await panel(page).locator('.lt-tool-out').first().innerText()).includes('未依病人條件檢核'), `${tag}: resume without patient → unchecked, no success`);
+    /* 僅輸入 ART 類別 → 含 rifamycin 之處方不可排程／轉換／接續 */
+    await fresh(page);
+    const recA = await setup(page, { ageYears: 35, weightKg: 60, hiv: true, art: 'insti', excluded: true });
+    const aP = lastSetup;
+    await page.locator('.lt-rg .lt-card[data-regimen="3HP"] label').click(); await settled(page);
+    const gA = E.phasesFromLtbiRecommendation(recA, '3HP', { courseType: 'new' });
+    ok(gA.errors[0].code === 'LTBI_ART_UNSPECIFIED' && await page.locator('.lt-rx .lt-ack input').count() === 0 && await page.locator('.lt-rx button', { hasText: '排入行事曆' }).count() === 0 && await page.locator('.lt-rx button', { hasText: '前往「抗病毒治療（ART）」欄位' }).count() === 1, `${tag}: class-only ART → 3HP not schedulable, no acknowledgement, points to ART field`);
+    await page.getByRole('tab', { name: '轉換處方' }).click();
+    await select(page, '原處方', '9H'); await fill(page, '原處方已服劑次', 30); await select(page, '新處方', '3HP'); await fill(page, '原處方最後服藥日', '2026-11-25'); await fill(page, '新處方開始日', '2026-12-01'); await settled(page);
+    const swA = E.ltbiSwitch({ fromId: '9H', dosesTaken: 30, toId: '3HP', lastDoseDate: '2026-11-25', resumeDate: '2026-12-01', patient: aP.patient, ctx: aP.ctx });
+    const outA = await panel(page).locator('.lt-tool-out').first().innerText();
+    ok(swA.schedulable === false && swA.blockedBy === 'LTBI_ART_UNSPECIFIED' && outA.includes('先指定 ART') && !outA.includes('需再服'), `${tag}: class-only ART → switch to 3HP blocked`);
+    await page.getByRole('tab', { name: '中斷與接續' }).click();
+    await select(page, '處方', '3HP'); await fill(page, '開始治療日', '2026-11-01'); await fill(page, '已服劑次', 4); await fill(page, '最後服藥日', '2026-11-22'); await fill(page, '預計接續日', '2026-12-01'); await settled(page);
+    const rA = E.ltbiResume({ regimenId: '3HP', startDate: '2026-11-01', dosesTaken: 4, lastDoseDate: '2026-11-22', resumeDate: '2026-12-01', patient: aP.patient, ctx: aP.ctx });
+    ok(rA.action === 'specify_art_first' && await panel(page).getByRole('button', { name: /匯出.*提醒（\.ics）/ }).count() === 0 && !(await panel(page).locator('.lt-tool-out .lt-verdict.tone-success').count()), `${tag}: class-only ART → resume 3HP blocked`);
+    await common(`${tag} class-only ART tools`);
     await context.close();
   }
 }

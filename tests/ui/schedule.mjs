@@ -526,17 +526,19 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     ok((await page.textContent('.sc-summary table')).includes('KM 僅前 120 個治療日'), 'limited injectable: phase table should state the KM period');
   }
 
-  // 9d. resumed LTBI course: original first-dose date is required and anchors the deadline
+  // 9d. resumed LTBI course in manual mode: the engine re-derives the possible gap and requires re-evaluation → refused,
+  //     with a button to the 中斷與接續 tool (this view does not collect re-evaluation data)
   {
+    const se = E.buildSchedule({ startDate: '2026-12-04', phases: E.phasesFromLtbi('3HP', 4), ltbiStartDate: '2026-10-02', ltbiManual: true });
+    ok(!se.ok && se.errors[0].code === 'REEVALUATION_AFTER_GAP_REQUIRED', 'engine: resumed manual LTBI with a possible gap > 1 month must need re-evaluation');
     await fresh(page);
-    await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'ltbi', kind: 'ltbi', regimenId: '3HP', startDate: '2026-12-04', dosesAlreadyTaken: 4 }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); });
+    await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'ltbi', kind: 'ltbi', regimenId: '3HP', startDate: '2026-12-04', dosesAlreadyTaken: 4 }; st.ltbi = {}; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); });
     await page.reload(); await page.waitForSelector('input[name="ltbi-start"]');
-    ok((await page.textContent('.sc-result')).includes('原始第一次服藥日'), 'resumed LTBI: missing original start date not requested');
     await page.fill('input[name="ltbi-start"]', '2026-10-02');
-    const sr = E.buildSchedule({ startDate: '2026-12-04', phases: E.phasesFromLtbi('3HP', 4), ltbiStartDate: '2026-10-02', ltbiManual: true });
-    await waitHero(page, sr.endDate, 'resumed LTBI: completion date');
-    eq(await page.getAttribute('.sc-deadline-v', 'data-iso'), sr.ltbi.deadlineDate, 'resumed LTBI: deadline from the original first dose');
-    ok(E.buildSchedule({ startDate: '2026-12-04', phases: E.phasesFromLtbi('3HP', 4), ltbiManual: true }).errors?.[0]?.code === 'NEEDS_INPUT', 'engine: resumed LTBI without ltbiStartDate should need input');
+    await page.waitForSelector('.sc-blocked');
+    ok((await page.textContent('.sc-blocked')).includes(se.errors[0].message), 'manual LTBI resume: engine refusal not shown');
+    ok(await page.locator('.sc-blocked button:has-text("中斷與接續")').count() === 1, 'manual LTBI resume: no button to the resume tool');
+    ok(!(await page.textContent('.sc')).includes('不需胸部 X 光'), 'manual LTBI resume: must never claim no chest X-ray is needed');
   }
 
   // 9l. LTBI hand-off with active TB not excluded → refused by the engine gate (no acknowledgement can lift it)
@@ -635,6 +637,50 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
       await page.reload(); await page.waitForSelector('.sc-hero-date');
       ok(true, 'LTBI resume: schedulable after re-evaluation');
     } else ok(false, `engine: re-evaluated LTBI resume still refused: ${JSON.stringify(g2.errors)}`);
+  }
+
+  // 9q. checked LTBI hand-off with doses already taken and no interruption info → refused; button opens the resume tool
+  {
+    const patient = { ageYears: 40, weightKg: 62 }; const lctx = { indexDst: 'susceptible', activeTbExcluded: true, cxrWithinMonth: true };
+    const g = E.phasesFromLtbiRecommendation(E.recommendLtbi(patient, lctx), '3HP', { dosesAlreadyTaken: 4, confirmedByExpert: true });
+    ok(!g.ok && g.errors[0].code === 'REEVALUATION_AFTER_GAP_REQUIRED', 'engine: resumed checked LTBI without interruption info must be refused');
+    await fresh(page);
+    await page.evaluate(([p, c]) => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'ltbi', kind: 'ltbi', regimenId: '3HP', startDate: '2026-12-04', ltbiStartDate: '2026-10-02', dosesAlreadyTaken: 4, patient: p, ctx: c, selection: { dosesAlreadyTaken: 4 } }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); }, [patient, lctx]);
+    await page.reload(); await page.waitForSelector('.sc-blocked');
+    ok((await page.textContent('.sc-blocked')).includes(g.errors[0].message), 'checked LTBI resume: refusal not shown');
+    ok(await page.locator('.sc-form input[name="ltbi-taken"]').count() === 0, 'checked LTBI: doses taken must not be editable here');
+    ok(await page.locator('.sc-blocked input[type="checkbox"]').count() === 0, 'checked LTBI resume: no acknowledgement may lift it');
+    await axe(page, 'checked LTBI resume refused');
+    await page.click('.sc-blocked button:has-text("中斷與接續")');
+    await page.waitForFunction(() => location.hash === '#/ltbi');
+    ok((await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1')).ltbi?.tab)) === 'resume', 'resume button should open the 中斷與接續 tab');
+  }
+
+  // 9r. class-only ART (e.g. "NNRTI") → pending panel: specify the ART agent before deciding the rifamycin
+  {
+    const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60, hiv: { positive: true, art: 'nnrti' } }, { history: 'new' });
+    ok(reg.referral && reg.pendingPrecondition?.kind === 'art_agent_specified', 'engine: class-only ART should be a pending precondition');
+    await handoff(reg);
+    await page.waitForSelector('.sc-blocked');
+    ok((await page.textContent('.sc-await h3')).includes('指定抗病毒藥物後才能決定 rifamycin'), 'class-only ART: panel wording');
+    ok(await page.locator('.sc-await a[href="#/treatment"]').count() === 1 && await page.locator('.sc-blocked input[type="checkbox"]').count() === 0, 'class-only ART: link to #/treatment, no checkbox');
+    ok(!/\d+ mg/.test(await page.textContent('.sc-await')), 'class-only ART: no doses in the reference');
+    ok(await page.locator('.sc-calcard').isHidden() && await page.locator('.sc-export').isHidden(), 'class-only ART: nothing schedulable');
+  }
+
+  // 9s. renal function unknown → RENAL_UNKNOWN must be acknowledged before scheduling
+  {
+    const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60, renal: 'unknown' }, { history: 'new' });
+    const codes = E.requiredAcknowledgements(reg, {});
+    ok(codes.includes('RENAL_UNKNOWN'), 'engine: renal unknown requires RENAL_UNKNOWN');
+    await handoff(reg);
+    await page.waitForSelector('.sc-acks');
+    ok(await page.locator('.sc-acks input[value="RENAL_UNKNOWN"]:not(:checked)').count() === 1, 'renal unknown: unticked RENAL_UNKNOWN checkbox expected');
+    ok(await page.locator('.sc-acks [data-code="RENAL_UNKNOWN"]').count() >= 1, 'renal unknown: alert not shown in full');
+    for (const c of codes) await page.check(`.sc-acks input[value="${c}"]`);
+    await page.click('.sc-blocked button:has-text("確認以上警示並排程")');
+    await page.waitForSelector('.sc-hero-date');
+    ok((await page.textContent('.sc-acked')).includes(reg.alerts.find((a) => a.code === 'RENAL_UNKNOWN').title), 'renal unknown: acknowledgement not listed');
   }
 
   // 10. end-to-end: #/ltbi 「排入行事曆」 → #/schedule (shape written by js/views/ltbi.js)

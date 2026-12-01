@@ -406,7 +406,7 @@ const SCENARIOS = [
     expect: 'caution', code: 'FDC_COMPONENT_LOW',
     extra: async (page, L) => {
       const t = await page.locator('.au-finding[data-code="FDC_COMPONENT_LOW"] .au-fb').textContent().catch(() => '');
-      ok(/EMB\s*1,?100 mg\s*13\.8 mg\/kg\s*範圍 15–20 mg\/kg/.test(t) && t.includes('ethambutol 400 mg'), `${L}: component breakdown/suggestion missing → ${t}`);
+      ok(/EMB\s*1,?100 mg\s*13\.8 mg\/kg\s*範圍 15–20 mg\/kg/.test(t) && t.includes('ethambutol 400 mg') && t.includes('已達單方每日上限 300 mg，故可接受') && t.includes('低於範圍'), `${L}: component breakdown/suggestion missing → ${t}`);
       ok((await page.locator('.au-compare tbody tr', { hasText: 'EMB' }).textContent()).includes('需注意') && !(await page.locator('.au-compare tbody tr', { hasText: 'INH' }).textContent()).includes('需注意') && !(await page.locator('.au-compare tbody tr', { hasText: 'PZA' }).textContent()).includes('需注意'), `${L}: FDC_COMPONENT_LOW should mark only EMB in the comparison table`);
     },
   },
@@ -521,6 +521,28 @@ const SCENARIOS = [
     },
     engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 60, renal: 'normal', conditions: { epilepsy: true } }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '6H', items: [{ code: 'INH', doseMg: 300, frequency: 'daily' }], plannedDoses: 180 }),
     expect: 'caution', code: 'INH_ANTIEPILEPTIC',
+  },
+  {
+    name: 'hiv-class-only-art', shot: true,
+    ui: async (page) => { await patient(page, { age: 45, weight: 60 }); await seg(page, 'HIV 感染', 'HIV 感染者'); await selectByLabel(page, /^抗愛滋病毒藥物/, 'insti'); await addRow(page, { code: 'AKT-4', qty: 4 }); await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 9); },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal', hiv: { positive: true, art: 'insti' } }, {}, { items: [{ code: 'AKT-4', tablets: 4 }], monthOfTreatment: 1, plannedTotalMonths: 9 }),
+    expect: null,
+    extra: async (page, L) => {
+      const t = await page.locator('[data-state="no-reference"]').textContent().catch(() => '');
+      ok(t.includes('具體的抗愛滋病毒藥物'), `${L}: class-only ART should say the regimen cannot be determined → ${t}`);
+      ok(await page.getByRole('button', { name: '改選具體的抗愛滋病毒藥物' }).count() === 1 && await page.locator('.au-art-note').isVisible(), `${L}: ART steering missing`);
+    },
+  },
+  {
+    name: 'ltbi-6h-pregnant-no-b6',
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 30, weight: 60, sex: 'F', pregnant: true });
+      await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await selectByLabel(page, /^醫師開立的 LTBI 處方/, '6H'); await addRow(page, { code: 'INH', strength: 300, qty: 1, freq: 'daily' }); await fill(page, /^預計總劑次/, 180);
+      await form(page).locator('fieldset', { has: page.locator('legend', { hasText: '是否併用 pyridoxine' }) }).locator('label.seg', { hasText: '沒有' }).filter({ visible: true }).first().click();
+    },
+    engine: () => E.auditLtbiPrescription({ ageYears: 30, weightKg: 60, sex: 'F', pregnant: true, renal: 'normal' }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '6H', items: [{ code: 'INH', doseMg: 300, frequency: 'daily' }], plannedDoses: 180, pyridoxine: false }),
+    expect: 'caution', code: 'B6_MISSING',
   },
   {
     name: 'pediatric-conforming',

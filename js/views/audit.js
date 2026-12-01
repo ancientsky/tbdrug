@@ -25,7 +25,7 @@ const DEFAULTS = {
   },
   tbRx: { rows: [{ code: '', qty: null, strength: null, freq: 'daily' }], phaseId: '', month: null, planned: null, pyridoxine: 'unknown', poorResponse: false, addedDrugs: [] },
   ltbi: { indexDst: 'unknown', activeTbExcluded: false, cxrWithinMonth: false, interactingDrugs: false, tnfBlocker: false, hivPoorControl: false, fqAlternative: false },
-  ltbiRx: { rows: [{ code: '', qty: null, strength: null, freq: 'weekly' }], regimenId: '3HP', plannedDoses: null, dot: 'unknown' },
+  ltbiRx: { rows: [{ code: '', qty: null, strength: null, freq: 'weekly' }], regimenId: '3HP', plannedDoses: null, dot: 'unknown', pyridoxine: 'unknown' },
 };
 const store = createStore(DEFAULTS, { persistKey: 'audit:v1' });
 
@@ -155,6 +155,8 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     conditions: checkboxGroup({ label: '共病與用藥狀況（可複選，沒有則不勾）', name: 'conditions', options: CONDITION_OPTIONS, value: s.patient.conditions }),
   };
   const ageRow = h('div.au-age', P.age.el, P.ageUnit.el);
+  const artClassNote = h('p.au-art-note', { hidden: true }, icon('warning'), '只選了藥物類別：含 rifamycin 的處方需知道實際藥名才能判定，請盡量向醫師或病歷確認後改選具體藥名。');
+  P.art.el.append(artClassNote);
   /* 體重明顯超出年齡別範圍時，引擎要求確認（NEEDS_CONFIRMATION）：預設不勾，年齡或體重變更即重設 */
   const weightConfirm = checkboxGroup({ label: '體重確認', name: 'weightConfirmed', options: [{ value: 'yes', label: '體重已確認（已核對處方單，此體重正確）' }], value: [] });
   const weightConfirmMsg = h('p.au-wc-msg', { id: 'au-wc-msg' });
@@ -206,6 +208,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
   const L = {
     regimenId: selectField({ label: '醫師開立的 LTBI 處方', name: 'regimenId', options: LTBI_OPTIONS, value: s.ltbiRx.regimenId }),
     plannedDoses: numberField({ label: '預計總劑次', name: 'plannedDoses', unit: '劑', integer: true, value: s.ltbiRx.plannedDoses, hint: '不清楚可留空' }),
+    pyridoxine: segmented({ label: '是否併用 pyridoxine（維生素 B6）', name: 'ltbiPyridoxine', options: TRI, value: s.ltbiRx.pyridoxine || 'unknown', hint: '選「沒有」時才會檢核是否應併用' }),
     dot: segmented({ label: '是否加入都治（DOPT）', name: 'dot', options: [{ value: 'yes', label: '是' }, { value: 'no', label: '否' }, { value: 'unknown', label: '不清楚' }], value: s.ltbiRx.dot }),
   };
 
@@ -250,7 +253,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
   const ltbiRx = formSection('3. 醫師處方',
     formGrid(L.regimenId),
     h('fieldset.form-section.au-sub', h('legend', '處方藥品（每列一項）'), ltbiRows.el, totalsLtbi),
-    formGrid(L.plannedDoses), L.dot);
+    formGrid(L.plannedDoses), L.pyridoxine, L.dot);
 
   const patientSec = formSection('1. 病人條件',
     h('div.form-grid', ageRow, P.weightKg.el), weightConfirmWrap, P.sex,
@@ -329,6 +332,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     const rx = { regimenId: L.regimenId.value, items };
     if (L.plannedDoses.value != null) rx.plannedDoses = L.plannedDoses.value;
     const dot = triBool(L.dot.value); if (dot !== undefined) rx.dot = dot;
+    const lb6 = triBool(L.pyridoxine.value); if (lb6 !== undefined) rx.pyridoxine = lb6;
     return { rx, rowIndex };
   }
 
@@ -339,6 +343,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     const male = P.sex.value === 'M';
     P.pregnant.el.hidden = male; P.breastfeeding.el.hidden = male;
     P.art.el.closest('.au-art').hidden = P.hiv.value !== 'pos';
+    artClassNote.hidden = !['insti', 'nnrti', 'pi_or_cobi', 'other'].includes(P.art.value);
     C.hivPoorControl.el.hidden = P.hiv.value !== 'pos';
     addedWrap.hidden = !X.poorResponse.value;
     hrWrap.hidden = D.dstInh.value !== 'R';
@@ -388,7 +393,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       disease: Object.fromEntries(Object.entries(D).map(([k, f]) => [k, f.value])),
       tbRx: { rows: tbRows.rows, phaseId: wantPhase, month: X.month.value, planned: X.planned.value, injectableMonths: X.injectableMonths.value, pyridoxine: X.pyridoxine.value, poorResponse: X.poorResponse.value, addedDrugs: X.addedDrugs.value },
       ltbi: Object.fromEntries(Object.entries(C).map(([k, f]) => [k, f.value])),
-      ltbiRx: { rows: ltbiRows.rows, regimenId: L.regimenId.value, plannedDoses: L.plannedDoses.value, dot: L.dot.value },
+      ltbiRx: { rows: ltbiRows.rows, regimenId: L.regimenId.value, plannedDoses: L.plannedDoses.value, dot: L.dot.value, pyridoxine: L.pyridoxine.value },
     });
   }
 
@@ -505,6 +510,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       out.push(`處方：${rx.regimenId}`);
       if (rx.plannedDoses != null) out.push(`預計 ${rx.plannedDoses} 劑次`);
       if (rx.dot !== undefined) out.push(`都治：${rx.dot ? '是' : '否'}`);
+      if (rx.pyridoxine !== undefined) out.push(`B6：${rx.pyridoxine ? '有' : '沒有'}`);
     }
     return out;
   }
@@ -523,9 +529,12 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       sec('審核發現', FindingsSection(res.findings, 4, { items, patientInput: patientInput() })),
       sec('醫師處方 vs 指引建議', ExpectedSummary(res, tb ? 'tb' : 'ltbi'),
         tb && res.recommendation.referral
-          ? h('p.au-noref', { dataset: { state: 'no-reference' } }, icon('info'), res.recommendation.pendingPrecondition
+          ? h('div.au-noref-wrap', h('p.au-noref', { dataset: { state: 'no-reference' } }, icon('info'), res.recommendation.pendingPrecondition?.kind === 'art_agent_specified'
+            ? '必須先輸入具體的抗愛滋病毒藥物（不是只有類別），才能判定應使用 rifampicin 或 rifabutin，因此目前無法決定指引建議處方；上方「審核發現」僅列出基本檢核。'
+            : res.recommendation.pendingPrecondition
             ? `指引建議處方尚待檢驗結果：${res.recommendation.pendingPrecondition.message || res.recommendation.pendingPrecondition.neededTest || ''}。在結果出來前沒有可逐項比對的處方劑量；上方「審核發現」僅列出劑量、禁忌與藥物種類等基本檢核。`
-            : '此情境指引要求轉介 TMTC 或由專家個別設計處方，沒有可供逐項比對的指引處方；上方「審核發現」僅列出各藥劑量、禁忌與藥物種類等基本檢核。')
+            : '此情境指引要求轉介 TMTC 或由專家個別設計處方，沒有可供逐項比對的指引處方；上方「審核發現」僅列出各藥劑量、禁忌與藥物種類等基本檢核。'),
+          res.recommendation.pendingPrecondition?.kind === 'art_agent_specified' ? Button('改選具體的抗愛滋病毒藥物', { small: true, icon: 'arrow', onClick: () => P.art.focus() }) : null)
           : ComparisonTable(res, tb ? 'tb' : 'ltbi')),
       (() => { const o = OtherAlerts(res); return o ? sec('其他指引提醒', o) : null; })(),
       h('section.au-sec.print-only', h('h3.au-sec-title', '審核輸入摘要'),

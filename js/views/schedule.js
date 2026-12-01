@@ -793,10 +793,10 @@ export default {
       const adj = kind === 'tb' && (reg?.referral || pp) ? (reg.adjuncts || []) : [];
       const ppBox = pp ? h('section.sc-await', { 'aria-labelledby': 'sc-await-h' },
         h('h3#sc-await-h', icon('lock'), ppTitle),
-        h('p', pp.message), pp.reason ? h('p.small', pp.reason) : null,
+        h('p', pp.message), pp.reason && pp.reason !== pp.message ? h('p.small', pp.reason) : null,
         reg.referenceCode ? h('p.small', h('strong', '指引原列處方（僅供參考，不含劑量）：'), reg.referenceCode) : null,
         reg.referencePhases?.length ? h('ul.sc-refphases', reg.referencePhases.map((ph) => h('li', h('strong', `${ph.label}：`),
-          ph.drugs.map((d, k) => [k ? '、' : '', d.pendingPrecondition ? h('span.sc-await-drug', `${d.name}（待檢驗）`) : d.name])))) : null,
+          ph.drugs.map((d, k) => [k ? '、' : '', d.pendingPrecondition ? h('span.sc-await-drug', `${d.name}（${pp.kind === 'art_agent_specified' ? '待指定抗病毒藥物' : '待檢驗'}）`) : d.name])))) : null,
         h('p', pp.kind === 'art_agent_specified' ? '請在「' : '結果出來後，請在「', h('a', { href: '#/treatment' }, '結核病處方'), pp.kind === 'art_agent_specified' ? '」指定病人實際使用之抗愛滋病毒藥物，重新產生處方並帶入。' : '」更新藥敏／分子檢測資料，重新產生處方並帶入。')) : null;
       const adjBox = adj.length ? h('section.sc-adjuncts', { 'aria-labelledby': 'sc-adj-b-h' }, h('h3#sc-adj-b-h.sc-sub', icon('pill'), '輔助治療（處方建議所列）'),
         h('ul', adj.map((a) => h('li', h('strong', a.name), a.dose ? ` ${a.dose}` : '', a.reasons?.length ? h('span.muted', `（${a.reasons.join('；')}）`) : null)))) : null;
@@ -807,7 +807,9 @@ export default {
         ppBox,
         RuleAlertList(pp ? [...(reg.alerts || []).filter((a) => a.code === 'REGIMEN_PENDING_PRECONDITION'), ...sched.alerts] : sched.alerts),
         ackPanel,
-        other.length ? h('ul.sc-blk-reasons', other.map((e) => h('li', e.message, e.eligibleAlternatives?.length ? h('span', `（此病人可用：${e.eligibleAlternatives.join('、')}）`) : null))) : null,
+        // engine 錯誤訊息若與上方警示內容相同則不重複列出
+        other.filter((e) => !sched.alerts?.some((a) => typeof a.detail === 'string' && a.detail.replace(/[。．]$/, '').includes(e.message.replace(/[。．]$/, '')))).length
+          ? h('ul.sc-blk-reasons', other.filter((e) => !sched.alerts?.some((a) => typeof a.detail === 'string' && a.detail.replace(/[。．]$/, '').includes(e.message.replace(/[。．]$/, '')))).map((e) => h('li', e.message, e.eligibleAlternatives?.length ? h('span', `（此病人可用：${e.eligibleAlternatives.join('、')}）`) : null))) : null,
         resumeBtn ? h('div.row', resumeBtn) : null,
         adjBox,
         pickers.length ? h('div.stack', h('p', '以下「擇一」藥物為處方的必要部分，請選定其一（選項與劑量取自處方建議）：'), pickers) : null,

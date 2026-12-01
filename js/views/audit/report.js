@@ -190,10 +190,11 @@ export function ExpectedSummary(res, mode) {
     const fdc = phase ? phase.fdcOptions.filter((o) => o.suitable && o.tablets).map((o) => `${o.label} ${o.tablets} 錠${o.altTablets ? `（或 ${o.altTablets} 錠）` : ''}`) : [];
     return KeyValue([
       ['情境', rec.situation || rec.title],
-      rec.pendingPrecondition ? ['建議處方', h('span', h('strong', '待檢驗結果：'), rec.pendingPrecondition.message || rec.pendingPrecondition.neededTest || '', rec.referenceCode ? h('span.au-src', `指引原列處方（僅供參考，不含劑量）：${rec.referenceCode}`) : null)] :
+      rec.pendingPrecondition ? ['建議處方', h('span', h('strong', rec.pendingPrecondition.kind === 'art_agent_specified' ? '待指定抗愛滋病毒藥物：' : '待檢驗結果：'), rec.pendingPrecondition.message || rec.pendingPrecondition.neededTest || '', rec.referenceCode ? h('span.au-src', `指引原列處方（僅供參考，不含劑量）：${rec.referenceCode}`) : null)] :
       ['建議處方', rec.referral ? '需轉介：本工具不輸出處方' : `${rec.prescriptionText || e.regimenCode || '—'}${e.regimenCode ? `（${e.regimenCode}）` : ''}`],
       rec.background ? ['指引說明', h('span.au-bg', rec.background)] : null,
       res.comedicationNotes?.length ? ['併用藥物', res.comedicationNotes.join('；')] : null,
+      rec.adjuncts?.length ? ['輔助治療', h('ul.au-reasons', rec.adjuncts.map((a) => h('li', `${a.name}${a.dose ? `：${a.dose}` : ''}${a.strength === 'consider' ? '（可考慮）' : ''}${a.reasons?.length ? `（${a.reasons.join('、')}）` : ''}`)))] : null,
       e.referenceCode && e.referenceCode !== e.regimenCode ? ['指引原列處方', `${e.referenceCode}（部分藥物因不耐／抗藥／禁忌已移除）`] : null,
       ['審核階段', e.phaseLabel || (rec.referral ? '需轉介：不提供處方' : '—')],
       rec.referral ? null : ['建議總療程', e.totalMonths ? `${e.totalMonths.min === e.totalMonths.max ? e.totalMonths.min : `${e.totalMonths.min}–${e.totalMonths.max}`} 個月（1 個月以 30 天計）` : '—'],
@@ -217,8 +218,9 @@ export function ExpectedSummary(res, mode) {
 
 /** 其他指引提醒（去除已在發現中出現的同名提醒） */
 export function OtherAlerts(res) {
-  const seen = new Set(res.findings.map((f) => f.title));
-  const rest = (res.alerts || []).filter((a) => !seen.has(a.title));
+  // 審核發現之去重由 engine 處理；此處只略過已由 engine 轉為發現之同一則警示（依代碼對應，不比對文字）
+  const relayed = new Set(res.findings.flatMap((f) => [f.code, f.code.replace(/^(REC|DRUG)_ALERT_/, ''), ...(f.alertCodes || [])]));
+  const rest = (res.alerts || []).filter((a) => !relayed.has(a.code));
   return rest.length ? AlertList(rest) : null;
 }
 
