@@ -259,6 +259,16 @@ function finalize(result, p, d, opts = {}) {
     min: result.phases.reduce((s, ph) => s + ph.months.min, 0),
     max: result.phases.reduce((s, ph) => s + ph.months.max, 0),
   };
+  if (p.ageYears < 4 && result.category !== 'pediatric') {
+    let changed = false;
+    for (const ph of result.phases) for (const x of ph.drugs) if (x.drug === 'EMB' && x.role !== 'omitted') { x.role = 'omitted'; x.roleNote = '未滿 4 歲不建議使用 EMB'; changed = true; }
+    if (changed) {
+      result.expertConsult = true;
+      fire(result.trace, 'TB-PEDS-EMB-LT4', { ageYears: round1(p.ageYears), category: result.category }, '處方不含 EMB；需兒童感染科個別化');
+      result.alerts.push(alert('danger', 'PEDS_LT4_COMPLEX', '未滿 4 歲之抗藥/藥物不耐情境：需兒童感染科個別化處方', '此處方來源（第十二章 Hr-TB 或表 5-3）以成人為對象且含 EMB，而表 8-1 註明未滿四歲不建議使用 EMB；本工具已將 EMB 自處方移除，剩餘藥物可能不足，不可直接套用，請照會兒童感染科醫師。', cite('第八章', '表 8-1 註*、**')));
+      if (result.regimenCode) result.regimenCode += '（未滿 4 歲不含 EMB，需個別化）';
+    }
+  }
   if (!result.regimenCode) result.regimenCode = codeOf(result.phases);
   collect(result);
   if (!opts.noFdc) attachFdc(result, p);
@@ -279,6 +289,16 @@ function hrTb(p, d) {
   result.summary = '建議 6 個月 (H)REZ + LFX。使用 LFX 前務必排除 RMP 抗藥（含 borderline），並可送驗二線藥分子檢測以排除 LFX 及 PZA 抗藥。';
   fire(result.trace, 'TB-HR-6REZL', { dstInh: d.dst.inh, dstRmp: d.dst.rmp, rmpMolecular: d.rmpMolecular }, '6 (H)REZ + LFX');
   result.alerts.push(alert('warning', 'HR_EXCLUDE_RR', '加上 LFX 前須排除 RMP 抗藥', '若病人已產生 RMP 抗藥（MDR-TB），單獨加上 LFX 可能製造 pre-XDR-TB。請將菌株送分子抗藥性檢測排除 borderline/續發性 RMP 抗藥；LFX 於腎功能不全需調整。', C12('12.3.1')));
+  const rmpConfirmed = d.dst.rmp === 'S' || d.rmpMolecular === 'sensitive';
+  if (!rmpConfirmed) {
+    result.expertConsult = true;
+    lfx.role = 'optional';
+    lfx.roleNote = '尚未確認 RMP 敏感：須先以分子檢測排除 RMP 抗藥後才可加入 LFX';
+    result.title = 'INH 抗藥（RMP 藥敏尚未確認）';
+    result.summary = 'INH 抗藥但 RMP 敏感性尚未確認：請立即送驗 rpoB 快速分子檢測。確認 RMP 敏感前維持 RMP、EMB、PZA（± INH），不可單獨加上 LFX；確認敏感後採 6 個月 (H)REZ + LFX（自加上 LFX 起算）。若為 RMP 抗藥則依 MDR-TB 轉介 TMTC。';
+    fire(result.trace, 'TB-HR-RMP-UNKNOWN', { dstRmp: d.dst.rmp, rmpMolecular: d.rmpMolecular }, '先排除 RMP 抗藥；未確認前不加 LFX');
+    result.alerts.push(alert('danger', 'HR_RMP_UNKNOWN', 'RMP 敏感性尚未確認：先排除 RMP 抗藥', '使用 (H)REZ+LFX 前最重要的是排除 RIF 抗藥；若病人其實為 MDR-TB，單獨加上 LFX 很可能製造 pre-XDR-TB。請立即送驗快速分子抗藥性檢測，結果出來前勿加入 LFX。', C12('12.3.1')));
+  }
   if (d.rmpMolecular === 'not_done') result.alerts.push(alert('warning', 'HR_NO_MOLECULAR', '尚未進行 RMP 分子檢測', '建議以最新痰檢體進行快速分子抗藥性檢測。', C12('12.3.1')));
   if (d.hrIdentifiedAfterStart) {
     fire(result.trace, 'TB-HR-LATE', { hrHighRisk: d.hrHighRisk }, d.hrHighRisk ? '續發 RMP 抗藥風險高：加 LFX（可同時加另一種二線藥至痰陰轉），自加上 LFX 起算滿 6 個月' : '續發 RMP 抗藥風險低：可維持 R、E、Z ± H 至少 6 個月；若加 LFX 自加上起算滿 6 個月');

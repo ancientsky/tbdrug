@@ -71,7 +71,7 @@ function finish(r, w) {
       const v = r.doseMg / w;
       r.inRange = (lo == null || v >= lo - 0.05) && (hi == null || v <= hi + 0.05);
     }
-    if (!r.tablets) r.tablets = tabletsFor(r.doseMg, DRUGS[r.drug].strengths, r.name, r._prefer);
+    if (!r.tablets && !DRUGS[r.drug].injectable) r.tablets = tabletsFor(r.doseMg, DRUGS[r.drug].strengths, r.name, r._prefer);
     if (!r.tablets && DRUGS[r.drug].strengths.length && !DRUGS[r.drug].injectable) {
       r.notes.push('此劑量無法以現有錠劑整顆或半顆湊出，需由藥師調劑分包。');
     }
@@ -104,7 +104,11 @@ function renalCommon(r, patient) {
 function adultInh(r, p) {
   const d = DRUGS.INH.adult, w = p.weightKg;
   r.targetMgPerKg = d.target; r.rangeMgPerKg = d.range; r.maxMg = d.max; r._prefer = 100;
-  const pk = pickDose(w, d.target, d.range, 50, d.max);
+  let pk = pickDose(w, d.target, d.range, 50, d.max);
+  if (w < 50 && pk.doseMg < 200) { // 表 6-1：50 kg 以下 100 mg 2–3 顆；若 200 mg 仍在容許範圍內則採 200 mg
+    const v200 = 200 / w;
+    if (v200 >= d.range[0] && v200 <= d.range[1]) pk = { doseMg: 200, inRange: true, cappedAtMax: false };
+  }
   r.doseMg = w >= 50 ? 300 : pk.doseMg;
   r.basis = w >= 50 ? 'adult_band' : 'adult_mgkg';
   fire(r.trace, 'DOSE-ADULT-INH', { weightKg: w }, `INH ${r.doseMg} mg/日`);
@@ -132,13 +136,13 @@ function adultBandDrug(r, p, code) {
     r.doseMg = band[2]; r.basis = 'adult_band';
     fire(r.trace, code === 'PZA' ? 'DOSE-ADULT-PZA-BAND' : 'DOSE-ADULT-EMB-BAND', { weightKg: w }, `${code} ${r.doseMg} mg`);
     const v = r.doseMg / w;
-    if (v > d.range[1] + 0.05) {
-      r.inRange = true; r.bandConformant = true;
-      r.notes.push(`依指引體重分級給藥；換算 ${round1(v)} mg/kg 略高於文字敘述之容許範圍（${d.range[0]}–${d.range[1]} mg/kg），屬指引分級本身之差異。`);
-    } else if (v < d.range[0] - 0.05) {
+    if (v < d.range[0] - 0.05 && r.doseMg >= d.max) {
       fire(r.trace, 'DOSE-MAX-CAP', { drug: code, weightKg: w, maxMg: d.max }, `已達每日最大劑量 ${d.max} mg`);
       r.inRange = true;
       r.notes.push(`已達每日最大劑量 ${d.max} mg（換算 ${round1(v)} mg/kg）。`);
+    } else if (v > d.range[1] + 0.05 || v < d.range[0] - 0.05) {
+      r.inRange = true; r.bandConformant = true;
+      r.notes.push(`依指引體重分級給藥；換算 ${round1(v)} mg/kg 略${v > d.range[1] ? '高' : '低'}於文字敘述之容許範圍（${d.range[0]}–${d.range[1]} mg/kg），屬指引分級本身之差異。`);
     }
   } else {
     const step = code === 'PZA' ? 250 : 200;
@@ -413,6 +417,8 @@ export function checkDoseAgainstRange(drugCode, doseMg, patient, ctx = {}) {
   if (ref.contraindicated) { out.status = 'contraindicated'; return out; }
   if (isNum(ref.maxMg) && doseMg > ref.maxMg + 1e-9) { out.status = 'over_max'; return out; }
   if (doseMg === ref.doseMg) return out;
+  const usual = !ref.basis || ref.basis.startsWith('peds') ? null : DRUGS[drugCode].adult && DRUGS[drugCode].adult.fixedRangeMg;
+  if (usual && ref.rangeMgPerKg && doseMg >= usual[0] && doseMg <= usual[1] && ref.frequency !== 'tiw' && !patient.renalImpaired) return out; // 指引所列「通常」每日劑量
   if (ref.rangeMgPerKg) {
     const [lo, hi] = ref.rangeMgPerKg;
     if (hi != null && v > hi + 0.05) out.status = 'high';

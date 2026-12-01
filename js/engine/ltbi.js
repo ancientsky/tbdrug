@@ -384,7 +384,7 @@ export function ltbiSwitch(input) {
     fire(trace, 'LTBI-SWITCH-RESIST', { fromId: from.id, toId: to.id }, `指標個案對原處方抗藥：改處方後重新治療完整療程 ${to.doses} 劑次`);
     alerts.push(alert('warning', 'SWITCH_RESIST', '重新計算療程', '指標個案對原治療處方抗藥時，不採計已服用比例；改處方後需完成完整療程。', C10('表 10-3、10.4.4-4')));
   } else {
-    remaining = Math.ceil((1 - proportion) * to.doses - 1e-9);
+    remaining = Math.max(0, Math.ceil((1 - proportion) * to.doses - 1e-9)) + 0;
     fire(trace, 'LTBI-SWITCH-PROP', { fromId: from.id, dosesTaken: i.dosesTaken, fromTotal: from.doses, toId: to.id, toTotal: to.doses }, `已完成 ${round1(proportion * 100)}%；新處方需再服 ${remaining} 劑次`);
     alerts.push(alert('info', 'SWITCH_PROP', '按已服用比例接續', `原處方已服 ${i.dosesTaken}/${from.doses}（${round1(proportion * 100)}%）；轉換後 ${to.id} 需再服 ${remaining}/${to.doses} 劑次（無條件進位，儘可能不要短少）。正式完治天數請以疾管署「LTBI 轉換處方試算表」或結核病追蹤管理系統試算為準。`, C10('10.4.4-3')));
   }

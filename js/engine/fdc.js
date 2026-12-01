@@ -113,6 +113,7 @@ export function fdcOptions(patientInput, drugCodes, ctx = {}) {
     for (const code of s.products) {
       const prod = FDC_PRODUCTS[code];
       if (prod.population === 'child' && !p.isChild) continue;
+      if (prod.population === 'adult' && p.isChild && s.products.length && SETS.some((t) => t.covers.every((d) => want.has(d)) && t.products.some((c) => FDC_PRODUCTS[c].population === 'child') && p.weightKg < 25)) continue;
       if (code === 'RFN300' && !p.isChild && p.weightKg < 50) continue;
       if (code === 'RFN150' && !p.isChild && p.weightKg >= 50) continue;
       const f = fdcDose(code, p);

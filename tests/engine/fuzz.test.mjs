@@ -1,0 +1,266 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as E from '../../js/engine/index.js';
+import { firedRuleIds } from '../../js/engine/util.js';
+import { assertClean, assertTrace, assertAlerts, mulberry32, adult, child } from './helpers.mjs';
+
+const rnd = mulberry32(20261201);
+const pick = (a) => a[Math.floor(rnd() * a.length)];
+const chance = (p) => rnd() < p;
+const WEIGHTS = [29.9, 30, 37, 37.9, 38, 39.9, 40, 49.9, 50, 54, 55, 55.9, 56, 70, 71, 75, 76, 90, 120];
+
+function randomPatient() {
+  const isKid = chance(0.35);
+  const age = isKid ? (chance(0.3) ? Math.round(rnd() * 48) / 12 : Math.floor(rnd() * 18)) : pick([18, 19, 25, 35, 45, 59, 60, 61, 65, 75, 90, 110]);
+  let w;
+  if (isKid) w = Math.max(2, Math.round((3 + age * 3 + (rnd() - 0.4) * 12) * 10) / 10);
+  else w = chance(0.6) ? pick(WEIGHTS) : Math.round((25 + rnd() * 120) * 10) / 10;
+  if (chance(0.02)) w = pick([2, 2.5, 250, 300]);
+  const sex = pick(['M', 'F']);
+  const pregnant = sex === 'F' && age >= 12 && age <= 50 && chance(0.25);
+  const cond = {};
+  for (const k of ['diabetes', 'malnutrition', 'alcoholism', 'chronicLiverDisease', 'peripheralNeuropathy', 'gout', 'visualImpairment', 'anticoagulant', 'transplant', 'epilepsy', 'psychiatric', 'hearingImpairment', 'myastheniaGravis']) if (chance(0.1)) cond[k] = true;
+  const hiv = chance(0.2) ? { positive: true, art: pick(['none', 'insti', 'pi_or_cobi', 'nnrti', 'other']), cd4: chance(0.7) ? Math.floor(rnd() * 600) : undefined } : undefined;
+  return { ageYears: age, weightKg: w, sex, pregnant, breastfeeding: sex === 'F' && !pregnant && age >= 15 && chance(0.1), renal: pick(['normal', 'normal', 'normal', 'ccr_lt30', 'hemodialysis']), hiv, conditions: cond };
+}
+function randomDisease() {
+  const R = () => pick(['U', 'U', 'S', 'S', 'S', 'R']);
+  return {
+    history: pick(['new', 'new', 'new', 'relapse', 'after_ltfu', 'after_failure', 'other_previously_treated', 'unknown']),
+    site: pick(['pulmonary', 'pulmonary', 'pulmonary', 'lymph', 'pleural', 'genitourinary', 'bone_joint', 'cns', 'abdominal', 'pericardial', 'miliary', 'other_ep']),
+    cavitaryOrExtensive: chance(0.3), month2CulturePositive: chance(0.2), pzaFullIntensive: !chance(0.15), severe: chance(0.2), bilateralCavities: chance(0.1),
+    dst: chance(0.5) ? {} : { inh: R(), rmp: chance(0.85) ? pick(['U', 'S']) : 'R', emb: chance(0.9) ? 'U' : 'R', pza: chance(0.9) ? 'U' : 'R', fq: chance(0.9) ? 'U' : 'R', lzd: chance(0.95) ? 'U' : 'R', bdq: chance(0.95) ? 'U' : 'R' },
+    rmpMolecular: pick(['not_done', 'not_done', 'sensitive', 'sensitive', 'resistant']),
+    intolerant: chance(0.8) ? [] : [...new Set([pick(['H', 'R', 'E', 'Z']), pick(['H', 'R', 'E', 'Z', 'B'])])],
+    hrIdentifiedAfterStart: chance(0.2), hrHighRisk: chance(0.3),
+  };
+}
+const allDrugLines = (r) => r.phases.flatMap((ph) => [...ph.drugs, ...ph.choices.flatMap((c) => c.options)]);
+
+test('fuzz：活動性結核病處方不變量（6000 例）', () => {
+  let n = 0, referrals = 0;
+  for (let i = 0; i < 6000; i++) {
+    const p = randomPatient(), d = randomDisease();
+    const r = E.recommendTbRegimen(p, d);
+    const tag = JSON.stringify({ p, d });
+    assert.equal(r.ok, true, tag);
+    assertClean(r, 'rec'); assertTrace(r); assertAlerts(r);
+    assert.ok(typeof r.regimenCode === 'string' && r.regimenCode.length > 0, tag);
+    if (r.referral) { referrals++; assert.equal(r.phases.length, 0, tag); assert.ok(r.alerts.some((a) => a.level === 'danger'), tag); continue; }
+    n++;
+    assert.ok(r.phases.length >= 1, tag);
+    assert.ok(r.totalMonths.min >= 6 && r.totalMonths.max >= r.totalMonths.min && r.totalMonths.max <= 24, tag);
+    const rmpR = (d.dst && d.dst.rmp === 'R') || d.rmpMolecular === 'resistant';
+    assert.equal(rmpR, false, 'RMP 抗藥必須轉介: ' + tag);
+    for (const x of allDrugLines(r)) {
+      if (x.doseMg != null) {
+        assert.ok(x.doseMg > 0, tag);
+        if (x.maxMg != null) assert.ok(x.doseMg <= x.maxMg + 1e-9, `${x.drug} ${x.doseMg} > max ${x.maxMg}: ${tag}`);
+        assert.ok(Math.abs(x.mgPerKg - Math.round((x.doseMg / p.weightKg) * 10) / 10) < 1e-9, tag);
+      } else assert.equal(x.contraindicated, true, `${x.drug} 無劑量但未標示禁忌: ${tag}`);
+      if (p.pregnant && ['SM', 'KM', 'AMK', 'TBN'].includes(x.drug)) { assert.equal(x.contraindicated, true, `孕婦 ${x.drug}: ${tag}`); assert.equal(x.doseMg, null); }
+      if (p.ageYears < 4 && x.drug === 'EMB') assert.equal(x.role, 'omitted', `<4 歲 EMB: ${tag}`);
+      const renal = p.renal !== 'normal';
+      if (renal && ['EMB', 'PZA'].includes(x.drug)) assert.equal(x.frequency, 'tiw', `腎功能 ${x.drug}: ${tag}`);
+      if (['INH', 'RMP'].includes(x.drug)) assert.equal(x.frequency, 'daily', tag);
+      if (!renal && ['EMB', 'PZA', 'INH', 'RMP', 'RFB'].includes(x.drug)) assert.equal(x.frequency, 'daily', tag);
+    }
+    for (const ph of r.phases) {
+      assert.equal(ph.doses.min, ph.months.min * 30); assert.equal(ph.doses.max, ph.months.max * 30);
+      for (const o of ph.fdcOptions) {
+        if (p.renal !== 'normal' && o.components.length && ['AKT-4', 'RFT', 'RHZ-DT', 'AKT-3'].includes(o.product)) assert.equal(o.suitable, false, `腎功能不全複方 ${o.product}: ${tag}`);
+        if (p.renal !== 'normal' && ['AKT-4', 'RFT', 'RHZ-DT', 'AKT-3'].includes(o.product)) assert.equal(o.suitable, false, tag);
+        if (o.suitable) { assert.ok(Number.isFinite(o.tablets) && o.tablets >= 1 && o.tablets <= 5, tag); assert.ok(o.components.every((c) => c.mg > 0)); }
+        else assert.ok(o.reasons.length > 0, tag);
+      }
+    }
+    if (p.hiv && p.hiv.positive && p.hiv.art === 'pi_or_cobi' && r.category !== 'intolerance' && r.category !== 'hr_tb' && p.ageYears >= 18) assert.ok(!allDrugLines(r).some((x) => x.drug === 'RMP'), 'PI 不可併 RMP: ' + tag);
+    if (p.hiv && p.hiv.positive && p.hiv.art === 'pi_or_cobi' && allDrugLines(r).some((x) => x.drug === 'RMP' && x.role !== 'omitted')) assert.ok(r.alerts.some((a) => a.code === 'HIV_PI_RMP' && a.level === 'danger'), tag);
+    if (p.pregnant || p.renal !== 'normal') { if (allDrugLines(r).some((x) => x.drug === 'INH' && !x.contraindicated)) assert.ok(r.adjuncts.some((a) => a.id === 'pyridoxine' && a.strength === 'should'), 'B6: ' + tag); }
+    if (r.category === 'standard' && d.site === 'cns') assert.ok(r.totalMonths.min >= 12, tag);
+    if (r.category === 'standard' && d.site === 'bone_joint') assert.ok(r.totalMonths.min >= 9, tag);
+    if (r.category === 'standard' && p.hiv && p.hiv.positive) assert.ok(r.totalMonths.min >= 9, tag);
+    if (r.category === 'standard' && (d.cavitaryOrExtensive || d.month2CulturePositive || !d.pzaFullIntensive)) assert.ok(r.totalMonths.min >= 9, tag);
+
+    // 排程：劑次總數等於各階段劑次
+    if (i % 5 === 0) {
+      const ph = E.phasesFromRegimen(r, chance(0.5) ? 'min' : 'max');
+      const ints = [];
+      for (let k = 0; k < Math.floor(rnd() * 4); k++) { const from = E.addDays('2026-01-01', Math.floor(rnd() * 200)); ints.push({ from, to: E.addDays(from, Math.floor(rnd() * 25)) }); }
+      const s = E.buildSchedule({ startDate: '2026-01-01', phases: ph, interruptions: ints, asOf: E.addDays('2026-01-01', Math.floor(rnd() * 300)) });
+      assert.equal(s.ok, true, tag); assertClean(s);
+      s.phases.forEach((x, k) => { assert.equal(x.doseDates.length, ph[k].doses); assert.equal(new Set(x.doseDates).size, ph[k].doses); });
+      const all = s.phases.flatMap((x) => x.doseDates);
+      assert.ok(all.every((dd, k) => k === 0 || all[k - 1] < dd), '日期遞增');
+      assert.ok(all.every((dd) => !ints.some((q) => dd >= q.from && dd <= q.to)), '中斷日不得排入');
+      assert.equal(s.delayDays, s.totalMissedDoses);
+      assert.equal(s.progress.dosesTaken + s.progress.dosesRemaining, s.totalPlannedDoses);
+      const ev = E.scheduleToEvents(s, { time: chance(0.5) ? '07:45' : null, discreet: chance(0.5) });
+      const ics = E.buildIcs({ events: ev.events }).ics;
+      const back = E.parseIcs(ics);
+      back.forEach((b, k) => assert.deepEqual(E.expandEventDates(b), s.phases[k].doseDates, 'ICS round-trip ' + tag));
+      for (const line of ics.split('\r\n')) assert.ok(new TextEncoder().encode(line).length <= 75);
+    }
+    // 自我一致性：審核引擎自己的建議處方不得判為「不符合」
+    if (i % 3 === 0) {
+      const ph = r.phases[0];
+      const items = ph.drugs.filter((x) => x.role === 'core' && !x.contraindicated && x.doseMg != null).map((x) => ({ code: x.drug, doseMg: x.doseMg, frequency: x.frequency }));
+      if (items.length >= 2) {
+        const a = E.auditTbPrescription(p, d, { phaseId: ph.id, plannedTotalMonths: r.totalMonths.min, pyridoxine: true, items });
+        assert.equal(a.ok, true, tag); assertClean(a); assertTrace(a);
+        const impractical = r.alerts.some((x) => x.code === 'DOSE_NOT_PRACTICAL');
+        if (!impractical) assert.notEqual(a.verdict, 'fail', `自我審核不符合: ${JSON.stringify(a.findings.filter((f) => f.level === 'danger'))} ${tag}`);
+      }
+    }
+  }
+  assert.ok(n > 3000 && referrals > 300, `覆蓋不足 n=${n} referrals=${referrals}`);
+});
+
+test('fuzz：單方劑量與複方（所有藥物×4000 例）', () => {
+  const drugs = Object.keys(E.DRUGS).filter((x) => x !== 'RPT');
+  for (let i = 0; i < 4000; i++) {
+    const p = randomPatient();
+    for (const dcode of drugs) {
+      const x = E.calcDose(dcode, p, { embMoreThan2Months: chance(0.3) });
+      const tag = `${dcode} ${JSON.stringify(p)}`;
+      assert.equal(x.ok, true, tag); assertClean(x); assertTrace(x); assertAlerts(x);
+      if (x.doseMg == null) assert.equal(x.contraindicated, true, tag);
+      else {
+        assert.ok(x.doseMg > 0, tag);
+        if (x.maxMg != null) assert.ok(x.doseMg <= x.maxMg, tag);
+        if (x.tablets) assert.ok(Math.abs(x.tablets.reduce((s, t) => s + t.strengthMg * t.count, 0) - x.doseMg) < 1e-6, 'tablets sum ' + tag);
+        if (x.inRange === false) assert.ok(x.alerts.some((a) => a.level === 'warning'), '超出範圍須有警示 ' + tag);
+      }
+    }
+    for (const code of Object.keys(E.FDC_PRODUCTS)) {
+      const f = E.fdcDose(code, p);
+      assert.equal(f.ok, true); assertClean(f); assertTrace(f);
+      if (f.suitable) { assert.ok(f.tablets >= 1); for (const c of f.components) assert.ok(c.mg > 0 && Number.isFinite(c.mgPerKg)); }
+      if (p.renal !== 'normal' && E.FDC_PRODUCTS[code].components.PZA) assert.equal(f.suitable, false, `PZA 複方於腎功能不全 ${code}`);
+    }
+  }
+});
+
+test('fuzz：LTBI 不變量（4000 例）', () => {
+  for (let i = 0; i < 4000; i++) {
+    const p = randomPatient();
+    const ctx = { indexDst: pick(['susceptible', 'unknown', 'inh_r', 'rmp_r', 'mdr', 'mdr_fq_r']), activeTbExcluded: chance(0.8), cxrWithinMonth: chance(0.8), interactingDrugs: chance(0.2), tnfBlocker: chance(0.1), hivPoorControl: chance(0.1), fqAlternative: chance(0.1) };
+    const r = E.recommendLtbi(p, ctx);
+    const tag = JSON.stringify({ p, ctx });
+    assert.equal(r.ok, true, tag); assertClean(r); assertTrace(r); assertAlerts(r);
+    assert.equal(r.regimens.length, 8);
+    const g = (id) => r.regimens.find((x) => x.id === id);
+    if (p.ageYears < 2 || p.pregnant || p.weightKg < 10) assert.equal(g('3HP').eligible, false, tag);
+    if (p.ageYears < 13 || p.pregnant) assert.equal(g('1HP').eligible, false, tag);
+    if (['inh_r', 'mdr', 'mdr_fq_r'].includes(ctx.indexDst)) for (const id of ['3HP', '1HP', '3HR', '6H', '9H']) assert.equal(g(id).eligible, false, tag);
+    if (['rmp_r', 'mdr', 'mdr_fq_r'].includes(ctx.indexDst)) for (const id of ['3HP', '1HP', '3HR', '4R']) assert.equal(g(id).eligible, false, tag);
+    if (ctx.indexDst === 'mdr_fq_r') assert.ok(r.regimens.every((x) => !x.eligible), tag);
+    if (!(ctx.activeTbExcluded && ctx.cxrWithinMonth)) assert.equal(r.alerts[0].code, 'EXCLUDE_ACTIVE_TB', tag);
+    for (const reg of r.regimens) {
+      if (!reg.eligible) { assert.ok(reg.reasons.length > 0, tag); assert.equal(reg.drugs.length, 0); assert.equal(reg.preferred, false); continue; }
+      for (const d of reg.drugs) {
+        assert.ok(d.doseMg > 0 && Number.isFinite(d.mgPerKg), tag);
+        const max = { INH: reg.id === '3HP' ? 900 : 300, RMP: 600, RPT: reg.id === '3HP' ? 900 : 600, LFX: 750, MFX: 400 }[d.drug];
+        assert.ok(d.doseMg <= max, `${reg.id} ${d.drug} ${d.doseMg} > ${max} ${tag}`);
+      }
+      if (reg.id === '3HP') { assert.equal(reg.drugs[0].doseMg % 50, 0); assert.equal(reg.drugs[1].doseMg % 150, 0); assert.equal(!!reg.fdc, p.weightKg >= 50); }
+      // 自我一致性
+      if (i % 4 === 0) {
+        const items = reg.drugs.map((d) => ({ code: d.drug, doseMg: d.doseMg, frequency: d.frequency }));
+        const a = E.auditLtbiPrescription(p, ctx, { regimenId: reg.id, plannedDoses: reg.doses, dot: true, items });
+        assert.equal(a.ok, true, tag); assertClean(a); assertTrace(a);
+        assert.notEqual(a.verdict, 'fail', `LTBI 自我審核不符合 ${reg.id}: ${JSON.stringify(a.findings.filter((f) => f.level === 'danger'))} ${tag}`);
+      }
+    }
+    assert.deepEqual(r.recommendedIds, r.regimens.filter((x) => x.preferred).map((x) => x.id));
+    // 中斷接續
+    const id = pick(Object.keys(E.LTBI_REGIMENS)), info = E.LTBI_REGIMENS[id];
+    const taken = Math.floor(rnd() * (info.doses + 1));
+    const last = E.addDays('2026-01-01', Math.floor(rnd() * 200));
+    const resume = E.addDays(last, Math.floor(rnd() * 120));
+    const x = E.ltbiResume({ regimenId: id, startDate: '2026-01-01', dosesTaken: taken, lastDoseDate: last, resumeDate: resume });
+    assert.equal(x.ok, true); assertClean(x); assertTrace(x);
+    if (x.action === 'continue') assert.ok(x.projectedEndDate <= x.deadlineDate);
+    if (x.action === 'restart') assert.ok(E.addDays(resume, (x.remainingDoses - 1) * info.intervalDays) > x.deadlineDate);
+    if (x.action !== 'completed') assert.equal(x.needCxr, E.diffDays(last, resume) > 30);
+    const to = pick(Object.keys(E.LTBI_REGIMENS).filter((k) => k !== id));
+    const sw = E.ltbiSwitch({ fromId: id, dosesTaken: taken, toId: to });
+    assert.ok(sw.remainingDoses >= 0 && sw.remainingDoses <= sw.toTotalDoses);
+    assert.ok(sw.remainingDoses / sw.toTotalDoses >= 1 - taken / info.doses - 1e-9, '不得短少');
+  }
+});
+
+test('fuzz：中斷評估與不良反應', () => {
+  for (let i = 0; i < 3000; i++) {
+    const planned = pick([60, 120, 210, 300]);
+    const cons = pick([1, 5, 13, 14, 30, 59, 60, 61, 120]);
+    const r = E.assessInterruption({ phase: pick(['intensive', 'continuation']), consecutiveDays: cons, cumulativeMissedDays: cons + Math.floor(rnd() * 60), dosesTakenInPhase: Math.floor(rnd() * (planned + 1)), dosesPlannedInPhase: planned, daysTreatedBefore: chance(0.5) ? Math.floor(rnd() * 200) : undefined, initialSmearPositive: chance(0.5), rpoB: pick(['sensitive', 'resistant', 'not_done', undefined]) });
+    assert.equal(r.ok, true); assertClean(r); assertTrace(r); assertAlerts(r);
+    if (cons >= 60) { assert.equal(r.classification, 'loss_to_follow_up'); assert.ok(['reevaluate_retreatment', 'restart'].includes(r.action)); assert.equal(r.supplementary, null); }
+    else assert.ok(['continue', 'test_then_continue', 'refer_dr'].includes(r.action));
+    if (r.supplementary) { assert.equal(r.supplementary.source, 'ATS'); assert.ok(r.alerts.some((a) => a.source === 'ATS' && a.title.includes('補充參考'))); }
+    assert.ok(r.alerts.filter((a) => a.source !== 'TW').every((a) => a.title.includes('補充參考')));
+    const h = E.assessHepatitis({ context: pick(['tb', 'ltbi']), altXuln: Math.round(rnd() * 120) / 10, astXuln: chance(0.7) ? Math.round(rnd() * 120) / 10 : undefined, baselineXuln: chance(0.3) ? Math.round(rnd() * 50) / 10 : undefined, symptomatic: chance(0.4), totalBilirubin: chance(0.5) ? Math.round(rnd() * 60) / 10 : undefined, severeTbOrInfectious: chance(0.2), severeOrJaundice: chance(0.2) });
+    assert.equal(h.ok, true); assertClean(h); assertTrace(h);
+    assert.equal(h.hepatitis, h.action !== 'continue');
+    const p = randomPatient();
+    const rc = E.rechallengeSchedule({ type: pick(['hepatitis', 'rash']), patient: p, startDate: '2026-05-05', includePza: chance(0.7) });
+    assert.equal(rc.ok, true); assertClean(rc);
+    for (const s of rc.steps) if (s.drug) assert.ok(s.doseMg > 0 && s.doseMg <= rc.fullDose[s.drug]);
+  }
+});
+
+test('規則目錄：每條規則格式完整，且皆可由測試情境觸發', () => {
+  // 補齊 fuzz 不易命中的情境
+  const ok = { activeTbExcluded: true, cxrWithinMonth: true, indexDst: 'susceptible' };
+  E.calcDose('RFB', adult(60, { renal: 'ccr_lt30', hiv: { positive: true, art: 'pi_or_cobi' } }));
+  E.calcDose('CS', adult(60, { renal: 'ccr_lt30' })); E.calcDose('CS', adult(60, { conditions: { epilepsy: true } }));
+  E.calcDose('PAS', adult(60)); E.calcDose('LZD', adult(60)); E.calcDose('TBN', adult(60)); E.calcDose('MFX', adult(60));
+  E.calcDose('TBN', adult(60, { sex: 'F', pregnant: true, ageYears: 30 }));
+  E.fdcDose('AKT-4', adult(52)); E.fdcDose('RHZ-DT', child(3, 14)); E.fdcDose('RHZ-DT', child(3, 30)); E.fdcDose('AKT-4', child(10, 30));
+  E.recommendTbRegimen(adult(62), { dst: { rmp: 'R', fq: 'R' } }); E.recommendTbRegimen(adult(62), { dst: { rmp: 'R', fq: 'R', lzd: 'R' } });
+  E.recommendTbRegimen(adult(62), { dst: { inh: 'S', rmp: 'S', pza: 'R' } }); E.recommendTbRegimen(adult(62), { dst: { inh: 'S', rmp: 'S', emb: 'R' } });
+  E.recommendTbRegimen(adult(62, { hiv: { positive: true, art: 'insti' } }), { site: 'cns' });
+  E.recommendTbRegimen(child(3, 14), { site: 'cns' }); E.recommendTbRegimen(child(3, 14, { hiv: { positive: true } }), {});
+  E.recommendTbRegimen({ ageYears: 30, weightKg: 55, sex: 'F', breastfeeding: true, conditions: { anticoagulant: true, transplant: true, gout: true } }, { site: 'pericardial' });
+  for (const a of [1, 3, 30]) E.ltbiTestSelection({ ageYears: a });
+  E.tstInterpret({ indurationMm: 7, bcgVaccinated: true }); E.tstInterpret({ indurationMm: 7, bcgVaccinated: false });
+  for (const x of [{ result: 'positive' }, { result: 'negative' }, { result: 'indeterminate', nil: 9 }, { result: 'indeterminate', nil: 1, mitogenMinusNil: 0.1 }, { result: 'indeterminate' }]) E.igraInterpret(x);
+  E.recommendLtbi(child(1, 8), ok); E.recommendLtbi({ ageYears: 30, weightKg: 60, sex: 'F', pregnant: true }, { ...ok, tnfBlocker: true, interactingDrugs: true });
+  E.recommendLtbi(adult(60, { hiv: { positive: true, art: 'pi_or_cobi' } }), { ...ok, hivPoorControl: true });
+  for (const idx of ['inh_r', 'rmp_r', 'mdr', 'mdr_fq_r']) E.recommendLtbi(adult(60), { ...ok, indexDst: idx });
+  E.ltbiSwitch({ fromId: '9H', dosesTaken: 10, toId: '4R', indexResistantToOriginal: true });
+  E.tbTreatmentEquivalent({ combination: 'HR', months: 3 });
+  E.infantContactPlan({ ageDaysAtExposure: 5 }); E.infantContactPlan({ ageDaysAtExposure: 100, tst1Mm: 2 });
+  E.buildFollowUps({ startDate: '2026-01-01', endDate: '2026-06-29', embEndDate: '2026-03-01', positiveAtBaseline: true });
+  E.assessInterruption({ phase: 'intensive', consecutiveDays: 5, dosesTakenInPhase: 5, dosesPlannedInPhase: 60, rpoB: 'sensitive', phaseStartDate: '2026-01-01', resumeDate: '2026-04-01' });
+  E.assessInterruption({ phase: 'intensive', consecutiveDays: 80, dosesTakenInPhase: 10, dosesPlannedInPhase: 60, daysTreatedBefore: 10 });
+  for (const t of ['uric_acid', 'renal', 'vision', 'rash', 'gi', 'cytopenia', 'neuropathy', 'flu_like', 'hearing']) for (const severity of ['mild', 'severe']) for (const v of [1, 20]) for (const arthritis of ['none', 'mild']) E.assessAdr({ type: t, severity, uricAcid: v / 2 + 4, creatinineRise: v / 10, arthritis });
+  const S = (code, doseMg, frequency = 'daily') => ({ code, doseMg, frequency });
+  E.auditTbPrescription(adult(62), { dst: { rmp: 'R' } }, { items: [S('INH', 300), S('RMP', 600)] });
+  E.auditTbPrescription(adult(62), {}, { phaseId: 'continuation', plannedTotalMonths: 4, pyridoxine: false, addedDrugs: ['LFX'], poorResponse: true, items: [S('INH', 100), S('RMP', 900), S('PZA', 2000), S('LFX', 750), { code: 'AKT-3', tablets: 2 }] });
+  E.auditTbPrescription(adult(62, { conditions: { diabetes: true } }), {}, { phaseId: 'intensive', plannedTotalMonths: 12, pyridoxine: false, items: [S('INH', 300), S('RFB', 300), S('PZA', 1500, 'tiw'), S('EMB', 1200)] });
+  E.auditTbPrescription(adult(62, { renal: 'ccr_lt30' }), {}, { plannedTotalMonths: 6, items: [{ code: 'AKT-4', tablets: 4 }] });
+  E.auditTbPrescription(child(3, 14), {}, { items: [S('INH', 150), S('RMP', 225), S('PZA', 500), S('EMB', 300)] });
+  E.auditTbPrescription({ ageYears: 30, weightKg: 60, sex: 'F', pregnant: true }, {}, { items: [S('INH', 300), S('SM', 900)] });
+  E.auditTbPrescription(adult(62), {}, { items: [S('INH', 300)] });
+  E.auditTbPrescription(adult(62), {}, { phaseId: 'intensive', items: [{ code: 'AKT-4', tablets: 4 }] });
+  E.recommendTbRegimen(adult(62), { intolerant: ['H', 'R', 'E', 'Z'] });
+  E.auditLtbiPrescription(adult(45), ok, { regimenId: '3HP', plannedDoses: 10, dot: false, items: [{ code: 'HP-FDC', tablets: 3, frequency: 'daily' }] });
+  E.auditLtbiPrescription({ ageYears: 30, weightKg: 60, sex: 'F', pregnant: true }, ok, { regimenId: '3HP', items: [S('INH', 900, 'weekly'), S('RPT', 900, 'weekly')] });
+  const s = E.buildSchedule({ startDate: '2026-01-01', phases: [{ id: 'a', doses: 10 }], interruptions: [{ from: '2026-01-03', to: '2026-01-04' }] });
+  E.scheduleToEvents(s, { discreet: true }); E.followUpsToEvents([{ date: '2026-02-01', label: 'x', type: 'lab' }]);
+
+  const domains = new Set(Object.keys(E.RULE_DOMAINS));
+  for (const r of E.RULE_LIST) {
+    assert.ok(/^[A-Z0-9-]+$/.test(r.id)); assert.ok(domains.has(r.domain), r.id);
+    for (const k of ['title', 'condition', 'action']) assert.ok(typeof r[k] === 'string' && r[k].length > 1, `${r.id}.${k}`);
+    assert.ok(r.cite.chapter && r.cite.ref, r.id); assert.ok(['TW', 'ATS', 'WHO'].includes(r.source), r.id);
+    if (r.source !== 'TW') assert.ok(r.title.includes('補充'), `${r.id} 非臺灣來源須標示補充`);
+  }
+  const missing = E.RULE_LIST.map((r) => r.id).filter((id) => !firedRuleIds.has(id));
+  assert.deepEqual(missing, [], `未被任何測試觸發的規則：${missing.join(', ')}`);
+  assert.ok(E.searchRules('腎功能').length >= 5); assert.ok(E.searchRules('', { source: 'ATS' }).length === 7);
+  assert.ok(E.searchRules('表 5-3', { domain: 'tb' }).length >= 3); assert.equal(E.searchRules('zzzz-not-exist').length, 0);
+  assert.equal(E.RULE_LIST.length, Object.keys(E.RULES).length);
+});
