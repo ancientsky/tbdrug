@@ -362,7 +362,7 @@ export default {
         const rvDone = bindField(toggle({ label: '已完成中斷後之重新評估', name: `int${i}-reeval`, value: rv.done, onText: '已完成', offText: '未完成',
           hint: '此註記代表身體檢查、臨床評估與胸部 X 光三項皆已完成，且已排除活動性結核病（10.4.4-1、10.4.4-5）；治療開始前之排除不可沿用。' }), (v) => { rv.done = !!v; });
         const rvCxr = bindField(dateField({ label: '重新評估之胸部 X 光日期', name: `int${i}-cxr`, value: rv.cxr, hint: '須晚於中斷前最後一劑、不晚於接續日且在其前 30 天內' }), (v) => { rv.cxr = v; });
-        const rvBox = h('div.sc-reeval', { hidden: true, dataset: { reeval: String(i) } }, h('p.sc-reeval-k', icon('warning'), h('span', '此中斷超過 1 個月：接續前須重新評估並排除活動性結核病，否則不產生中斷後之排程，也不能匯出。')), rvDone, rvCxr);
+        const rvBox = h('div.sc-reeval', { hidden: true, dataset: { reeval: String(i) } }, h('p.sc-reeval-k', icon('warning'), h('span.sc-reeval-msg', '')), rvDone, rvCxr);
         reevalBoxes.set(i, rvBox);
         const meta = h('p.sc-int-meta', { 'aria-live': 'off' });
         intMeta.set(i, meta);
@@ -424,6 +424,8 @@ export default {
     const durationFor = () => Object.fromEntries(model.phases.filter((p) => !p.pending).map((p) => [p.id, Number(p.months)]));
 
     const ltbiChecked = () => model.kind === 'ltbi' && model.ltbiMode === 'handoff' && !!model.ltbiHandoff;
+    /** 接續／重啟／轉換之 LTBI 療程（非全新）：排程前之中斷由「潛伏結核感染 › 中斷與接續／轉換處方」記錄，本頁不收集 */
+    const ltbiNonNew = () => model.kind === 'ltbi' && ((Number(model.ltbiTaken) || 0) > 0 || ['resume', 'restart', 'switch'].includes(model.ltbiHandoff?.selection?.courseType));
     let ltbiGate = {};
 
     function enginePhases() {
@@ -479,7 +481,7 @@ export default {
         ...(model.kind === 'tb' && model.hd && (rm || model.renal) ? { hemodialysis: true, ...(model.hdDays?.length ? { dialysisWeekdays: model.hdDays.map(Number) } : {}) } : {}), ...(model.kind === 'ltbi' && model.ltbiTaken > 0 && E.isIsoDate(model.ltbiStart) ? { ltbiStartDate: model.ltbiStart } : {}),
         ...(model.kind === 'ltbi' && !ltbiChecked() ? { ltbiManual: true } : {}) });
       const pendingPhases = model.kind === 'tb' ? model.phases.filter((p) => p.pending) : [];
-      if (!sched.ok && (sched.blocked || (model.kind === 'ltbi' && sched.errors?.some((e) => e.code === 'REEVALUATION_AFTER_GAP_REQUIRED')))) { outputs.hidden = true; lastOk = null; renderBlocked({ ...sched, blocked: true }, model.kind === 'ltbi' ? { alerts: ltbiGate.rec?.alerts || [], phases: [] } : null, model.kind); return; }
+      if (!sched.ok && (sched.blocked || (sched.alerts || []).some((a) => a.code === 'PRECONDITION_NOT_MET') || (model.kind === 'ltbi' && sched.errors?.some((e) => e.code === 'REEVALUATION_AFTER_GAP_REQUIRED' || e.code === 'PRETREATMENT_CXR_REQUIRED')))) { outputs.hidden = true; lastOk = null; renderBlocked({ ...sched, blocked: true }, model.kind === 'ltbi' ? { alerts: ltbiGate.rec?.alerts || [], phases: [] } : null, model.kind); return; }
       if (!sched.ok) {
         outputs.hidden = true; lastOk = null;
         mount(resultHost, RuleAlertList(sched.alerts));
@@ -545,8 +547,19 @@ export default {
       const iv = E.LTBI_REGIMENS[model.ltbiId]?.intervalDays || 1;
       model.interruptions.forEach((r, k) => {
         const box = reevalBoxes.get(k); if (!box) return;
-        const need = model.kind === 'ltbi' && E.isIsoDate(r.from) && E.isIsoDate(r.to) && r.from <= r.to && rangeDays(r) + iv > 30;
+        const valid = model.kind === 'ltbi' && E.isIsoDate(r.from) && E.isIsoDate(r.to) && r.from <= r.to;
+        const atStart = valid && E.isIsoDate(model.start) && r.from <= model.start;
+        // 非全新療程於開始日即中斷：屬排程前之中斷，本頁不收集（改由 #/ltbi 工具）；全新療程於開始日即中斷：治療前胸部 X 光（本工具慣例）
+        const need = valid && rangeDays(r) + iv > 30 && !(atStart && ltbiNonNew());
         box.hidden = !need;
+        box.dataset.variant = atStart ? 'pretreatment' : 'gap';
+        box.querySelector('.sc-reeval-msg').textContent = atStart
+          ? '療程自開始日即中斷超過 1 個月：開始服藥前須有 1 個月內之胸部 X 光並排除活動性結核病（以實際第一劑為準係本工具慣例），否則不產生排程，也不能匯出。'
+          : '此中斷超過 1 個月：接續前須重新評估並排除活動性結核病，否則不產生中斷後之排程，也不能匯出。';
+        const lbl = box.querySelector('.toggle .field-label');
+        if (lbl) lbl.textContent = atStart ? '已完成開始服藥前之評估（身體檢查、臨床評估與 1 個月內胸部 X 光，已排除活動性結核病）' : '已完成中斷後之重新評估';
+        const cxl = box.querySelector('label.field-label[for]');
+        if (cxl && cxl.closest('.field') !== lbl?.closest('.field')) cxl.firstChild.textContent = atStart ? '開始服藥前之胸部 X 光日期' : '重新評估之胸部 X 光日期';
       });
     }
 
@@ -847,15 +860,19 @@ export default {
       const adjBox = adj.length ? h('section.sc-adjuncts', { 'aria-labelledby': 'sc-adj-b-h' }, h('h3#sc-adj-b-h.sc-sub', icon('pill'), '輔助治療（處方建議所列）'),
         h('ul', adj.map((a) => h('li', h('strong', a.name), a.dose ? ` ${a.dose}` : '', a.reasons?.length ? h('span.muted', `（${a.reasons.join('；')}）`) : null)))) : null;
       // 排程內之中斷（錯誤帶 gapFrom）：在該中斷列下方記錄重新評估；帶入之接續／重啟療程：到「中斷與接續」工具
-      const gapErrs = kind === 'ltbi' ? sched.errors.filter((e) => e.code === 'REEVALUATION_AFTER_GAP_REQUIRED' && e.gapFrom) : [];
-      const needResume = kind === 'ltbi' && !gapErrs.length && sched.errors.some((e) => e.code === 'REEVALUATION_AFTER_GAP_REQUIRED');
+      // 排程前之中斷（先前療程最後一劑 → 第一個實際服藥日）：非全新療程由 #/ltbi 工具記錄；排程內之中斷／新療程延後開始：在該中斷列下方記錄
+      const isGapErr = (e) => e.code === 'REEVALUATION_AFTER_GAP_REQUIRED' || e.code === 'PRETREATMENT_CXR_REQUIRED';
+      const preSched = (e) => e.code === 'REEVALUATION_AFTER_GAP_REQUIRED' && ltbiNonNew() && (!e.gapFrom || (E.isIsoDate(model.start) && e.gapFrom < model.start));
+      const gapErrs = kind === 'ltbi' ? sched.errors.filter((e) => isGapErr(e) && !preSched(e) && (e.gapFrom || e.gapTo)) : [];
+      const needResume = kind === 'ltbi' && sched.errors.some((e) => isGapErr(e) && (preSched(e) || (!e.gapFrom && !e.gapTo)));
       const gapBtns = gapErrs.map((e) => {
-        const k = model.interruptions.findIndex((r) => r.from <= e.gapTo && r.to >= e.gapFrom);
-        return k > -1 ? Button(`記錄中斷 ${k + 1} 之重新評估`, { icon: 'pause', variant: 'primary', small: true, onClick: () => { reevalBoxes.get(k)?.querySelector('input')?.focus(); } }) : null;
+        const from = e.gapFrom || model.start;
+        const k = model.interruptions.findIndex((r) => r.from <= e.gapTo && r.to >= from);
+        return k > -1 ? Button(`記錄中斷 ${k + 1} 之${e.code === 'PRETREATMENT_CXR_REQUIRED' ? '治療前胸部 X 光' : '重新評估'}`, { icon: 'pause', variant: 'primary', small: true, onClick: () => { reevalBoxes.get(k)?.querySelector('input')?.focus(); } }) : null;
       }).filter(Boolean);
-      const resumeBtn = needResume ? Button('前往「中斷與接續」檢核', { icon: 'pause', variant: 'primary', small: true, onClick: () => { ctx.state.update('ltbi', { tab: 'resume' }); ctx.navigate('/ltbi'); } }) : null;
+      const resumeBtn = needResume ? Button(model.ltbiHandoff?.selection?.courseType === 'switch' ? '前往「轉換處方」檢核' : '前往「中斷與接續」檢核', { icon: 'pause', variant: 'primary', small: true, onClick: () => { ctx.state.update('ltbi', { tab: model.ltbiHandoff?.selection?.courseType === 'switch' ? 'switch' : 'resume' }); ctx.navigate('/ltbi'); } }) : null;
       mount(resultHost, h('section.sc-blocked.card', { 'aria-labelledby': 'sc-blk-h' },
-        h('h2#sc-blk-h', icon('danger'), gapErrs.length ? '中斷超過 1 個月：須先記錄重新評估，才能產生排程' : pp ? (pp.kind === 'art_agent_specified' ? '需先指定抗病毒藥物，目前無法排程' : '等待檢驗結果，目前無法排程') : needResume ? '接續或重啟療程須先完成中斷後之重新評估' : codes.length && !other.length ? '請先確認危險警示，才能排程' : choiceErrs.length && !other.length ? '請先選定必要藥物，才能排程' : '此處方目前無法排程'),
+        h('h2#sc-blk-h', icon('danger'), gapErrs.some((e) => e.code === 'PRETREATMENT_CXR_REQUIRED') ? '延後開始超過 1 個月：須先記錄開始服藥前之胸部 X 光' : gapErrs.length ? '中斷超過 1 個月：須先記錄重新評估，才能產生排程' : pp ? (pp.kind === 'art_agent_specified' ? '需先指定抗病毒藥物，目前無法排程' : '等待檢驗結果，目前無法排程') : needResume ? '接續或重啟療程須先完成中斷後之重新評估' : codes.length && !other.length ? '請先確認危險警示，才能排程' : choiceErrs.length && !other.length ? '請先選定必要藥物，才能排程' : '此處方目前無法排程'),
         ppBox,
         RuleAlertList(pp ? [...(reg.alerts || []).filter((a) => a.code === 'REGIMEN_PENDING_PRECONDITION'), ...sched.alerts] : sched.alerts),
         ackPanel,

@@ -7,7 +7,7 @@ import * as ENG from '../engine/index.js';
 
 const { recommendTbRegimen, rxItemFromDose } = ENG;
 import { buildForm } from './treatment/form.js';
-import { renderResult, textSummary, printHeader, disclaimer, isActive, adjunctSection } from './treatment/result.js';
+import { renderResult, textSummary, printHeader, disclaimer, isActive, adjunctSection, ruleLink } from './treatment/result.js';
 import { selectionPanel, statusNode, evaluate, emptySelection, engineSelection, ackList } from './treatment/selection.js';
 
 /* 本頁顯示偏好（不含病人資料）。病人／疾病條件存於共用 appState.patient / appState.disease。 */
@@ -130,9 +130,12 @@ export default {
           t.on((v) => { weightConfirmed = v; if (v) run(); });
           confirmEl = h('div.tx-gate.tx-weight-confirm', t);
         }
+        // 以引擎之警示呈現（前提未滿足為 PRECONDITION_NOT_MET，標題即該前提；格式錯誤為 INVALID_INPUT）
+        const engineAlerts = (rec.alerts || []).length ? rec.alerts
+          : [{ level: 'danger', code: 'INVALID_INPUT', title: '輸入資料不完整或不合理：未輸出任何劑量或處方', detail: rec.errors.map((e) => e.message) }];
         mount(out,
           h('div.stack',
-            Alert({ level: needs ? 'warning' : 'danger', title: needs ? '體重對此年齡為極端值：請確認後再計算（未輸出任何劑量）' : '輸入資料不完整或不合理：未輸出任何劑量或處方', detail: rec.errors.map((e) => e.message) }),
+            h('ul.alert-list', engineAlerts.map((a) => h('li', { dataset: { alert: a.code } }, Alert(a), a.ruleId ? h('p.tx-alert-rule', ruleLink(a.ruleId)) : null))),
             confirmEl,
             disclaimer()));
         return;
@@ -172,7 +175,7 @@ export default {
       last = { rec, patient: r.patient, disease: r.disease };
       if (rec.ok && keyOf(rec) !== selKey) { sel = emptySelection(); selKey = keyOf(rec); }
       draw();
-      const s = !rec.ok ? `輸入資料有誤：${rec.errors.map((e) => e.message).join('；')}`
+      const s = !rec.ok ? `${rec.alerts?.[0]?.title || '輸入資料有誤'}：${rec.errors.map((e) => e.message).join('；')}`
         : rec.referral ? `需轉介：${rec.title}`
           : `處方建議已更新：${rec.regimenCode}，總療程 ${rec.totalMonths.min === rec.totalMonths.max ? rec.totalMonths.min : `${rec.totalMonths.min} 至 ${rec.totalMonths.max}`} 個月${rec.expertConsult ? '，需與專家討論' : ''}`;
       if (s !== lastSummary) { lastSummary = s; say(s, !rec.ok); }

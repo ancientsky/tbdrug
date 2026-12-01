@@ -337,6 +337,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
         await setForm(page, xs);
         ok(await page.waitForFunction(() => !!document.querySelector('input[name="weightConfirmed"]'), null, { timeout: 4000 }).then(() => true, () => false), `${L0}: weight confirmation checkbox missing`);
         ok(!(await page.locator('input[name="weightConfirmed"]').isChecked()) && await page.locator('.tx-out .dose').count() === 0, `${L0}: confirmation pre-ticked or doses shown before confirming`);
+        for (const a of pre.alerts || []) ok((await page.locator(`.tx-out li[data-alert="${a.code}"]`).textContent().catch(() => '')).includes(a.title), `${L0}: engine refusal “${a.title}” not shown as heading`);
         await page.locator('label.toggle:has(input[name="weightConfirmed"])').click();
         const conf = E.recommendTbRegimen({ ...xs.patient, weightConfirmed: true }, {});
         ok(await codeIs(page, conf.regimenCode), `${L0}: confirmed extreme weight not computed`);

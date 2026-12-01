@@ -444,7 +444,7 @@ export function textSummary(rec, { patient, disease, mode, acked = [] }) {
   if (rec.ok && (rec.pendingDrugs || []).length) { L.push(`!!! 處方未完整：${rec.pendingDrugs.map((p) => p.message || `${p.drug} 待加入`).join('；')}`); L.push(''); }
   L.push('【結核病處方建議】（決策輔助，不取代臨床判斷）');
   L.push(conditionPairs(patient, disease).map(([k, v]) => `${k}：${v}`).join('；'));
-  if (!rec.ok) { L.push('輸入資料有誤，未輸出處方：'); rec.errors.forEach((e) => L.push(`- ${e.message}`)); return L.join('\n'); }
+  if (!rec.ok) { L.push(`${rec.alerts?.[0]?.title || '輸入資料有誤'}（未輸出處方）：`); rec.errors.forEach((e) => L.push(`- ${e.message}`)); return L.join('\n'); }
   L.push(`${rec.situation || rec.title}`);
   if (rec.prescriptionText && !rec.referral) L.push(`建議處方：${rec.prescriptionText}`);
   if (rec.background) L.push(`（說明：${rec.background}）`);

@@ -594,6 +594,29 @@ const SCENARIOS = [
     expect: null,
   },
   {
+    name: 'ltbi-4r-restart-full-course',
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 45, weight: 60 });
+      await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await selectByLabel(page, /^醫師開立的 LTBI 處方/, '4R'); await selectByLabel(page, /^療程類型/, 'restart');
+      await addRow(page, { code: 'RMP', strength: 300, qty: 2, freq: 'daily' }); await fill(page, /^預計總劑次/, 76);
+    },
+    engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '4R', items: [{ code: 'RMP', doseMg: 600, frequency: 'daily' }], plannedDoses: 76, courseType: 'restart' }),
+    expect: 'fail', code: 'LTBI_COUNT_SHORT',
+  },
+  {
+    name: 'ltbi-4r-class-only-art',
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 45, weight: 60 });
+      await seg(page, 'HIV 感染', 'HIV 感染者'); await selectByLabel(page, /^抗愛滋病毒藥物/, 'nnrti');
+      await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await selectByLabel(page, /^醫師開立的 LTBI 處方/, '4R'); await selectByLabel(page, /^療程類型/, 'new');
+      await addRow(page, { code: 'RMP', strength: 300, qty: 2, freq: 'daily' }); await fill(page, /^預計總劑次/, 120);
+    },
+    engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 60, renal: 'normal', hiv: { positive: true, art: 'nnrti' } }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '4R', items: [{ code: 'RMP', doseMg: 600, frequency: 'daily' }], plannedDoses: 120, courseType: 'new' }),
+    expect: 'fail', code: 'LTBI_ART_UNSPECIFIED',
+  },
+  {
     name: 'pediatric-conforming',
     ui: async (page) => { await patient(page, { age: 5, weight: 18 }); await addRow(page, { code: 'RHZ-DT', qty: 4 }); await addRow(page, { code: 'EMB', strength: 400, qty: 1 }); await fill(page, /^目前是治療第幾個月/, 1); },
     engine: () => E.auditTbPrescription({ ageYears: 5, weightKg: 18 , renal: 'normal' }, {}, { items: [{ code: 'RHZ-DT', tablets: 4 }, { code: 'EMB', doseMg: 400 }], monthOfTreatment: 1 }),
@@ -682,6 +705,8 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     const box = form(page).locator('input[name="weightConfirmed-yes"]');
     ok(!wc.ok && wc.errors[0].code === 'NEEDS_CONFIRMATION' && await page.locator('.au-verdict').count() === 0 && await box.isVisible() && !(await box.isChecked()), `${L}: weight confirmation not requested`);
     ok((await page.locator('.au-result-body').textContent()).includes(wc.errors[0].message), `${L}: NEEDS_CONFIRMATION message not shown`);
+    const pre = wc.alerts.find((a) => a.code === 'PRECONDITION_NOT_MET');
+    ok(pre && await page.locator('[data-state="precondition"]').count() === 1 && (await page.locator('[data-state="precondition"]').textContent()).includes(pre.title), `${L}: PRECONDITION_NOT_MET should be shown as a precondition, not an input error`);
     await box.check(); await submit(page); await page.waitForSelector('.au-verdict');
     const wc2 = E.auditTbPrescription({ ageYears: 3, weightKg: 45, renal: 'normal', weightConfirmed: true }, {}, { items: [{ code: 'RHZ-DT', tablets: 4 }], monthOfTreatment: 1, plannedTotalMonths: 6 });
     compare(L, 'weight-confirmed', await shown(page), wc2);

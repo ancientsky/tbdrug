@@ -208,7 +208,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
   const L = {
     regimenId: selectField({ label: '醫師開立的 LTBI 處方', name: 'regimenId', options: LTBI_OPTIONS, value: s.ltbiRx.regimenId }),
     courseType: selectField({ label: '療程類型', name: 'courseType', required: true, value: s.ltbiRx.courseType || '', hint: '必選。用來判斷預計劑次應為完整療程或剩餘劑次',
-      options: [{ value: '', label: '請選擇療程類型' }, { value: 'new', label: '新療程（從第 1 劑開始）' }, { value: 'resume', label: '接續原處方（中斷後繼續）' }, { value: 'switch', label: '由其他 LTBI 處方轉換' }, { value: '__unknown', label: '不清楚（劑次只能部分檢核）' }] }),
+      options: [{ value: '', label: '請選擇療程類型' }, { value: 'new', label: '新療程（從第 1 劑開始）' }, { value: 'resume', label: '接續原處方（中斷後繼續）' }, { value: 'switch', label: '由其他 LTBI 處方轉換' }, { value: 'restart', label: '重新開始完整療程' }, { value: '__unknown', label: '不清楚（劑次只能部分檢核）' }] }),
     dosesAlreadyTaken: numberField({ label: '原處方已服劑次', name: 'dosesAlreadyTaken', unit: '劑', integer: true, value: s.ltbiRx.dosesAlreadyTaken, hint: '接續時填寫，用來計算剩餘劑次' }),
     switchFrom: selectField({ label: '原本的 LTBI 處方', name: 'switchFrom', options: LTBI_OPTIONS, value: s.ltbiRx.switchFrom || '6H' }),
     switchDoses: numberField({ label: '原處方已服劑次', name: 'switchDoses', unit: '劑', integer: true, value: s.ltbiRx.switchDoses, hint: '轉換處方時填寫，依指引按比例換算剩餘劑次' }),
@@ -341,7 +341,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     const rx = { regimenId: L.regimenId.value, items };
     if (L.plannedDoses.value != null) rx.plannedDoses = L.plannedDoses.value;
     const ct = L.courseType.value;
-    if (ct === 'new' || ct === 'resume' || ct === 'switch') rx.courseType = ct;
+    if (['new', 'resume', 'switch', 'restart'].includes(ct)) rx.courseType = ct;
     if (ct === 'resume' && L.dosesAlreadyTaken.value != null) rx.dosesAlreadyTaken = L.dosesAlreadyTaken.value;
     if (ct === 'switch' && L.switchDoses.value != null) rx.switchFrom = { regimenId: L.switchFrom.value, dosesTaken: L.switchDoses.value, ...(L.switchResistant.value ? { indexResistantToOriginal: true } : {}) };
     const dot = triBool(L.dot.value); if (dot !== undefined) rx.dot = dot;
@@ -478,7 +478,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
         list.push({ label: f ? fieldName(f) : er.field, msg: er.message, focus: f ? () => f.focus() : null });
       }
       editor.setErrors(rowErr);
-      show(errorView(list), null);
+      show(errorView(list, (res.alerts || []).find((a) => a.code === 'PRECONDITION_NOT_MET')), null);
       if (!quiet) sayResult(`無法審核：${list.map((x) => x.msg).join('；')}`);
       lastKey = null; return;
     }
@@ -593,11 +593,14 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       EmptyState({ title: '尚未能審核', text: '請先輸入以下資料，結果會自動更新：', icon: 'audit', level: 3 }),
       jumpList(missing));
   }
-  function errorView(list) {
-    return h('div.stack', h('div.au-error', { dataset: { state: 'error' } },
-      Alert({ level: 'danger', title: '無法審核：輸入資料不完整或不合理', detail: '未產生任何判定。請修正下列欄位後，結果會自動更新。' }, { headingLevel: 3 }),
-      jumpList(list)));
+  function errorView(list, precondition) {
+    // PRECONDITION_NOT_MET＝臨床前提未滿足（如體重需確認），非輸入格式錯誤
+    const head = precondition
+      ? Alert({ level: 'warning', title: `需先完成：${precondition.title}`, detail: '尚未產生判定。完成下列項目後結果會自動更新。' }, { headingLevel: 3 })
+      : Alert({ level: 'danger', title: '無法審核：輸入資料不完整或不合理', detail: '未產生任何判定。請修正下列欄位後，結果會自動更新。' }, { headingLevel: 3 });
+    return h('div.stack', h('div.au-error', { dataset: { state: precondition ? 'precondition' : 'error' } }, head, jumpList(list)));
   }
+
   function invalidView(list) {
     return h('div.stack', Alert({ level: 'warning', title: '輸入格式有誤，審核暫停', detail: '請修正下列欄位：' }, { headingLevel: 3 }), jumpList(list));
   }
