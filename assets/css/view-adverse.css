@@ -1,0 +1,67 @@
+/* 不良反應（#/adverse）專用樣式。只使用 tokens.css 的變數。 */
+.ae { display: grid; gap: var(--sp-4); }
+.ae-privacy { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; color: var(--ink-2); }
+.ae-privacy svg { flex: none; margin-top: 3px; color: var(--primary); }
+.ae .tabs-list { overflow-x: auto; }
+.ae .tab-panel { padding-top: var(--sp-4); }
+.ae-tool { align-items: start; }
+@media (min-width: 1200px) { .ae-tool.split { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); } }
+.ae-result .card-head h2:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+.ae-toggles { display: grid; gap: var(--sp-2); }
+
+.ae-verdict {
+  --tone: var(--info); --tone-bg: var(--info-bg);
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); align-items: start;
+  padding: var(--sp-4); border-radius: var(--r-md);
+  background: linear-gradient(135deg, var(--tone-bg), var(--surface) 150%);
+  border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent); border-inline-start: 6px solid var(--tone);
+}
+.ae-verdict.tone-danger { --tone: var(--danger); --tone-bg: var(--danger-bg); }
+.ae-verdict.tone-warning { --tone: var(--warning); --tone-bg: var(--warning-bg); }
+.ae-verdict.tone-success { --tone: var(--success); --tone-bg: var(--success-bg); }
+.ae-verdict-ico { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--surface); color: var(--tone); border: 1.5px solid currentColor; }
+.ae-verdict-ico svg { width: 22px; height: 22px; }
+.ae-verdict-body { min-width: 0; }
+.ae-verdict-body p { margin: 0; }
+.ae-kicker { font-size: var(--fs-xs); font-weight: 800; letter-spacing: .06em; color: var(--tone); }
+.ae-verdict-label { margin-top: 2px !important; font-size: var(--fs-xl); font-weight: 800; line-height: 1.35; color: var(--ink); overflow-wrap: anywhere; }
+.ae-verdict-sub { color: var(--ink-2); font-size: var(--fs-sm); margin-top: var(--sp-1) !important; }
+
+.ae-disclaimer { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--surface-2); border: 1px dashed var(--line-strong); font-size: var(--fs-sm); color: var(--ink-2); }
+.ae-disclaimer svg { flex: none; margin-top: 3px; color: var(--info); }
+.ae-sec { display: grid; gap: var(--sp-2); }
+.ae-sec-title { font-size: var(--fs-md); margin: 0; display: flex; align-items: center; gap: var(--sp-2); }
+.ae-sec-title::before { content: ""; width: 4px; height: 1.1em; border-radius: 2px; background: var(--primary); flex: none; }
+.ae-steps { margin: 0; padding: 0; list-style: none; counter-reset: st; display: grid; gap: var(--sp-2); }
+.ae-steps > li { counter-increment: st; position: relative; padding: var(--sp-2) var(--sp-3) var(--sp-2) 46px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.ae-steps > li::before { content: counter(st); position: absolute; left: 10px; top: 8px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: var(--primary-ink); font-weight: 800; font-size: var(--fs-sm); }
+.ae-notes { margin: 0; padding-inline-start: 1.2em; display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+.ae-trace { display: grid; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-md); background: var(--accent-soft); border: 1.5px solid var(--accent); }
+.ae-trace .trace { background: var(--surface); }
+.ae-trace-lead { display: flex; gap: var(--sp-2); align-items: center; margin: 0; font-weight: 600; color: var(--ink-2); }
+.ae-trace-lead svg { color: var(--accent); flex: none; }
+.ae-cta { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: space-between; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--primary-soft); color: var(--primary-soft-ink); border: 1px solid var(--primary); }
+.ae-cta p { margin: 0; flex: 1 1 14em; }
+.ae-waiting { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-4); border-radius: var(--r-md); border: 1.5px dashed var(--line-strong); color: var(--ink-2); background: var(--surface-2); }
+.ae-waiting svg { width: 22px; height: 22px; color: var(--primary); margin-top: 2px; flex: none; }
+.ae-waiting p { margin: 0; }
+.ae-stop { display: grid; gap: var(--sp-2); }
+.ae-stop-k { margin: 0; font-weight: 700; display: flex; align-items: center; gap: 6px; color: var(--danger); }
+.ae-stop-k svg { width: 16px; height: 16px; }
+.ae-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.ae-sev-hint { margin: var(--sp-1) 0 0; }
+.ae-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.ae-full { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.ae-full li { display: grid; gap: 2px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--line); }
+.ae-full-k { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
+.ae-full-v { font-size: var(--fs-lg); font-weight: 800; font-variant-numeric: tabular-nums; }
+.ae-note { display: block; font-size: var(--fs-xs); color: var(--ink-2); }
+.ae-to { display: block; color: var(--muted); font-size: var(--fs-xs); }
+.ae-mono { font-family: var(--font-mono); }
+.ae-phases { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.ae-phase { display: inline-flex; align-items: stretch; border-radius: var(--r-sm); overflow: hidden; border: 1.5px solid var(--primary); }
+.ae-phase-m { padding: var(--sp-1) var(--sp-3); background: var(--primary); color: var(--primary-ink); font-weight: 700; }
+.ae-phase-d { padding: var(--sp-1) var(--sp-3); font-family: var(--font-mono); font-weight: 800; letter-spacing: .08em; background: var(--surface); }
+.ae-phase-d abbr { text-decoration: none; }
+.ae-legend { margin: 0; color: var(--ink-2); }
+@media print { .ae .tab-panel[hidden] { display: none !important; } .ae-tool.split { display: block; } .ae-tool > .card:first-child { display: none; } }

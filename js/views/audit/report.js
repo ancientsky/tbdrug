@@ -82,7 +82,6 @@ export function comparisonRows(res, mode) {
     const worst = ['danger', 'warning', 'info'].find((l) => rel.some((f) => f.level === l));
     let status;
     if (worst) status = worst;
-    else if (rx && (e || mode === 'tb')) status = 'ok';
     else if (rx) status = 'ok';
     else status = e && e.role && e.role !== 'core' ? 'notRxOpt' : 'notRx';
     let guide = '不在建議處方中';
@@ -109,9 +108,8 @@ export function ComparisonTable(res, mode) {
     caption,
     rowHeader: 'drug',
     columns: [
-      { key: 'drug', label: '藥物', render: (r) => h('span.au-drug', h('strong', r.drug), h('span.muted', r.name)) },
-      { key: 'rxText', label: '醫師處方', render: (r) => h('span', r.rxText, r.sources ? h('span.au-src', r.sources) : null) },
-      { key: 'mgkg', label: 'mg/kg', numeric: true },
+      { key: 'drug', label: '藥物', render: (r) => h('span.au-drug', h('strong', r.drug), h('span.au-drug-name', r.name)) },
+      { key: 'rxText', label: '醫師處方', render: (r) => h('span.au-rx', h('span', r.rxText), r.mgkg !== '—' ? h('span.au-mgkg', `${r.mgkg} mg/kg`) : null, r.sources ? h('span.au-src', r.sources) : null) },
       { key: 'guide', label: '指引建議' },
       { key: 'status', label: '比對', render: (r) => { const [t, tone, ic] = STATUS[r.status]; return Badge(t, tone, ic); } },
     ],

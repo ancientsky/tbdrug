@@ -44,7 +44,7 @@ function steps(list) { return list?.length ? h('ol.ae-steps', list.map((s) => h(
 function sec(title, ...children) { return h('section.ae-sec', h('h3.ae-sec-title', title), children); }
 function traceBlock(trace) {
   return h('div.ae-trace', h('p.small.ae-trace-lead', icon('logic'), `此結果由 ${trace.length} 條規則推導；點選規則代碼可查看完整條件與出處。`),
-    DecisionTrace(trace, { title: '決策邏輯', headingLevel: 4 }));
+    DecisionTrace(trace, { title: '決策邏輯', headingLevel: 3 }));
 }
 function disclaimer() {
   return h('p.ae-disclaimer', { role: 'note' }, icon('info'), h('span', h('strong', '決策輔助，不取代臨床判斷。'), '請合併臨床表現判讀，必要時照會結核病專家或相關專科。'));
@@ -352,7 +352,7 @@ function table53Tool(env) {
   if (!F.cannotUse.value.length) mount(refWrap, ref());
   env.setTable53 = (L) => { F.cannotUse.value = L; sync(); ctl.run(); };
   return h('div.stack', layout(formCard, '建議處方', out, 'ae-t53-h'),
-    Card({ title: '表 5-3 參考全表', subtitle: '* 縮短療程請提交免費藥物審查；# 4 個月後未陰轉延長針劑；† 可考慮加入 clofazimine', icon: 'book', level: 3, class: 'ae-ref-card' }, refWrap));
+    Card({ title: '表 5-3 參考全表', subtitle: '* 縮短療程請提交免費藥物審查；# 4 個月後未陰轉延長針劑；† 可考慮加入 clofazimine', icon: 'book', level: 2, class: 'ae-ref-card' }, refWrap));
 }
 
 export default {
