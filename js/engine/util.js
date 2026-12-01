@@ -85,7 +85,7 @@ export function fire(trace, ruleId, inputs = {}, outcome = '') {
 const CONDITION_KEYS = [
   'diabetes', 'malnutrition', 'alcoholism', 'chronicLiverDisease', 'peripheralNeuropathy',
   'gout', 'visualImpairment', 'anticoagulant', 'transplant', 'epilepsy', 'psychiatric',
-  'hearingImpairment', 'myastheniaGravis',
+  'hearingImpairment', 'myastheniaGravis', 'uremia',
 ];
 export const RENAL_VALUES = ['normal', 'ccr_lt30', 'hemodialysis', 'unknown'];
 // 類別值（未指定個別藥物）：insti / nnrti / pi_or_cobi / other；個別藥物：dtg ral bic efv rpv dor etr、pi_ritonavir、drv_cobi、evg_cobi

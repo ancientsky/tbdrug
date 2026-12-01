@@ -202,13 +202,13 @@ function rifabutin(r, p) {
   }
   const pi = p.hiv.positive && isBoostedArt(p.hiv.art);
   if (pi) {
-    if (p.isChild) {
-      // 表 9-2/9.3.1 僅述成人 150 mg qd；兒童依「原劑量 1/2」原則減半，且不得高於表 8-2 範圍
-      const step = pedsStep('RFB', w);
-      r.doseMg = Math.max(step, Math.floor((r.doseMg / 2) / step + 1e-9) * step);
-      r.individualize = true; r.inRange = true;
-      r.alerts.push(alert('warning', 'RFB_PI_CHILD', '兒童 rifabutin 併用 ritonavir/cobicistat：劑量需個別化', '指引僅敘述成人減為 150 mg 每日 1 次（原劑量之 1/2）；兒童依同一原則將依體重計算之劑量減半，但缺乏資料，請會診兒童感染科並考慮血中濃度監測。', cite('第九章', '9.3.1；第八章 表 8-2')));
-    } else { r.doseMg = 150; r.inRange = true; }
+    // 9.3.1：「降低為原劑量的 1/2」——依體重分級（或兒童 mg/kg）劑量之一半；成人 ≥46 kg 即 150 mg qd
+    const half = r.doseMg / 2;
+    r.doseMg = half; r.inRange = true;
+    if (p.isChild || half % 150 !== 0) {
+      r.individualize = true;
+      r.alerts.push(alert('warning', p.isChild ? 'RFB_PI_CHILD' : 'RFB_PI_LOWWT', `rifabutin 併用 ritonavir/cobicistat：目標劑量 ${half} mg/日，需個別化`, `指引僅敘述減為原劑量之 1/2（成人標準劑量 300 mg → 150 mg 每日 1 次）。此病人依${p.isChild ? '表 8-2 體重計算' : '表 6-1 體重分級'}之原劑量減半為 ${half} mg${half % 150 !== 0 ? '，無法以 150 mg 膠囊整顆給予' : ''}；請會診專家決定給藥方式（調劑或調整頻率）並考慮血中濃度監測。`, cite('第九章', '9.3.1；第六章 表 6-1；第八章 表 8-2')));
+    }
     r.maxMg = r.doseMg;
     fire(r.trace, 'DOSE-RFB-PI', { art: p.hiv.art, child: p.isChild }, `rifabutin 減半為 ${r.doseMg} mg 每日 1 次`);
     r.notes.push('併用含 ritonavir/cobicistat 之抗愛滋病毒藥物：rifabutin 劑量減為原劑量之 1/2（成人 150 mg 每日 1 次）。');
@@ -312,6 +312,9 @@ function levofloxacin(r, p, ctx) {
     r.individualize = true;
     fire(r.trace, 'LTBI-FQ-RENAL', { renal: p.renal }, '第十章未提供腎功能調整：需個別化（TMTC）');
     r.alerts.push(alert('danger', 'LTBI_FQ_RENAL', '腎功能不全使用 LFX 作 LTBI 治療：指引未提供調整方式', '第十章 6FQ/9FQ 以每日給藥 180/270 劑次計算，未提供腎功能不全之劑量/頻率調整；第六章結核病治療之 LFX 於 CCr <30 mL/min 改為每週 3 次，但不可直接套用於 LTBI 劑次計算。請由 TMTC 團隊個別化決定（可考慮 moxifloxacin，其不需因腎功能調整），並以血中濃度監測。', cite('第十章', '10.4.3-6、10.2.6；第六章 6.2.1 3-4')));
+  } else if (p.renalImpaired && p.isChild) {
+    r.individualize = true;
+    r.alerts.push(alert('warning', 'PEDS_RENAL', '兒童腎功能不全需會診專家', '指引之腎功能調整（LFX 於 CCr <30 mL/min 改每週 3 次）以成人為對象，兒童未提供調整方式；請會診兒童感染科/腎臟科個別化劑量與頻率。', C6('6.2.1 3-4；第四章 4.7')));
   } else if (p.renalImpaired && !p.isChild) {
     setFreq(r, 'tiw');
     if (ctx.indication !== 'ltbi') { r.doseMg = Math.max(r.doseMg, 750); }
@@ -339,7 +342,9 @@ function simpleSecondLine(r, p, code, ctx) {
   if (code === 'LZD') {
     if (p.isChild) {
       r.targetMgPerKg = 10; r.rangeMgPerKg = [10, 10]; r.maxMg = 600;
-      r.doseMg = Math.min(600, Math.round(10 * w / 10) * 10); r.basis = 'peds_mgkg'; r.inRange = true;
+      r.doseMg = Math.min(600, Math.max(10, Math.round(10 * w / 10) * 10)); r.basis = 'peds_mgkg';
+      r.inRange = r.doseMg === 600 || Math.abs(r.doseMg / w - 10) <= 0.5;
+      if (!r.inRange) { r.individualize = true; r.alerts.push(alert('warning', 'DOSE_NOT_PRACTICAL', 'linezolid 無法以整數劑量精確給藥', `體重 ${round1(w)} kg：10 mg/kg＝${round1(10 * w)} mg，四捨五入後 ${r.doseMg} mg 為 ${round1(r.doseMg / w)} mg/kg；請由藥師調劑並個別化。`, C8('表 8-2'))); }
       if (p.ageYears < 12) { setFreq(r, 'bid'); r.frequencyLabel = '每日 2 次（每次劑量）'; }
       fire(r.trace, 'DOSE-PEDS-OTHER', { drug: 'LZD', ageYears: round1(p.ageYears), weightKg: w }, `LZD ${r.doseMg} mg ${p.ageYears < 12 ? 'bid' : 'qd'}`);
     } else {
@@ -352,7 +357,12 @@ function simpleSecondLine(r, p, code, ctx) {
     const pd = p.isChild ? d.peds : d.adult;
     r.targetMgPerKg = pd.target; r.rangeMgPerKg = p.isChild ? pd.range : null; r.maxMg = 12000;
     r.doseMg = Math.min(12000, Math.round(pd.target * w / 500) * 500) || 500; r.basis = p.isChild ? 'peds_mgkg' : 'adult_mgkg'; r.inRange = true;
-    setFreq(r, 'bid_tid'); r.frequencyLabel = '每日總量，分 2–3 次飯後服用';
+    if (p.isChild) {
+      const v = r.doseMg / w;
+      r.inRange = r.doseMg === 12000 || (v >= 200 - 0.5 && v <= 300 + 0.5);
+      if (!r.inRange) { r.individualize = true; r.alerts.push(alert('warning', 'DOSE_NOT_PRACTICAL', 'PAS 無法以現有級距精確給藥', `體重 ${round1(w)} kg：200–300 mg/kg/day＝${Math.round(200 * w)}–${Math.round(300 * w)} mg，${r.doseMg} mg 為 ${round1(v)} mg/kg；請由藥師調劑並個別化。`, C8('表 8-2'))); }
+      setFreq(r, 'bid_qid'); r.frequencyLabel = '每日總量，分 2–4 次';
+    } else { setFreq(r, 'bid_tid'); r.frequencyLabel = '每日總量，分 2–3 次飯後服用'; r.notes.push('表 12-1：PAS 8–12 g/day 分 2–3 次。'); }
     fire(r.trace, p.isChild ? 'DOSE-PEDS-OTHER' : 'DOSE-PAS', { drug: 'PAS', weightKg: w }, `PAS ${r.doseMg} mg/日`);
     if (p.pregnant) r.alerts.push(alert('warning', 'PAS_PREG', 'PAS 不建議孕婦使用', '曾有致畸胎性之報告。', C6('6.2.4 2-3')));
     if (p.renalImpaired) r.alerts.push(alert('warning', 'PAS_RENAL', 'PAS 不建議用於嚴重腎功能不全', '劑量不變，但不建議使用在嚴重腎功能不全者。', C6('6.2.4 2-4')));
@@ -367,7 +377,8 @@ function simpleSecondLine(r, p, code, ctx) {
   if (code === 'TBN') {
     fire(r.trace, p.isChild ? 'DOSE-PEDS-OTHER' : 'DOSE-TBN', { drug: 'TBN', weightKg: w }, `TBN ${r.doseMg} mg/日`);
     applyRangeAlerts(r, w, pk, C6('6.2.3'));
-    r.notes.push('可一次或分次服用，必要時由小劑量開始；建議同時補充 vitamin B6（成人 100 mg/day）。');
+    if (p.isChild) { setFreq(r, 'bid_tid'); r.frequencyLabel = '每日總量，分 2–3 次（表 8-2）'; }
+    r.notes.push('可一次或分次服用，必要時由小劑量開始；建議同時補充 vitamin B6（成人 100 mg/day；兒童 1–2 mg/kg/day，通常 10–50 mg/day）。');
     if (p.pregnant) {
       r.contraindicated = true; r.doseMg = null;
       fire(r.trace, 'DOSE-TBN-PREG', { pregnant: true }, '孕婦不建議使用 prothionamide');
@@ -504,6 +515,12 @@ export function checkDoseAgainstRange(drugCode, doseMg, patient, ctx, frequency)
       if (rxDaily === 750 && v <= 15 + 0.05) { out.note = `750 mg 為指引 6.2.1 所述「通常」劑量；換算 ${round1(v)} mg/kg 高於表 6-3 之 7.5–10 mg/kg。`; out.tableConformant = true; return out; }
       out.status = 'high'; return out; // 仍在 500–1000 mg 絕對範圍內：不列為明顯過量
     }
+    return out;
+  }
+  const usual = adult && !pn.renalImpaired && ['TBN', 'CS', 'PAS'].includes(drugCode) ? DRUGS[drugCode].adult.fixedRangeMg : null;
+  if (usual && rxDaily >= usual[0] && rxDaily <= usual[1]) { // 6.2.3 2-1、6.2.5 2-1 之「通常」每日劑量；PAS 見表 12-1（8–12 g/day）
+    if (range && (v < range[0] - 0.05 || v > range[1] + 0.05)) { out.tableConformant = true; out.note = `在指引所列通常每日劑量（${usual[0]}–${usual[1]} mg）內；換算 ${round1(v)} mg/kg 在 mg/kg 範圍之外。`; }
+    else if (!range) { out.tableConformant = true; out.note = `在指引所列每日劑量範圍（${usual[0]}–${usual[1]} mg）內。`; }
     return out;
   }
   if (range) {

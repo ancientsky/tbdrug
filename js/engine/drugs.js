@@ -9,6 +9,7 @@ export const FREQ_LABEL = Object.freeze({
   weekly: '每週 1 次',
   bid: '每日分 2 次',
   bid_tid: '每日分 2–3 次',
+  bid_qid: '每日分 2–4 次',
 });
 
 /**
@@ -103,7 +104,7 @@ export const DRUGS = Object.freeze({
   PAS: {
     code: 'PAS', letter: 'P', name: 'para-aminosalicylate', zh: 'PAS', line: 2, route: '口服',
     strengths: [],
-    adult: { target: 150, range: [null, null], max: 12000 },
+    adult: { target: 150, range: [null, null], max: 12000, fixedRangeMg: [8000, 12000] },
     peds: { target: 250, range: [200, 300], max: 12000 },
     toxicity: '胃腸不適、肝毒性、低甲狀腺血症、皮疹', cite: { chapter: '第六章', ref: '6.2.4、表 6-3' },
   },

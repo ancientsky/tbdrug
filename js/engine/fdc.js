@@ -64,6 +64,10 @@ export function fdcDose(productCode, patientInput) {
       r.tablets = band[2]; r.bandConformant = true;
       const ruleId = prod.population === 'child' ? 'FDC-PEDS-DT' : 'FDC-BAND';
       fire(r.trace, ruleId, { product: prod.code, weightKg: w }, `每日 ${r.tablets} 錠`);
+      if (prod.population === 'child' && w % 1 !== 0 && [7, 11, 15, 24].includes(Math.floor(w))) { // 表 8-3 分級為整數公斤（4–7、8–11…）：7.x 等落在分級間隙
+        r.individualize = true; r.bandGap = true;
+        r.alerts.push(alert('warning', 'FDC_BAND_GAP', '體重落在表 8-3 分級之間：顆數需個別判斷', `表 8-3 以整數公斤分級（4–7、8–11、12–15、16–24 kg）；體重 ${round1(w)} kg 介於兩級之間，本工具暫列較低一級之 ${r.tablets} 顆，請對照各成分 mg/kg（表 8-2）決定採用上一級顆數或改以單方開立。`, prod.cite));
+      }
       if ((prod.code === 'AKT-4' || prod.code === 'AKT-3') && w >= 50 && w < 55) {
         fire(r.trace, 'FDC-AKT-50-54', { weightKg: w }, '50–54 kg：可考慮依肝腎功能調整至每日 4 錠');
         r.notes.push('體重 50 kg 以上（50–54 kg）：可考慮依病人肝腎功能調整至每日 4 錠。');
@@ -74,8 +78,8 @@ export function fdcDose(productCode, patientInput) {
   }
   if (p.renalImpaired && !prod.renalOk) {
     const why = prod.components.PZA
-      ? '腎功能不全者不應開立含 PZA 之複方，以避免 PZA 過量（PZA 須改為每週 3 次）。'
-      : '腎功能不全（CCr <30 mL/min）時 EMB 須改為每週 3 次，每日服用之含 EMB 複方無法配合（依 4.7 推論）。';
+      ? (prod.population === 'child' ? '腎功能不全時 PZA 須改為每週 3 次，每日服用之含 PZA 兒童複方無法配合（指引 6.1.7 僅就成人複方明文規定，延伸至兒童可溶錠為本工具之處理）。' : '腎功能不全者不應開立含 PZA 之複方，以避免 PZA 過量（PZA 須改為每週 3 次）。')
+      : '腎功能不全（CCr <30 mL/min）時 EMB 須改為每週 3 次，每日服用之含 EMB 複方無法配合（依 4.7 推論，為本工具之處理）。';
     r.suitable = false; r.reasons.push(why);
     fire(r.trace, 'FDC-UNSUIT-RENAL', { product: prod.code, renal: p.renal }, `不適用：${why}`);
     r.alerts.push(alert('danger', 'FDC_UNSUIT_RENAL', `${prod.label} 不適用於腎功能不全`, why, prod.components.PZA ? cite('第六章', '6.1.7') : cite('第四章', '4.7')));
@@ -88,7 +92,8 @@ export function fdcDose(productCode, patientInput) {
     if (off.length && r.suitable) {
       fire(r.trace, 'FDC-BAND-OUTRANGE', { product: prod.code, tablets: tabs, components: off.map((c) => `${c.drug} ${c.mg} mg (${c.mgPerKg} mg/kg)`) }, '符合指引體重分級，但部分成分換算超出單方容許範圍（僅提示）');
       const over = off.filter((c) => c.overMax);
-      r.alerts.push(alert('info', 'FDC_BAND_OUTRANGE', over.length ? '符合指引體重分級，但成分高於單方最大劑量（指引內部不一致）' : '符合指引體重分級，成分換算與單方範圍有差異',
+      if (over.length) r.notes.push(`注意：此顆數之 ${over.map((c) => `${c.name} ${c.mg} mg`).join('、')} 高於單方每日最大劑量（${over.map((c) => `${c.maxMg} mg`).join('、')}）。`);
+      r.alerts.push(alert(over.length ? 'warning' : 'info', 'FDC_BAND_OUTRANGE', over.length ? '符合指引體重分級，但成分高於單方最大劑量（指引內部不一致）' : '符合指引體重分級，成分換算與單方範圍有差異',
         off.map((c) => `${c.name} ${c.mg} mg（${c.mgPerKg} mg/kg${c.rangeMgPerKg ? `；單方範圍 ${c.rangeMgPerKg[0]}–${c.rangeMgPerKg[1]} mg/kg` : ''}${c.overMax ? `；高於單方最大劑量 ${c.maxMg} mg` : ''}）`).join('；') + '。此顆數符合表 6-2 之體重分級，但與表 6-1 單方劑量/最大劑量不一致，屬指引內部差異，請依臨床判斷；如有疑慮可改以單方依體重開立。', prod.cite));
     }
   }
