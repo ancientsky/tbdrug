@@ -182,6 +182,7 @@ export function ExpectedSummary(res, mode) {
     const fdc = phase ? phase.fdcOptions.filter((o) => o.suitable && o.tablets).map((o) => `${o.label} ${o.tablets} 錠${o.altTablets ? `（或 ${o.altTablets} 錠）` : ''}`) : [];
     return KeyValue([
       ['情境', rec.situation || rec.title],
+      rec.pendingPrecondition ? ['建議處方', h('span', h('strong', '待檢驗結果：'), rec.pendingPrecondition.message || rec.pendingPrecondition.neededTest || '', rec.referenceCode ? h('span.au-src', `指引原列處方（僅供參考，不含劑量）：${rec.referenceCode}`) : null)] :
       ['建議處方', rec.referral ? '需轉介：本工具不輸出處方' : `${rec.prescriptionText || e.regimenCode || '—'}${e.regimenCode ? `（${e.regimenCode}）` : ''}`],
       rec.background ? ['指引說明', h('span.au-bg', rec.background)] : null,
       res.comedicationNotes?.length ? ['併用藥物', res.comedicationNotes.join('；')] : null,

@@ -160,10 +160,10 @@ export default {
       const verdict = h('section.ir-verdict', { class: `tone-${tone}`, 'aria-labelledby': 'ir-verdict-h' },
         h('span.ir-verdict-ico', { 'aria-hidden': 'true' }, icon(ACTION_ICON[tone])),
         h('div.ir-verdict-body',
-          h('p.ir-kicker', r.shortGap ? Badge('本工具慣例（非指引條文）：短暫中斷 < 14 天', 'accent', 'info') : null, Badge('台灣指引', 'primary', 'book'), Badge(CLASS_LABEL[r.classification] || r.classification, r.classification === 'loss_to_follow_up' ? 'danger' : 'info', 'pause')),
+          h('p.ir-kicker', r.taiwan.source === 'TOOL' ? Badge('本工具慣例（非指引條文）', 'accent', 'info') : Badge('台灣指引', 'primary', 'book'), Badge(CLASS_LABEL[r.classification] || r.classification, r.classification === 'loss_to_follow_up' ? 'danger' : 'info', 'pause')),
           h('h3#ir-verdict-h.ir-verdict-label', r.taiwan.label),
           h('p.ir-verdict-detail', r.taiwan.detail),
-          h('div.ir-cites', CiteChip(r.taiwan.cite, 'TW'))));
+          h('div.ir-cites', CiteChip(r.taiwan.cite, r.taiwan.source || 'TW'))));
 
       const facts = KeyValue([
         ['連續中斷', `${r.consecutiveDays} 天${range ? `（${shortDate(range.from)}–${shortDate(range.to)}）` : ''}`],

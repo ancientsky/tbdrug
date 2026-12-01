@@ -43,7 +43,8 @@ export function selectionPanel(rec, sel, onChange, { focusField } = {}) {
   const preKey = (phaseId, drug) => pending.some((p) => p.phaseId === phaseId && p.drug === drug);
   const preCodes = new Set((s.gatedDrugs || []).filter((g) => g.gateKind === 'precondition').map((g) => g.gatedBy));
   // 逐項確認：引擎列出之全部代碼＋可由確認解除之受限藥物代碼
-  const ackCodes = [...new Set([...(s.requiresAcknowledgement || []),
+  const required = typeof ENG.requiredAcknowledgements === 'function' ? ENG.requiredAcknowledgements(rec, engineSelection(sel)) : (s.requiresAcknowledgement || []);
+  const ackCodes = [...new Set([...required,
     ...(s.gatedDrugs || []).filter((g) => g.gateKind !== 'precondition').map((g) => g.gatedBy),
     ...(s.requiresChoice || []).flatMap((c) => c.options.filter((o) => o.gatedBy && o.gateKind !== 'precondition').map((o) => o.gatedBy))].filter(Boolean))];
   const nothing = !(s.requiresChoice?.length || s.optionalDrugs?.length || ackCodes.length || pending.length || s.requiresExpertConfirmation?.length);
@@ -86,7 +87,7 @@ export function selectionPanel(rec, sel, onChange, { focusField } = {}) {
           description: o.gatedBy ? (pre ? '待排除 RMP 抗藥後加入（目前不可選）' : acked(o.gatedBy) ? `已確認「${alertTitle(rec, o.gatedBy)}」` : `暫不可使用：須先確認「${alertTitle(rec, o.gatedBy)}」`) : null };
       }),
     });
-    g.on((v) => { if (v == null) delete sel.choices[c.choiceId]; else sel.choices[c.choiceId] = v; onChange(false); });
+    g.on((v) => { if (v == null) delete sel.choices[c.choiceId]; else sel.choices[c.choiceId] = v; onChange('selection'); });
     parts.push(g.el);
   });
 
@@ -106,7 +107,7 @@ export function selectionPanel(rec, sel, onChange, { focusField } = {}) {
           description: pre ? '待排除 RMP 抗藥後加入（目前不可選）' : (o.gatedBy && !acked(o.gatedBy) ? `暫不可使用：須先確認「${alertTitle(rec, o.gatedBy)}」` : (d?.roleNote || null)) };
       }),
     });
-    g.on((v) => { sel.optional[pid] = v.filter((d) => !preKey(pid, d)); onChange(false); });
+    g.on((v) => { sel.optional[pid] = v.filter((d) => !preKey(pid, d)); onChange('selection'); });
     parts.push(g.el);
   });
 
@@ -123,6 +124,9 @@ export function selectionPanel(rec, sel, onChange, { focusField } = {}) {
     parts);
 }
 
+export function ackList(rec, sel) {
+  return typeof ENG.requiredAcknowledgements === 'function' ? ENG.requiredAcknowledgements(rec, engineSelection(sel)) : (rec.scheduling?.requiresAcknowledgement || []);
+}
 export function pendingDrugsOf(rec) { return rec.pendingDrugs || rec.scheduling?.pendingDrugs || []; }
 
 /** 可排程狀態（引擎理由）。 */

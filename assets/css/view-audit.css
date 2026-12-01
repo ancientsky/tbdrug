@@ -259,3 +259,6 @@
 .au-fb-range { color: var(--muted); font-size: var(--fs-xs); }
 .au-fb-tip { margin: 0; display: flex; gap: 6px; align-items: flex-start; font-size: var(--fs-sm); color: var(--ink); font-weight: 600; }
 .au-fb-tip svg { width: 16px; height: 16px; margin-top: 3px; color: var(--info); flex: none; }
+.au-wc { padding: var(--sp-3); border-radius: var(--r-sm); border: 2px solid var(--warning); background: var(--warning-bg); display: grid; gap: var(--sp-2); }
+.au-wc-msg { margin: 0; display: flex; gap: 6px; align-items: flex-start; font-size: var(--fs-sm); font-weight: 600; }
+.au-wc-msg svg { width: 18px; height: 18px; color: var(--warning); margin-top: 2px; flex: none; }

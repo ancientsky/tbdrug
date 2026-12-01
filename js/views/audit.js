@@ -155,6 +155,12 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     conditions: checkboxGroup({ label: '共病與用藥狀況（可複選，沒有則不勾）', name: 'conditions', options: CONDITION_OPTIONS, value: s.patient.conditions }),
   };
   const ageRow = h('div.au-age', P.age.el, P.ageUnit.el);
+  /* 體重明顯超出年齡別範圍時，引擎要求確認（NEEDS_CONFIRMATION）：預設不勾，年齡或體重變更即重設 */
+  const weightConfirm = checkboxGroup({ label: '體重確認', name: 'weightConfirmed', options: [{ value: 'yes', label: '我已核對處方單，此體重正確' }], value: [] });
+  const weightConfirmMsg = h('p.au-wc-msg', { id: 'au-wc-msg' });
+  const weightConfirmWrap = h('div.au-wc', { hidden: true }, weightConfirmMsg, weightConfirm.el);
+  weightConfirm.el.setAttribute('aria-describedby', 'au-wc-msg');
+  let needsWeightConfirm = false;
 
   /* ───────── 結核病：疾病資料 ───────── */
   const D = {
@@ -168,7 +174,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     rmpMolecular: selectField({ label: 'RMP 抗藥基因快速檢測', name: 'rmpMolecular', options: MOLECULAR_OPTIONS, value: s.disease.rmpMolecular }),
     hrIdentifiedAfterStart: toggle({ label: '治療開始後才得知 INH 抗藥', name: 'hrIdentifiedAfterStart', value: s.disease.hrIdentifiedAfterStart }),
     hrHighRisk: toggle({ label: '醫師評估續發 RMP 抗藥風險高', name: 'hrHighRisk', value: s.disease.hrHighRisk, hint: '如病灶廣泛、治療反應不佳等' }),
-    rmpMolecularRecent: selectField({ label: '最新痰檢體的 RMP 抗藥基因快速檢測', name: 'rmpMolecularRecent', options: MOLECULAR_RECENT_OPTIONS, value: s.disease.rmpMolecularRecent, hint: '治療中才得知 INH 抗藥時，加入 levofloxacin 前需以最新檢體排除 RMP 抗藥；治療前的檢測結果不能取代' }),
+    rmpMolecularRecent: selectField({ label: '最新痰檢體的 RMP 抗藥基因快速檢測', name: 'rmpMolecularRecent', options: MOLECULAR_RECENT_OPTIONS, value: s.disease.rmpMolecularRecent, hint: 'INH 抗藥時，加入 levofloxacin 前需排除 RMP 抗藥；治療中才得知 INH 抗藥者須以最新檢體檢測，治療前的結果不能取代' }),
     intolerant: checkboxGroup({ label: '因不良反應已無法使用的藥物（沒有則不勾）', name: 'intolerant', options: INTOLERANT_OPTIONS, value: s.disease.intolerant }),
     severe: toggle({ label: '兒童：醫師判定為嚴重肺外結核', name: 'severe', value: s.disease.severe }),
     month2CulturePositive: toggle({ label: '治療滿 2 個月痰培養仍陽性', name: 'month2CulturePositive', value: s.disease.month2CulturePositive }),
@@ -247,7 +253,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     formGrid(L.plannedDoses), L.dot);
 
   const patientSec = formSection('1. 病人條件',
-    h('div.form-grid', ageRow, P.weightKg.el), P.sex,
+    h('div.form-grid', ageRow, P.weightKg.el), weightConfirmWrap, P.sex,
     h('div.au-toggles', P.pregnant.el, P.breastfeeding.el),
     formGrid(P.renal), P.hiv, h('div.au-art', formGrid(P.art)),
     Disclosure({ summary: '共病與用藥狀況（選填）', icon: 'more' }, P.conditions.el));
@@ -271,6 +277,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     const age = P.age.value; const p = {};
     if (age != null) { if (P.ageUnit.value === 'm') p.ageMonths = age; else p.ageYears = age; }
     if (P.weightKg.value != null) p.weightKg = P.weightKg.value;
+    if (weightConfirm.value.includes('yes')) p.weightConfirmed = true;
     if (P.sex.value === 'F' || P.sex.value === 'M') p.sex = P.sex.value;
     if (P.sex.value !== 'M') { if (P.pregnant.value) p.pregnant = true; if (P.breastfeeding.value) p.breastfeeding = true; }
     p.renal = P.renal.value || 'normal';
@@ -437,6 +444,11 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     if (!res.ok) {
       const rowErr = new Map(); const list = [];
       for (const er of res.errors) {
+        if (er.code === 'NEEDS_CONFIRMATION' && er.needsInput === 'weightConfirmed') {
+          needsWeightConfirm = true; weightConfirmWrap.hidden = false; weightConfirmMsg.replaceChildren(icon('warning'), er.message);
+          list.push({ label: '體重確認', msg: er.message, focus: () => weightConfirm.focus() });
+          continue;
+        }
         const m = /^items\[(\d+)\]/.exec(er.field || '');
         if (m) { const ri = rowIndex[Number(m[1])]; rowErr.set(ri, er.message); list.push({ label: `第 ${ri + 1} 項`, msg: er.message, focus: () => editor.focusRow(ri) }); continue; }
         const f = FIELD_BY_ENGINE[er.field];
@@ -448,6 +460,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       if (!quiet) sayResult(`無法審核：${list.map((x) => x.msg).join('；')}`);
       lastKey = null; return;
     }
+    if (!needsWeightConfirm && !weightConfirm.value.length) weightConfirmWrap.hidden = true;
     show(resultView(res, tb), res);
     const n = GROUPS.map((g) => `${g.short} ${res.findings.filter((f) => f.level === g.level).length} 項`).join('、');
     const key = `${res.verdict}|${res.findings.map((f) => f.code).join(',')}`;
@@ -510,7 +523,9 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       sec('審核發現', FindingsSection(res.findings, 4, { items, patientInput: patientInput() })),
       sec('醫師處方 vs 指引建議', ExpectedSummary(res, tb ? 'tb' : 'ltbi'),
         tb && res.recommendation.referral
-          ? h('p.au-noref', { dataset: { state: 'no-reference' } }, icon('info'), '此情境指引要求轉介 TMTC 或由專家個別設計處方，沒有可供逐項比對的指引處方；上方「審核發現」僅列出各藥劑量、禁忌與藥物種類等基本檢核。')
+          ? h('p.au-noref', { dataset: { state: 'no-reference' } }, icon('info'), res.recommendation.pendingPrecondition
+            ? `指引建議處方尚待檢驗結果：${res.recommendation.pendingPrecondition.message || res.recommendation.pendingPrecondition.neededTest || ''}。在結果出來前沒有可逐項比對的處方劑量；上方「審核發現」僅列出劑量、禁忌與藥物種類等基本檢核。`
+            : '此情境指引要求轉介 TMTC 或由專家個別設計處方，沒有可供逐項比對的指引處方；上方「審核發現」僅列出各藥劑量、禁忌與藥物種類等基本檢核。')
           : ComparisonTable(res, tb ? 'tb' : 'ltbi')),
       (() => { const o = OtherAlerts(res); return o ? sec('其他指引提醒', o) : null; })(),
       h('section.au-sec.print-only', h('h3.au-sec-title', '審核輸入摘要'),
@@ -566,6 +581,8 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     syncVisibility();
     if (e && (e.target.name === 'au-mode' || e.target.name === 'regimenId')) totals();
     if (e && e.target.name === 'weightKg') { tbRows.refreshCalc(); ltbiRows.refreshCalc(); totals(); }
+    if (e && (e.target.name === 'weightKg' || e.target.name === 'age' || e.target.name === 'ageUnit') && weightConfirm.value.length) weightConfirm.value = [];
+    if (e && (e.target.name === 'weightKg' || e.target.name === 'age' || e.target.name === 'ageUnit')) { needsWeightConfirm = false; }
     save(); schedule();
   };
   formCard.addEventListener('input', onAny);

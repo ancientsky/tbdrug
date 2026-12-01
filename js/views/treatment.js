@@ -7,8 +7,8 @@ import * as ENG from '../engine/index.js';
 
 const { recommendTbRegimen, rxItemFromDose } = ENG;
 import { buildForm } from './treatment/form.js';
-import { renderResult, textSummary, printHeader, disclaimer, isActive } from './treatment/result.js';
-import { selectionPanel, statusNode, evaluate, emptySelection, engineSelection } from './treatment/selection.js';
+import { renderResult, textSummary, printHeader, disclaimer, isActive, adjunctSection } from './treatment/result.js';
+import { selectionPanel, statusNode, evaluate, emptySelection, engineSelection, ackList } from './treatment/selection.js';
 
 /* 本頁顯示偏好（不含病人資料）。病人／疾病條件存於共用 appState.patient / appState.disease。 */
 const prefs = createStore({ mode: 'single', ageMode: 'years' }, { persistKey: 'treatment:v1' });
@@ -40,8 +40,15 @@ export default {
         const { rec } = last;
         const can = rec.ok && !rec.referral;
         const ev = can ? evaluate(rec, sel) : null;
-        const panel = can ? selectionPanel(rec, sel, (structural) => {
-          if (structural) { const n = document.activeElement?.name; paint(n); } else { const e2 = evaluate(rec, sel); mount(statusEl, statusNode(e2, rec)); schedBtn.disabled = !e2.ok; }
+        let acksBefore = JSON.stringify(ackList(rec, sel));
+        const panel = can ? selectionPanel(rec, sel, (kind) => {
+          if (kind === 'selection') {
+            refreshAdjuncts();
+            const now = JSON.stringify(ackList(rec, sel));
+            if (now !== acksBefore) { acksBefore = now; paint(document.activeElement?.name); return; }
+          }
+          if (kind === true) { paint(document.activeElement?.name); return; }
+          const e2 = evaluate(rec, sel); mount(statusEl, statusNode(e2, rec)); schedBtn.disabled = !e2.ok;
         }, { focusField: (n) => { const f = form.el.querySelector(`[name="${n}"]`); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } } }) : null;
         const statusEl = h('div.tx-sched-status');
         if (ev) mount(statusEl, statusNode(ev, rec));
@@ -56,12 +63,19 @@ export default {
             CopyButton(() => textSummary(last.rec, { ...last, mode: prefs.get('mode'), acked: sel.acknowledgedAlerts }), { label: '複製文字' }),
             can ? schedBtn : null,
             rec.ok ? Button('送去處方審核', { icon: 'audit', small: true, onClick: toAudit }) : null));
-        if (focusName) wrap.querySelector(`[name="${focusName}"]`)?.focus();
+        if (focusName) (wrap.querySelector(`[name="${focusName}"]:checked`) || wrap.querySelector(`[name="${focusName}"]`))?.focus();
       };
       paint();
       return wrap;
     };
 
+    /** 依目前選擇重算輔助用藥（例如選 prothionamide 為第四種藥 → pyridoxine）。 */
+    function refreshAdjuncts() {
+      const wrapEl = out.querySelector('#tx-adj-wrap');
+      if (!wrapEl || !last || typeof ENG.adjunctsFor !== 'function') return;
+      const list = ENG.adjunctsFor(last.rec, engineSelection(sel), last.patient);
+      mount(wrapEl, adjunctSection(list));
+    }
     function saveInputs(r) {
       ctx.state.update('patient', r.patient);
       ctx.state.update('disease', r.disease);

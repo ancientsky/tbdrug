@@ -160,7 +160,10 @@ function consumeHandoff(state, model) {
     if (typeof rest.positiveAtBaseline === 'boolean') model.positive = rest.positiveAtBaseline;
     if (typeof rest.renalTiw === 'boolean') model.renal = rest.renalTiw;
     model.month = null; model.selected = null; model.hd = null; // 透析預設依新帶入之處方重新判斷
-    notes.banner = referral
+    const pp = referral && rest.regimen?.pendingPrecondition;
+    notes.banner = pp
+      ? { level: 'warning', title: `已帶入「${SOURCE_NAME[rest.source] || rest.source || '其他頁面'}」的結果：等待檢驗結果，目前無可排程之處方`, detail: `${pp.neededTest || ''}。原因見右側；可改用「處方與療程長度」手動選擇療程。` }
+      : referral
       ? { level: 'warning', title: `已帶入「${SOURCE_NAME[rest.source] || rest.source || '其他頁面'}」的結果：此病人需轉介，無可排程之處方`, detail: '本工具不為需轉介之處方（如 RR/MDR-TB）外推日期；原因見右側。可改用「處方與療程長度」手動選擇療程。' }
       : { level: 'info', title: `已帶入${rest.source ? `「${SOURCE_NAME[rest.source] || rest.source}」的` : ''}處方：${model.kind === 'ltbi' ? E.LTBI_REGIMENS[model.ltbiId].name : model.handoff?.label || ''}`, detail: '可直接修改下方任何欄位；之後在原頁面重新帶入才會覆蓋。' };
   }
@@ -653,7 +656,7 @@ export default {
         pendingNote,
         Card({ title: '排程結果', icon: 'calendar', tone: 'primary', class: 'sc-summary' },
           hero, rxTextBlock(), ltbiManualNote(sched), ltbiBlock, pendingDrugsBlock(sched), stats, progress, table,
-          excludedBlock(sched), choicesBlock(), acksBlock(sched), regimenAlertsBlock(),
+          excludedBlock(sched), choicesBlock(), acksBlock(sched), adjunctsBlock(), regimenAlertsBlock(),
           alerts.length ? h('div.stack', h('h3.sc-sub', '提示'), RuleAlertList(alerts)) : null,
           longGap || (ints.length && model.kind === 'tb') ? h('p.sc-assess', icon('pause'), h('span', '中斷後是否可直接接續、需補哪些檢查，請逐一按中斷旁的「評估此中斷」，或前往 ', h('a', { href: '#/interruption' }, '中斷與例外'), '。')) : null,
           model.kind === 'ltbi' && ints.length ? h('p.sc-assess', icon('shield'), h('span', 'LTBI 中斷後的接續、重啟與轉換處方，請見 ', h('a', { href: '#/ltbi' }, '潛伏結核感染'), '。')) : null,
@@ -686,6 +689,18 @@ export default {
             x.gatedBy ? Badge(`危險警示：${ga?.title || x.gatedBy}`, 'danger', 'danger') : null);
         })),
         h('p.small.muted', '選擇性藥物與帶危險警示之藥物不會自動加入；需加入時請回「', h('a', { href: '#/treatment' }, '結核病處方'), '」選擇或確認後重新帶入。'));
+    }
+    /** 輔助用藥（依實際選擇重算：adjunctsFor）；不另排提醒 */
+    function adjunctsBlock() {
+      if (!regimenMode() || typeof E.adjunctsFor !== 'function') return null;
+      let list = [];
+      try { list = E.adjunctsFor(model.handoff.regimen, selectionFor(), ctx.state.get('patient') || {}) || []; } catch { list = []; }
+      if (!Array.isArray(list) || !list.length) return null;
+      const STR = { should: '應使用', recommended: '建議使用', consider: '可考慮' };
+      return h('section.sc-adjuncts', { 'aria-labelledby': 'sc-adj-h' },
+        h('h3#sc-adj-h.sc-sub', icon('pill'), '輔助用藥（未排入提醒）'),
+        h('ul', list.map((a) => h('li', h('strong', a.name), a.dose ? ` ${a.dose}` : '', a.strength ? Badge(STR[a.strength] || a.strength, a.strength === 'should' ? 'warning' : 'info') : null,
+          a.reasons?.length ? h('span.muted', `（${a.reasons.join('；')}）`) : null))));
     }
     /** 排入的處方（engine prescriptionText，只列實際可開立之藥物） */
     function rxTextBlock() {
@@ -769,9 +784,18 @@ export default {
         f.on((v) => { if (v) { model.choices = { ...(model.choices || {}), [e.choiceId]: v }; focusAfter = 'summary'; recompute.now(); ctx.announce(`已選定 ${v}，排程已更新`); } });
         return f;
       });
+      const pp = kind === 'tb' ? reg?.pendingPrecondition : null;
+      const ppBox = pp ? h('section.sc-await', { 'aria-labelledby': 'sc-await-h' },
+        h('h3#sc-await-h', icon('lock'), `等待檢驗結果：${pp.neededTest || pp.kind}`),
+        h('p', pp.message), pp.reason ? h('p.small', pp.reason) : null,
+        reg.referenceCode ? h('p.small', h('strong', '指引原列處方（僅供參考，不含劑量）：'), reg.referenceCode) : null,
+        reg.referencePhases?.length ? h('ul.sc-refphases', reg.referencePhases.map((ph) => h('li', h('strong', `${ph.label}：`),
+          ph.drugs.map((d, k) => [k ? '、' : '', d.pendingPrecondition ? h('span.sc-await-drug', `${d.name}（待檢驗）`) : d.name])))) : null,
+        h('p', '結果出來後，請在「', h('a', { href: '#/treatment' }, '結核病處方'), '」更新藥敏／分子檢測資料，重新產生處方並帶入。')) : null;
       mount(resultHost, h('section.sc-blocked.card', { 'aria-labelledby': 'sc-blk-h' },
-        h('h2#sc-blk-h', icon('danger'), codes.length && !other.length ? '請先確認危險警示，才能排程' : choiceErrs.length && !other.length ? '請先選定必要藥物，才能排程' : '此處方目前無法排程'),
-        RuleAlertList(sched.alerts),
+        h('h2#sc-blk-h', icon('danger'), pp ? '等待檢驗結果，目前無法排程' : codes.length && !other.length ? '請先確認危險警示，才能排程' : choiceErrs.length && !other.length ? '請先選定必要藥物，才能排程' : '此處方目前無法排程'),
+        ppBox,
+        RuleAlertList(pp ? [...(reg.alerts || []).filter((a) => a.code === 'REGIMEN_PENDING_PRECONDITION'), ...sched.alerts] : sched.alerts),
         ackPanel,
         other.length ? h('ul.sc-blk-reasons', other.map((e) => h('li', e.message, e.eligibleAlternatives?.length ? h('span', `（此病人可用：${e.eligibleAlternatives.join('、')}）`) : null))) : null,
         pickers.length ? h('div.stack', h('p', '以下「擇一」藥物為處方的必要部分，請選定其一（選項與劑量取自處方建議）：'), pickers) : null,

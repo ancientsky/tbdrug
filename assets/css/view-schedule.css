@@ -236,3 +236,13 @@ table.sc-grid { width: 100%; border-collapse: separate; border-spacing: 3px; tab
 .sc-rxtext { margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-3); border-left: 4px solid var(--primary); background: var(--surface-2); border-radius: var(--r-sm); font-size: var(--fs-sm); }
 .sc-rxtext-k { font-weight: 800; color: var(--primary-soft-ink); }
 .sc-clock .alert { border-width: 2px; }
+.sc-await { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: 2px solid var(--warning); border-radius: var(--r-md); background: var(--warning-bg); }
+.sc-await h3 { margin: 0; font-size: var(--fs-lg); display: flex; gap: var(--sp-2); align-items: flex-start; color: var(--warning); }
+.sc-await h3 svg { margin-top: 4px; flex: none; }
+.sc-await p { margin: 0; }
+.sc-refphases { margin: 0; padding-inline-start: 1.2em; font-size: var(--fs-sm); }
+.sc-await-drug { font-weight: 700; text-decoration: underline dotted; }
+.sc-adjuncts { margin-bottom: var(--sp-4); }
+.sc-adjuncts h3 { display: flex; align-items: center; gap: var(--sp-2); }
+.sc-adjuncts ul { margin: 0; padding-inline-start: 1.2em; font-size: var(--fs-sm); display: grid; gap: 4px; }
+.sc-adjuncts .badge { margin-inline-start: var(--sp-2); }

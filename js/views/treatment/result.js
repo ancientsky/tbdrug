@@ -207,7 +207,8 @@ function phaseBlock(ph, rec, ctx) {
 function verdict(rec, ctx) {
   const tone = rec.referral ? 'danger' : rec.expertConsult ? 'warning' : 'success';
   const flags = [];
-  if (rec.referral) flags.push(Badge('轉介／不輸出處方', 'danger', 'danger'));
+  if (rec.referral && rec.pendingPrecondition) flags.push(Badge('待檢驗結果：暫不輸出處方', 'danger', 'lock'));
+  else if (rec.referral) flags.push(Badge('轉介／不輸出處方', 'danger', 'danger'));
   if (rec.expertConsult) flags.push(Badge('務必與結核病專家討論', 'warning', 'doctor'));
   const indiv = rec.phases.some((ph) => ph.drugs.some((d) => isActive(d, ctx.disease) && d.individualize));
   if (indiv) flags.push(Badge('含需個別化確認之劑量', 'warning', 'warning'));
@@ -295,11 +296,12 @@ function timeline(rec) {
   return Timeline({ title: '療程時間軸（以最短療程繪製，1 個月＝30 天）', segments: segs, markers });
 }
 
-function adjuncts(rec) {
-  if (!rec.adjuncts.length) return null;
+function adjuncts(rec) { return h('div#tx-adj-wrap', adjunctSection(rec.adjuncts)); }
+export function adjunctSection(list) {
+  if (!list?.length) return null;
   return h('section.tx-sec', { 'aria-labelledby': 'tx-adj-h' },
     h('h3#tx-adj-h.tx-sec-title', icon('pill'), '輔助用藥'),
-    h('ul.tx-adjuncts', rec.adjuncts.map((a) => h('li.tx-adjunct', { dataset: { adjunct: a.id } },
+    h('ul.tx-adjuncts', list.map((a) => h('li.tx-adjunct', { dataset: { adjunct: a.id } },
       h('div.tx-adjunct-head', h('strong', a.name), a.strength === 'should' ? Badge('應給予', 'primary', 'check') : a.strength === 'recommended' ? Badge('建議給予', 'primary', 'check') : Badge('可考慮', 'info', 'info')),
       h('p.tx-adjunct-dose', a.dose),
       a.reasons?.length ? h('p.small.muted', `理由：${a.reasons.join('、')}`) : null,
@@ -371,6 +373,10 @@ export function conditionPairs(patient, disease) {
 export function renderResult(rec, ctx) {
   const { disease } = ctx;
   const pieces = [verdict(rec, ctx), disclaimer(), ctx.actions];
+  if (rec.referral && rec.pendingPrecondition) {
+    pieces.push(pendingPreconditionBlock(rec), alertsSection(rec.alerts), rec.notes?.length ? notesSection(rec.notes) : null, traceCard(rec));
+    return h('div.tx-result-body.stack', pieces);
+  }
   if (rec.referral) {
     pieces.push(adjustments(rec), alertsSection(rec.alerts), drOptions(rec), rec.notes?.length ? notesSection(rec.notes) : null, traceCard(rec));
     return h('div.tx-result-body.stack', pieces);
@@ -391,6 +397,19 @@ export function renderResult(rec, ctx) {
     rec.notes?.length ? notesSection(rec.notes) : null,
     monitoringTable(rec));
   return h('div.tx-result-body.stack', pieces);
+}
+/** 待檢驗結果（pendingPrecondition）：不同於一般轉介——先完成指定檢驗；僅列指引原列處方（無劑量）。 */
+function pendingPreconditionBlock(rec) {
+  const pp = rec.pendingPrecondition;
+  return h('section.tx-sec.tx-pending-precondition', { 'aria-labelledby': 'tx-pp-h' },
+    h('h3#tx-pp-h.tx-sec-title', icon('lock'), `待檢驗結果：${pp.neededTest || '需先完成指定檢驗'}`),
+    pp.message ? h('p', pp.message) : null,
+    pp.reason ? h('p.small', pp.reason) : null,
+    h('p.tx-pp-interim', icon('doctor'), h('span', h('strong', '檢驗結果出來前之暫時治療，'), '須與結核病專家共同決定；本工具不輸出劑量，也不可排入行事曆。')),
+    rec.referenceCode || rec.referencePhases?.length ? h('div.tx-pp-ref',
+      h('p.tx-fdc-why-k', icon('book'), `指引原列處方（僅供參考，非處方）${rec.referenceCode ? `：${rec.referenceCode}` : ''}`),
+      rec.referencePhases?.length ? h('ul.tx-notes', rec.referencePhases.map((ph) => h('li', h('strong', `${ph.label}（${ph.months.min === ph.months.max ? ph.months.min : `${ph.months.min}–${ph.months.max}`} 個月）`), '：',
+        ph.drugs.map((d) => `${d.drug} ${d.name || ''}${d.role === 'optional' ? '（選用）' : ''}${d.pendingPrecondition ? '［待檢驗結果］' : ''}`).join('、')))) : null) : null);
 }
 function notesSection(notes) {
   return h('section.tx-sec', { 'aria-labelledby': 'tx-notes-h' }, h('h3#tx-notes-h.tx-sec-title', icon('book'), '表 5-3 註解'), h('ul.tx-notes', notes.map((n) => h('li', n))));
