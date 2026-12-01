@@ -107,7 +107,7 @@ export function focusTo(el, { scrollEl } = {}) {
     if (!document.contains(el)) return;
     el.focus({ preventScroll: true });
     const r = el.getBoundingClientRect();
-    if (r.top < 72 || r.bottom > window.innerHeight - 24) (scrollEl || el).scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    if (r.top < 72 || r.bottom > window.innerHeight - 24) (scrollEl || el).scrollIntoView({ block: 'start', behavior: 'auto' });
   });
 }
 

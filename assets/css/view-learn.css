@@ -587,7 +587,7 @@ fieldset.ln-options { padding: 0; margin: 0; }
 .ln-endings-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .ln-endings-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px var(--sp-3); align-items: start; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface-2); }
 .ln-endings-list li.is-locked { border-style: dashed; }
-.ln-endings-list li.is-locked .ln-tag { opacity: .85; border-style: dashed; }
+.ln-endings-list li.is-locked .ln-tag { border-style: dashed; }
 .ln-endings-list li.is-current { border: 2px solid var(--primary); }
 .ln-endings-list .ln-here { grid-column: 2; font-size: var(--fs-sm); color: var(--primary); }
 .ln-review > li.is-consequence { border-style: dashed; border-inline-start-style: solid; }

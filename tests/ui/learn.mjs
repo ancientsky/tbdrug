@@ -122,8 +122,9 @@ try {
       ok(/後果場景/.test(await page.locator('.ln-cons-banner').textContent()) && (await page.locator('.ln-cons-banner svg').count()) === 1, `${label} case: consequence scene not marked with icon + text`);
       ok((await page.locator('#case-scene-h .sr-only').textContent()).includes('後果場景'), `${label} case: consequence not exposed to screen readers in the heading`);
       await state('case consequence scene'); await shot('case-consequence');
+      // in the consequence scene take the merely acceptable option (if any), then the best ones → a different ending
       for (let guard = 0; guard < 12 && await page.locator('.ln-scene .ln-options[role="radiogroup"]').count(); guard += 1) {
-        await pickByKeyboard((step) => step.choices.findIndex((c) => c.score === 2)); await cont();
+        await pickByKeyboard((step) => { const ok1 = guard === 0 ? step.choices.findIndex((c) => c.score === 1) : -1; return ok1 >= 0 ? ok1 : step.choices.findIndex((c) => c.score === 2); }); await cont();
       }
       await page.waitForSelector('.ln-debrief');
       const r1 = scoreCasePath(caseId, played);
@@ -133,7 +134,7 @@ try {
       ok((await page.locator('.ln-review > li.is-consequence').count()) >= 1, `${label} case: review does not mark the consequence scene`);
       await state('case debrief (detour ending)'); await shot('case-debrief-detour');
       // go back to the scene where we left the best path and find the ideal ending
-      const back = page.getByRole('button', { name: /回到第 1 幕找更好的結局/ });
+      const back = page.getByRole('button', { name: /回到第 1 幕(找更好的結局|再試一次)/ });
       ok(await back.count() === 1, `${label} case: no invitation to find a better ending`);
       await back.focus(); await page.keyboard.press('Enter');
       await page.waitForSelector('.ln-scene .ln-options[role="radiogroup"]');
@@ -146,13 +147,14 @@ try {
       ok(JSON.stringify(played) === JSON.stringify(kMeta.bestPath), `${label} case: best path played differs from validateCase().bestPath`);
       ok((await page.locator('.ln-debrief .ln-ring[role="img"]').getAttribute('aria-label')).includes('100%'), `${label} case: debrief score is not 100% on the best path`);
       ok((await page.locator('.ln-ending .ln-outcome').textContent()).includes('理想結局'), `${label} case: best path did not end in 理想結局`);
-      ok((await page.locator('#case-ends-h').textContent()).includes(`已解鎖結局 2/${kMeta.endings.length}`), `${label} case: endings counter not 2 after a second ending`);
+      const nGot = new Set([r1.ending.id, scoreCasePath(caseId, kMeta.bestPath).ending.id]).size;
+      ok((await page.locator('#case-ends-h').textContent()).includes(`已解鎖結局 ${nGot}/${kMeta.endings.length}`), `${label} case: endings counter not ${nGot} after the second run`);
       ok((await page.locator('.ln-review > li').count()) === kMeta.decisionCount, `${label} case: debrief should review ${kMeta.decisionCount} scenes`);
       ok((await page.locator('.ln-debrief a[href="#/treatment"]').count()) >= 1, `${label} case: no deep link to #/treatment`);
       await state('case debrief (ideal)'); await shot('case-debrief');
       // list: endings strip + filters
       await page.getByRole('button', { name: '回情境列表' }).click();
-      ok((await page.locator(`button[data-case="${caseId}"]`).locator('xpath=ancestor::article').locator('.ln-endings-count').textContent()).includes(`2/${kMeta.endings.length}`), `${label} case: list card does not show unlocked endings`);
+      ok((await page.locator(`button[data-case="${caseId}"]`).locator('xpath=ancestor::article').locator('.ln-endings-count').textContent()).includes(`${nGot}/${kMeta.endings.length}`), `${label} case: list card does not show unlocked endings`);
       await page.locator('label.seg:has-text("公衛人員")').click();
       ok(/共 \d+ 個情境/.test(await page.locator('.ln-cases .ln-count').textContent()) && (await page.locator('.ln-case-card').count()) < 16, `${label} case: audience filter had no effect`);
 

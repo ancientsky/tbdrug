@@ -115,6 +115,8 @@ const ZH_NUM = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '
 export function citeLabel(cite) {
   if (!cite) return '';
   if (typeof cite === 'string') return /^(指引|WHO|ATS)/.test(cite) ? cite : `指引 ${cite}`;
+  // 非台灣指引的出處（引擎以 cite.external 標示）不得冠上「指引」，以免誤認為台灣指引內容。
+  if (cite.external) return cite.label || [cite.chapter, cite.ref].filter(Boolean).join(' ');
   let ch = cite.chapter ?? cite.ch ?? '';
   if (typeof ch === 'number' || /^\d+$/.test(String(ch))) ch = ZH_NUM[Number(ch)] ? `第${ZH_NUM[Number(ch)]}章` : `第 ${ch} 章`;
   const ref = cite.ref ?? cite.section ?? cite.table ?? '';

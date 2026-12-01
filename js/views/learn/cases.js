@@ -215,7 +215,10 @@ export function renderCases(host, { ctx, initial }) {
     const filtered = CASES.filter((x) => (!st.filterAud || x.audience.includes(st.filterAud)) && (!st.filterTopic || x.topics.includes(st.filterTopic)));
     const nextCase = filtered[(filtered.findIndex((x) => x.id === k.id) + 1) % filtered.length];
     const head = h('h3#case-debrief-h', { tabindex: '-1' }, '演練結果');
-    const invite = !res.optimal
+    const invite = !res.optimal && res.outcome === 'good'
+      ? h('div.ln-invite', icon('learn'), h('div', h('p', h('strong', '結局理想，但途中繞了遠路。')),
+        h('p.small', `第 ${firstMiss + 1} 幕起偏離最佳處置（得分 ${res.score}／${res.caseMaxScore}）。回到那一幕，試試一路都做出最佳處置。`)))
+      : !res.optimal
       ? h('div.ln-invite', icon('learn'), h('div', h('p', h('strong', '還有更好的結局等你發現。')),
         h('p.small', firstMiss >= 0 ? `從第 ${firstMiss + 1} 幕開始偏離最佳處置；回到那一幕改選，或從頭重新演練。` : '試試不同的選擇。')))
       : (got < ends.length ? h('div.ln-invite.is-good', icon('success'), h('div', h('p', h('strong', '你走出了理想結局！')),
@@ -267,7 +270,7 @@ export function renderCases(host, { ctx, initial }) {
           }))),
         toolLinks(k.topics),
         h('div.ln-actions',
-          !res.optimal && firstMiss >= 0 ? h('button.btn.btn-primary', { type: 'button', onclick: () => rewind(firstMiss) }, arrowIcon('left'), `回到第 ${firstMiss + 1} 幕找更好的結局`) : null,
+          !res.optimal && firstMiss >= 0 ? h('button.btn.btn-primary', { type: 'button', onclick: () => rewind(firstMiss) }, arrowIcon('left'), res.outcome === 'good' ? `回到第 ${firstMiss + 1} 幕再試一次` : `回到第 ${firstMiss + 1} 幕找更好的結局`) : null,
           h('button.btn', { class: res.optimal ? 'btn-primary' : '', type: 'button', onclick: () => start(k.id) }, '重新演練'),
           nextCase && nextCase.id !== k.id ? h('button.btn', { type: 'button', onclick: () => start(nextCase.id) }, `下一個情境：${nextCase.title}`, arrowIcon()) : null,
           h('button.btn.btn-ghost', { type: 'button', onclick: () => drawList(k.id) }, '回情境列表'))));
