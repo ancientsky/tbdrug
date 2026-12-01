@@ -406,17 +406,28 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     ok(await page.locator('.sc-acks input[type="checkbox"]:checked').count() === 0, 'retreatment: acknowledgement must not persist');
   }
 
-  // 9i. HIV on rilpivirine: not schedulable until HIV_ART_AGENT is acknowledged
+  // 9i. HIV on rilpivirine: the view follows the engine — blocked until acknowledged, or (current engine) a rifabutin
+  //     regimen without rifampin that carries the HIV_ART_AGENT alert
   {
     const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60, hiv: { positive: true, art: 'rpv' } }, { history: 'new' });
     const r0 = E.buildSchedule({ startDate: '2026-12-01', regimen: reg });
     await handoff(reg);
-    await page.waitForSelector('.sc-blocked');
-    if (r0.blocked && r0.errors[0].code === 'DANGER_ALERT_UNACKNOWLEDGED') {
-      ok(r0.errors[0].alertCodes.includes('HIV_ART_AGENT'), 'engine: RPV requires acknowledging HIV_ART_AGENT');
-      ok(await page.locator('.sc-acks input[value="HIV_ART_AGENT"]').count() === 1, 'RPV: HIV_ART_AGENT acknowledgement missing');
-    } else ok(r0.blocked, 'engine: RPV should not be schedulable');
-    ok(await page.locator('.sc-calcard').isHidden() && await page.locator('.sc-export').isHidden(), 'RPV: nothing scheduled/exported');
+    if (!r0.ok) {
+      await page.waitForSelector('.sc-blocked');
+      for (const c of r0.errors.flatMap((e) => e.alertCodes || [])) ok(await page.locator(`.sc-acks input[value="${c}"]`).count() === 1, `RPV: acknowledgement for ${c} missing`);
+      ok(await page.locator('.sc-calcard').isHidden() && await page.locator('.sc-export').isHidden(), 'RPV: nothing scheduled/exported while blocked');
+    } else {
+      await page.waitForSelector('.sc-hero-date');
+      await setStart(page, '2026-12-01');
+      const s1 = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
+      await waitHero(page, s1.endDate, 'RPV (rifabutin regimen)');
+      ok(!s1.phases.some((p) => p.drugSchedules.some((d) => d.drug === 'RMP')), 'engine: RPV regimen must not schedule rifampin');
+      ok(await page.locator('.sc-result [data-code="HIV_ART_AGENT"]').count() >= 1, 'RPV: HIV_ART_AGENT alert not shown');
+      await page.click('.sc-calnav-jump button:has-text("療程開始")');
+      await page.click('.sc-grid td[data-date="2026-12-01"]');
+      const det = await page.textContent('.sc-detail');
+      ok(det.includes('RFB') && !det.includes('RMP'), 'RPV: day detail should list rifabutin, never rifampin');
+    }
   }
 
   // 9j. child < 5 y with LFX: twice-daily dosing visible in UI and .ics, same daily total as the recommendation

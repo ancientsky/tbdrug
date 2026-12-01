@@ -30,7 +30,7 @@
 // appState.patient.renal（'normal'|'ccr_lt30'|'hemodialysis'）：僅作為「腎功能不全」開關的預設值。
 // 本頁自己的表單狀態另存於 createStore(…, { persistKey: 'schedule-view:v1' })，不寫回 appState.schedule。
 import {
-  h, icon, mount, Card, Alert, AlertList, Badge, Button, DataTable, DecisionTrace, Progress, toast, createStore,
+  h, icon, mount, Card, Disclosure, Alert, AlertList, Badge, Button, DataTable, DecisionTrace, Progress, toast, createStore,
   numberField, dateField, selectField, checkboxGroup, radioGroup, segmented, toggle, textField, formGrid, formSection, fmt,
 } from '../ui/index.js';
 import * as E from '../engine/index.js';
@@ -130,7 +130,7 @@ function consumeHandoff(state, model) {
     if (Array.isArray(rest.interruptions) && rest.source !== 'treatment') model.interruptions = rest.interruptions.filter((r) => r && E.isIsoDate(r.from) && E.isIsoDate(r.to)).map((r) => ({ from: r.from, to: r.to }));
     if (typeof rest.positiveAtBaseline === 'boolean') model.positive = rest.positiveAtBaseline;
     if (typeof rest.renalTiw === 'boolean') model.renal = rest.renalTiw;
-    model.month = null; model.selected = null;
+    model.month = null; model.selected = null; model.hd = null; // 透析預設依新帶入之處方重新判斷
     notes.banner = referral
       ? { level: 'warning', title: `已帶入「${SOURCE_NAME[rest.source] || rest.source || '其他頁面'}」的結果：此病人需轉介，無可排程之處方`, detail: '本工具不為需轉介之處方（如 RR/MDR-TB）外推日期；原因見右側。可改用「處方與療程長度」手動選擇療程。' }
       : { level: 'info', title: `已帶入${rest.source ? `「${SOURCE_NAME[rest.source] || rest.source}」的` : ''}處方：${model.kind === 'ltbi' ? E.LTBI_REGIMENS[model.ltbiId].name : model.handoff?.label || ''}`, detail: '可直接修改下方任何欄位；之後在原頁面重新帶入才會覆蓋。' };
@@ -586,7 +586,7 @@ export default {
         pendingNote,
         Card({ title: '排程結果', icon: 'calendar', tone: 'primary', class: 'sc-summary' },
           hero, ltbiBlock, stats, progress, table,
-          excludedBlock(sched), choicesBlock(), acksBlock(sched),
+          excludedBlock(sched), choicesBlock(), acksBlock(sched), regimenAlertsBlock(),
           alerts.length ? h('div.stack', h('h3.sc-sub', '提示'), RuleAlertList(alerts)) : null,
           longGap || (ints.length && model.kind === 'tb') ? h('p.sc-assess', icon('pause'), h('span', '中斷後是否可直接接續、需補哪些檢查，請逐一按中斷旁的「評估此中斷」，或前往 ', h('a', { href: '#/interruption' }, '中斷與例外'), '。')) : null,
           model.kind === 'ltbi' && ints.length ? h('p.sc-assess', icon('shield'), h('span', 'LTBI 中斷後的接續、重啟與轉換處方，請見 ', h('a', { href: '#/ltbi' }, '潛伏結核感染'), '。')) : null,
@@ -606,6 +606,13 @@ export default {
             x.gatedBy ? Badge(`危險警示：${ga?.title || x.gatedBy}`, 'danger', 'danger') : null);
         })),
         h('p.small.muted', '選擇性藥物與帶危險警示之藥物不會自動加入；需加入時請回「', h('a', { href: '#/treatment' }, '結核病處方'), '」選擇或確認後重新帶入。'));
+    }
+    /** 帶入處方本身的警示（危險／注意），讓排程頁也看得到處方層級的提醒 */
+    function regimenAlertsBlock() {
+      if (!regimenMode()) return null;
+      const list = (model.handoff.regimen.alerts || []).filter((a) => a.level === 'danger' || a.level === 'warning');
+      if (!list.length) return null;
+      return Disclosure({ summary: `帶入處方的警示（${list.length}）`, icon: 'warning', open: list.some((a) => a.level === 'danger') }, RuleAlertList(list));
     }
     /** 已確認之危險警示（來自「結核病處方」或本頁） */
     function acksBlock(sched) {
