@@ -403,6 +403,8 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     const [dl9] = await Promise.all([page.waitForEvent('download'), panel(page).getByRole('button', { name: /匯出.*提醒（\.ics）/ }).click()]);
     const ics9 = await readFile(await dl9.path(), 'utf8');
     ok(/SUMMARY:服藥提醒/.test(ics9) && !/isoniazid|mg/.test(ics9), `${tag}: re-evaluated 9H continuation exported (discreet)`);
+    const ev9 = E.parseIcs(ics9).events || E.parseIcs(ics9);
+    ok(ev9.some((e) => e.date === '2026-10-25' || String(e.dtstart || '').includes('20261025')) && ev9.length >= 2, `${tag}: pre-schedule re-evaluation recorded as a calendar event (CXR 2026-10-25)`);
     await common(`${tag} resume re-evaluated`);
     await sw(page, '已完成中斷後之重新評估'); await fill(page, '中斷後胸部 X 光日期', '');
 
@@ -558,6 +560,31 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     const rA = E.ltbiResume({ regimenId: '3HP', startDate: '2026-11-01', dosesTaken: 4, lastDoseDate: '2026-11-22', resumeDate: '2026-12-01', patient: aP.patient, ctx: aP.ctx });
     ok(rA.action === 'specify_art_first' && await panel(page).getByRole('button', { name: /匯出.*提醒（\.ics）/ }).count() === 0 && !(await panel(page).locator('.lt-tool-out .lt-verdict.tone-success').count()), `${tag}: class-only ART → resume 3HP blocked`);
     await common(`${tag} class-only ART tools`);
+    /* 第十一輪：重啟（無最後服藥日）——ltbiResume 判定可排程時，匯出亦可（傳入先前療程資料） */
+    await fresh(page);
+    await setup(page, { ageYears: 40, weightKg: 62, excluded: true });
+    const kP = lastSetup;
+    await page.getByRole('tab', { name: '中斷與接續' }).click();
+    await select(page, '處方', '1HP'); await fill(page, '開始治療日', '2026-11-01'); await fill(page, '已服劑次', 2); await fill(page, '最後服藥日', ''); await fill(page, '預計接續日', '2026-11-30'); await settled(page);
+    const r1 = E.ltbiResume({ regimenId: '1HP', startDate: '2026-11-01', dosesTaken: 2, resumeDate: '2026-11-30', patient: kP.patient, ctx: kP.ctx });
+    ok(r1.action === 'restart' && r1.schedulable === true, 'engine: 1HP restart without last-dose date is schedulable');
+    const [dl1] = await Promise.all([page.waitForEvent('download'), panel(page).getByRole('button', { name: '匯出重啟療程提醒（.ics）' }).click()]);
+    const ics1 = await readFile(await dl1.path(), 'utf8');
+    const n1 = (E.parseIcs(ics1).events || E.parseIcs(ics1)).filter((e) => /服藥提醒/.test(e.title || e.summary || '')).reduce((n, e) => n + E.expandEventDates(e).length, 0);
+    ok(n1 === 28, `${tag}: restart without last-dose date exported (full 28 doses; got ${n1})`);
+    /* 3HP 接續：所選星期使第一個實際服藥日距最後一劑 >30 天 → 拒絕（引擎後置條件） */
+    await select(page, '處方', '3HP'); await fill(page, '開始治療日', '2026-10-01'); await fill(page, '已服劑次', 6); await fill(page, '最後服藥日', '2026-11-05'); await fill(page, '預計接續日', '2026-12-01'); await settled(page);
+    const r3 = E.ltbiResume({ regimenId: '3HP', startDate: '2026-10-01', dosesTaken: 6, lastDoseDate: '2026-11-05', resumeDate: '2026-12-01', patient: kP.patient, ctx: kP.ctx });
+    ok(r3.action === 'continue' && await panel(page).getByRole('button', { name: '匯出接續提醒（.ics）' }).count() === 1, `${tag}: 3HP resume with gap 26 days exportable on the resume weekday`);
+    await select(page, '每週服藥日', '1'); await settled(page);
+    const g3 = E.phasesFromLtbiRecommendation(E.recommendLtbi(kP.patient, kP.ctx), '3HP', { courseType: 'resume', dosesAlreadyTaken: 6, interruption: { lastDoseDate: '2026-11-05', resumeDate: '2026-12-01', startDate: '2026-10-01', dosesTaken: 6, regimenId: '3HP' } });
+    const s3 = E.buildSchedule({ startDate: '2026-12-01', phases: [...g3].map((p) => ({ ...p, weekdays: [1] })), ltbiStartDate: '2026-10-01' });
+    ok(!s3.ok && s3.errors[0].code === 'REEVALUATION_AFTER_GAP_REQUIRED' && await panel(page).getByRole('button', { name: /匯出.*提醒（\.ics）/ }).count() === 0
+      && await panel(page).locator('.lt-export .lt-gated[data-code="REEVALUATION_AFTER_GAP_REQUIRED"]').count() === 1 && (await panel(page).locator('.lt-export').innerText()).includes(s3.errors[0].message.slice(0, 20)), `${tag}: weekday pushing first dose >30 days after last dose → refused with engine reason`);
+    await common(`${tag} resume weekday refusal`);
+    await shot('resume-weekday');
+    await select(page, '每週服藥日', '2'); await settled(page);
+    ok(await panel(page).getByRole('button', { name: '匯出接續提醒（.ics）' }).count() === 1, `${tag}: choosing the resume weekday makes it exportable again`);
     await context.close();
   }
 }

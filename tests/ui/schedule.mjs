@@ -780,6 +780,89 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     }
   }
 
+  // 9v–9x. reachable >30-day gaps around the first actual dose (round 11): refused with no calendar/export/success styling;
+  //         valid variants with the record export the re-evaluation / CXR event.
+  {
+    const patient = { ageYears: 40, weightKg: 62 }; const lctx = { indexDst: 'susceptible', activeTbExcluded: true, cxrWithinMonth: true };
+    const rec = E.recommendLtbi(patient, lctx);
+    const ltbiHandoff = async (sched) => {
+      await fresh(page);
+      await page.evaluate(([p, c, x]) => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'ltbi', kind: 'ltbi', patient: p, ctx: c, ...x }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); }, [patient, lctx, sched]);
+      await page.reload(); await page.waitForSelector('.sc-result > *');
+    };
+    const refusedChecks = async (label, sched) => {
+      await page.waitForSelector('.sc-blocked');
+      ok(await page.locator('.sc-blocked [data-code="PRECONDITION_NOT_MET"]').count() === 1, `${label}: PRECONDITION_NOT_MET alert (engine title) not shown`);
+      ok((await page.textContent('.sc-blocked [data-code="PRECONDITION_NOT_MET"]')).includes(sched.alerts.find((a) => a.code === 'PRECONDITION_NOT_MET').title), `${label}: engine precondition title not shown`);
+      ok(await page.locator('.sc-calcard').isHidden() && await page.locator('.sc-export').isHidden(), `${label}: calendar/export must be hidden`);
+      await toneCheck(page, label, sched);
+      ok(await page.locator('.sc-result .tone-success, .sc-result .badge.tone-success, .sc-result .is-ok').count() === 0, `${label}: success styling present`);
+    };
+    const reevalEvent = async (label, date) => {
+      await page.click('label.toggle:has-text("隱私模式")');
+      const evs = E.parseIcs(await downloadIcs(page));
+      ok(evs.some((e) => e.date === date && /重新評估|胸部 X 光/.test(e.summary || '')), `${label}: .ics lacks the re-evaluation/CXR event on ${date}`);
+      await page.click('label.toggle:has-text("隱私模式")');
+    };
+
+    // 9v. 4R resume (30 doses, last dose 2027-01-30, resume 2027-02-05) + interruption 2027-02-05…2027-03-09
+    const sel4 = { dosesAlreadyTaken: 30, courseType: 'resume', interruption: { lastDoseDate: '2027-01-30', resumeDate: '2027-02-05' } };
+    const int4 = { from: '2027-02-05', to: '2027-03-09' };
+    const e4 = E.buildSchedule({ startDate: '2027-02-05', phases: E.phasesFromLtbiRecommendation(rec, '4R', sel4), ltbiStartDate: '2026-12-31', interruptions: [int4] });
+    ok(!e4.ok && e4.errors[0].code === 'REEVALUATION_AFTER_GAP_REQUIRED', 'engine: 4R resume + interruption at resume must be refused');
+    await ltbiHandoff({ regimenId: '4R', startDate: '2027-02-05', ltbiStartDate: '2026-12-31', dosesAlreadyTaken: 30, selection: sel4 });
+    await addInterruption(page, int4.from, int4.to);
+    await refusedChecks('4R resume', e4);
+    ok(await page.locator('.sc-blocked button:has-text("中斷與接續")').count() === 1, '4R resume: button to the resume tool expected');
+    ok(await page.locator('.sc-reeval[data-reeval="0"]').isHidden(), '4R resume: this page must not collect the pre-schedule record');
+    const sel4ok = { ...sel4, interruption: { ...sel4.interruption, reevaluatedAfterGap: true, reevaluationCxrDate: '2027-03-05' } };
+    const v4 = E.buildSchedule({ startDate: '2027-02-05', phases: E.phasesFromLtbiRecommendation(rec, '4R', sel4ok), ltbiStartDate: '2026-12-31', interruptions: [int4] });
+    ok(v4.ok && v4.ltbi.reevaluations.some((r) => r.preSchedule), 'engine: 4R with the resume-tool record is valid');
+    await ltbiHandoff({ regimenId: '4R', startDate: '2027-02-05', ltbiStartDate: '2026-12-31', dosesAlreadyTaken: 30, selection: sel4ok, interruptions: [int4] });
+    await page.waitForSelector('.sc-hero-date');
+    await waitHero(page, v4.endDate, '4R resume with record', v4);
+    await reevalEvent('4R resume with record', '2027-03-05');
+
+    // 9w. 3HP resume (last dose 2027-01-04, resume 2027-02-02) with weekday Monday
+    const sel3 = { dosesAlreadyTaken: 4, courseType: 'resume', interruption: { lastDoseDate: '2027-01-04', resumeDate: '2027-02-02' } };
+    const e3 = E.buildSchedule({ startDate: '2027-02-02', phases: E.phasesFromLtbiRecommendation(rec, '3HP', sel3).map((p) => ({ ...p, weekdays: [1] })), ltbiStartDate: '2026-12-14' });
+    ok(!e3.ok && e3.errors[0].code === 'REEVALUATION_AFTER_GAP_REQUIRED', 'engine: 3HP resume delayed to Monday must be refused');
+    await ltbiHandoff({ regimenId: '3HP', startDate: '2027-02-02', ltbiStartDate: '2026-12-14', dosesAlreadyTaken: 4, selection: sel3 });
+    await page.waitForSelector('select[name="ltbi-wd"]');
+    await page.selectOption('select[name="ltbi-wd"]', '1');
+    await refusedChecks('3HP resume Monday', e3);
+    ok(await page.locator('.sc-blocked button:has-text("中斷與接續")').count() === 1, '3HP resume Monday: button to the resume tool expected');
+    const sel3ok = { ...sel3, interruption: { ...sel3.interruption, reevaluatedAfterGap: true, reevaluationCxrDate: '2027-02-01' } };
+    const v3 = E.buildSchedule({ startDate: '2027-02-02', phases: E.phasesFromLtbiRecommendation(rec, '3HP', sel3ok).map((p) => ({ ...p, weekdays: [1] })), ltbiStartDate: '2026-12-14' });
+    ok(v3.ok, 'engine: 3HP Monday with record is valid');
+    await ltbiHandoff({ regimenId: '3HP', startDate: '2027-02-02', ltbiStartDate: '2026-12-14', dosesAlreadyTaken: 4, selection: sel3ok, ltbiWeekday: 1 });
+    await page.waitForSelector('.sc-hero-date');
+    await waitHero(page, v3.endDate, '3HP Monday with record', v3);
+    await reevalEvent('3HP Monday with record', '2027-02-01');
+
+    // 9x. new 9H with an interruption from day 1 for 40 days → pre-treatment CXR record under that row
+    const ph9 = E.phasesFromLtbiRecommendation(rec, '9H', {});
+    const int9 = { from: '2026-12-01', to: '2027-01-09' };
+    const e9 = E.buildSchedule({ startDate: '2026-12-01', phases: ph9, interruptions: [int9] });
+    ok(!e9.ok && e9.errors[0].code === 'PRETREATMENT_CXR_REQUIRED', 'engine: new 9H delayed 40 days needs a pre-treatment CXR');
+    await ltbiHandoff({ regimenId: '9H', startDate: '2026-12-01', ltbiStartDate: '2026-12-01', dosesAlreadyTaken: 0, selection: {} });
+    await page.waitForSelector('.sc-hero-date');
+    await addInterruption(page, int9.from, int9.to);
+    await refusedChecks('9H delayed start', e9);
+    const box = page.locator('.sc-reeval[data-reeval="0"]');
+    ok(await box.isVisible() && (await box.getAttribute('data-variant')) === 'pretreatment', '9H delayed start: pre-treatment CXR inputs not shown under the row');
+    ok((await box.textContent()).includes('本工具慣例') && !(await page.locator('input[name="int0-reeval"]').isChecked()) && (await page.inputValue('input[name="int0-cxr"]')) === '', '9H delayed start: inputs must be labelled and unticked/empty');
+    ok(await page.locator('.sc-blocked button:has-text("治療前胸部 X 光")').count() === 1, '9H delayed start: button to the record inputs expected');
+    await axe(page, '9H delayed start refused');
+    await page.click('label.toggle:has-text("已完成開始服藥前之評估")');
+    await page.fill('input[name="int0-cxr"]', '2027-01-05'); await page.locator('input[name="int0-cxr"]').blur();
+    const v9 = E.buildSchedule({ startDate: '2026-12-01', phases: ph9, interruptions: [{ ...int9, reevaluation: { reevaluatedAfterGap: true, reevaluationCxrDate: '2027-01-05' } }] });
+    ok(v9.ok && v9.ltbi.reevaluations.some((r) => r.pretreatment), 'engine: 9H with pre-treatment record is valid');
+    await page.waitForSelector('.sc-hero-date');
+    await waitHero(page, v9.endDate, '9H delayed start with record', v9);
+    await reevalEvent('9H delayed start with record', '2027-01-05');
+  }
+
   // 10. end-to-end: #/ltbi 「排入行事曆」 → #/schedule (shape written by js/views/ltbi.js)
   {
     await fresh(page);

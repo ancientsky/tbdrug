@@ -560,6 +560,9 @@ export default {
         if (lbl) lbl.textContent = atStart ? '已完成開始服藥前之評估（身體檢查、臨床評估與 1 個月內胸部 X 光，已排除活動性結核病）' : '已完成中斷後之重新評估';
         const cxl = box.querySelector('label.field-label[for]');
         if (cxl && cxl.closest('.field') !== lbl?.closest('.field')) cxl.firstChild.textContent = atStart ? '開始服藥前之胸部 X 光日期' : '重新評估之胸部 X 光日期';
+        const hints = box.querySelectorAll('.field-hint');
+        if (hints[0]) hints[0].textContent = atStart ? '此註記代表開始服藥前已完成身體檢查、臨床評估與胸部 X 光，且已排除活動性結核病（指引：治療評估時應有最近 1 個月內胸部 X 光）。' : '此註記代表身體檢查、臨床評估與胸部 X 光三項皆已完成，且已排除活動性結核病（10.4.4-1、10.4.4-5）；治療開始前之排除不可沿用。';
+        if (hints[1]) hints[1].textContent = atStart ? '須在第一個實際服藥日前 30 天內' : '須晚於中斷前最後一劑、不晚於接續日且在其前 30 天內';
       });
     }
 
@@ -879,7 +882,7 @@ export default {
         // engine 錯誤訊息若與上方警示內容相同則不重複列出
         other.filter((e) => !sched.alerts?.some((a) => typeof a.detail === 'string' && a.detail.replace(/[。．]$/, '').includes(e.message.replace(/[。．]$/, '')))).length
           ? h('ul.sc-blk-reasons', other.filter((e) => !sched.alerts?.some((a) => typeof a.detail === 'string' && a.detail.replace(/[。．]$/, '').includes(e.message.replace(/[。．]$/, '')))).map((e) => h('li', e.message, e.eligibleAlternatives?.length ? h('span', `（此病人可用：${e.eligibleAlternatives.join('、')}）`) : null))) : null,
-        resumeBtn ? h('div.row', resumeBtn) : null,
+        resumeBtn ? h('div.stack', h('p.small', '此次中斷發生在本排程開始之前，重新評估之紀錄請在「潛伏結核感染」的', model.ltbiHandoff?.selection?.courseType === 'switch' ? '「轉換處方」' : '「中斷與接續」', '工具中填寫後重新排入；本頁不收集此紀錄。'), h('div.row', resumeBtn)) : null,
         gapBtns.length ? h('div.row', gapBtns) : null,
         adjBox,
         pickers.length ? h('div.stack', h('p', '以下「擇一」藥物為處方的必要部分，請選定其一（選項與劑量取自處方建議）：'), pickers) : null,
