@@ -163,3 +163,15 @@ table.sc-grid { width: 100%; border-collapse: separate; border-spacing: 3px; tab
 @media print {
   .sc-calnav, .sc-export .sc-dlbar, .sc-gcal, .sc-howto { display: none !important; }
 }
+
+/* 當日應服藥物 */
+.sc-drugs { display: flex; flex-wrap: wrap; gap: 4px; flex-basis: 100%; }
+.sc-drug { display: inline-flex; align-items: center; padding: 0 8px; min-height: 24px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 700; background: var(--primary-soft); color: var(--primary-soft-ink); border: 1px solid var(--primary); }
+.sc-drug.is-tiw { background: var(--warning-bg); color: var(--warning); border-color: var(--warning); }
+.sc-drug-tiw { font-weight: 500; }
+
+/* 無效排程 */
+.sc-invalid { display: grid; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--r-md); border: 2px solid var(--danger); background: var(--danger-bg); }
+.sc-invalid h2 { margin: 0; font-size: var(--fs-lg); color: var(--danger); display: flex; gap: var(--sp-2); align-items: center; }
+.sc-invalid p { margin: 0; }
+.sc-export-block { display: grid; gap: var(--sp-2); }

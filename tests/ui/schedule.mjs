@@ -92,7 +92,7 @@ function engineSchedule(startDate, phases, interruptions = []) {
 const allDoses = (s) => s.phases.flatMap((p) => p.doseDates);
 
 /** Common verification: hero date, phase table, grid dose days, .ics dose dates, discreet leak check. */
-async function verify(page, label, expected, { followUps = true, extraTiw = null } = {}) {
+async function verify(page, label, expected, { followUps = true, extraTiw = null, fuInput = null } = {}) {
   await waitHero(page, expected.endDate, `${label} completion date`);
   const phaseIsos = await page.$$eval('.sc-summary table [data-iso]', (els) => els.map((e) => e.dataset.iso));
   eq(phaseIsos, expected.phases.flatMap((p) => [p.startDate, p.endDate]), `${label} phase start/end dates in table`);
@@ -117,10 +117,16 @@ async function verify(page, label, expected, { followUps = true, extraTiw = null
     eq(medDates, allDoses(expected), `${label} .ics dose dates = schedule dose dates`);
   }
   ok(meds.every((e) => e.time === '08:00' && e.tzid === 'Asia/Taipei' && e.hasAlarm), `${label}: medication events not 08:00 Asia/Taipei with alarm`);
+  // stable UIDs + increasing SEQUENCE: a re-export replaces the earlier series instead of duplicating it
+  const again = E.parseIcs(await downloadIcs(page));
+  eq(again.map((e) => e.uid), evs.map((e) => e.uid), `${label}: UIDs not stable across exports`);
+  ok(evs.every((e) => Number.isInteger(e.sequence)) && again[0].sequence >= evs[0].sequence, `${label}: SEQUENCE missing or decreasing`);
   const leaks = LEAK.filter((w) => ics.includes(w));
   ok(leaks.length === 0, `${label}: discreet .ics leaks ${leaks.join(', ')}`);
   if (followUps) {
-    const fu = E.buildFollowUps({ startDate: expected.phases[0].startDate, endDate: expected.endDate, embEndDate: expected.phases[expected.phases.length - 1].endDate, positiveAtBaseline: false, postTreatmentYears: 3 });
+    // follow-ups anchored to the doses actually taken (engine receives the schedule)
+    const fu = E.buildFollowUps(fuInput || { schedule: expected, startDate: expected.phases[0].startDate, endDate: expected.endDate, embEndDate: expected.phases[expected.phases.length - 1].endDate, positiveAtBaseline: false, postTreatmentYears: 3 });
+    ok(fu.ok && fu.events.length > 0, `${label}: engine returned no follow-ups`);
     const fuIcs = evs.filter((e) => e.summary === '回診/檢查提醒').map((e) => e.date).sort();
     eq(fuIcs, fu.events.map((e) => e.date).sort(), `${label} .ics follow-up dates = buildFollowUps`);
   }
@@ -184,13 +190,25 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
   await page.click('fieldset.sc-int >> nth=2 >> button:has-text("移除")');
   await waitHero(page, s3.endDate, 'after removing invalid interruption');
 
-  // 5. thrice-weekly (both phases), default Mon/Wed/Fri
+  // 5. thrice-weekly drugs (renal, default Mon/Wed/Fri): phase length stays months × 30; drugs due listed per day
   await fresh(page); await setStart(page, '2026-12-01');
-  for (const i of [0, 1]) { await page.selectOption(`select[name="p${i}-freq"]`, 'tiw'); await page.waitForSelector(`input[name="p${i}-wd-1"]`); }
-  const TIW = [{ id: 'intensive', label: '加強期', doses: Math.round((60 / 7) * 3), frequency: 'tiw', weekdays: [1, 3, 5] }, { id: 'continuation', label: '持續期', doses: Math.round((120 / 7) * 3), frequency: 'tiw', weekdays: [1, 3, 5] }];
-  await verify(page, 'thrice-weekly', engineSchedule('2026-12-01', TIW));
+  await page.click('label.toggle:has-text("腎功能不全")');
+  await page.waitForSelector('input[name="renal-days-1"]');
+  const rx = (codes, renal) => codes.map((c) => ({ drug: c, frequency: renal && ['PZA', 'EMB'].includes(c) ? 'tiw' : 'daily' }));
+  const s5 = E.buildSchedule({ startDate: '2026-12-01', tiwWeekdays: [1, 3, 5], phases: [{ ...STD6[0], drugs: rx(['INH', 'RMP', 'PZA', 'EMB'], true) }, { ...STD6[1], drugs: rx(['INH', 'RMP', 'EMB'], true) }] });
+  ok(s5.endDate === engineSchedule('2026-12-01', STD6).endDate, 'thrice-weekly drugs must not change the phase length (engine)');
+  await waitHero(page, s5.endDate, 'thrice-weekly: completion date');
+  await page.click('.sc-calnav-jump button:has-text("療程開始")');
+  await page.waitForFunction(() => document.querySelector('.sc-grid td[data-date="2026-12-07"] .m-tiw'));
+  await page.click('.sc-grid td[data-date="2026-12-07"]'); // Monday
+  for (const d of E.drugsDueOn(s5, '2026-12-07')) ok((await page.textContent('.sc-detail')).includes(d.drug), `thrice-weekly: ${d.drug} not listed as due on Monday`);
+  await page.click('.sc-grid td[data-date="2026-12-08"]'); // Tuesday
+  const tue = E.drugsDueOn(s5, '2026-12-08').map((d) => d.drug);
+  ok(!tue.includes('PZA') && !(await page.textContent('.sc-detail')).includes('PZA'), 'thrice-weekly: PZA listed on a non-dosing weekday');
+  ok((await page.textContent('.sc-summary table')).includes('EMB'), 'thrice-weekly: phase table should name the thrice-weekly drugs');
+  await verify(page, 'thrice-weekly (Mon/Wed/Fri)', s5, { extraTiw: s5.phases.flatMap((p) => p.drugSchedules.find((d) => d.drug === 'EMB').dates).sort() });
   // weekday validation: exactly three days
-  await page.uncheck('input[name="p0-wd-1"]');
+  await page.uncheck('input[name="renal-days-1"]');
   await page.waitForFunction(() => document.querySelector('.sc-result')?.textContent.includes('請剛好選 3 天'));
   ok(true, 'tiw requires exactly three weekdays');
 
@@ -211,15 +229,34 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
   await page.waitForSelector('select[name="ltbi"]');
   await page.selectOption('select[name="ltbi-wd"]', '5');
   const s7 = engineSchedule('2026-12-01', E.phasesFromLtbi('3HP').map((p) => ({ ...p, weekdays: [5] })));
-  await verify(page, '3HP weekly', s7, { followUps: false });
+  await verify(page, '3HP weekly', s7, { fuInput: { startDate: s7.phases[0].startDate, endDate: s7.endDate, ltbiRegimenId: '3HP', lftMonthly: false } });
   eq(await page.getAttribute('.sc-deadline-v', 'data-iso'), E.addDays(s7.phases[0].startDate, 119), '3HP deadline (first dose + 120 days − 1)');
   ok(allDoses(s7).every((d) => E.weekday(d) === 5) && allDoses(s7).length === 12, '3HP engine sanity');
-  // a long interruption pushes 3HP past its deadline → ltbiResume restart
+  // a long interruption pushes 3HP past its deadline → engine marks the schedule invalid; no export; one-click restart
   await addInterruption(page, '2026-12-20', '2027-02-20');
   const s7b = engineSchedule('2026-12-01', E.phasesFromLtbi('3HP').map((p) => ({ ...p, weekdays: [5] })), [{ from: '2026-12-20', to: '2027-02-20' }]);
+  ok(s7b.valid === false && s7b.ltbi?.action === 'restart', '3HP overrun: engine should mark the schedule invalid');
   await waitHero(page, s7b.endDate, '3HP with interruption');
   ok((await page.textContent('.sc-deadline')).includes('超過期限'), '3HP: deadline overrun not shown');
-  ok((await page.textContent('.sc-summary')).includes('應重啟'), '3HP: ltbiResume restart not shown');
+  ok(await page.locator('.sc-invalid h2').count() === 1, '3HP: invalid-schedule panel missing');
+  ok(await page.locator('.sc-dlbar button').isDisabled(), '3HP invalid: download should be disabled');
+  ok((await page.textContent('.sc-preview')).includes('不匯出'), '3HP invalid: export explanation missing');
+  ok(E.scheduleToEvents(s7b, { discreet: true }).errors?.[0]?.code === 'LTBI_SCHEDULE_INVALID', 'engine refuses to export an invalid LTBI schedule');
+  await axe(page, '3HP invalid');
+  await page.click('.sc-invalid button');
+  const s7c = engineSchedule('2027-02-21', E.phasesFromLtbi('3HP').map((p) => ({ ...p, weekdays: [5] })));
+  await waitHero(page, s7c.endDate, '3HP restart from the resume date');
+  ok(await page.locator('fieldset.sc-int').count() === 0 && (await page.inputValue('input[name="start"]')) === '2027-02-21', '3HP restart: form not reset to the resume date');
+  ok(!(await page.locator('.sc-dlbar button').isDisabled()), '3HP restart: export should be available again');
+
+  // TB: a consecutive gap ≥ 60 days → valid:false, no export, link to the interruption assessment
+  await fresh(page); await setStart(page, '2026-12-01');
+  await addInterruption(page, '2027-01-10', '2027-03-20');
+  const sLtfu = engineSchedule('2026-12-01', STD6, [{ from: '2027-01-10', to: '2027-03-20' }]);
+  ok(sLtfu.valid === false, 'engine: TB gap ≥60 days should be invalid');
+  await waitHero(page, sLtfu.endDate, 'TB ≥60-day gap');
+  ok(await page.locator('.sc-invalid a[href^="#/interruption?"]').count() === 1, 'TB ≥60-day gap: assessment link missing');
+  ok(await page.locator('.sc-dlbar button').isDisabled(), 'TB ≥60-day gap: download should be disabled');
 
   // 8. keyboard operation of the month grid
   await fresh(page); await setStart(page, '2026-12-01');

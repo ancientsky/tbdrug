@@ -76,13 +76,13 @@ async function fresh(page) {
   await page.goto(`${origin}/index.html#/audit`); await page.reload();
   await page.waitForSelector('.au-form-card');
 }
-async function patient(page, { age, ageUnit, weight, sex, pregnant, renal }) {
+async function patient(page, { age, ageUnit, weight, sex, pregnant, renal = 'normal' }) {
   if (ageUnit === 'm') await seg(page, '年齡單位', '個月');
   await fill(page, /^年齡/, age);
   await fill(page, /^體重/, weight);
   if (sex) await seg(page, '性別', sex === 'F' ? '女' : '男');
   if (pregnant) await sw(page, '目前懷孕');
-  if (renal) await selectByLabel(page, /^腎功能/, renal);
+  if (renal !== null) await selectByLabel(page, /^腎功能/, renal || 'normal'); // default form value is 'unknown'
 }
 async function submit(page) {
   await page.getByRole('button', { name: '查看審核結果' }).click();
@@ -118,19 +118,19 @@ const SCENARIOS = [
   {
     name: 'standard-60kg', shot: true,
     ui: async (page) => { await patient(page, { age: 45, weight: 60 }); await addRow(page, { code: 'AKT-4', qty: 4 }); await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6); },
-    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60 }, {}, { items: [{ code: 'AKT-4', tablets: 4 }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60 , renal: 'normal' }, {}, { items: [{ code: 'AKT-4', tablets: 4 }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
     expect: 'pass',
   },
   {
     name: 'inh100-70kg',
     ui: async (page) => { await patient(page, { age: 50, weight: 70 }); await addRow(page, { code: 'INH', strength: 100, qty: 1 }); },
-    engine: () => E.auditTbPrescription({ ageYears: 50, weightKg: 70 }, {}, { items: [{ code: 'INH', doseMg: 100 }] }),
+    engine: () => E.auditTbPrescription({ ageYears: 50, weightKg: 70 , renal: 'normal' }, {}, { items: [{ code: 'INH', doseMg: 100 }] }),
     expect: 'fail',
   },
   {
     name: 'akt4-2tabs-60kg',
     ui: async (page) => { await patient(page, { age: 45, weight: 60 }); await addRow(page, { code: 'AKT-4', qty: 2 }); },
-    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60 }, {}, { items: [{ code: 'AKT-4', tablets: 2 }] }),
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60 , renal: 'normal' }, {}, { items: [{ code: 'AKT-4', tablets: 2 }] }),
     expect: 'fail',
   },
   {
@@ -150,7 +150,7 @@ const SCENARIOS = [
       await addRow(page, { code: 'INH', strength: 100, qty: 3 }); await addRow(page, { code: 'RMP', strength: 150, qty: 3 });
       await addRow(page, { code: 'PZA', strength: 500, qty: 2 }); await addRow(page, { code: 'SM', strength: 'mg', qty: 750 });
     },
-    engine: () => E.auditTbPrescription({ ageYears: 30, weightKg: 55, sex: 'F', pregnant: true }, {}, { items: [{ code: 'INH', doseMg: 300 }, { code: 'RMP', doseMg: 450 }, { code: 'PZA', doseMg: 1000 }, { code: 'SM', doseMg: 750 }] }),
+    engine: () => E.auditTbPrescription({ ageYears: 30, weightKg: 55, sex: 'F', pregnant: true , renal: 'normal' }, {}, { items: [{ code: 'INH', doseMg: 300 }, { code: 'RMP', doseMg: 450 }, { code: 'PZA', doseMg: 1000 }, { code: 'SM', doseMg: 750 }] }),
     expect: 'fail', code: 'CONTRAINDICATED',
   },
   {
@@ -163,18 +163,61 @@ const SCENARIOS = [
       await addRow(page, { code: 'INH', strength: 'mg', qty: 250, freq: 'weekly' }); await addRow(page, { code: 'RPT', strength: 150, qty: 2, freq: 'weekly' });
       await fill(page, /^預計總劑次/, 12);
     },
-    engine: () => E.auditLtbiPrescription({ ageMonths: 12, weightKg: 10 }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '3HP', items: [{ code: 'INH', doseMg: 250, frequency: 'weekly' }, { code: 'RPT', doseMg: 300, frequency: 'weekly' }], plannedDoses: 12 }),
+    engine: () => E.auditLtbiPrescription({ ageMonths: 12, weightKg: 10 , renal: 'normal' }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '3HP', items: [{ code: 'INH', doseMg: 250, frequency: 'weekly' }, { code: 'RPT', doseMg: 300, frequency: 'weekly' }], plannedDoses: 12 }),
     expect: 'fail', code: 'LTBI_INELIGIBLE',
+  },
+  {
+    name: 'renal-unknown-default',
+    ui: async (page) => { await patient(page, { age: 45, weight: 60, renal: null }); await addRow(page, { code: 'AKT-4', qty: 4 }); await fill(page, /^醫師預計總療程/, 6); },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'unknown' }, {}, { items: [{ code: 'AKT-4', tablets: 4 }], plannedTotalMonths: 6 }),
+    expect: null,
+  },
+  {
+    name: 'meningitis-6-months', shot: true,
+    ui: async (page) => { await patient(page, { age: 45, weight: 60 }); await selectByLabel(page, /^結核病部位/, 'cns'); await addRow(page, { code: 'AKT-4', qty: 4 }); await fill(page, /^醫師預計總療程/, 6); },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { site: 'cns' }, { items: [{ code: 'AKT-4', tablets: 4 }], plannedTotalMonths: 6 }),
+    expect: 'fail', code: 'DURATION_SHORT',
+  },
+  {
+    name: 'hr-tb-lfx-before-rr-excluded',
+    ui: async (page) => {
+      await patient(page, { age: 45, weight: 60 }); await selectByLabel(page, /^INH 藥敏/, 'R');
+      await addRow(page, { code: 'RMP', strength: 300, qty: 2 }); await addRow(page, { code: 'PZA', strength: 500, qty: 3 });
+      await addRow(page, { code: 'EMB', strength: 400, qty: 3 }); await addRow(page, { code: 'LFX', strength: 750, qty: 1 });
+      await fill(page, /^醫師預計總療程/, 6);
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { dst: { inh: 'R' } }, { items: [{ code: 'RMP', doseMg: 600 }, { code: 'PZA', doseMg: 1500 }, { code: 'EMB', doseMg: 1200 }, { code: 'LFX', doseMg: 750 }], plannedTotalMonths: 6 }),
+    expect: 'fail', code: 'FQ_BEFORE_RR_EXCLUDED',
+  },
+  {
+    name: 'infant-mdr-contact-lfx250', shot: true,
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方');
+      await patient(page, { age: 4, ageUnit: 'm', weight: 6 });
+      await selectByLabel(page, /^指標個案/, 'mdr');
+      await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await selectByLabel(page, /^醫師開立的 LTBI 處方/, '6FQ');
+      await addRow(page, { code: 'LFX', strength: 250, qty: 1, freq: 'daily' });
+    },
+    engine: () => E.auditLtbiPrescription({ ageMonths: 4, weightKg: 6, renal: 'normal' }, { indexDst: 'mdr', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '6FQ', items: [{ code: 'LFX', doseMg: 250, frequency: 'daily' }] }),
+    expect: 'fail',
+  },
+  {
+    name: 'lfx-bid-divided',
+    ui: async (page) => { await patient(page, { age: 45, weight: 60 }); await addRow(page, { code: 'AKT-4', qty: 4 }); await addRow(page, { code: 'LFX', strength: 'mg', qty: 375, freq: 'bid' }); },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, {}, { items: [{ code: 'AKT-4', tablets: 4 }, { code: 'LFX', doseMg: 375, frequency: 'bid' }] }),
+    expect: null,
+    extra: async (page, L) => { const t = await page.locator('.au-totals:visible').textContent(); ok(t.includes('每日 750 mg') && t.includes('12.5 mg/kg/日'), `${L}: bid total should read 每次 375 mg（每日 750 mg）, 12.5 mg/kg/日 → ${t}`); },
   },
   {
     name: 'pediatric-conforming',
     ui: async (page) => { await patient(page, { age: 5, weight: 18 }); await addRow(page, { code: 'RHZ-DT', qty: 4 }); await addRow(page, { code: 'EMB', strength: 400, qty: 1 }); await fill(page, /^目前是治療第幾個月/, 1); },
-    engine: () => E.auditTbPrescription({ ageYears: 5, weightKg: 18 }, {}, { items: [{ code: 'RHZ-DT', tablets: 4 }, { code: 'EMB', doseMg: 400 }], monthOfTreatment: 1 }),
+    engine: () => E.auditTbPrescription({ ageYears: 5, weightKg: 18 , renal: 'normal' }, {}, { items: [{ code: 'RHZ-DT', tablets: 4 }, { code: 'EMB', doseMg: 400 }], monthOfTreatment: 1 }),
     expect: 'pass',
   },
 ];
 
-const EXAMPLE_VERDICTS = { '符合指引：成人標準處方': 'pass', '劑量不足': 'fail', '複方顆數與體重分級不符': 'fail', '腎功能不全頻率錯誤': 'fail', '符合指引：兒童可溶錠': 'pass', 'LTBI 處方不適用（1 歲用 3HP）': 'fail' };
+const EXAMPLE_VERDICTS = { '符合指引：成人標準處方': 'pass', '劑量不足': 'fail', '複方顆數與體重分級不符': 'fail', '腎功能不全頻率錯誤': 'fail', '符合指引：兒童可溶錠': 'pass', 'LTBI 處方不適用（1 歲用 3HP）': 'fail', '腦膜炎卻只規劃 6 個月': 'fail', 'Hr-TB：未排除 RMP 抗藥即加 LFX': 'fail', '6 kg 嬰兒 MDR 接觸者 LFX 250 mg': 'fail' };
 
 const browser = await chromium.launch();
 if (shotsDir) await mkdir(shotsDir, { recursive: true });
@@ -210,9 +253,12 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
       await sc.ui(page);
       await submit(page);
       const res = sc.engine();
-      ok(res.verdict === sc.expect, `${L} ${sc.name}: engine verdict ${res.verdict}, scenario expects ${sc.expect}`);
+      ok(sc.expect == null || res.verdict === sc.expect, `${L} ${sc.name}: engine verdict ${res.verdict}, scenario expects ${sc.expect}`);
       if (sc.code) ok(res.findings.some((f) => f.code === sc.code), `${L} ${sc.name}: engine has no ${sc.code}`);
       compare(L, sc.name, await shown(page), res);
+      if (sc.extra) await sc.extra(page, L);
+      if ('durationChecked' in res) ok((await page.locator('[data-state="duration-unchecked"]').count()) === (res.durationChecked === false && !res.recommendation.referral ? 1 : 0), `${L} ${sc.name}: duration-not-audited notice does not match durationChecked=${res.durationChecked}`);
+      if (res.expected && res.expected.eligible === false) ok((await page.locator('.au-alts li').count()) === (res.expected.eligibleAlternatives || []).length, `${L} ${sc.name}: eligible alternatives not all shown`);
       ok(await page.evaluate(() => document.activeElement?.id === 'au-result-h'), `${L} ${sc.name}: focus not moved to the result heading after 查看審核結果`);
       // 播報（去抖動後）
       await page.waitForFunction((label) => document.getElementById('announcer').textContent.includes(label), res.verdictLabel, { timeout: 4000 }).then(() => ok(true, ''), () => fail(`${L} ${sc.name}: verdict not announced`));
@@ -230,7 +276,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     await patient(page, { age: 65, weight: 60, sex: 'F', pregnant: true });
     await addRow(page, { code: 'AKT-4', qty: 4 });
     await submit(page);
-    const bad = E.auditTbPrescription({ ageYears: 65, weightKg: 60, sex: 'F', pregnant: true }, {}, { items: [{ code: 'AKT-4', tablets: 4 }] });
+    const bad = E.auditTbPrescription({ ageYears: 65, weightKg: 60, sex: 'F', pregnant: true , renal: 'normal' }, {}, { items: [{ code: 'AKT-4', tablets: 4 }] });
     ok(!bad.ok, `${L}: expected engine ok:false for pregnancy at 65`);
     ok(await page.locator('.au-result-body .au-error').count() === 1 && await page.locator('.au-verdict').count() === 0, `${L}: ok:false must show errors and no verdict`);
     ok((await page.locator('.au-result-body').textContent()).includes(bad.errors[0].message), `${L}: engine error message not shown`);

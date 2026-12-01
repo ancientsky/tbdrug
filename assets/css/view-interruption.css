@@ -59,3 +59,9 @@
   .ir-verdict-ico { width: 36px; height: 36px; }
   .ir-verdict-label { font-size: var(--fs-lg); }
 }
+.ir-supp-verify { display: grid; gap: var(--sp-1); padding: var(--sp-3); border-radius: var(--r-sm); background: var(--warning-bg); border: 1.5px solid var(--warning); color: var(--ink); font-size: var(--fs-sm); }
+.ir-supp-verify p { margin: 0; }
+.ir-supp-vtitle { display: flex; gap: var(--sp-2); align-items: flex-start; font-weight: 800; color: var(--warning); font-size: var(--fs-md); }
+.ir-supp-vtitle svg { width: 20px; height: 20px; margin-top: 3px; flex: none; }
+.ir-supp-ref { overflow-wrap: anywhere; color: var(--ink-2); }
+.ir-supp .ir-sub { margin: 0; }

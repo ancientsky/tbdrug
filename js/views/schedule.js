@@ -40,15 +40,14 @@ import { createExporter } from './schedule/export.js';
 
 const HRZE = ['INH', 'RMP', 'PZA', 'EMB'];
 const HRE = ['INH', 'RMP', 'EMB'];
-const ph = (id, label, months, drugs) => ({ id, label, months, freq: 'daily', weekdays: null, drugs });
-/** 手動選擇用的常見療程（僅為階段長度預設；可逐階段修改月數與服藥方式）。 */
+const ph = (id, label, months, drugs) => ({ id, label, months, drugs });
+/** 手動選擇用的常見療程（僅為階段長度與藥物組成之預設；可逐階段修改月數）。 */
 const PRESETS = {
   std6: { label: '2HRZE / 4HR(E)：新病人標準處方（6 個月）', phases: [ph('intensive', '加強期', 2, HRZE), ph('continuation', '持續期', 4, HRE)] },
   std9: { label: '2HRZE / 7HR(E)：持續期延長（9 個月）', phases: [ph('intensive', '加強期', 2, HRZE), ph('continuation', '持續期', 7, HRE)] },
   retreat: { label: '全程 HRZE：再治、DST 未知（6–9 個月）', phases: [ph('full', '全程', 6, HRZE)] },
   custom: { label: '自訂階段', phases: [ph('phase1', '第 1 階段', 2, []), ph('phase2', '第 2 階段', 4, [])] },
 };
-const FREQ_OPTS = [{ value: 'daily', label: '每日 1 次' }, { value: 'tiw', label: '每週 3 次（指定星期）' }, { value: 'weekly', label: '每週 1 次（指定星期）' }];
 const DRUG_ABBR = { INH: 'H', RMP: 'R', PZA: 'Z', EMB: 'E', RFB: 'Rfb', SM: 'S', LFX: 'Lfx', MFX: 'Mfx' };
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const SOURCE_NAME = { treatment: '結核病處方', ltbi: '潛伏結核感染', interruption: '中斷與例外' };
@@ -56,20 +55,26 @@ const SOURCE_NAME = { treatment: '結核病處方', ltbi: '潛伏結核感染', 
 const DEFAULTS = {
   kind: 'tb', preset: 'std6', phases: clone(PRESETS.std6.phases), handoff: null,
   ltbiId: '3HP', ltbiWeekday: 'auto', ltbiTaken: 0, start: '', asOf: '', renal: null, renalDays: [1, 3, 5],
-  positive: false, conversion: '', embUntil: 'auto', postYears: 3, interruptions: [],
+  positive: false, conversion: '', embUntil: 'auto', postYears: 3, lft: false, interruptions: [],
   tab: 'grid', month: null, selected: null, sig: null,
 };
 const S = createStore(DEFAULTS, { persistKey: 'schedule-view:v1' });
 
-/** 依服藥方式把「月數」換算成劑次（1 個月＝30 天；每週 3 次／1 次按相同日曆長度換算）。 */
-function dosesOf(p) {
-  const days = (Number(p.months) || 0) * E.DAYS_PER_MONTH;
-  if (p.freq === 'tiw') return Math.max(1, Math.round((days / 7) * 3));
-  if (p.freq === 'weekly') return Math.max(1, Math.round(days / 7));
-  return Math.max(1, Math.round(days));
-}
+/** 階段長度＝月數 × 30 個治療日（指引 4.2；engine 慣例）。間歇給藥之藥物只影響該藥的服藥日，不改變階段長度。 */
+const dosesOf = (p) => Math.max(1, Math.round((Number(p.months) || 0) * E.DAYS_PER_MONTH));
 const freqText = (f, wds) => `${E.FREQ_LABEL[f] || f}${wds && f !== 'daily' ? `（週${wds.slice().sort((a, b) => a - b).map((d) => WEEKDAY_ZH[d]).join('、')}）` : ''}`;
-const drugsOfRegimenPhase = (p) => (p.drugs || []).filter((d) => d.role !== 'omitted' && !d.contraindicated).map((d) => d.drug);
+const wdText = (wds) => `週${wds.slice().sort((a, b) => a - b).map((d) => WEEKDAY_ZH[d]).join('、')}`;
+const codeOf = (d) => (typeof d === 'string' ? d : d.drug);
+const TIW_DRUGS = ['PZA', 'EMB']; // 腎功能不全時改每週 3 次者（4.7；calcDose 於 CCr<30 輸出 tiw）
+/** 階段藥物 → engine 之 drugs（每週 3 次與否由「腎功能不全」開關決定 PZA／EMB；其他藥物沿用處方之頻率）。 */
+function engineDrugs(p, renal) {
+  return (p.drugs || []).map((d) => {
+    const o = typeof d === 'string' ? { drug: d } : d;
+    const base = o.frequency === 'tiw' || o.frequency === 'biw_tiw' ? 'tiw' : 'daily';
+    return { drug: o.drug, name: o.name || E.DRUGS[o.drug]?.name || o.drug, doseMg: o.doseMg ?? null, role: o.role || 'core',
+      frequency: TIW_DRUGS.includes(o.drug) ? (renal ? 'tiw' : 'daily') : base, ...(o.onlyFirstMonths ? { onlyFirstMonths: o.onlyFirstMonths } : {}) };
+  });
+}
 
 /** 讀取 appState.schedule 的「帶入」內容並套用到 model；回傳要顯示的橫幅資訊。 */
 function consumeHandoff(state, model) {
@@ -92,12 +97,12 @@ function consumeHandoff(state, model) {
       if (useRegimen && rest.regimen.referral) referral = true;
       else if (useRegimen) {
         const base = E.phasesFromRegimen(rest.regimen, rest.durationChoice || 'min');
-        phases = base.map((b, i) => ({ id: b.id, label: b.label, months: b.months, freq: 'daily', weekdays: null, drugs: drugsOfRegimenPhase(rest.regimen.phases[i]) }));
+        phases = base.map((b) => ({ id: b.id, label: b.label, months: b.months, drugs: b.drugs || [] }));
+        if (phases.some((p) => p.drugs.some((d) => TIW_DRUGS.includes(d.drug) && d.frequency === 'tiw'))) model.renal = true;
       } else if (Array.isArray(rest.phases) && rest.phases.length) {
         phases = rest.phases.map((p, i) => ({
           id: String(p.id || `phase${i + 1}`), label: p.label || p.id || `第 ${i + 1} 階段`,
           months: Number.isFinite(p.months) ? p.months : Number.isFinite(p.doses) ? p.doses / E.DAYS_PER_MONTH : 2,
-          freq: ['daily', 'tiw', 'weekly'].includes(p.frequency) ? p.frequency : 'daily', weekdays: Array.isArray(p.weekdays) ? p.weekdays : null,
           drugs: Array.isArray(p.drugs) ? p.drugs : [],
         }));
       }
@@ -139,6 +144,8 @@ export default {
     if (model.renal == null) model.renal = ['ccr_lt30', 'hemodialysis'].includes(ctx.state.get('patient')?.renal);
     if (!model.start) model.start = todayIso();
     if (!model.asOf) model.asOf = todayIso();
+    // 匯出系列識別碼：同一裝置上重新匯出時 UID 不變，匯入後取代舊系列（engine 另以 SEQUENCE 遞增）
+    if (!model.seriesId) model.seriesId = `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     if (model.preset === 'handoff' && !model.handoff) { model.preset = 'std6'; model.phases = clone(PRESETS.std6.phases); }
 
     const save = () => { S.set(clone(model)); };
@@ -181,8 +188,8 @@ export default {
       mount(formHost,
         formSection('療程', kind, model.kind === 'tb' ? tbFields() : ltbiFields()),
         formSection('日期', formGrid(start, asOf)),
-        model.kind === 'tb' && model.phases.some((p) => p.freq === 'daily') ? renalSection() : null,
-        model.kind === 'tb' ? followSection() : null,
+        model.kind === 'tb' ? renalSection() : null,
+        model.kind === 'tb' ? followSection() : ltbiFollowSection(),
         interruptionSection());
     }
 
@@ -209,24 +216,14 @@ export default {
 
     function phaseEditor(p, i, editable) {
       const dosesOut = h('p.sc-doses', { 'aria-live': 'off' });
-      const sync = () => { mount(dosesOut, icon('pill'), ` 共 ${dosesOf(p)} 劑`, p.drugs?.length ? h('span.muted', `　${p.drugs.map((d) => DRUG_ABBR[d] || d).join('')}`) : null); };
+      const sync = () => { mount(dosesOut, icon('pill'), ` 共 ${dosesOf(p)} 個治療日（每日）`, p.drugs?.length ? h('span.muted', `　${p.drugs.map((d) => DRUG_ABBR[codeOf(d)] || codeOf(d)).join('')}`) : null); };
       const label = editable ? bindField(textField({ label: '階段名稱', name: `p${i}-label`, value: p.label, required: true }), (v) => { p.label = v || `第 ${i + 1} 階段`; }) : null;
       const months = bindField(numberField({ label: '月數', name: `p${i}-months`, unit: '個月', value: p.months, min: 0.5, max: 24, required: true, hint: '1 個月以 30 天計' }), (v) => { if (Number.isFinite(v) && v >= 0.5 && v <= 24) p.months = v; sync(); });
-      const freq = bindField(selectField({ label: '服藥方式', name: `p${i}-freq`, options: FREQ_OPTS, value: p.freq }), (v) => {
-        if (v !== p.freq) { p.freq = v; p.weekdays = v === 'tiw' ? [1, 3, 5] : null; }
-      }, { structural: true });
-      let wd = null;
-      if (p.freq === 'tiw') {
-        wd = bindField(checkboxGroup({ label: '每週服藥的 3 天', name: `p${i}-wd`, options: WEEKDAY_OPTIONS, value: p.weekdays || [1, 3, 5], validate: (v) => (v.length === 3 ? null : `請剛好選 3 天（目前 ${v.length} 天）`) }), (v) => { p.weekdays = v; });
-      } else if (p.freq === 'weekly') {
-        wd = bindField(selectField({ label: '每週服藥日', name: `p${i}-wd`, options: [{ value: 'auto', label: '依階段第一天' }, ...WEEKDAY_OPTIONS], value: p.weekdays?.[0] ?? 'auto' }), (v) => { p.weekdays = v === 'auto' ? null : [v]; });
-      }
-      if (wd) wd.el.classList.add('span-all');
       sync();
       const remove = editable && model.phases.length > 1 ? Button(`移除${p.label}`, { icon: 'trash', small: true, variant: 'ghost', onClick: () => { pull(); model.phases.splice(i, 1); buildForm(); refocus(formHost, 'preset'); recompute.run(); } }) : null;
       return h('fieldset.sc-phase', { class: `ph-${i % 4}` },
         h('legend', h('span.sc-phase-dot', { 'aria-hidden': 'true' }), `第 ${i + 1} 階段：${p.label}`),
-        formGrid(label, months, freq, wd), h('div.sc-phase-foot', dosesOut, remove));
+        formGrid(label, months), h('div.sc-phase-foot', dosesOut, remove));
     }
 
     function ltbiFields() {
@@ -235,11 +232,11 @@ export default {
       const wd = reg.frequency === 'weekly'
         ? bindField(selectField({ label: '每週服藥日', name: 'ltbi-wd', options: [{ value: 'auto', label: '依開始日' }, ...WEEKDAY_OPTIONS], value: model.ltbiWeekday }), (v) => { model.ltbiWeekday = v; })
         : null;
-      return [sel.el, wd?.el, h('p.sc-doses', icon('pill'), ` 共 ${reg.doses} 劑${model.ltbiTaken ? `（已服 ${model.ltbiTaken} 劑，排程剩餘 ${E.phasesFromLtbi(reg.id, model.ltbiTaken)[0].doses} 劑）` : ''}・${reg.frequency === 'weekly' ? '每週 1 次' : '每日 1 次'}・須於 ${reg.deadlineDays} 天內完成・${reg.dot === 'required' ? '須都治（DOT）' : '鼓勵都治'}`)];
+      return [sel.el, wd?.el, h('p.sc-doses', icon('pill'), ` 共 ${reg.doses} 劑${model.ltbiTaken ? `（已服 ${model.ltbiTaken} 劑，排程剩餘 ${E.phasesFromLtbi(reg.id, model.ltbiTaken)[0]?.doses ?? 0} 劑）` : ''}・${reg.frequency === 'weekly' ? '每週 1 次' : '每日 1 次'}・須於 ${reg.deadlineDays} 天內完成・${reg.dot === 'required' ? '須都治（DOT）' : '鼓勵都治'}`)];
     }
 
     function renalSection() {
-      const on = bindField(toggle({ label: '腎功能不全：EMB／PZA 每週 3 次', name: 'renal', value: model.renal, hint: 'CCr < 30 mL/min 或血液透析：INH、RMP 仍每日服用，PZA、EMB 改於每週固定 3 天服用（透析者於透析後給藥）。月曆會以「3×」標示這些日子。' }), (v) => { model.renal = v; }, { structural: true });
+      const on = bindField(toggle({ label: '腎功能不全：EMB／PZA 每週 3 次', name: 'renal', value: model.renal, hint: 'CCr < 30 mL/min 或血液透析：INH、RMP 仍每日服用，PZA、EMB 只在每週固定 3 天服用（透析者於透析後給藥）。階段長度仍為月數 × 30 個治療日；月曆以「3×」標示並列出當日應服藥物。' }), (v) => { model.renal = v; }, { structural: true });
       const days = model.renal ? bindField(checkboxGroup({ label: '每週 3 次藥物的服藥日', name: 'renal-days', options: WEEKDAY_OPTIONS, value: model.renalDays, validate: (v) => (v.length === 3 ? null : `請剛好選 3 天（目前 ${v.length} 天）`) }), (v) => { model.renalDays = v; }) : null;
       return formSection('劑量時程調整', on, days);
     }
@@ -251,6 +248,11 @@ export default {
       const emb = bindField(selectField({ label: '使用 EMB 至', name: 'emb', options: embOpts, value: embOpts.some((o) => o.value === model.embUntil) ? model.embUntil : 'auto', hint: '使用 EMB 期間每月檢查視力及辨色力' }), (v) => { model.embUntil = v; });
       const yrs = bindField(selectField({ label: '完治後追蹤', name: 'postYears', value: model.postYears, options: [1, 2, 3, 4, 5].map((y) => ({ value: y, label: `${y} 年` })) }), (v) => { model.postYears = v; });
       return formSection('追蹤檢查', pos, conv, formGrid(emb, yrs));
+    }
+
+    function ltbiFollowSection() {
+      const lft = bindField(toggle({ label: '肝炎高風險：前 2 個月每月驗肝功能', name: 'lft', value: model.lft, hint: '肝硬化／慢性肝炎、酒癮、靜脈毒癮、HIV、孕婦及產後 3 個月內（圖 10-2）' }), (v) => { model.lft = v; });
+      return formSection('追蹤檢查', lft);
     }
 
     function interruptionSection() {
@@ -310,7 +312,7 @@ export default {
       if (model.kind === 'ltbi') {
         return E.phasesFromLtbi(model.ltbiId, Number(model.ltbiTaken) || 0).map((p) => ({ ...p, ...(p.frequency === 'weekly' && model.ltbiWeekday !== 'auto' ? { weekdays: [Number(model.ltbiWeekday)] } : {}) }));
       }
-      return model.phases.map((p) => ({ id: p.id, label: p.label, doses: dosesOf(p), frequency: p.freq, ...(p.weekdays && p.freq !== 'daily' ? { weekdays: p.weekdays } : {}) }));
+      return model.phases.map((p) => ({ id: p.id, label: p.label, doses: dosesOf(p), frequency: 'daily', drugs: engineDrugs(p, model.renal) }));
     }
 
     function compute() {
@@ -325,8 +327,13 @@ export default {
         return;
       }
       const phases = enginePhases();
+      if (!phases.length) {
+        outputs.hidden = true; lastOk = null;
+        mount(resultHost, Alert({ level: 'success', title: '已服滿此處方的劑次', detail: '沒有剩餘劑次需要排程。' }));
+        say('已服滿此處方的劑次'); return;
+      }
       const ints = model.interruptions.map((r) => ({ from: r.from, to: r.to }));
-      const sched = E.buildSchedule({ startDate: model.start, phases, interruptions: ints, asOf: model.asOf || undefined });
+      const sched = E.buildSchedule({ startDate: model.start, phases, interruptions: ints, asOf: model.asOf || undefined, ...(model.kind === 'tb' && model.renal ? { tiwWeekdays: model.renalDays } : {}) });
       if (!sched.ok) {
         outputs.hidden = true; lastOk = null;
         mount(resultHost, AlertList(sched.alerts));
@@ -337,44 +344,31 @@ export default {
       const firstDose = sched.phases[0].startDate;
       const reg = model.kind === 'ltbi' ? E.LTBI_REGIMENS[model.ltbiId] : null;
 
-      // 追蹤檢查（僅活動性結核病）
-      let fu = null; let embEnd = null;
+      // 追蹤檢查：活動性結核病傳入排程（治療里程碑依實際服藥日數）；LTBI 用 engine 的 LTBI 追蹤
+      let fu = null;
       if (model.kind === 'tb') {
         let embPhase = model.embUntil;
         if (embPhase === 'auto') {
           const known = model.phases.some((p) => p.drugs?.length);
-          const idx = known ? model.phases.map((p) => p.drugs?.includes('EMB')).lastIndexOf(true) : model.phases.length - 1;
+          const idx = known ? model.phases.map((p) => (p.drugs || []).some((d) => codeOf(d) === 'EMB')).lastIndexOf(true) : model.phases.length - 1;
           embPhase = idx > -1 ? model.phases[idx].id : 'none';
         }
-        embEnd = embPhase === 'none' ? null : sched.phases.find((p) => p.id === embPhase)?.endDate || null;
+        const embEnd = embPhase === 'none' ? null : sched.phases.find((p) => p.id === embPhase)?.endDate || null;
         fu = E.buildFollowUps({
-          startDate: firstDose, endDate: sched.endDate, embEndDate: embEnd || undefined, positiveAtBaseline: model.positive,
+          schedule: sched, startDate: firstDose, endDate: sched.endDate, embEndDate: embEnd || undefined, positiveAtBaseline: model.positive,
           conversionDate: model.positive && E.isIsoDate(model.conversion) ? model.conversion : undefined, postTreatmentYears: Number(model.postYears) || 3,
         });
+      } else {
+        fu = E.buildFollowUps({ startDate: firstDose, endDate: sched.endDate, ltbiRegimenId: model.ltbiId, lftMonthly: !!model.lft });
       }
-      // 腎功能不全：每週 3 次藥物的服藥日（每日療程中的 EMB／PZA）
-      let tiwDates = new Set(); let extra;
-      if (model.kind === 'tb' && model.renal && model.phases.some((p) => p.freq === 'daily')) {
-        const ids = model.phases.filter((p) => p.freq === 'daily' && (!p.drugs?.length || p.drugs.some((d) => d === 'PZA' || d === 'EMB'))).map((p) => p.id);
-        sched.phases.filter((p) => ids.includes(p.id)).forEach((p) => E.filterByWeekdays(p.doseDates, model.renalDays).forEach((d) => tiwDates.add(d)));
-        extra = ids.map((id) => ({ phaseId: id, label: '每週 3 次藥物（EMB／PZA）', weekdays: model.renalDays }));
-      }
-      // LTBI：完治期限與中斷後接續判定（ltbiResume）
-      let ltbi = null;
-      if (reg) {
-        const deadline = E.addDays(firstDose, reg.deadlineDays - 1);
-        ltbi = { reg, deadline, ok: sched.endDate <= deadline, over: E.diffDays(deadline, sched.endDate), resume: null };
-        const inTx = ints.filter((r) => r.from <= sched.endDate && r.to >= firstDose).sort((a, b) => (a.from < b.from ? -1 : 1));
-        const lastInt = inTx[inTx.length - 1];
-        if (lastInt) {
-          const all = sched.phases.flatMap((p) => p.doseDates);
-          const before = all.filter((d) => d < lastInt.from);
-          if (before.length) {
-            ltbi.resume = E.ltbiResume({ regimenId: reg.id, startDate: firstDose, dosesTaken: before.length, lastDoseDate: before[before.length - 1], resumeDate: E.addDays(lastInt.to, 1) });
-            ltbi.resumeFor = lastInt;
-          }
-        }
-      }
+      // 每週 3 次之藥物（engine drugSchedules）：月曆「3×」與額外提醒
+      const tiwDates = new Set(); const tiwByPhase = new Map();
+      sched.phases.forEach((p) => (p.drugSchedules || []).filter((d) => d.frequency === 'tiw' && p.frequency === 'daily').forEach((d) => {
+        d.dates.forEach((x) => tiwDates.add(x));
+        tiwByPhase.set(p.id, { weekdays: d.weekdays, names: [...(tiwByPhase.get(p.id)?.names || []), d.drug] });
+      }));
+      const extra = [...tiwByPhase.entries()].map(([phaseId, v]) => ({ phaseId, label: `每週 3 次藥物（${v.names.join('、')}）`, weekdays: v.weekdays }));
+      const ltbi = sched.ltbi || null;
 
       renderResult({ sched, fu, ltbi, firstDose, ints });
       updateIntMeta(sched);
@@ -391,10 +385,19 @@ export default {
       cal.update({ map, total: sched.totalPlannedDoses, minMonth, maxMonth, today, start: firstDose, end: sched.endDate, segments: tl.segments, markers: tl.markers, month: keepSel && model.month ? model.month : monthOf(sel), selected: sel, tab: model.tab });
       // 匯出
       const phaseDetails = {};
-      model.phases.forEach((p) => { if (p.drugs?.length) phaseDetails[p.id] = `${p.label}：${p.drugs.map((d) => E.DRUGS[d]?.name || d).join('、')}`; });
-      exporter.update({ sched, fuEvents: fuEv, kind: model.kind, phaseDetails, extraWeekdayReminders: extra });
+      sched.phases.forEach((p) => {
+        const ds = p.drugSchedules || [];
+        if (!ds.length) return;
+        const daily = ds.filter((d) => d.frequency !== 'tiw').map((d) => d.name || d.drug);
+        const tiw = ds.filter((d) => d.frequency === 'tiw');
+        phaseDetails[p.id] = `${p.label}：每日 ${daily.join('、')}${tiw.length ? `；${wdText(tiw[0].weekdays)}加服 ${tiw.map((d) => d.name || d.drug).join('、')}` : ''}`;
+      });
+      const block = !sched.valid ? (sched.mode === 'ltbi'
+        ? { title: '此 LTBI 排程無法於完治期限內完成，不匯出服藥提醒', detail: `完治期限 ${fmt.date(sched.ltbi.deadlineDate)}，依目前中斷最快 ${fmt.date(sched.endDate)} 才能服滿。應重啟治療：請按上方「以恢復服藥日重新開始」或改用新的開始日重新排程。` }
+        : { title: '連續中斷 ≥ 2 個月（失落），不匯出服藥提醒', detail: '不可直接順延原療程；請先完成中斷評估，依再治原則重新排程後再匯出。' }) : null;
+      exporter.update({ sched, fuEvents: fuEv, kind: model.kind, phaseDetails, extraWeekdayReminders: extra.length ? extra : undefined, block, seriesId: model.seriesId });
 
-      const s = `已更新排程：預計 ${fmt.date(sched.endDate)} 完成，共 ${sched.totalPlannedDoses} 劑${sched.delayDays > 0 ? `，因中斷順延 ${sched.delayDays} 天` : ''}${ltbi && !ltbi.ok ? `，超過完治期限 ${ltbi.over} 天` : ''}`;
+      const s = `已更新排程：預計 ${fmt.date(sched.endDate)} 完成，共 ${sched.totalPlannedDoses} 劑${sched.delayDays > 0 ? `，因中斷順延 ${sched.delayDays} 天` : ''}${ltbi && !ltbi.valid ? `，超過完治期限 ${-ltbi.slackDays} 天，應重啟治療` : ''}${sched.mode === 'tb' && !sched.valid ? '，連續中斷 ≥2 個月須重新評估' : ''}`;
       lastOk = sched;
       say(s);
     }
@@ -454,7 +457,7 @@ export default {
     function renderResult({ sched, fu, ltbi, firstDose, ints }) {
       const pr = sched.progress;
       const delayed = sched.delayDays > 0;
-      const hero = h('div.sc-hero', { class: ltbi && !ltbi.ok ? 'is-bad' : delayed ? 'is-delayed' : '' },
+      const hero = h('div.sc-hero', { class: !sched.valid ? 'is-bad' : delayed ? 'is-delayed' : '' },
         h('p.sc-hero-k', '預計完成日（最後一劑）'),
         h('p.sc-hero-date', { dataset: { iso: sched.endDate } }, fmt.date(sched.endDate)),
         h('p.sc-hero-sub', `共 ${sched.totalPlannedDoses} 劑・日曆 ${sched.calendarDays} 天・首劑 ${fmt.date(firstDose)}`),
@@ -477,7 +480,7 @@ export default {
         caption: '各階段日期與劑次', rowHeader: 'label',
         columns: [
           { key: 'label', label: '階段' },
-          { key: 'freq', label: '服藥方式', render: (r) => freqText(r.frequency, r.weekdays) },
+          { key: 'freq', label: '服藥方式', render: (r) => { const t = (r.drugSchedules || []).filter((d) => d.frequency === 'tiw' && r.frequency === 'daily'); return `${freqText(r.frequency, r.weekdays)}${t.length ? `；${t.map((d) => d.drug).join('、')} ${wdText(t[0].weekdays)}` : ''}`; } },
           { key: 'startDate', label: '開始', render: (r) => h('span.nowrap', { dataset: { iso: r.startDate } }, fmt.date(r.startDate)) },
           { key: 'endDate', label: '結束', render: (r) => h('span.nowrap', { dataset: { iso: r.endDate } }, fmt.date(r.endDate)) },
           { key: 'plannedDoses', label: '劑次', numeric: true },
@@ -487,30 +490,46 @@ export default {
         rows: sched.phases,
       });
 
-      const ltbiBlock = ltbi ? h('div.sc-deadline', { class: ltbi.ok ? 'is-ok' : 'is-bad' },
-        h('span.sc-deadline-ico', { 'aria-hidden': 'true' }, icon(ltbi.ok ? 'success' : 'danger')),
+      const ltbiBlock = ltbi ? h('div.sc-deadline', { class: ltbi.valid ? 'is-ok' : 'is-bad' },
+        h('span.sc-deadline-ico', { 'aria-hidden': 'true' }, icon(ltbi.valid ? 'success' : 'danger')),
         h('div',
-          h('p.sc-deadline-k', `完治期限（首劑起 ${ltbi.reg.deadlineDays} 天內）`),
-          h('p.sc-deadline-v', { dataset: { iso: ltbi.deadline } }, fmt.date(ltbi.deadline)),
-          h('p.sc-deadline-s', ltbi.ok ? h('strong', `可於期限內完成（餘裕 ${E.diffDays(sched.endDate, ltbi.deadline)} 天）`) : h('strong', `超過期限 ${ltbi.over} 天：應評估重啟或轉換處方`)),
-          h('p.small.muted', '期限依指引 10.4.4（表 10-5）：自開始治療日起計算（含當日）；此處以實際首劑日為開始日。'))) : null;
+          h('p.sc-deadline-k', `完治期限（首劑起 ${ltbi.deadlineDays} 天內）`),
+          h('p.sc-deadline-v', { dataset: { iso: ltbi.deadlineDate } }, fmt.date(ltbi.deadlineDate)),
+          h('p.sc-deadline-s', ltbi.valid ? h('strong', `可於期限內完成（餘裕 ${ltbi.slackDays} 天）`) : h('strong', `超過期限 ${-ltbi.slackDays} 天：應重啟治療`)),
+          h('p.small.muted', `依表 10-5，自第一個實際服藥日 ${fmt.date(ltbi.originalStartDate)} 起算（含當日）。`))) : null;
 
-      // engine 的 SCHED_INTERRUPTION 說明含 API 名稱（assessInterruption / ltbiResume）；顯示時換成功能名稱。
-      const alerts = [...sched.alerts, ...(ltbi?.resume?.ok ? ltbi.resume.alerts : [])]
-        .map((a) => (typeof a.detail === 'string' ? { ...a, detail: a.detail.replace(/（assessInterruption \/ ltbiResume）/, model.kind === 'ltbi' ? '（潛伏結核感染頁的中斷與接續）' : '（中斷與例外）') } : a));
+      const invalidCode = sched.mode === 'ltbi' ? 'LTBI_SCHEDULE_INVALID' : null;
+      const headAlert = !sched.valid ? sched.alerts.find((a) => a.code === invalidCode) : null;
+      const alerts = sched.alerts.filter((a) => a !== headAlert);
       const longGap = sched.longestInterruptionDays >= 14 && model.kind === 'tb';
-      const trace = [...sched.trace, ...(fu?.trace || []), ...(ltbi?.resume?.trace || [])];
+      const trace = [...sched.trace, ...(fu?.trace || [])];
 
-      // engine 若標示此療程無效／須重啟（LTBI 超過完治期限等），以醒目橫幅呈現（欄位名稱寬鬆比對，向後相容）。
-      const invalid = sched.valid === false || sched.invalid === true || sched.restartRequired === true || sched.restartNeeded === true || sched.status === 'restart' || sched.status === 'invalid';
-      const notices = [sched.notice, ...(Array.isArray(sched.notices) ? sched.notices : [])].filter(Boolean)
-        .map((n) => (typeof n === 'string' ? { level: 'info', title: '排程說明', detail: n } : { level: n.level || 'info', title: n.title || '排程說明', detail: n.detail || n.message || '', cite: n.cite || null, source: n.source }));
+      let invalidPanel = null;
+      if (!sched.valid && sched.mode === 'ltbi') {
+        const inTx = ints.filter((r) => r.from <= sched.endDate && r.to >= firstDose).sort((x, y) => (x.to < y.to ? -1 : 1));
+        const resume = inTx.length ? E.addDays(inTx[inTx.length - 1].to, 1) : (ltbi.cxrBeforeResumeDate || todayIso());
+        invalidPanel = h('section.sc-invalid', { 'aria-labelledby': 'sc-invalid-h' },
+          h('h2#sc-invalid-h', icon('danger'), '此排程無效：須重啟 LTBI 治療'),
+          headAlert ? Alert(headAlert) : null,
+          ltbi.needCxr ? Alert({ level: 'danger', title: '重啟前須排除活動性結核病', detail: `中斷 ${ltbi.longestGapDays} 天（超過 1 個月）：${ltbi.cxrBeforeResumeDate ? `${fmt.date(ltbi.cxrBeforeResumeDate)} 恢復服藥前，` : ''}須再做身體檢查、臨床評估與 1 個月內的胸部 X 光。`, cite: { chapter: '第十章', ref: '10.4.4-1、10.4.4-5' } }) : null,
+          h('div.row',
+            Button(`以 ${shortDate(resume)} 重新開始完整療程`, { icon: 'calendar', variant: 'primary', onClick: () => {
+              model.start = resume; model.interruptions = []; model.month = null; model.selected = null;
+              buildForm(); refocus(formHost, 'start'); recompute.now();
+              ctx.announce(`已以 ${fmt.date(resume)} 為新的開始日重新排程`);
+            } }),
+            h('a.btn.btn-sm', { href: '#/ltbi' }, icon('shield'), '轉換處方或接續評估')),
+          h('p.small.muted', '無效的排程不會匯出服藥提醒，以免病人依錯誤日期服藥。'));
+      } else if (!sched.valid) {
+        invalidPanel = h('section.sc-invalid', { 'aria-labelledby': 'sc-invalid-h' },
+          h('h2#sc-invalid-h', icon('danger'), '連續中斷 ≥ 2 個月：不可直接順延'),
+          h('p', '屬「失落」，應依再治原則重新評估（驗痰、分子抗藥性檢測、胸部 X 光）後重新排程；以下日期僅供參考，不匯出服藥提醒。'),
+          h('div.row', h('a.btn.btn-sm.btn-primary', { href: interruptionLink(sched, [...ints].sort((x, y) => E.diffDays(x.from, x.to) - E.diffDays(y.from, y.to)).pop()) }, icon('pause'), '進行中斷評估')));
+      }
       mount(resultHost,
-        invalid ? Alert({ level: 'danger', title: sched.invalidReason || sched.statusLabel || '此療程依目前日期無法有效完成，須重新評估或重啟', detail: sched.invalidDetail || '請依提示評估是否重啟治療或轉換處方；下方日期僅供參考。' }, { headingLevel: 2 }) : null,
-        notices.length ? AlertList(notices) : null,
+        invalidPanel,
         Card({ title: '排程結果', icon: 'calendar', tone: 'primary', class: 'sc-summary' },
           hero, ltbiBlock, stats, progress, table,
-          ltbi?.resume?.ok ? h('p.sc-resume', icon('info'), h('span', `最後一次中斷（${shortDate(ltbi.resumeFor.from)}–${shortDate(ltbi.resumeFor.to)}）後接續：`, h('strong', ltbi.resume.actionLabel))) : null,
           alerts.length ? h('div.stack', h('h3.sc-sub', '提示'), AlertList(alerts)) : null,
           longGap || (ints.length && model.kind === 'tb') ? h('p.sc-assess', icon('pause'), h('span', '中斷後是否可直接接續、需補哪些檢查，請逐一按中斷旁的「評估此中斷」，或前往 ', h('a', { href: '#/interruption' }, '中斷與例外'), '。')) : null,
           model.kind === 'ltbi' && ints.length ? h('p.sc-assess', icon('shield'), h('span', 'LTBI 中斷後的接續、重啟與轉換處方，請見 ', h('a', { href: '#/ltbi' }, '潛伏結核感染'), '。')) : null,

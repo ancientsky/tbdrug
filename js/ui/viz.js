@@ -18,7 +18,13 @@ export function DosePill(d) {
   const hasGauge = Array.isArray(range) && range.length === 2 && d.mgPerKg != null && Number.isFinite(Number(d.mgPerKg));
   let status = null;
   if (hasGauge) status = d.mgPerKg < range[0] - 1e-9 ? 'low' : (d.mgPerKg > range[1] + 1e-9 ? 'high' : 'ok');
-  const statusText = { low: '低於建議範圍', high: '高於建議範圍', ok: '在建議範圍內' }[status];
+  // 引擎以體重分級（表 6-1／6-2）判定為符合時（inRange / bandConformant），不得顯示為超出範圍：
+  // 指引的分級劑量換算 mg/kg 有時略出其所列範圍，屬指引本身的不一致。
+  const numericOut = status === 'low' || status === 'high';
+  const band = numericOut && (d.inRange === true || d.bandConformant === true);
+  if (band) status = 'ok';
+  const statusText = band ? '依指引體重分級（換算 mg/kg 略出所列範圍）'
+    : { low: '低於建議範圍', high: '高於建議範圍', ok: '在建議範圍內' }[status];
   const tabs = (d.tablets || []).map((t) => (typeof t === 'string' ? t : (t.label || `${t.product ? `${t.product} ` : ''}${t.strengthMg} mg × ${t.count} 顆`)));
   const freq = FREQ_LABEL[d.frequency] || d.frequency || '';
   return h('div.dose', { class: status && status !== 'ok' ? 'is-out' : '' },

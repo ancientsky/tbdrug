@@ -1,6 +1,6 @@
 // 潛伏結核感染（#/ltbi）共用：標籤、日期、文字輸出、小型視覺元件。
 // 本檔只負責呈現；所有臨床判斷一律來自 js/engine（recommendLtbi / ltbiResume / ltbiSwitch …）。
-import { h, icon, fmt, Badge, CiteChip } from '../../ui/index.js';
+import { h, icon, fmt, Badge, CiteChip, DataTable } from '../../ui/index.js';
 import * as E from '../../engine/index.js';
 
 export const REGIMEN_IDS = Object.keys(E.LTBI_REGIMENS);
@@ -21,13 +21,56 @@ export function todayIso() {
 }
 export const isIso = (s) => E.isIsoDate(s);
 
+/** 無法以現有劑型湊出時的顯示文字（引擎 needsCompounding／tablets:null） */
+export const tabletFallback = (d) => (d.needsCompounding ? '無整顆／半顆規格：需由藥師調劑分包' : '現有劑型無法湊出：需個別調配');
+export const tabletShort = (d) => (d.tablets && d.tablets.length ? d.tablets.map((t) => `${t.strengthMg} mg × ${t.count} 顆`).join(' + ') : tabletFallback(d));
+/** 劑量列是否需個別化（引擎旗標） */
+export const lineNeedsIndividual = (d) => !!d && (d.individualize || d.inRange === false);
+
 /** 一劑的文字：「INH 900 mg（isoniazid 300 mg × 3 顆）」 */
 export function doseText(d) {
-  const tabs = Array.isArray(d.tablets) && d.tablets.length ? d.tablets.map((t) => t.label || `${t.strengthMg} mg × ${t.count} 顆`).join(' + ') : '現有劑型無法湊出，需個別調配';
-  return `${d.drug} ${fmt.mg(d.doseMg)}（${tabs}）`;
+  const tabs = Array.isArray(d.tablets) && d.tablets.length ? d.tablets.map((t) => t.label || `${t.strengthMg} mg × ${t.count} 顆`).join(' + ') : tabletFallback(d);
+  return `${d.drug} ${fmt.mg(d.doseMg)}（${tabs}）${lineNeedsIndividual(d) ? '［劑量需個別化］' : ''}`;
+}
+/** 複方簡稱與成分（成分取自引擎 fdcInfo） */
+export function fdcName(f) {
+  if (!f) return '';
+  return f.product === 'HP-FDC' ? 'HP 複方' : /^RFN/.test(f.product) ? 'Rifinah 二合一' : f.product === 'RH-DT' ? 'RH 75/50 兒童可溶錠' : f.label;
+}
+export function fdcComponents(f) {
+  const info = f && E.fdcInfo(f.product);
+  const comp = info && info.components;
+  return comp ? Object.entries(comp).map(([k, v]) => `${k} ${v} mg`).join(' / ') : '';
 }
 export function fdcText(f) {
-  return f && f.tablets ? `${f.label} 每次 ${f.tablets} 顆` : null;
+  return f && f.tablets ? `${fdcName(f)}（${fdcComponents(f) || f.label}）每次 ${f.tablets} 顆` : null;
+}
+
+/* 表 9-1：ART 與 rifamycin（引擎 artRifamycin） */
+export const ART_STATUS = {
+  ok: { text: '可併用', tone: 'success', icon: 'check' },
+  adjust: { text: '可併用・需調整 ART 劑量', tone: 'warning', icon: 'warning' },
+  caution: { text: '資料有限・需監測病毒量', tone: 'warning', icon: 'warning' },
+  no: { text: '不建議／不能併用', tone: 'danger', icon: 'danger' },
+  unspecified: { text: '需指定藥物才能判定', tone: 'danger', icon: 'danger' },
+  unknown: { text: '表 9-1 未列・請諮詢', tone: 'info', icon: 'info' },
+};
+export function artTable(art) {
+  const rows = [
+    { reg: '3HP', key: 'hp3', sub: '每週 rifapentine 900 mg' },
+    { reg: '1HP', key: 'hp1', sub: '每日 rifapentine 600 mg' },
+    { reg: '3HR、4R', key: 'rmp', sub: 'rifampin' },
+  ].map((r) => ({ ...r, ...E.artRifamycin(art, r.key) }));
+  return DataTable({
+    caption: `ART「${E.ART_LABEL[art] || art}」與含 rifamycin 處方（表 9-1）`,
+    rowHeader: 'reg',
+    columns: [
+      { key: 'reg', label: '處方', render: (r) => [r.reg, h('span.lt-td-sub', r.sub)] },
+      { key: 'status', label: '判定', render: (r) => { const s = ART_STATUS[r.status] || ART_STATUS.unknown; return Badge(s.text, s.tone, s.icon); } },
+      { key: 'note', label: '說明（表 9-1）' },
+    ],
+    rows,
+  });
 }
 
 /** 決定性的唯讀事實列（dl）。 */

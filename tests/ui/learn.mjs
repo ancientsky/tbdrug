@@ -62,9 +62,12 @@ try {
         const of = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         ok(of <= 0, `${label} ${name}: horizontal overflow of ${of} px`);
         if (axe) {
+          // axe's target-size rule treats content passing under the shell's sticky top bar as overlapped; check from the top
+          const y = await page.evaluate(() => { const v = scrollY; scrollTo(0, 0); return v; });
           await page.evaluate(axeSource);
           const res = await page.evaluate(async (tags) => window.axe.run(document, { runOnly: { type: 'tag', values: tags } }), AXE_TAGS);
           checks += 1;
+          await page.evaluate((v) => scrollTo(0, v), y);
           for (const v of res.violations) fail(`${label} ${name}: axe ${v.id} (${v.impact}) — ${v.help} → ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
         }
         if (vp.name === 'mobile') {

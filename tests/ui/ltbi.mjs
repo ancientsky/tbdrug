@@ -75,15 +75,19 @@ async function setup(page, s) {
   if (s.sex === 'F') await seg(page, '女');
   if (s.pregnant) await sw(page, '懷孕中');
   if (s.hiv) { await sw(page, 'HIV 感染'); await select(page, '抗病毒治療', s.art); }
+  if (s.renal) await select(page, '腎功能', s.renal);
   if (s.indexDst) await choice(page, DST_LABEL[s.indexDst]);
   if (s.excluded) { await choice(page, '已排除活動性結核病'); await choice(page, '最近 1 個月內胸部'); }
   await settled(page);
-  const patient = { weightKg: s.weightKg ?? null, sex: s.sex, pregnant: !!s.pregnant, breastfeeding: false, renal: 'normal',
+  const patient = { weightKg: s.weightKg ?? null, sex: s.sex, pregnant: !!s.pregnant, breastfeeding: false, renal: s.renal || 'normal',
     hiv: { positive: !!s.hiv, art: s.hiv ? s.art : 'none' }, conditions: { chronicLiverDisease: false, alcoholism: false } };
   if (s.ageMonths != null) patient.ageMonths = s.ageMonths; else patient.ageYears = s.ageYears;
   const ctx = { indexDst: s.indexDst || 'unknown', activeTbExcluded: !!s.excluded, cxrWithinMonth: !!s.excluded, interactingDrugs: false, tnfBlocker: false, hivPoorControl: false, fqAlternative: false };
-  return E.recommendLtbi(patient, ctx);
+  const rec = E.recommendLtbi(patient, ctx);
+  lastSetup = { patient, ctx };
+  return rec;
 }
+let lastSetup = null;
 
 /** DOM 與引擎結果逐項比較。 */
 async function compareWithEngine(page, rec, label) {
@@ -107,8 +111,12 @@ async function compareWithEngine(page, rec, label) {
       ok(doses[i] && doses[i][2].includes(`${d.doseMg.toLocaleString('zh-TW')} mg`), `${label}: ${r.id} card shows ${d.drug} ${d.doseMg} mg`);
       for (const t of d.tablets || []) ok(doses[i] && doses[i][2].includes(`${t.strengthMg} mg × ${t.count} 顆`), `${label}: ${r.id} ${d.drug} tablet count ${t.strengthMg}×${t.count}`);
     });
-    const fdc = await card.locator('[data-fdc]').evaluateAll((els) => els.map((e) => Number(e.dataset.fdc)));
-    eq(fdc, r.fdc && r.fdc.tablets ? [r.fdc.tablets] : [], `${label}: ${r.id} HP-FDC tablets`);
+    const fdc = await card.locator('[data-fdc]').evaluateAll((els) => els.map((e) => [e.dataset.product, Number(e.dataset.fdc)]));
+    eq(fdc, r.fdc && r.fdc.tablets ? [[r.fdc.product, r.fdc.tablets]] : [], `${label}: ${r.id} fixed-dose combination tablets`);
+    expected.forEach((d, i) => { if (!d.tablets || !d.tablets.length) ok(doses[i] && doses[i][2].includes('調劑'), `${label}: ${r.id} ${d.drug} without tablets says compounding/individual`); });
+    const badges = await card.locator('.lt-card-badges').innerText();
+    ok(!r.needsArtSpecification || badges.includes('需指定 ART'), `${label}: ${r.id} flags ART specification`);
+    ok(!r.individualize || badges.includes('劑量需個別化'), `${label}: ${r.id} flags individualize`);
     const meta = await card.locator('.lt-card-meta').innerText();
     ok(meta.includes(`${r.months} 個月`) && meta.includes(`${r.deadlineDays} 天內`) && meta.includes(r.dot === 'required' ? '必須都治' : '鼓勵都治'), `${label}: ${r.id} duration/deadline/DOT`);
     ok((await card.locator('.lt-card-name').innerText()).includes(`共 ${r.doses} 劑`), `${label}: ${r.id} total doses`);
@@ -121,8 +129,10 @@ async function checkRx(page, rec, id, label) {
   ok((await page.locator('.lt-rx .lt-rx-title').innerText()).startsWith(id), `${label}: prescription shows ${id}`);
   const pills = await page.locator('.lt-rx .lt-dose[data-drug]').evaluateAll((els) => els.map((e) => ({ drug: e.dataset.drug, mg: e.dataset.doseMg ? Number(e.dataset.doseMg) : null, tablets: e.dataset.tablets ? Number(e.dataset.tablets) : null, amount: e.querySelector('.dose-amount')?.textContent || '', tabs: e.querySelector('.dose-tabs')?.textContent || '' })));
   const expect = [];
-  if (r.fdc && r.fdc.tablets) expect.push({ drug: 'HP-FDC', mg: null, tablets: r.fdc.tablets });
+  const fdcE = r.fdc && r.fdc.tablets ? { drug: r.fdc.product, mg: null, tablets: r.fdc.tablets } : null;
+  if (fdcE && r.fdc.product === 'HP-FDC') expect.push(fdcE);
   r.drugs.forEach((d) => expect.push({ drug: d.drug, mg: d.doseMg, tablets: null, d }));
+  if (fdcE && r.fdc.product !== 'HP-FDC') expect.push(fdcE);
   if (r.altDrug) expect.push({ drug: r.altDrug.drug, mg: r.altDrug.doseMg, tablets: null, d: r.altDrug });
   eq(pills.map((p) => [p.drug, p.mg, p.tablets]), expect.map((p) => [p.drug, p.mg, p.tablets]), `${label}: ${id} DosePills`);
   pills.forEach((p, i) => {
@@ -130,13 +140,35 @@ async function checkRx(page, rec, id, label) {
     if (e.d) {
       ok(p.amount.replace(/\s/g, '').startsWith(e.d.doseMg.toLocaleString('zh-TW')), `${label}: ${id} ${e.drug} DosePill amount ${e.d.doseMg}`);
       for (const t of e.d.tablets || []) ok(p.tabs.includes(t.label), `${label}: ${id} ${e.drug} DosePill tablets “${t.label}”`);
-      if (!e.d.tablets || !e.d.tablets.length) ok(p.tabs.includes('需個別調配'), `${label}: ${id} ${e.drug} no tablets → individualize note`);
-    } else ok(p.amount.replace(/\s/g, '').startsWith(String(e.tablets)) && p.amount.includes('顆'), `${label}: ${id} HP-FDC pill shows ${e.tablets} 顆`);
+      if (!e.d.tablets || !e.d.tablets.length) ok(p.tabs.includes('調劑'), `${label}: ${id} ${e.drug} no tablets → compounding note`);
+    } else ok(p.amount.replace(/\s/g, '').startsWith(String(e.tablets)) && p.amount.includes('顆'), `${label}: ${id} ${e.drug} pill shows ${e.tablets} 顆`);
   });
   const facts = await page.locator('.lt-rx .lt-facts').first().innerText();
   ok(facts.includes(`${r.doses} 劑`) && facts.includes(`${r.months} 個月`), `${label}: ${id} facts doses/months`);
   ok(await page.locator('.lt-rx details.trace a.rule-link').count() === rec.trace.length, `${label}: DecisionTrace lists every rule (${rec.trace.length})`);
   ok(await page.locator('.lt-rx .lt-disclaimer').count() > 0, `${label}: disclaimer near result`);
+  // 劑量列警示放在該劑量旁
+  const lineCodes = await page.locator('.lt-rx .lt-dose .alert[data-code]').evaluateAll((els) => els.map((e) => e.dataset.code));
+  for (const d of [...r.drugs, ...(r.altDrug ? [r.altDrug] : [])]) for (const a of d.alerts || []) ok(lineCodes.includes(a.code), `${label}: ${id} dose-line alert ${a.code} next to ${d.drug}`);
+  // 需個別化／需指定 ART：不得呈現為可直接開立
+  const gated = r.individualize || r.needsArtSpecification;
+  const schedBtn = await page.locator('.lt-rx button', { hasText: '排入行事曆' }).count();
+  const icsBtn = await page.locator('.lt-rx button', { hasText: '下載 .ics' }).count();
+  if (gated) ok(schedBtn === 0 && icsBtn === 0 && (await page.locator('.lt-rx').innerText()).includes(r.individualize ? '不可直接開立' : '指定'), `${label}: ${id} gated (no schedule/ics, warning shown)`);
+  else ok(schedBtn === 1 && icsBtn === 1, `${label}: ${id} offers schedule and .ics`);
+}
+
+async function checkFlags(page, rec, s, label) {
+  const st = await page.locator('.lt-status').innerText();
+  if (rec.referral) ok(st.includes('需轉介 TMTC'), `${label}: referral banner`);
+  else if (rec.expertConsult) ok(st.includes('需與專家討論'), `${label}: expert-consult banner`);
+  else ok(!st.includes('需轉介 TMTC') && !st.includes('需與專家討論'), `${label}: no referral/consult banner when engine sets none`);
+  if (rec.individualize) ok(st.includes('劑量需個別化'), `${label}: individualize banner`);
+  if (s.hiv && s.art !== 'none') {
+    const rows = await page.locator('.lt-art table tbody tr').evaluateAll((els) => els.map((e) => e.innerText));
+    eq(rows.length, 3, `${label}: ART × rifamycin table rows`);
+    [['hp3', 0], ['hp1', 1], ['rmp', 2]].forEach(([k, i]) => { const n = E.artRifamycin(s.art, k).note; ok(!n || (rows[i] || '').includes(n.slice(0, 12)), `${label}: ART table ${k} note from engine`); });
+  }
 }
 
 const browser = await chromium.launch();
@@ -151,6 +183,14 @@ const SCENARIOS = [
   { id: 'inh-r', label: '指標 INH 抗藥', s: { ageYears: 45, weightKg: 70, indexDst: 'inh_r', excluded: true } },
   { id: 'rmp-r', label: '指標 RMP 抗藥', s: { ageYears: 45, weightKg: 70, indexDst: 'rmp_r' } },
   { id: 'mdr', label: '指標 MDR-TB', s: { ageYears: 28, weightKg: 58, indexDst: 'mdr', excluded: true } },
+  { id: 'infant-mdr', label: '8 個月 6 kg MDR 接觸者', s: { ageMonths: 8, weightKg: 6, indexDst: 'mdr', excluded: true }, select: '6FQ' },
+  { id: 'child-mdr', label: '6 歲 20 kg MDR 接觸者', s: { ageYears: 6, weightKg: 20, indexDst: 'mdr', excluded: true } },
+  { id: 'hiv-rpv', label: 'HIV 使用 rilpivirine', s: { ageYears: 35, weightKg: 60, hiv: true, art: 'rpv', excluded: true } },
+  { id: 'hiv-bic', label: 'HIV 使用 bictegravir', s: { ageYears: 35, weightKg: 60, hiv: true, art: 'bic', excluded: true }, select: '1HP' },
+  { id: 'hiv-insti', label: 'HIV 只填 ART 類別', s: { ageYears: 35, weightKg: 60, hiv: true, art: 'insti', excluded: true }, select: '3HP' },
+  { id: 'preg-mdr', label: '孕婦 MDR 接觸者', s: { ageYears: 30, weightKg: 55, sex: 'F', pregnant: true, indexDst: 'mdr', excluded: true } },
+  { id: 'renal-mdr', label: '成人 CCr<30 MDR 接觸者', s: { ageYears: 50, weightKg: 62, indexDst: 'mdr', renal: 'ccr_lt30', excluded: true } },
+  { id: 'child-3hr', label: '8 歲 24 kg 選 3HR（RH 可溶錠、調劑）', s: { ageYears: 8, weightKg: 24, excluded: true }, select: '3HR' },
 ];
 
 for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop', width: 1280, height: 900 }]) {
@@ -191,6 +231,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
       const elig = rec.regimens.filter((r) => r.eligible);
       const def = rec.recommendedIds[0] || elig[0]?.id;
       if (def) await checkRx(page, rec, def, label);
+      await checkFlags(page, rec, sc.s, label);
       if (sc.select) {
         await page.locator(`.lt-rg .lt-card[data-regimen="${sc.select}"] label`).click(); await settled(page);
         await checkRx(page, rec, sc.select, `${label} (selected)`);
@@ -200,16 +241,19 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
       for (const c of rec.alerts.map((a) => a.code)) ok(shown.includes(c), `${label}: alert ${c} shown`);
       if (dangerCodes.includes('EXCLUDE_ACTIVE_TB')) ok((await page.locator('.lt-rx').innerText()).includes('尚未確認排除活動性結核病'), `${label}: rx flags active TB not excluded`);
       if (sc.s.indexDst === 'mdr') {
-        ok((await page.locator('.lt-status .lt-verdict').innerText()).includes('轉介 TMTC'), `${label}: conspicuous TMTC referral`);
+        ok((await page.locator('.lt-status').innerText()).includes('轉介 TMTC'), `${label}: conspicuous TMTC referral`);
         ok((await page.locator('.lt-rx').innerText()).includes('限 TMTC'), `${label}: rx shows TMTC-only badge`);
       }
       await common(label);
-      if (['adult', 'mdr', 'infant18m', 'hiv-pi'].includes(sc.id)) await shot(sc.id);
+      if (sc.s.hiv && sc.s.art === 'insti') ok((await page.locator('.lt-status .alert[data-code="LTBI_ART_UNSPECIFIED"]').count()) === 1, `${label}: category-only ART → LTBI_ART_UNSPECIFIED`);
+      if (sc.s.pregnant && sc.s.indexDst === 'mdr') ok((await page.locator('.lt-status .alert[data-code="LTBI_FQ_PREG"]').count()) === 1 && (await page.locator('.lt-rx').innerText()).includes('懷孕'), `${label}: FQ pregnancy caution`);
+      if (['adult', 'mdr', 'infant18m', 'hiv-pi', 'infant-mdr', 'hiv-insti', 'renal-mdr', 'child-3hr', 'hiv-bic'].includes(sc.id)) await shot(sc.id);
     }
 
     /* keyboard: radiogroup with arrow keys; ineligible never focusable */
     await fresh(page);
     const recK = await setup(page, { ageYears: 40, weightKg: 62, excluded: true });
+    const switchPatient = lastSetup;
     const ids = recK.regimens.filter((r) => r.eligible).map((r) => r.id);
     await page.locator('.lt-rg input[type=radio]:checked').focus();
     await page.keyboard.press('ArrowDown'); await settled(page);
@@ -225,7 +269,8 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     const ics = await readFile(await dl.path(), 'utf8');
     const parsed = E.parseIcs(ics);
     const evs = parsed.events || parsed;
-    ok(/SUMMARY:服藥提醒/.test(ics) && !/3HP|isoniazid|結核/.test(ics.replace(/PRODID:.*\r\n/, '')), `${tag}: discreet .ics hides disease and drug names`);
+    ok(/SUMMARY:服藥提醒/.test(ics) && !/3HP|LTBI|isoniazid|結核|tbdrug/i.test(ics), `${tag}: discreet .ics hides disease, drug and tool names`);
+    ok(/SUMMARY:回診\/檢查提醒/.test(ics), `${tag}: .ics includes LTBI follow-up reminders`);
     const expectSched = E.buildSchedule({ startDate: '2026-12-01', phases: E.phasesFromLtbi('3HP') });
     const occ = Array.isArray(evs) && evs[0] ? E.expandEventDates(evs[0]) : [];
     eq(Array.isArray(occ) ? occ.length : (occ.dates || []).length, expectSched.phases[0].doseDates.length, `${tag}: .ics has one reminder per dose`);
@@ -254,8 +299,19 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     ok(rs.needCxr && outR.includes('胸部 X 光'), `${tag}: resume requires CXR re-evaluation`);
     ok((await panel(page).locator('.lt-strip').first().getAttribute('aria-label')).includes(`已服 ${rs.dosesTaken} 劑、剩餘 ${rs.remainingDoses} 劑`), `${tag}: dose strip text alternative`);
     ok(outR.includes(fmtDate(rs.restart.deadlineDate)), `${tag}: restart deadline shown`);
+    await panel(page).getByRole('button', { name: '匯出接續提醒（.ics）' }).click();
+    ok(await panel(page).locator('.lt-ics-msg .alert[data-code="LTBI_SCHEDULE_INVALID"]').count() === 1, `${tag}: invalid LTBI course → no reminders, reason shown`);
     await common(`${tag} resume`);
     await shot('resume');
+    /* 已服滿但超過完治期限 */
+    await fill(page, '已服劑次', 12); await fill(page, '最後服藥日', '2026-12-01'); await fill(page, '預計接續日', '2026-12-02'); await settled(page);
+    const late = E.ltbiResume({ regimenId: '3HP', startDate: '2026-08-01', dosesTaken: 12, lastDoseDate: '2026-12-01', resumeDate: '2026-12-02' });
+    ok(late.withinDeadline === false && (await panel(page).locator('.alert[data-code="LTBI_COMPLETED_LATE"]').count()) === 1 && (await panel(page).locator('.lt-tool-out').first().innerText()).includes('不可逕視為完治'), `${tag}: completed after deadline flagged`);
+    /* 劑次與日期不合理 */
+    await fill(page, '已服劑次', 10); await fill(page, '最後服藥日', '2026-08-20'); await settled(page);
+    const imp = E.ltbiResume({ regimenId: '3HP', startDate: '2026-08-01', dosesTaken: 10, lastDoseDate: '2026-08-20', resumeDate: '2026-12-02' });
+    ok(!imp.ok && (await panel(page).locator('.lt-tool-out').first().innerText()).includes(imp.errors[0].message), `${tag}: implausible doses vs dates rejected`);
+    ok(await panel(page).locator('.lt-tool-out .lt-strip').count() === 0, `${tag}: no result when resume input rejected`);
     /* 由中斷開始日推算 */
     await seg(page, '由中斷開始日推算');
     await fill(page, '中斷開始日', '2026-09-08'); await settled(page);
@@ -269,8 +325,14 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     const swr = E.ltbiSwitch({ fromId: '9H', dosesTaken: 90, toId: '4R' });
     const outS = await panel(page).locator('.lt-tool-out').first().innerText();
     ok(outS.includes(`需再服 ${swr.remainingDoses} 劑`) && outS.includes(`${swr.remainingDoses} / ${swr.toTotalDoses} 劑`), `${tag}: switch 9H→4R remaining ${swr.remainingDoses}`);
-    const rmp = E.recommendLtbi({ ageYears: 40, weightKg: 62, sex: undefined, pregnant: false, breastfeeding: false, renal: 'normal', hiv: { positive: false, art: 'none' }, conditions: {} }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }).regimens.find((r) => r.id === '4R').drugs[0];
-    eq(await panel(page).locator('.lt-dose[data-drug]').evaluateAll((els) => els.map((e) => [e.dataset.drug, Number(e.dataset.doseMg)])), [[rmp.drug, rmp.doseMg]], `${tag}: switch shows 4R dose from engine`);
+    const swEng = E.ltbiSwitch({ fromId: '9H', dosesTaken: 90, toId: '4R', patient: switchPatient.patient, ctx: switchPatient.ctx });
+    const rmp = swEng.targetCheck.drugs[0];
+    eq(await panel(page).locator('.lt-dose[data-drug]').evaluateAll((els) => els.map((e) => [e.dataset.drug, Number(e.dataset.doseMg)])), [[rmp.drug, rmp.doseMg]], `${tag}: switch shows 4R dose from engine (with patient)`);
+    await select(page, '新處方', '6FQ'); await settled(page);
+    const swBad = E.ltbiSwitch({ fromId: '9H', dosesTaken: 90, toId: '6FQ', patient: switchPatient.patient, ctx: switchPatient.ctx });
+    const outBad = await panel(page).locator('.lt-tool-out').first().innerText();
+    ok(!swBad.ok && swBad.errors[0].code === 'INELIGIBLE_TARGET' && outBad.includes('不可轉換') && !outBad.includes('需再服'), `${tag}: switch to ineligible target refused`);
+    await select(page, '新處方', '4R'); await settled(page);
     /* tbTreatmentEquivalent */
     await choice(page, '含 RMP + PZA'); await fill(page, '已治療月數', 2); await settled(page);
     const eqr = E.tbTreatmentEquivalent({ combination: 'RZ', months: 2 });

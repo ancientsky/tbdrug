@@ -1,7 +1,7 @@
 // 處方列編輯器：逐列選擇藥品（單方／複方）、規格、每次數量與頻率；即時顯示每列換算 mg 與 mg/kg。
 // 鍵盤：任一列的輸入欄按 Enter 新增一列並將焦點移到新列；刪除後焦點移到下一列（或上一列／新增按鈕）。
 import { h, uid, icon, fmt } from '../../ui/index.js';
-import { productGroups, FREQ_OPTIONS, isFdc, isDrug, strengthsOf, unitOf, componentsOf, drugName } from './catalog.js';
+import { productGroups, FREQ_OPTIONS, isFdc, isDrug, strengthsOf, unitOf, componentsOf, drugName, dailyFactor } from './catalog.js';
 import { DRUGS } from '../../engine/index.js';
 
 const toHalfWidth = (s) => String(s).replace(/，/g, '').replace(/[０-９．]/g, (c) => (c === '．' ? '.' : String.fromCharCode(c.charCodeAt(0) - 0xFEE0)));
@@ -109,7 +109,8 @@ export function RowEditor({ rows: initial = [], mode, getWeight, defaultFreq, on
       else r.strength = null;
       // 數量標籤與單位
       const byCount = fdc || (drug && r.strength !== 'mg');
-      const what = fdc ? '每次錠數' : (byCount ? `每次${unitOf(r.code)}數` : '每次劑量');
+      const per = r.freq === 'bid_tid' ? '每日總' : '每次';
+      const what = fdc ? `${per}錠數` : (byCount ? `${per}${unitOf(r.code)}數` : `${per === '每次' ? '每次劑量' : '每日總劑量'}`);
       const u = fdc ? '錠' : (byCount ? unitOf(r.code) : 'mg');
       qtyLabel.replaceChildren(srNum(), what);
       unit.textContent = u;
@@ -139,8 +140,11 @@ export function RowEditor({ rows: initial = [], mode, getWeight, defaultFreq, on
       if (!r.code) { calc.replaceChildren(h('span.muted', '選擇藥品後輸入每次數量。')); return; }
       if (!comps) { calc.replaceChildren(h('span.muted', '輸入數量後顯示換算劑量。')); return; }
       calc.replaceChildren(h('span.sr-only', '換算：'), h('span.au-eq', { 'aria-hidden': 'true' }, '＝'),
-        ...Object.entries(comps).map(([d, mg]) => h('span.au-comp', h('strong', d), ` ${fmt.num(mg, 1)} mg`,
-          w ? h('span.muted', `（${fmt.num(mg / w, 1)} mg/kg）`) : null)));
+        ...Object.entries(comps).map(([d, mg]) => {
+          const day = mg * dailyFactor(r.freq);
+          const txt = r.freq === 'bid' ? ` 每次 ${fmt.num(mg, 1)} mg × 2＝每日 ${fmt.num(day, 1)} mg` : (r.freq === 'bid_tid' ? ` 每日 ${fmt.num(day, 1)} mg（分次）` : ` ${fmt.num(mg, 1)} mg`);
+          return h('span.au-comp', h('strong', d), txt, w ? h('span.muted', `（${fmt.num(day / w, 1)} mg/kg${r.freq === 'bid' || r.freq === 'bid_tid' ? '/日' : ''}）`) : null);
+        }));
     };
 
     v.setError = (msg) => {
@@ -163,7 +167,7 @@ export function RowEditor({ rows: initial = [], mode, getWeight, defaultFreq, on
     strength.addEventListener('change', () => { r.strength = strength.value === 'mg' ? 'mg' : Number(strength.value); v.engineError = null; v.sync(); emit(); });
     qty.addEventListener('input', () => { r.qty = parseNum(qty.value); v.engineError = null; v.refreshCalc(); emit(); });
     qty.addEventListener('blur', () => { if (r.code) { v.touched = true; v.refreshCalc(); } });
-    freq.addEventListener('change', () => { r.freq = freq.value; emit(); });
+    freq.addEventListener('change', () => { r.freq = freq.value; v.sync(); emit(); });
     remove.addEventListener('click', () => removeRow(v));
     li.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || e.isComposing || e.target.tagName === 'BUTTON') return;

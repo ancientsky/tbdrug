@@ -175,14 +175,24 @@ export default {
         ? h('ul.ir-tests', r.requiredTests.map((t) => h('li', icon('check'), h('span', t))))
         : h('p.muted', '本情境無額外必要檢查；仍依常規追蹤（見「療程與行事曆」）。');
 
-      const supp = r.supplementary || atsAlerts.length ? h('section.ir-supp', { 'aria-labelledby': 'ir-supp-h' },
+      const sp = r.supplementary;
+      // 外部引用：kit 的 citeLabel 會加「指引」前綴，暫以 engine 提供的 cite.label（純字串）呈現
+      const extCite = (c) => (c ? (c.label || `${c.chapter} ${c.ref}`) : null);
+      const notice = sp?.notice || '';
+      const supp = sp || atsAlerts.length ? h('section.ir-supp', { 'aria-labelledby': 'ir-supp-h' },
         h('div.ir-supp-head',
           h('h2#ir-supp-h', '補充參考（非台灣指引）'),
-          h('div.ir-cites', CiteChip(null, 'ATS'))),
-        h('p.ir-supp-note', icon('info'), r.supplementary?.note || '以下內容非臺灣指引，僅供臨床判斷參考。'),
-        suppExtras(r.supplementary),
-        r.supplementary ? h('p.ir-supp-line', h('span.ir-supp-k', 'ATS/CDC/IDSA 2016 的作法：'), Badge(SUPP_LABEL[r.supplementary.action] || r.supplementary.action, 'accent'), h('strong', r.supplementary.label)) : null,
-        h('ul.alert-list', atsAlerts.map((a) => h('li', Alert({ ...a, cite: a.cite ? `${a.cite.chapter} ${a.cite.ref}` : null }, { headingLevel: 3 })))),
+          h('div.ir-cites', CiteChip(null, 'ATS'), sp?.verification === 'unverified_against_source' ? Badge('未逐字對照原文', 'warning', 'warning') : null)),
+        sp && (sp.verification || notice || sp.reference) ? h('div.ir-supp-verify', { role: 'note', 'aria-label': '補充參考之來源與查核狀態' },
+          h('p.ir-supp-vtitle', icon('warning'), sp.verification === 'unverified_against_source' ? '本段內容未能逐字對照原文，使用前請查閱原始文獻' : '來源說明'),
+          notice ? h('p', notice) : null,
+          sp.reference ? h('p.ir-supp-ref', h('span.ir-supp-k', '原始文獻：'), sp.reference.citation, sp.reference.table ? `（${sp.reference.table}）` : '',
+            sp.reference.doi ? [' ', h('span.nowrap', `doi:${sp.reference.doi}`)] : null) : null) : null,
+        h('p.ir-supp-note', icon('info'), '臺灣指引未訂逐劑補服細則；以下僅供臨床判斷參考。'),
+        suppExtras(sp),
+        sp ? h('p.ir-supp-line', h('span.ir-supp-k', 'ATS/CDC/IDSA 2016 的作法：'), Badge(SUPP_LABEL[sp.action] || sp.action, 'accent'), h('strong', sp.label)) : null,
+        sp?.requiredTests?.length ? [h('h3.ir-sub', 'ATS 另建議的檢查'), h('ul.ir-tests', sp.requiredTests.map((t) => h('li', icon('check'), h('span', t))))] : null,
+        h('ul.alert-list', atsAlerts.map((a) => h('li', Alert({ ...a, detail: notice && typeof a.detail === 'string' ? a.detail.replace(notice, '').trim() : a.detail, cite: extCite(a.cite) }, { headingLevel: 3 })))),
         h('p.small.muted', '不作為本工具的主要建議；與臺灣指引不同時，以臺灣指引及診治醫師判斷為準，必要時提出病例審查。')) : null;
 
       mount(resultHost,
@@ -199,7 +209,7 @@ export default {
     /** engine 日後在 supplementary 新增的說明欄位（如「未經原文核對」notice）一律顯示，不吞掉。 */
     function suppExtras(sp) {
       if (!sp) return null;
-      const KNOWN = new Set(['action', 'label', 'detail', 'note', 'source', 'cite']);
+      const KNOWN = new Set(['action', 'label', 'detail', 'note', 'source', 'cite', 'verification', 'notice', 'reference', 'requiredTests']);
       const extra = Object.entries(sp).filter(([k, v]) => !KNOWN.has(k) && v != null && v !== false && (typeof v === 'string' || v === true || (typeof v === 'object' && (v.title || v.detail || v.message))));
       if (!extra.length) return null;
       return extra.map(([k, v]) => Alert({

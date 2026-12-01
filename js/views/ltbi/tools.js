@@ -1,12 +1,12 @@
 // #/ltbi 工具分頁：中斷與接續（ltbiResume）、轉換處方（ltbiSwitch）、結核病治療等同完成 LTBI（tbTreatmentEquivalent）。
 import {
   h, mount, fmt, uid, appState, Card, Alert, AlertList, Badge, DecisionTrace, DosePill, Button, numberField, selectField,
-  radioGroup, segmented, toggle, formGrid, dateField,
+  radioGroup, segmented, toggle, formGrid, dateField, downloadFile,
 } from '../../ui/index.js';
 import * as E from '../../engine/index.js';
 import {
   FREQ, regimenOptions, todayIso, isIso, facts, verdict, disclaimer, waiting, doseStrip, windowBar, fieldLabel, invalidNumbers,
-  announcer, watch,
+  announcer, watch, tabletFallback, lineNeedsIndividual,
 } from './common.js';
 
 const store = (key) => (appState.get('ltbi') || {})[key] || {};
@@ -30,7 +30,7 @@ export function resumeTool({ ctx, shared, cleanups }) {
   const lt = appState.get('ltbi') || {};
   const say = announcer(ctx); cleanups.push(say.cancel);
   const regimen = selectField({ label: '處方', name: 'regimenId', options: regimenOptions(), value: s.regimenId || lt.regimenId || '3HP', required: true });
-  const start = dateField({ label: '開始治療日', name: 'startDate', value: s.startDate || '', required: true, hint: '第 1 劑服藥日' });
+  const start = dateField({ label: '開始治療日（第一個實際服藥日）', name: 'startDate', value: s.startDate || '', required: true, hint: '完治期限自第一個實際服藥日起算' });
   const mode = segmented({ label: '已服劑次的計算方式', name: 'mode', options: [{ value: 'count', label: '直接輸入已服劑次' }, { value: 'gap', label: '由中斷開始日推算' }], value: s.mode || 'count' });
   const taken = numberField({ label: '已服劑次', name: 'dosesTaken', unit: '劑', min: 0, max: 270, integer: true, required: true, value: s.dosesTaken ?? null });
   const lastDose = dateField({ label: '最後服藥日', name: 'lastDoseDate', value: s.lastDoseDate || '', hint: '選填；用來判斷中斷是否超過 1 個月' });
@@ -77,7 +77,7 @@ export function resumeTool({ ctx, shared, cleanups }) {
       say(`無法評估：${res.errors.map((e) => e.message).join('；')}`);
       return;
     }
-    mount(out, renderResume(res, { start: start.value, resumeDate: resume.value, info }));
+    mount(out, renderResume(res, { start: start.value, resumeDate: resume.value, info, ctx }));
     say(`中斷評估：${res.actionLabel}。剩餘 ${res.remainingDoses} 劑，完治期限 ${res.deadlineDate}${res.needCxr ? '；中斷超過 1 個月，接續前須再做胸部 X 光與臨床評估' : ''}。`);
   }
 
@@ -96,14 +96,17 @@ export function resumeTool({ ctx, shared, cleanups }) {
     Card({ title: '評估結果', icon: 'calendar', class: 'lt-result-card' }, disclaimer(), out));
 }
 
-function renderResume(res, { start, resumeDate, info }) {
+function renderResume(res, { start, resumeDate, info, ctx }) {
   const daysLeft = E.diffDays(resumeDate, res.deadlineDate) + 1; // 含期限當日
-  const tone = res.action === 'restart' ? 'danger' : 'success';
-  const kicker = res.action === 'restart' ? '重啟治療' : res.action === 'completed' ? '已完成' : '可接續';
+  const late = res.action === 'completed' && res.withinDeadline === false;
+  const tone = res.action === 'restart' || late ? 'danger' : res.action === 'completed' && res.withinDeadline == null ? 'info' : 'success';
+  const kicker = res.action === 'restart' ? '重啟治療' : late ? '超過完治期限' : res.action === 'completed' ? '已完成' : '可接續';
   const blocks = [
-    verdict({ tone, kicker, label: res.actionLabel, headingLevel: 3,
+    verdict({ tone, kicker, headingLevel: 3,
+      label: late ? '已服滿劑次，但超過完治期限：不可逕視為完治' : res.action === 'completed' && res.withinDeadline == null ? '已服滿劑次（未提供最後服藥日，無法確認是否在期限內）' : res.actionLabel,
       sub: res.action === 'continue' ? `剩餘 ${res.remainingDoses} 劑，自 ${fmt.date(resumeDate)} 起不再中斷，預計 ${fmt.date(res.projectedEndDate)} 完成。`
-        : res.action === 'restart' ? `自 ${fmt.date(resumeDate)} 起需重新服滿完整 ${res.restart.doses} 劑。` : '已服滿療程劑次。' }),
+        : res.action === 'restart' ? `自 ${fmt.date(resumeDate)} 起需重新服滿完整 ${res.restart.doses} 劑。`
+          : late ? `最後服藥日 ${fmt.date(res.projectedEndDate)} 晚於完治期限 ${fmt.date(res.deadlineDate)}；是否視為完治請與診治醫師及衛生單位確認。` : '已服滿療程劑次。' }),
   ];
   if (res.needCxr) {
     blocks.push(verdict({ tone: 'danger', kicker: '接續前必做', label: '中斷超過 1 個月：再評估以排除活動性結核病', headingLevel: 3,
@@ -135,8 +138,32 @@ function renderResume(res, { start, resumeDate, info }) {
       ]),
       h('p.small.muted', '亦可與醫師討論改用其他處方（見「轉換處方」分頁）。')));
   }
+  if (res.action !== 'completed') blocks.push(resumeIcs(res, { start, resumeDate, info, ctx }));
   blocks.push(h('h3.lt-sub', '提醒事項'), AlertList(res.alerts, { empty: '沒有額外提醒。' }), DecisionTrace(res.trace, { title: '決策邏輯', headingLevel: 4 }));
   return h('div.stack', blocks);
+}
+
+/** 接續後剩餘劑次之提醒（LTBI 排程模式：完治期限自原始首次服藥日起算；無效療程引擎拒絕匯出） */
+function resumeIcs(res, { start, resumeDate, info, ctx }) {
+  const msg = h('div.lt-ics-msg', { role: 'status' });
+  const run = () => {
+    mount(msg);
+    const sch = E.buildSchedule({ startDate: resumeDate, phases: E.phasesFromLtbi(info.id, res.dosesTaken), ltbiStartDate: start });
+    const ev = sch.ok ? E.scheduleToEvents(sch, { discreet: true }) : sch;
+    if (!ev.ok) {
+      mount(msg, Alert({ level: 'danger', code: ev.errors?.[0]?.code, title: '未匯出服藥提醒', detail: [...(ev.errors || []).map((e) => e.message), ...(sch.alerts || []).filter((a) => a.code === 'LTBI_SCHEDULE_INVALID').map((a) => a.detail)] }));
+      ctx.announce(`未匯出服藥提醒：${(ev.errors || []).map((e) => e.message).join('；')}`, { assertive: true });
+      return;
+    }
+    const ics = E.buildIcs({ events: ev.events, discreet: true });
+    if (!ics.ok) { mount(msg, Alert({ level: 'danger', title: '無法產生 .ics 檔', detail: (ics.errors || []).map((e) => e.message) })); return; }
+    downloadFile(ics.filename, ics.ics, 'text/calendar');
+    mount(msg, Alert({ level: 'success', title: `已下載 .ics：剩餘 ${sch.totalPlannedDoses} 次服藥提醒`, detail: `隱私標題；完治期限 ${sch.ltbi ? sch.ltbi.deadlineDate : res.deadlineDate}。` }));
+  };
+  return h('section.lt-actions.no-print',
+    h('p.lt-ics-title', '接續後的服藥提醒'),
+    h('p.small.muted', '以隱私標題匯出剩餘劑次（每日 08:00）；無法於完治期限內完成的療程不會產生提醒。'),
+    Button('匯出接續提醒（.ics）', { icon: 'download', onClick: run }), msg);
 }
 
 /* ═════════ 轉換處方 ═════════ */
@@ -158,19 +185,19 @@ export function switchTool({ ctx, shared, cleanups }) {
     const bad = invalidNumbers([taken]);
     if (bad.length) { mount(out, invalidBlock(bad)); return; }
     if (taken.value == null) { mount(out, waiting('請輸入原處方已服劑次。')); return; }
-    const res = E.ltbiSwitch({ fromId: from.value, dosesTaken: taken.value, toId: to.value, indexResistantToOriginal: !!resist.value });
-    if (!res.ok) { mount(out, errorBlock(res, byName)); say(`無法試算：${res.errors.map((e) => e.message).join('；')}`); return; }
-    const rec = shared.rec;
-    const target = rec ? rec.regimens.find((r) => r.id === res.toId) : null;
-    if (target && !target.eligible) {
+    const inp = shared.rec && shared.inputs ? shared.inputs : null; // 病人條件有效時由引擎一併檢核新處方適用性
+    const res = E.ltbiSwitch({ fromId: from.value, dosesTaken: taken.value, toId: to.value, indexResistantToOriginal: !!resist.value, ...(inp ? { patient: inp.patient, ctx: inp.ctx } : {}) });
+    if (!res.ok && res.targetCheck) {
+      const tc = res.targetCheck;
       mount(out, h('div.stack',
-        verdict({ tone: 'danger', kicker: '不可轉換', label: `${res.toId} 依目前病人條件不適用`, headingLevel: 3, extra: h('ul.lt-reasons', target.reasons.map((x) => h('li', x))) }),
-        h('p', '請改選其他適用處方，或回到「處方建議」分頁調整病人條件。'),
-        DecisionTrace(rec.trace, { title: '決策邏輯（適用性評估）', headingLevel: 4 })));
-      say(`${res.toId} 依目前病人條件不適用，未輸出轉換劑次。`);
+        verdict({ tone: 'danger', kicker: '不可轉換', label: `${to.value} 依目前病人條件不適用`, headingLevel: 3, extra: h('ul.lt-reasons', tc.reasons.map((x) => h('li', x))) }),
+        tc.eligibleAlternatives && tc.eligibleAlternatives.length ? h('p', '此病人適用的處方：', tc.eligibleAlternatives.filter((x) => x !== from.value).map((x, i) => [i ? '、' : '', h('strong', x)])) : h('p', '此病人沒有適用的指引處方，請轉介 TMTC 或專家。'),
+        DecisionTrace(res.trace, { title: '決策邏輯', headingLevel: 4 })));
+      say(`${to.value} 依目前病人條件不適用，未輸出轉換劑次。`);
       return;
     }
-    mount(out, renderSwitch(res, target));
+    if (!res.ok) { mount(out, errorBlock(res, byName)); say(`無法試算：${res.errors.map((e) => e.message).join('；')}`); return; }
+    mount(out, renderSwitch(res, res.targetCheck));
     say(`轉換試算：${res.fromId} 已完成 ${Math.round(res.proportionCompleted * 1000) / 10}%，改 ${res.toId} 需再服 ${res.remainingDoses} 劑（共 ${res.toTotalDoses} 劑）。`);
   }
   let t = null; const sched = () => { clearTimeout(t); t = setTimeout(run, 220); };
@@ -206,10 +233,11 @@ function renderSwitch(res, target) {
       h('div', h('h3.lt-sub', `新處方 ${res.toId}`), doseStrip({ taken: res.toTotalDoses - res.remainingDoses, total: res.toTotalDoses, label: `新處方 ${res.toId}`, takenWord: '依比例折算完成' }))),
   ];
   if (target && target.eligible) {
-    blocks.push(h('h3.lt-sub', `${res.toId} 每次劑量（依目前病人條件）`),
-      h('div.lt-doses', target.drugs.map((d) => h('div.lt-dose', { dataset: { drug: d.drug, doseMg: String(d.doseMg) } }, DosePill({ drug: d.drug, name: d.name, doseMg: d.doseMg, frequency: d.frequency, mgPerKg: d.mgPerKg, rangeMgPerKg: d.rangeMgPerKg, targetMgPerKg: d.targetMgPerKg, maxMg: d.maxMg, tablets: d.tablets && d.tablets.length ? d.tablets : ['現有劑型無法湊出：需個別調配'] })))));
-  } else if (!target) {
-    blocks.push(Alert({ level: 'info', code: 'NO_PATIENT', title: '尚未依病人條件檢核新處方', detail: '請先在「處方建議」分頁輸入年齡與體重，才能確認新處方是否適用並顯示劑量。' }));
+    const indiv = target.drugs.some(lineNeedsIndividual);
+    blocks.push(h('h3.lt-sub', `${res.toId} 每次${indiv ? '參考' : ''}劑量（依目前病人條件）`),
+      indiv ? Alert({ level: 'danger', code: 'INDIVIDUALIZE', title: '劑量需個別化，不可直接開立', detail: '請由 TMTC／專家確認劑量。' }) : null,
+      h('div.lt-doses', target.drugs.map((d) => h('div.lt-dose', { dataset: { drug: d.drug, doseMg: String(d.doseMg) } }, DosePill({ drug: d.drug, name: d.name, doseMg: d.doseMg, frequency: d.frequency, mgPerKg: d.mgPerKg, rangeMgPerKg: d.rangeMgPerKg, targetMgPerKg: d.targetMgPerKg, maxMg: d.maxMg, tablets: d.tablets && d.tablets.length ? d.tablets : [tabletFallback(d)], badge: lineNeedsIndividual(d) ? '劑量需個別化' : d.needsCompounding ? '需藥師調劑' : null }), d.alerts && d.alerts.length ? AlertList(d.alerts) : null))),
+      target.cautions && target.cautions.length ? h('ul.lt-cautions', target.cautions.map((c) => h('li', h('span', c)))) : null);
   }
   blocks.push(AlertList(res.alerts), DecisionTrace(res.trace, { title: '決策邏輯', headingLevel: 4 }));
   return h('div.stack', blocks);

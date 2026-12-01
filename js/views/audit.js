@@ -7,7 +7,7 @@ import {
 import { auditTbPrescription, auditLtbiPrescription, recommendTbRegimen, normalizeRxItems, LTBI_REGIMENS, DRUGS, HISTORIES, SITES, INDEX_DST } from '../engine/index.js';
 import {
   EXAMPLES, HISTORY_OPTIONS, SITE_OPTIONS, INDEX_DST_OPTIONS, LTBI_OPTIONS, DST_OPTIONS, RENAL_OPTIONS, ART_OPTIONS, CONDITION_OPTIONS,
-  INTOLERANT_OPTIONS, MOLECULAR_OPTIONS, freqLabel,
+  INTOLERANT_OPTIONS, MOLECULAR_OPTIONS, freqLabel, dailyFactor,
 } from './audit/catalog.js';
 import { RowEditor, rowToItem } from './audit/rows.js';
 import {
@@ -18,7 +18,7 @@ import {
 const DEFAULTS = {
   initialized: false,
   mode: 'tb',
-  patient: { age: null, ageUnit: 'y', weightKg: null, sex: 'U', pregnant: false, breastfeeding: false, renal: 'normal', hiv: 'neg', art: 'none', conditions: [] },
+  patient: { age: null, ageUnit: 'y', weightKg: null, sex: 'U', pregnant: false, breastfeeding: false, renal: 'unknown', hiv: 'neg', art: 'none', conditions: [] },
   disease: {
     history: 'new', site: 'pulmonary', cavitaryOrExtensive: false, dstInh: 'U', dstRmp: 'U', dstEmb: 'U', dstPza: 'U',
     rmpMolecular: 'not_done', intolerant: [], severe: false, month2CulturePositive: false, pzaFullIntensive: true,
@@ -149,9 +149,9 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     sex: segmented({ label: '性別', name: 'sex', options: [{ value: 'F', label: '女' }, { value: 'M', label: '男' }, { value: 'U', label: '不清楚' }], value: s.patient.sex }),
     pregnant: toggle({ label: '目前懷孕', name: 'pregnant', value: s.patient.pregnant, hint: '懷孕時部分藥物（如注射用 aminoglycoside）不可使用' }),
     breastfeeding: toggle({ label: '哺乳中', name: 'breastfeeding', value: s.patient.breastfeeding }),
-    renal: selectField({ label: '腎功能', name: 'renal', options: RENAL_OPTIONS, value: s.patient.renal, hint: 'CCr < 30 mL/min 或透析時，EMB、PZA 等需改為每週 3 次。不清楚請先選「正常或不清楚」並向醫師確認。' }),
+    renal: selectField({ label: '腎功能', name: 'renal', options: RENAL_OPTIONS, value: s.patient.renal, hint: 'CCr < 30 mL/min 或透析時，EMB、PZA 等需改為每週 3 次。不清楚請選「不清楚」，審核會提醒確認腎功能。' }),
     hiv: segmented({ label: 'HIV 感染', name: 'hiv', options: [{ value: 'neg', label: '未感染或不清楚' }, { value: 'pos', label: 'HIV 感染者' }], value: s.patient.hiv }),
-    art: selectField({ label: '抗愛滋病毒藥物', name: 'art', options: ART_OPTIONS, value: s.patient.art, hint: '使用蛋白酶抑制劑時 rifampicin 需改用 rifabutin' }),
+    art: selectField({ label: '抗愛滋病毒藥物', name: 'art', options: ART_OPTIONS, value: s.patient.art, hint: '請盡量選擇實際藥名；只知道類別時審核結果會提醒確認。使用增強型蛋白酶抑制劑時 rifampicin 需改用 rifabutin' }),
     conditions: checkboxGroup({ label: '共病與用藥狀況（可複選，沒有則不勾）', name: 'conditions', options: CONDITION_OPTIONS, value: s.patient.conditions }),
   };
   const ageRow = h('div.au-age', P.age.el, P.ageUnit.el);
@@ -176,7 +176,8 @@ function buildView({ say, sayResult, prefilled, onReset }) {
   const X = {
     phaseId: selectField({ label: '處方屬於哪個治療階段', name: 'phaseId', options: [{ value: '', label: '依治療月份判斷' }], value: '', hint: '不清楚可選「依治療月份判斷」；月份也未填時以第一階段（加強期）審核' }),
     month: numberField({ label: '目前是治療第幾個月', name: 'month', integer: true, value: s.tbRx.month, hint: '例如開始治療後第 3 個月填 3；不清楚可留空' }),
-    planned: numberField({ label: '醫師預計總療程', name: 'planned', unit: '個月', value: s.tbRx.planned, hint: '不清楚可留空' }),
+    planned: numberField({ label: '醫師預計總療程', name: 'planned', unit: '個月', value: s.tbRx.planned, hint: '未填時不會檢核療程長度' }),
+    injectableMonths: numberField({ label: '針劑預計使用月數', name: 'injectableMonths', unit: '個月', value: s.tbRx.injectableMonths, hint: '用於檢核針劑累積總劑量（不超過 120 g）；不清楚可留空' }),
     pyridoxine: segmented({ label: '是否併用 pyridoxine（維生素 B6）', name: 'pyridoxine', options: TRI, value: s.tbRx.pyridoxine, hint: '選「沒有」時才會檢核是否應併用' }),
     poorResponse: toggle({ label: '因治療反應不佳而調整處方', name: 'poorResponse', value: s.tbRx.poorResponse }),
     addedDrugs: checkboxGroup({ label: '這次新加入的藥物', name: 'addedDrugs', options: Object.keys(DRUGS).filter((c) => c !== 'RPT').map((c) => ({ value: c, label: c })), value: s.tbRx.addedDrugs }),
@@ -231,9 +232,10 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     Disclosure({ summary: '其他情況（選填）', icon: 'more' }, h('div.stack', C.interactingDrugs.el, C.tnfBlocker.el, C.hivPoorControl.el, C.fqAlternative.el)));
 
   const addedWrap = h('div.au-added', X.addedDrugs.el);
+  const injWrap = h('div.au-inj', formGrid(X.injectableMonths));
   const tbRx = formSection('3. 醫師處方',
     h('fieldset.form-section.au-sub', h('legend', '處方藥品（每列一項）'), tbRows.el, totalsTb),
-    formGrid(X.phaseId, X.month, X.planned), X.pyridoxine,
+    formGrid(X.phaseId, X.month, X.planned), injWrap, X.pyridoxine,
     Disclosure({ summary: '治療反應不佳時的調整（選填）', icon: 'more' }, h('div.stack', X.poorResponse.el, addedWrap)));
   const ltbiRx = formSection('3. 醫師處方',
     formGrid(L.regimenId),
@@ -303,6 +305,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       if (X.phaseId.value) rx.phaseId = X.phaseId.value;
       if (X.month.value != null) rx.monthOfTreatment = X.month.value;
       if (X.planned.value != null) rx.plannedTotalMonths = X.planned.value;
+      if (X.injectableMonths.value != null && !injWrap.hidden) rx.injectableMonths = X.injectableMonths.value;
       const b6 = triBool(X.pyridoxine.value); if (b6 !== undefined) rx.pyridoxine = b6;
       if (X.poorResponse.value) { rx.poorResponse = true; rx.addedDrugs = X.addedDrugs.value; }
       return { rx, rowIndex };
@@ -322,6 +325,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     P.art.el.closest('.au-art').hidden = P.hiv.value !== 'pos';
     C.hivPoorControl.el.hidden = P.hiv.value !== 'pos';
     addedWrap.hidden = !X.poorResponse.value;
+    injWrap.hidden = !tbRows.rows.some((r) => DRUGS[r.code]?.injectable);
   }
 
   /* ───────── 成分合計（每次） ───────── */
@@ -338,8 +342,8 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       h('h3.au-totals-title', { id: tid }, '成分合計（每次）'),
       h('ul.au-totals-list', drugs.map((d) => h('li',
         h('span.au-tot-drug', d.drug),
-        h('span.au-tot-mg', `${fmt.num(d.mg, 1)} mg`),
-        h('span.au-tot-kg', w ? `${fmt.num(d.mg / w, 1)} mg/kg` : '請輸入體重以換算 mg/kg'),
+        h('span.au-tot-mg', d.frequency === 'bid' ? `每次 ${fmt.num(d.mg, 1)} mg（每日 ${fmt.num(d.mg * 2, 1)} mg）` : d.frequency === 'bid_tid' ? `每日 ${fmt.num(d.mg, 1)} mg` : `${fmt.num(d.mg, 1)} mg`),
+        h('span.au-tot-kg', w ? `${fmt.num((d.mg * dailyFactor(d.frequency)) / w, 1)} mg/kg${d.frequency === 'bid' || d.frequency === 'bid_tid' ? '/日' : ''}` : '請輸入體重以換算 mg/kg'),
         h('span.au-tot-f', d.freqConflict ? '頻率不一致' : freqLabel(d.frequency)),
         d.sources.length > 1 ? h('span.au-tot-src', `來自 ${d.sources.join(' + ')}`) : null))),
       n.ok ? null : h('p.small.muted', '部分列尚未完成，未列入合計。')));
@@ -365,19 +369,19 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       mode: mode.value,
       patient: { age: P.age.value, ageUnit: P.ageUnit.value, weightKg: P.weightKg.value, sex: P.sex.value, pregnant: P.pregnant.value, breastfeeding: P.breastfeeding.value, renal: P.renal.value, hiv: P.hiv.value, art: P.art.value, conditions: P.conditions.value },
       disease: Object.fromEntries(Object.entries(D).map(([k, f]) => [k, f.value])),
-      tbRx: { rows: tbRows.rows, phaseId: wantPhase, month: X.month.value, planned: X.planned.value, pyridoxine: X.pyridoxine.value, poorResponse: X.poorResponse.value, addedDrugs: X.addedDrugs.value },
+      tbRx: { rows: tbRows.rows, phaseId: wantPhase, month: X.month.value, planned: X.planned.value, injectableMonths: X.injectableMonths.value, pyridoxine: X.pyridoxine.value, poorResponse: X.poorResponse.value, addedDrugs: X.addedDrugs.value },
       ltbi: Object.fromEntries(Object.entries(C).map(([k, f]) => [k, f.value])),
       ltbiRx: { rows: ltbiRows.rows, regimenId: L.regimenId.value, plannedDoses: L.plannedDoses.value, dot: L.dot.value },
     });
   }
 
   /* ───────── 審核 ───────── */
-  const numberFields = [P.age, P.weightKg, X.month, X.planned, L.plannedDoses];
+  const numberFields = [P.age, P.weightKg, X.month, X.planned, X.injectableMonths, L.plannedDoses];
   const FIELD_BY_ENGINE = {
     ageYears: P.age, ageMonths: P.age, weightKg: P.weightKg, sex: P.sex, pregnant: P.pregnant, renal: P.renal, 'hiv.art': P.art,
     history: D.history, site: D.site, rmpMolecular: D.rmpMolecular, intolerant: D.intolerant,
     'dst.inh': D.dstInh, 'dst.rmp': D.dstRmp, 'dst.emb': D.dstEmb, 'dst.pza': D.dstPza,
-    monthOfTreatment: X.month, plannedTotalMonths: X.planned, plannedDoses: L.plannedDoses, regimenId: L.regimenId, indexDst: C.indexDst,
+    monthOfTreatment: X.month, plannedTotalMonths: X.planned, injectableMonths: X.injectableMonths, plannedDoses: L.plannedDoses, regimenId: L.regimenId, indexDst: C.indexDst,
   };
   const fieldName = (f) => (f.el.querySelector('.field-label, legend')?.textContent || '').replace(/＊/g, '').trim();
   let engineMarked = new Set();
@@ -488,6 +492,11 @@ function buildView({ say, sayResult, prefilled, onReset }) {
         h('p', `審核日期：${fmt.date(date)}・依據：衛生福利部疾病管制署《結核病診治指引》第七版・本報告不含病人識別資料`)),
       VerdictBanner(res),
       h('p.au-note', icon('info'), '偏離指引不一定是錯誤：可能有未輸入的臨床理由。請與主治醫師或病審委員討論後再下結論。'),
+      tb && res.durationChecked === false && !res.recommendation.referral ? h('div.au-unchecked.no-print', { dataset: { state: 'duration-unchecked' } },
+        icon('calendar'),
+        h('div', h('p.au-unchecked-title', '療程長度尚未審核'),
+          h('p', `未填「醫師預計總療程」，因此沒有檢核療程是否足夠${res.recommendation.durationFloor ? `（此情境最短 ${res.recommendation.durationFloor.months} 個月）` : ''}。若處方單或病歷有寫，請補上。`)),
+        Button('填寫預計總療程', { small: true, icon: 'arrow', onClick: () => X.planned.focus() })) : null,
       sec('審核發現', FindingsSection(res.findings, 4)),
       sec('醫師處方 vs 指引建議', ExpectedSummary(res, tb ? 'tb' : 'ltbi'), ComparisonTable(res, tb ? 'tb' : 'ltbi')),
       (() => { const o = OtherAlerts(res); return o ? sec('其他指引提醒', o) : null; })(),

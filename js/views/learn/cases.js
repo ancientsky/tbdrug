@@ -27,7 +27,7 @@ function afterRange(k, step) {
   const subs = step.choices.map((c) => depthRange(k, c.next));
   return { min: Math.min(...subs.map((x) => x.min)), max: Math.max(...subs.map((x) => x.max)) };
 }
-const rangeText = ({ min, max }) => (max === 0 ? '下一步就是結局' : min === max ? `之後還有 ${max} 幕` : `之後還有 ${min}–${max} 幕（依你的選擇而定）`);
+const rangeText = ({ min, max }) => (max === 0 ? '下一步就是結局' : min === max ? `之後還有 ${max} 幕` : min === 0 ? `之後最多還有 ${max} 幕，也可能直接進入結局` : `之後還有 ${min}–${max} 幕（依你的選擇而定）`);
 
 const OUTCOME_META = { good: { icon: 'success', cls: 'is-good' }, acceptable: { icon: 'warning', cls: 'is-mid' }, adverse: { icon: 'danger', cls: 'is-bad' } };
 function OutcomeTag(outcome, { big } = {}) {

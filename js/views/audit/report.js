@@ -18,6 +18,17 @@ export const DISCLAIMER = '本審核僅比對輸入之處方與《結核病診�
 
 const count = (findings, level) => findings.filter((f) => f.level === level).length;
 
+/** 出處 chip：非臺灣指引（cite.external）不加「指引」前綴，改用 cite.label，並保留補充來源徽章 */
+export function Cite(cite, source) {
+  if (cite && cite.external) {
+    const label = [cite.label, cite.ref].filter(Boolean).join(' ');
+    return [h('span.cite-chip.is-external', icon('book'), h('span.sr-only', '出處：'), label),
+      Badge(`補充來源：${SOURCE_LABEL[source] || source || '非臺灣指引'}`, 'accent', 'external')];
+  }
+  return CiteChip(cite, source);
+}
+const citeText = (c) => (c && c.external ? [c.label, c.ref].filter(Boolean).join(' ') : citeLabel(c));
+
 /** 判定橫幅：圖示＋文字＋顏色（不只靠顏色） */
 export function VerdictBanner(res) {
   const v = VERDICT[res.verdict];
@@ -42,7 +53,7 @@ function FindingItem(f) {
       (f.expected || f.actual) ? h('dl.au-ea',
         h('div.au-ea-item.is-rx', h('dt', '醫師處方'), h('dd', f.actual || '—')),
         h('div.au-ea-item.is-gl', h('dt', '指引建議'), h('dd', f.expected || '—'))) : null,
-      h('div.au-finding-meta', CiteChip(f.cite, f.source))));
+      h('div.au-finding-meta', Cite(f.cite, f.source))));
 }
 
 export function FindingsSection(findings, headingLevel = 3) {
@@ -60,11 +71,9 @@ export function FindingsSection(findings, headingLevel = 3) {
 }
 
 /* ───────── 對照表 ───────── */
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** 以 engine 提供的 finding.drug／finding.product（複方成分）對應到藥物 */
 function findingsFor(drug, findings) {
-  const name = DRUGS[drug]?.name;
-  const re = new RegExp(`(^|[^A-Za-z])${esc(drug)}([^A-Za-z]|$)`);
-  return findings.filter((f) => re.test(f.title) || (name && f.title.includes(name)));
+  return findings.filter((f) => f.drug === drug || (f.product && FDC_PRODUCTS[f.product] && drug in FDC_PRODUCTS[f.product].components));
 }
 const STATUS = {
   danger: ['不一致', 'danger', 'danger'], warning: ['需注意', 'warning', 'warning'], info: ['在容許範圍', 'info', 'info'],
@@ -131,18 +140,24 @@ export function ExpectedSummary(res, mode) {
     const fdc = phase ? phase.fdcOptions.filter((o) => o.suitable && o.tablets).map((o) => `${o.label} ${o.tablets} 錠${o.altTablets ? `（或 ${o.altTablets} 錠）` : ''}`) : [];
     return KeyValue([
       ['建議處方', `${e.title}${e.regimenCode ? `：${e.regimenCode}` : ''}`],
+      e.referenceCode && e.referenceCode !== e.regimenCode ? ['指引原列處方', `${e.referenceCode}（部分藥物因不耐／抗藥／禁忌已移除）`] : null,
       ['審核階段', e.phaseLabel || (rec.referral ? '需轉介：不提供處方' : '—')],
       ['建議總療程', e.totalMonths ? `${e.totalMonths.min === e.totalMonths.max ? e.totalMonths.min : `${e.totalMonths.min}–${e.totalMonths.max}`} 個月（1 個月以 30 天計）` : '—'],
+      rec.durationFloor ? ['最短療程', h('span', `${rec.durationFloor.months} 個月：`, rec.durationFloor.reasons.map((x) => x.reason).join('；'))] : null,
+      ['療程長度審核', res.durationChecked ? '已檢核' : (rec.referral ? '需轉介，未檢核' : '未檢核（未填預計總療程）')],
       fdc.length ? ['依體重可用複方', fdc.join('；')] : null,
       rec.referral ? ['說明', '此情境依指引須轉介 TMTC 或由專家設計處方，本工具僅檢核各藥劑量與禁忌。'] : null,
     ]);
   }
   return KeyValue([
     ['審核處方', e.name],
-    ['是否適用', e.eligible ? '適用於此病人' : '不適用於此病人'],
+    ['是否適用', e.eligible ? '適用於此病人' : h('span', '不適用於此病人', e.ineligibleReasons?.length ? h('ul.au-reasons', e.ineligibleReasons.map((x) => h('li', x))) : null)],
+    !e.eligible && e.eligibleAlternatives?.length ? ['可考慮的適用處方', h('ul.au-alts', e.eligibleAlternatives.map((a) => h('li',
+      h('strong', a.id), a.preferred ? Badge('優先', 'success', 'success') : null, ' ', a.name,
+      a.drugs?.length ? h('span.au-src', a.drugs.map((d) => `${d.drug} ${fmt.num(d.doseMg, 1)} mg ${freqLabel(d.frequency)}`).join('＋')) : null)))] : null,
     ['劑次／完治期限', `${e.doses} 劑次，需於 ${e.deadlineDays} 天內完成`],
     e.fdc ? ['複方', `${e.fdc.label}${e.fdc.tablets ? `：每次 ${e.fdc.tablets} 顆` : ''}。${e.fdc.note || ''}`] : null,
-    res.recommendation.recommendedIds?.length ? ['此病人適用之建議處方', res.recommendation.recommendedIds.join('、')] : null,
+    e.eligible && res.recommendation.recommendedIds?.length ? ['此病人適用之建議處方', res.recommendation.recommendedIds.join('、')] : null,
   ]);
 }
 
@@ -186,14 +201,19 @@ export function summaryText({ res, mode, date, inputLines, rxLines }) {
   L.push(`病人條件：${inputLines.join('；')}`);
   L.push(`處方內容：${rxLines.join('；')}`);
   if (mode === 'tb') L.push(`指引建議：${res.expected.title}${res.expected.regimenCode ? `（${res.expected.regimenCode}）` : ''}${res.expected.phaseLabel ? `，審核階段：${res.expected.phaseLabel}` : ''}`);
-  else L.push(`指引建議：${res.expected.name}${res.expected.eligible ? '' : '（不適用於此病人）'}${res.recommendation.recommendedIds?.length ? `；適用處方：${res.recommendation.recommendedIds.join('、')}` : ''}`);
+  else {
+    const e = res.expected;
+    L.push(`指引建議：${e.name}${e.eligible ? '' : `（不適用於此病人${e.ineligibleReasons?.length ? `：${e.ineligibleReasons.join('；')}` : ''}）`}`);
+    if (!e.eligible && e.eligibleAlternatives?.length) L.push(`可考慮的適用處方：${e.eligibleAlternatives.map((x) => `${x.id}${x.preferred ? '（優先）' : ''}`).join('、')}`);
+  }
+  if (mode === 'tb' && res.durationChecked === false && !res.recommendation.referral) L.push('療程長度：未審核（未提供預計總療程）');
   if (res.findings.length) {
     L.push('審核發現：');
     res.findings.forEach((f, i) => {
       const g = GROUPS.find((x) => x.level === f.level);
       const ea = (f.expected || f.actual) ? `（處方：${f.actual || '—'}；指引：${f.expected || '—'}）` : '';
       const src = f.source && f.source !== 'TW' ? `［補充來源：${SOURCE_LABEL[f.source] || f.source}］` : '';
-      L.push(`${i + 1}. [${g ? g.short : f.level}] ${f.title}${ea}${f.cite ? ` ${citeLabel(f.cite)}` : ''}${src}`);
+      L.push(`${i + 1}. [${g ? g.short : f.level}] ${f.title}${ea}${f.cite ? ` ${citeText(f.cite)}` : ''}${src}`);
     });
   } else L.push('審核發現：無');
   L.push('備註：處方與指引不同可能有臨床理由，以上僅供與主治醫師／病審討論參考，非最終結論。');

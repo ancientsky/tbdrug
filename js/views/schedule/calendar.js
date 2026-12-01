@@ -29,6 +29,8 @@ export function buildDayMap(sched, fuEvents, { interruptions = [], tiwDates = ne
   sched.phases.forEach((p, pi) => {
     p.doseDates.forEach((d, k) => { n += 1; day(d).dose = { n, k: k + 1, phase: p.label, phaseIdx: pi, planned: p.plannedDoses }; });
     p.missedDates.forEach((d) => { day(d).missed = { phase: p.label, phaseIdx: pi }; });
+    // engine drugSchedules：每一天應服的藥物（每週 3 次之藥物只出現在選定星期）
+    (p.drugSchedules || []).forEach((ds) => ds.dates.forEach((d) => { const x = day(d); (x.drugs ||= []).push({ drug: ds.drug, name: ds.name, tiw: ds.frequency === 'tiw' && p.frequency === 'daily' }); }));
     if (p.startDate) day(p.startDate).phaseStart.push(p.label);
   });
   interruptions.forEach((r) => {
@@ -46,7 +48,7 @@ export function buildDayMap(sched, fuEvents, { interruptions = [], tiwDates = ne
 export function describeDay(d, { total } = {}) {
   if (!d) return '無排程';
   const parts = [];
-  if (d.dose) parts.push(`服藥：第 ${d.dose.n}${total ? `／${total}` : ''} 劑（${d.dose.phase}第 ${d.dose.k} 劑）`);
+  if (d.dose) parts.push(`服藥：第 ${d.dose.n}${total ? `／${total}` : ''} 劑（${d.dose.phase}第 ${d.dose.k} 劑）${d.drugs?.length ? `，應服 ${d.drugs.map((x) => x.drug).join('、')}` : ''}`);
   if (d.missed) parts.push(`中斷：應服未服（${d.missed.phase}）`);
   else if (d.gap && !d.dose) parts.push('中斷期間');
   if (d.tiw) parts.push('加服每週 3 次之藥物');
@@ -212,10 +214,11 @@ export function createCalendar({ onState } = {}) {
   function drawDetail() {
     const d = data.map.get(selected);
     const items = [];
-    if (d?.dose) items.push(h('li', h('span.sc-mark.m-dose', { 'aria-hidden': 'true' }, icon('pill')), h('span', h('strong', `第 ${d.dose.n} / ${data.total} 劑`), `　${d.dose.phase}第 ${d.dose.k} / ${d.dose.planned} 劑`)));
+    if (d?.dose) items.push(h('li', h('span.sc-mark.m-dose', { 'aria-hidden': 'true' }, icon('pill')), h('span', h('strong', `第 ${d.dose.n} / ${data.total} 劑`), `　${d.dose.phase}第 ${d.dose.k} / ${d.dose.planned} 劑`,
+      d.drugs?.length ? h('span.sc-drugs', { 'aria-label': '當日應服藥物' }, d.drugs.map((x) => h('span.sc-drug', { class: x.tiw ? 'is-tiw' : '', title: x.name }, x.drug, x.tiw ? h('span.sc-drug-tiw', '（每週 3 次）') : null))) : null)));
     if (d?.missed) items.push(h('li', h('span.sc-mark.m-missed', { 'aria-hidden': 'true' }, icon('pause')), h('span', h('strong', '中斷：應服未服'), `　${d.missed.phase}；此劑順延至療程末`)));
     else if (d?.gap && !d?.dose) items.push(h('li', h('span.sc-mark.m-gap', { 'aria-hidden': 'true' }, icon('close')), h('span', '中斷期間（本日非服藥日）')));
-    if (d?.tiw) items.push(h('li', h('span.sc-mark.m-tiw', { 'aria-hidden': 'true' }, '3×'), h('span', '加服每週 3 次之藥物（如腎功能不全之 EMB／PZA）')));
+    if (d?.tiw) items.push(h('li', h('span.sc-mark.m-tiw', { 'aria-hidden': 'true' }, '3×'), h('span', `加服每週 3 次之藥物：${(d.drugs || []).filter((x) => x.tiw).map((x) => x.drug).join('、') || 'EMB／PZA'}`)));
     d?.phaseStart.forEach((l) => items.push(h('li', h('span.sc-mark.m-phase', { 'aria-hidden': 'true' }, icon('arrow')), h('span', h('strong', `${l}開始`)))));
     if (d?.end) items.push(h('li', h('span.sc-mark.m-end', { 'aria-hidden': 'true' }, icon('success')), h('span', h('strong', '預計完成療程'), '（最後一劑）')));
     d?.fu.forEach((e) => items.push(h('li', h('span.sc-mark.m-fu', { 'aria-hidden': 'true' }, icon('doctor')), h('span', h('strong', e.label), Badge(FU_TYPE[e.type] || e.type, 'info'), h('span.sc-detail-sub', e.detail)))));
@@ -227,7 +230,7 @@ export function createCalendar({ onState } = {}) {
   function drawList() {
     const rows = daysOfMonth(month).map((iso) => data.map.get(iso)).filter(hasAnything).map((d) => ({
       date: d.date,
-      dose: d.dose ? `第 ${d.dose.n} 劑（${d.dose.phase} ${d.dose.k}/${d.dose.planned}）` : d.missed ? `中斷：應服未服（${d.missed.phase}）` : d.gap ? '中斷期間' : '',
+      dose: d.dose ? `第 ${d.dose.n} 劑（${d.dose.phase} ${d.dose.k}/${d.dose.planned}）${d.drugs?.length ? `：${d.drugs.map((x) => x.drug).join('、')}` : ''}` : d.missed ? `中斷：應服未服（${d.missed.phase}）` : d.gap ? '中斷期間' : '',
       fu: d.fu.map((e) => e.label).join('、'),
       note: [d.phaseStart.map((l) => `${l}開始`).join('、'), d.tiw ? '加服每週 3 次藥物' : '', d.end ? '預計完成' : ''].filter(Boolean).join('；'),
     }));

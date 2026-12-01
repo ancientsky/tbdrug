@@ -61,7 +61,7 @@ async function check(page, name, input) {
   ok(r.ok, `${name}: engine rejected the test input`);
   const shown = await verdict(page, r.actionLabel);
   ok(shown, `${name}: verdict “${await page.textContent('.ir-verdict-label').catch(() => '—')}” ≠ engine “${r.actionLabel}”`);
-  const tests = await page.$$eval('.ir-tests li', (li) => li.map((x) => x.textContent.trim()));
+  const tests = await page.$$eval('.ir-card .ir-tests li', (li) => li.map((x) => x.textContent.trim()));
   ok(JSON.stringify(tests) === JSON.stringify(r.requiredTests), `${name}: required tests ${JSON.stringify(tests)} ≠ ${JSON.stringify(r.requiredTests)}`);
   const count = await page.textContent('.ir-card .trace .trace-count');
   ok(count.includes(String(r.trace.length)), `${name}: trace count “${count}” ≠ ${r.trace.length}`);
@@ -74,6 +74,15 @@ async function check(page, name, input) {
     ok((await page.textContent('.ir-supp')).includes(r.supplementary.label), `${name}: ATS label not in supplementary block`);
     ok(!main.includes(r.supplementary.label) || r.supplementary.label === r.taiwan.label, `${name}: ATS conclusion leaked into the main verdict`);
     ok(await page.locator('.ir-card [data-code="INT_ATS"]').count() === 0, `${name}: ATS alert rendered inside the main result card`);
+    // verification status, notice and reference are shown prominently at the top of the block
+    const order = await page.$$eval('.ir-supp > *', (els) => els.map((e) => e.className));
+    ok(order[1] === 'ir-supp-verify', `${name}: verification notice is not the first item of the supplementary block (${order.join(',')})`);
+    const v = await page.textContent('.ir-supp-verify');
+    ok(r.supplementary.verification !== 'unverified_against_source' || (v.includes('未能逐字對照') && (await page.textContent('.ir-supp-head')).includes('未逐字對照原文')), `${name}: unverified status not shown`);
+    ok(v.includes(r.supplementary.notice) && v.includes(r.supplementary.reference.doi) && v.includes(r.supplementary.reference.citation), `${name}: notice/reference not shown`);
+    for (const t of r.supplementary.requiredTests || []) {
+      ok((await page.textContent('.ir-supp')).includes(t) && !tests.includes(t), `${name}: ATS test “${t}” must be in the supplementary block only`);
+    }
   } else ok(await page.locator('.ir-supp').count() === 0, `${name}: unexpected supplementary block`);
   return r;
 }

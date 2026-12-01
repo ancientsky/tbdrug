@@ -14,15 +14,15 @@ const ALARMS = [
 const FU_ALARMS = [{ value: 'none', label: '不另設提醒' }, { value: 360, label: '前一天 18:00 提醒' }, { value: 900, label: '前一天 09:00 提醒' }];
 
 /** 依匯出選項把排程轉成 IcsEvent[]（全部交給 engine）。 */
-export function buildExportEvents({ sched, fuEvents, opts, phaseDetails, extraWeekdayReminders }) {
+export function buildExportEvents({ sched, fuEvents, opts, phaseDetails, extraWeekdayReminders, seriesId }) {
   const events = []; const trace = []; const errors = [];
   const alarm = opts.alarm === 'none' ? null : Number(opts.alarm);
   if (opts.meds) {
-    const r = scheduleToEvents(sched, { time: opts.time, alarmMinutesBefore: alarm, discreet: opts.discreet, phaseDetails: opts.discreet ? undefined : phaseDetails, extraWeekdayReminders });
+    const r = scheduleToEvents(sched, { time: opts.time, alarmMinutesBefore: alarm, discreet: opts.discreet, phaseDetails: opts.discreet ? undefined : phaseDetails, extraWeekdayReminders, seriesId });
     if (r.ok) { events.push(...r.events); trace.push(...r.trace); } else errors.push(...r.errors);
   }
   if (opts.fu && fuEvents?.length) {
-    const r = followUpsToEvents(fuEvents, { discreet: opts.discreet, alarmMinutesBefore: opts.fuAlarm === 'none' ? null : Number(opts.fuAlarm) });
+    const r = followUpsToEvents(fuEvents, { discreet: opts.discreet, alarmMinutesBefore: opts.fuAlarm === 'none' ? null : Number(opts.fuAlarm), seriesId });
     if (r.ok) { events.push(...r.events); trace.push(...r.trace); } else errors.push(...r.errors);
   }
   return { events, trace, errors };
@@ -80,18 +80,21 @@ export function createExporter({ store, announce }) {
 
   function current() {
     if (!ctx) return { events: [], trace: [], errors: [] };
-    return buildExportEvents({ sched: ctx.sched, fuEvents: ex.fu && ctx.kind === 'tb' ? ctx.fuEvents : [], opts: ex, phaseDetails: ctx.phaseDetails, extraWeekdayReminders: ctx.extraWeekdayReminders });
+    return buildExportEvents({ sched: ctx.sched, fuEvents: ex.fu ? ctx.fuEvents : [], opts: ex, phaseDetails: ctx.phaseDetails, extraWeekdayReminders: ctx.extraWeekdayReminders, seriesId: ctx.seriesId });
   }
 
   function draw() {
     if (!ctx) return;
-    fuAlarm.el.hidden = ctx.kind !== 'tb';
-    include.el.querySelector('input[value="fu"]').disabled = ctx.kind !== 'tb';
     const okTime = time.validate();
+    if (ctx.block) {
+      dlBtn.disabled = true; countLine.textContent = '不匯出';
+      mount(preview, h('div.sc-export-block', Alert({ level: 'danger', title: ctx.block.title, detail: ctx.block.detail })));
+      mount(traceHost); return;
+    }
     const { events, trace, errors } = current();
     dlBtn.disabled = !events.length || !okTime;
     if (!okTime) { mount(preview, Alert({ level: 'warning', title: '提醒時間格式不正確', detail: '請輸入 HH:MM（例如 08:00）。' })); countLine.textContent = ''; mount(traceHost); return; }
-    if (errors.length) { mount(preview, AlertList(errors.map((e) => ({ level: 'danger', title: '無法產生事件', detail: e.message })))); countLine.textContent = ''; return; }
+    if (errors.length) { dlBtn.disabled = true; mount(preview, AlertList(errors.map((e) => ({ level: 'danger', code: e.code, title: '無法產生事件', detail: e.message })))); countLine.textContent = '不匯出'; mount(traceHost); return; }
     if (!events.length) { mount(preview, h('p.muted', '請至少勾選一項要匯出的內容。')); countLine.textContent = '沒有可匯出的事件'; mount(traceHost); return; }
     const occ = events.reduce((s, e) => s + expandEventDates(e).length, 0);
     countLine.textContent = `共 ${events.length} 個事件、${occ} 次提醒`;
@@ -119,11 +122,9 @@ export function createExporter({ store, announce }) {
 
   function download() {
     const { events } = current();
-    const r = buildIcs({ events });
+    const r = buildIcs({ events, discreet: ex.discreet });
     if (!r.ok) { toast(r.errors.map((e) => e.message).join('；'), { tone: 'danger' }); return; }
-    // engine 的 PRODID（-//tbdrug//TB Guideline Assistant//）與 UID 網域（@tbdrug）含「TB」字樣；隱私模式下改為中性字串。
-    const ics = ex.discreet ? r.ics.replace(/^PRODID:.*$/m, 'PRODID:-//reminder//Medication Reminder//ZH-TW').replace(/@tbdrug\r\n/g, '@reminder\r\n') : r.ics;
-    downloadFile(r.filename, ics, 'text/calendar');
+    downloadFile(r.filename, r.ics, 'text/calendar');
     toast(`已下載 ${r.filename}（${r.eventCount} 個事件）`);
     announce?.(`已下載行事曆檔，共 ${r.eventCount} 個事件`);
   }
@@ -148,6 +149,7 @@ function instructions() {
         '「從電腦選取檔案」選擇剛下載的 .ics，「新增至日曆」選擇剛建立的專用日曆，按「匯入」。',
         '匯入後手機上的 Google 日曆 App 會自動同步；若沒有出現，請在 App 的選單中確認該日曆已勾選並開啟同步。',
       ]),
+      Alert({ level: 'info', title: '療程有變動時：重新下載並匯入即可', detail: '從這台裝置匯出的提醒使用固定的事件識別碼，且每次匯出版本號遞增；把更新後的檔案匯入同一個日曆，會取代先前匯入的同一系列提醒，不會重複。若新檔案的事件比舊檔少（例如移除了回診），多出的舊事件可能保留，請刪除專用日曆後重新匯入。' }),
       Alert({ level: 'info', title: '提醒通知', detail: 'Google 日曆匯入 .ics 時可能不採用檔案內的提醒時間，而改用該日曆的「預設通知」。請到該日曆的設定 →「活動通知」設定一次（例如「活動開始時」）。' })),
     Disclosure({ summary: '手機：Android／iPhone', icon: 'calendar', open: false },
       h('p', h('strong', 'Android：'), 'Google 日曆 App 無法直接匯入 .ics 檔。可改用下列任一方式：'),

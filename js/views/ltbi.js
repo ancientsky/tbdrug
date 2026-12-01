@@ -3,27 +3,25 @@
 // 臨床判斷全部來自 js/engine（recommendLtbi 等）；本檔只負責輸入、驗證與呈現，不自行推論。
 import {
   h, icon, mount, fmt, uid, appState, Card, Alert, AlertList, Badge, CiteChip, Tabs, DecisionTrace, DosePill, Button,
-  CopyButton, KeyValue, downloadFile, toast, numberField, selectField, radioGroup, checkboxGroup, segmented, toggle,
+  CopyButton, KeyValue, DataTable, downloadFile, toast, numberField, selectField, radioGroup, checkboxGroup, segmented, toggle,
   formSection, formGrid, dateField, textField,
 } from '../ui/index.js';
 import * as E from '../engine/index.js';
 import {
-  FREQ, todayIso, isIso, doseText, fdcText, facts, verdict, disclaimer, waiting, cites, windowBar, fieldLabel,
-  invalidNumbers, announcer, watch,
+  FREQ, todayIso, isIso, doseText, fdcText, fdcName, fdcComponents, tabletFallback, tabletShort, lineNeedsIndividual, artTable,
+  facts, verdict, disclaimer, waiting, windowBar, fieldLabel, invalidNumbers, announcer, watch,
 } from './ltbi/common.js';
 import { resumeTool, switchTool } from './ltbi/tools.js';
 
 /* ───────── 選項（僅為引擎列舉值的顯示名稱） ───────── */
 const SEX = [{ value: 'U', label: '未指定' }, { value: 'M', label: '男' }, { value: 'F', label: '女' }];
 const AGE_UNIT = [{ value: 'y', label: '以歲計' }, { value: 'm', label: '以月齡計' }];
-const ART = [
-  { value: 'none', label: '未使用抗病毒治療（ART）' },
-  { value: 'insti', label: '含 integrase 抑制劑（如 dolutegravir、raltegravir）' },
-  { value: 'nnrti', label: '含 NNRTI（如 efavirenz）' },
-  { value: 'pi_or_cobi', label: '含蛋白酶抑制劑（PI）或 cobicistat' },
-  { value: 'other', label: '其他' },
-];
-const RENAL = [{ value: 'normal', label: '正常' }, { value: 'ccr_lt30', label: 'CCr <30 mL/min' }, { value: 'hemodialysis', label: '血液透析' }];
+// ART：先列個別藥物（可依表 9-1 判定），類別值放最後（引擎會要求指定藥物）。標籤取自引擎 ART_LABEL。
+const ART_ORDER = ['none', 'dtg', 'ral', 'bic', 'efv', 'rpv', 'dor', 'etr', 'pi_ritonavir', 'drv_cobi', 'evg_cobi', 'insti', 'nnrti', 'pi_or_cobi', 'other'];
+const ART_CATEGORY = ['insti', 'nnrti', 'pi_or_cobi', 'other'];
+const ART = [...ART_ORDER.filter((v) => E.ART_VALUES.includes(v)), ...E.ART_VALUES.filter((v) => !ART_ORDER.includes(v))]
+  .map((v) => ({ value: v, label: `${E.ART_LABEL[v] || v}${ART_CATEGORY.includes(v) ? '：僅類別' : ''}` }));
+const RENAL = [{ value: 'normal', label: '正常' }, { value: 'ccr_lt30', label: 'CCr <30 mL/min' }, { value: 'hemodialysis', label: '血液透析' }, { value: 'unknown', label: '不明（尚未檢驗）' }];
 const DST_DESC = {
   susceptible: '指標個案藥敏全敏感', unknown: '藥敏結果尚未出，暫以全敏感評估', inh_r: 'INH 抗藥、RMP 敏感', rmp_r: 'RMP 抗藥、INH 敏感',
   mdr: 'INH 與 RMP 皆抗藥，FQ 敏感', mdr_fq_r: 'MDR-TB 且對 FQ 抗藥',
@@ -62,7 +60,7 @@ export default {
     const pregnant = toggle({ label: '懷孕中', name: 'pregnant', value: pick('pregnant', !!sharedPatient.pregnant), hint: '孕婦不使用 3HP／1HP' });
     const breastfeeding = toggle({ label: '哺乳中', name: 'breastfeeding', value: pick('breastfeeding', !!sharedPatient.breastfeeding) });
     const hiv = toggle({ label: 'HIV 感染', name: 'hiv', value: pick('hiv', !!sharedPatient.hiv?.positive) });
-    const art = selectField({ label: '抗病毒治療（ART）類別', name: 'art', options: ART, value: pick('art', sharedPatient.hiv?.art || 'none'), hint: '蛋白酶抑制劑／cobicistat 與 rifamycin 有交互作用' });
+    const art = selectField({ label: '抗病毒治療（ART）類別', name: 'art', options: ART, value: pick('art', sharedPatient.hiv?.art || 'none'), hint: '請選病人實際使用的藥物；只選類別時無法依表 9-1 判定，含 rifamycin 之處方不列為優先' });
     const hivPoor = toggle({ label: '病毒量控制不佳或免疫不全', name: 'hivPoorControl', value: pick('hivPoorControl', false), hint: '採 INH 處方時可考慮 9H' });
     const liver = checkboxGroup({ label: '肝臟相關', name: 'liver', options: LIVER, value: pick('liver', LIVER.map((o) => o.value).filter((k) => sharedPatient.conditions?.[k])), hint: '影響肝功能監測與 INH 處方的注意事項' });
     const renal = selectField({ label: '腎功能', name: 'renal', options: RENAL, value: pick('renal', sharedPatient.renal || 'normal') });
@@ -115,6 +113,7 @@ export default {
       statusHost, compareHost);
 
     let rec = null; let selected = saved.regimenId || null; let lastInputs = null;
+    let userPicked = !!saved.regimenPicked; // 使用者明確選擇過才保留；否則跟隨引擎建議的第一順位
 
     function readInputs() {
       const months = ageUnit.value === 'm';
@@ -157,7 +156,7 @@ export default {
         ageMonths: patient.ageMonths ?? null,
         conditions: { ...(prevP.conditions || {}), ...patient.conditions },
       };
-      appState.set({ ltbi: { ...(appState.get('ltbi') || {}), form, regimenId: selected, startDate: startField.value || null }, patient: nextPatient });
+      appState.set({ ltbi: { ...(appState.get('ltbi') || {}), form, regimenId: selected, regimenPicked: userPicked, startDate: startField.value || null }, patient: nextPatient });
     }
 
     function clearEngineErrors() { numeric.forEach((f) => { if (!f.input.value.trim()) f.setError(null); }); }
@@ -171,7 +170,7 @@ export default {
       const months = ageUnit.value === 'm';
       const ageMissing = months ? ageMonths.value == null : age.value == null;
       if (!bad.length && ageMissing && weight.value == null && !fromSubmit) {
-        rec = null; shared.rec = null; shared.listeners.forEach((fn) => fn(null));
+        rec = null; shared.rec = null; shared.inputs = null; shared.listeners.forEach((fn) => fn(null));
         mount(statusHost);
         mount(compareHost, waiting('請先在「病人與接觸情境」輸入年齡與體重，即會列出各處方的適用性與劑量。'));
         mount(rxHost);
@@ -180,7 +179,7 @@ export default {
       rec = E.recommendLtbi(inputs.patient, inputs.ctx);
       lastInputs = inputs;
       if (!rec.ok) {
-        shared.rec = null; shared.listeners.forEach((fn) => fn(null));
+        shared.rec = null; shared.inputs = null; shared.listeners.forEach((fn) => fn(null));
         (rec.errors || []).forEach((e) => { const f = fields[ERR_FIELD[e.field]]; if (f && !f.el.hidden && f.input?.tagName === 'INPUT' && f.input.type === 'text') f.setError(e.message); });
         mount(statusHost, h('div.stack',
           AlertList(rec.alerts),
@@ -192,12 +191,13 @@ export default {
         say(`輸入資料不完整或不合理：${(rec.errors || []).map((e) => e.message).join('；')}。未輸出任何劑量。`, { assertive: false });
         return;
       }
-      shared.rec = rec; shared.listeners.forEach((fn) => fn(rec, inputs));
+      shared.rec = rec; shared.inputs = inputs; shared.listeners.forEach((fn) => fn(rec, inputs));
       const eligible = rec.regimens.filter((r) => r.eligible);
       if (selected && !eligible.some((r) => r.id === selected)) {
-        const was = selected; selected = null;
+        const was = selected; selected = null; userPicked = false;
         say(`原選擇的 ${was} 依目前條件已不適用，請重新選擇處方。`);
       }
+      if (!userPicked) selected = null;
       if (!selected && eligible.length) selected = (rec.recommendedIds[0] && eligible.some((r) => r.id === rec.recommendedIds[0])) ? rec.recommendedIds[0] : eligible[0].id;
       persist();
       renderStatus(); renderCompare(); renderRx(false);
@@ -209,13 +209,24 @@ export default {
     function renderStatus() {
       const idx = rec.indexDst;
       const eligible = rec.regimens.filter((r) => r.eligible);
-      const tmtc = idx === 'mdr' || idx === 'mdr_fq_r' || eligible.some((r) => r.tmtcOnly);
       const blocks = [];
-      if (!eligible.length) {
-        blocks.push(verdict({ tone: 'danger', kicker: '需轉介・個別化評估', label: '指引所列 LTBI 處方皆不適用', sub: '請轉介 TMTC 團隊（含聯盟醫院）或專家個別評估，並依表 10-2 定期追蹤胸部 X 光。', headingLevel: 3 }));
-      } else if (tmtc) {
-        blocks.push(verdict({ tone: 'warning', kicker: '需轉介 TMTC', label: idx === 'mdr' ? 'MDR-TB 接觸者：轉介 TMTC 團隊或約定院所' : 'FQ 處方限 TMTC 團隊或約定院所提供', sub: '6FQ／9FQ 須由 TMTC 團隊（含聯盟醫院）或約定院所評估與提供；治療前確認無主動脈瘤病史並做心電圖。', headingLevel: 3 }));
+      const flagTitles = rec.alerts.filter((a) => (a.level === 'danger' || a.level === 'warning') && a.code !== 'EXCLUDE_ACTIVE_TB').map((a) => a.title);
+      // 醒目狀態一律取自引擎旗標 referral / expertConsult / individualize
+      if (rec.referral) {
+        blocks.push(verdict({ tone: eligible.length ? 'warning' : 'danger', kicker: '需轉介 TMTC', headingLevel: 3,
+          label: eligible.length ? '轉介 TMTC 團隊（含聯盟醫院）或約定院所評估與提供處方' : '指引所列 LTBI 處方皆不適用：轉介 TMTC 或專家個別評估',
+          sub: eligible.length ? '以下處方內容供轉介時參考，由 TMTC 團隊決定是否及如何開立。' : '並依表 10-2 定期追蹤胸部 X 光。',
+          extra: flagTitles.length ? h('ul.lt-checklist', flagTitles.map((t) => h('li', t))) : null }));
+      } else if (rec.expertConsult) {
+        blocks.push(verdict({ tone: 'warning', kicker: '需與專家討論', headingLevel: 3, label: '開立前請與專家（愛滋病專科、TMTC 等）討論',
+          extra: flagTitles.length ? h('ul.lt-checklist', flagTitles.map((t) => h('li', t))) : null }));
       }
+      if (rec.individualize) {
+        const ids = rec.regimens.filter((r) => r.eligible && r.individualize).map((r) => r.id);
+        blocks.push(verdict({ tone: 'danger', kicker: '劑量需個別化', headingLevel: 3, label: `${ids.join('、')} 的劑量需個別化，不可直接開立`, sub: '請由 TMTC／專家確認劑量；本頁對這些處方只顯示參考劑量，不提供排程與行事曆匯出。' }));
+      }
+      const p = lastInputs.patient;
+      if (p.hiv.positive && p.hiv.art !== 'none') blocks.push(h('section.lt-art', h('h3.lt-sub', 'ART 與 rifamycin 交互作用（表 9-1）'), artTable(p.hiv.art)));
       const counts = h('ul.lt-counts', { 'aria-label': '摘要' },
         h('li', Badge(`適用 ${eligible.length} 種`, 'success', 'check')),
         h('li', Badge(`不適用 ${rec.regimens.length - eligible.length} 種`, 'danger', 'close')),
@@ -251,6 +262,7 @@ export default {
       radios.push(input);
       const deadline = start ? E.addDays(start, r.deadlineDays - 1) : null;
       const usesFdc = r.fdc && r.fdc.tablets;
+      const flags = (d) => [d.needsCompounding ? Badge('需調劑', 'warning', 'pill') : null, lineNeedsIndividual(d) ? Badge('需個別化', 'danger', 'danger') : null];
       return h('div.lt-card', { class: r.preferred ? 'is-preferred' : '', dataset: { regimen: r.id }, onclick: (e) => { if (e.target !== input && !e.target.closest('label, a, button')) { input.checked = true; input.dispatchEvent(new Event('change', { bubbles: true })); input.focus(); } } },
         h('div.lt-card-head',
           input,
@@ -259,12 +271,14 @@ export default {
             h('span.lt-card-name', `${FREQ[r.frequency]}・共 ${r.doses} 劑`)),
           h('span.lt-card-badges',
             r.preferred ? Badge('建議', 'primary', 'shield') : null,
+            r.needsArtSpecification ? Badge('需指定 ART', 'warning', 'warning') : null,
+            r.individualize ? Badge('劑量需個別化', 'danger', 'danger') : null,
             h('span.lt-chosen', Badge('已選擇', 'success', 'check')))),
         h('div.lt-card-body', { id: `${id}-d` },
           h('ul.lt-card-doses', { 'aria-label': '每次劑量' },
-            r.drugs.map((d) => h('li', { dataset: { drug: d.drug, doseMg: String(d.doseMg) } }, h('strong', `${d.drug} ${fmt.mg(d.doseMg)}`), h('span.muted', d.tablets && d.tablets.length ? d.tablets.map((t) => `${t.strengthMg} mg × ${t.count} 顆`).join(' + ') : '需個別調配'))),
-            usesFdc ? h('li.lt-or', { dataset: { fdc: String(r.fdc.tablets) } }, h('strong', `或 HP 複方 ${r.fdc.tablets} 顆`), h('span.muted', 'INH 300 mg / RPT 300 mg')) : null,
-            r.altDrug ? h('li.lt-or', { dataset: { drug: r.altDrug.drug, doseMg: String(r.altDrug.doseMg) } }, h('strong', `或 ${r.altDrug.drug} ${fmt.mg(r.altDrug.doseMg)}`), h('span.muted', r.altDrug.tablets ? r.altDrug.tablets.map((t) => `${t.strengthMg} mg × ${t.count} 顆`).join(' + ') : '需個別調配')) : null),
+            r.drugs.map((d) => h('li', { dataset: { drug: d.drug, doseMg: String(d.doseMg) } }, h('strong', `${d.drug} ${fmt.mg(d.doseMg)}`, ' ', flags(d)), h('span.muted', tabletShort(d)))),
+            usesFdc ? h('li.lt-or', { dataset: { fdc: String(r.fdc.tablets), product: r.fdc.product } }, h('strong', `或 ${fdcName(r.fdc)} ${r.fdc.tablets} 顆`), h('span.muted', fdcComponents(r.fdc))) : null,
+            r.altDrug ? h('li.lt-or', { dataset: { drug: r.altDrug.drug, doseMg: String(r.altDrug.doseMg) } }, h('strong', `或 ${r.altDrug.drug} ${fmt.mg(r.altDrug.doseMg)}`, ' ', flags(r.altDrug)), h('span.muted', tabletShort(r.altDrug))) : null),
           h('dl.lt-card-meta',
             h('div', h('dt', '療程'), h('dd', `${r.months} 個月`)),
             h('div', h('dt', '完治期限'), h('dd', `${r.deadlineDays} 天內`, deadline ? h('span.lt-date', fmt.date(deadline)) : null)),
@@ -284,7 +298,7 @@ export default {
 
     function choose(id) {
       if (selected === id) return;
-      selected = id; persist(); renderRx(true);
+      selected = id; userPicked = true; persist(); renderRx(true);
       const r = rec.regimens.find((x) => x.id === id);
       say(`已選擇 ${id}：${r.drugs.map((d) => `${d.drug} ${d.doseMg} 毫克`).join('、')}，${FREQ[r.frequency]}，共 ${r.doses} 劑。`);
     }
@@ -295,29 +309,46 @@ export default {
       if (!r) { mount(rxHost, rec && rec.regimens.some((x) => x.eligible) ? waiting('請在上方「適用的處方」選擇一種處方。') : null); return; }
       const start = isIso(startField.value) ? startField.value : null;
       const sched = start ? E.buildSchedule({ startDate: start, phases: E.phasesFromLtbi(r.id) }) : null;
-      const deadline = start ? E.addDays(start, r.deadlineDays - 1) : null;
+      const deadline = sched && sched.ok ? (sched.ltbi ? sched.ltbi.deadlineDate : E.addDays(start, r.deadlineDays - 1)) : null;
+      const gated = r.individualize || r.needsArtSpecification; // 不可呈現為可直接開立之處方
       const excluded = lastInputs.ctx.activeTbExcluded && lastInputs.ctx.cxrWithinMonth;
       const headId = uid('rx');
-      const singles = h('div.lt-doses', r.drugs.map((d) => h('div.lt-dose', { dataset: { drug: d.drug, doseMg: String(d.doseMg) } }, DosePill({
+      const pill = (d, badge) => h('div.lt-dose', { dataset: { drug: d.drug, doseMg: String(d.doseMg) } }, DosePill({
         drug: d.drug, name: d.name, doseMg: d.doseMg, frequency: d.frequency, mgPerKg: d.mgPerKg, rangeMgPerKg: d.rangeMgPerKg,
-        targetMgPerKg: d.targetMgPerKg, maxMg: d.maxMg, tablets: d.tablets && d.tablets.length ? d.tablets : ['現有劑型無法湊出：需個別調配'],
-        notes: d.notes, badge: d.choice ? '擇一' : null,
-      }))));
+        targetMgPerKg: d.targetMgPerKg, maxMg: d.maxMg, tablets: d.tablets && d.tablets.length ? d.tablets : [tabletFallback(d)],
+        notes: d.notes, badge: lineNeedsIndividual(d) ? '劑量需個別化' : d.needsCompounding ? '需藥師調劑' : badge,
+      }), d.alerts && d.alerts.length ? AlertList(d.alerts) : null);
+      const singles = h('div.lt-doses', r.drugs.map((d) => pill(d, d.choice ? '擇一' : null)));
+      const fdcPill = r.fdc && r.fdc.tablets ? h('div.lt-dose', { dataset: { drug: r.fdc.product, tablets: String(r.fdc.tablets) } }, DosePill({ drug: fdcName(r.fdc), name: fdcComponents(r.fdc) || r.fdc.label, doseMg: r.fdc.tablets, unit: '顆', frequency: r.frequency, tablets: [`${r.fdc.label} × ${r.fdc.tablets} 顆`], notes: [r.fdc.note] })) : null;
       let options;
-      if (r.fdc && r.fdc.tablets) {
+      if (fdcPill && r.fdc.product === 'HP-FDC') {
         options = h('div.lt-options',
           h('section.lt-option.is-rec', { 'aria-labelledby': `${headId}-b` },
-            h('h4.lt-option-title', { id: `${headId}-b` }, Badge('方案 A', 'primary'), ' 複方（指引建議優先）'),
-            h('div.lt-dose', { dataset: { drug: 'HP-FDC', tablets: String(r.fdc.tablets) } }, DosePill({ drug: 'HP 複方', name: 'INH 300 mg / RPT 300 mg 固定劑量複方', doseMg: r.fdc.tablets, unit: '顆', frequency: r.frequency, tablets: [`${r.fdc.label} × ${r.fdc.tablets} 顆`], notes: [r.fdc.note] }))),
+            h('h4.lt-option-title', { id: `${headId}-b` }, Badge('方案 A', 'primary'), ' 複方（指引建議優先）'), fdcPill),
           h('section.lt-option', { 'aria-labelledby': `${headId}-a` },
-            h('h4.lt-option-title', { id: `${headId}-a` }, Badge('方案 B', 'info'), ' 單方合併'),
-            singles));
+            h('h4.lt-option-title', { id: `${headId}-a` }, Badge('方案 B', 'info'), ' 單方合併'), singles));
+      } else if (fdcPill) {
+        options = h('div.lt-options',
+          h('section.lt-option', { 'aria-labelledby': `${headId}-a` },
+            h('h4.lt-option-title', { id: `${headId}-a` }, Badge('方案 A', 'info'), ' 單方合併'), singles),
+          h('section.lt-option', { 'aria-labelledby': `${headId}-b` },
+            h('h4.lt-option-title', { id: `${headId}-b` }, Badge('方案 B', 'info'), ` 二合一複方（${fdcName(r.fdc)}，可替代）`), fdcPill));
       } else {
         options = h('div.stack', singles,
-          r.fdc ? Alert({ level: 'info', code: 'FDC', title: '可使用 HP 複方', detail: r.fdc.note, cite: r.cite }) : null,
-          r.altDrug ? h('div.stack', h('p.lt-or-label', h('span', '或改用')),
-            h('div.lt-dose', { dataset: { drug: r.altDrug.drug, doseMg: String(r.altDrug.doseMg) } }, DosePill({ drug: r.altDrug.drug, name: r.altDrug.name, doseMg: r.altDrug.doseMg, frequency: r.altDrug.frequency, mgPerKg: r.altDrug.mgPerKg, maxMg: r.altDrug.maxMg, tablets: r.altDrug.tablets && r.altDrug.tablets.length ? r.altDrug.tablets : ['現有劑型無法湊出：需個別調配'], badge: '擇一' }))) : null);
+          r.fdc ? Alert({ level: 'info', code: 'FDC', title: `可使用 ${fdcName(r.fdc)}`, detail: r.fdc.note, cite: r.cite }) : null,
+          r.altDrug ? h('div.stack', h('p.lt-or-label', h('span', '或改用')), h('div.lt-doses', pill(r.altDrug, '擇一'))) : null);
       }
+      const gate = gated ? verdict({ tone: r.individualize ? 'danger' : 'warning', headingLevel: 3,
+        kicker: r.individualize ? '劑量需個別化' : '需指定 ART 藥物',
+        label: r.individualize ? '以下為參考劑量，不可直接開立' : '請先在條件中指定病人使用的 ART 藥物',
+        sub: r.individualize ? '請由 TMTC／專家依病人狀況確認劑量後再開立；本處方不提供排程與行事曆匯出。' : '未指定藥物前無法依表 9-1 判定此處方與 ART 的交互作用；本處方暫不提供排程與行事曆匯出。' }) : null;
+      const lft = !!(lastInputs.patient.conditions.chronicLiverDisease || lastInputs.patient.conditions.alcoholism || lastInputs.patient.hiv.positive || lastInputs.patient.pregnant);
+      const fu = start && sched && sched.ok ? E.buildFollowUps({ startDate: start, endDate: sched.endDate, ltbiRegimenId: r.id, lftMonthly: lft }) : null;
+      const fuTable = fu && fu.ok && fu.events.length ? DataTable({
+        caption: `回診與追蹤檢查（${fu.events.length} 項）`, rowHeader: 'date',
+        columns: [{ key: 'date', label: '日期', render: (e) => fmt.date(e.date) }, { key: 'label', label: '項目' }, { key: 'detail', label: '說明' }],
+        rows: fu.events,
+      }) : null;
       const altList = r.alternatives.filter((a) => !(r.altDrug && a.startsWith(`或 ${r.altDrug.name}`)));
       const altNotes = altList.length ? h('ul.lt-notes', altList.map((a) => h('li', a))) : null;
 
@@ -325,7 +356,7 @@ export default {
         facts([
           { k: '開始', v: fmt.date(start) },
           { k: '不中斷時預計完成', v: fmt.date(sched.endDate), sub: `第 ${sched.calendarDays} 天` },
-          { k: '完治期限', v: fmt.date(deadline), sub: `開始日起 ${r.deadlineDays} 天內（含開始日）`, tone: 'warning', icon: 'calendar' },
+          { k: '完治期限', v: fmt.date(deadline), sub: `第一個實際服藥日起 ${r.deadlineDays} 天內（含當日）`, tone: 'warning', icon: 'calendar' },
           { k: '可容許延遲', v: `${E.diffDays(sched.endDate, deadline)} 天`, sub: '超過期限需重啟治療' },
         ]),
         windowBar({ start, deadline, marks: [{ date: sched.endDate, label: '不中斷時預計完成', kind: 'a' }], label: `${r.id} 完治期限時間窗` })) : waiting('輸入「預計開始治療日」即可換算完成日與完治期限。');
@@ -339,6 +370,8 @@ export default {
               r.preferred ? Badge('指引建議優先', 'primary', 'shield') : Badge('適用（非優先）', 'info', 'info'),
               r.dot === 'required' ? Badge('必須都治（DOPT）', 'warning', 'people') : Badge('鼓勵都治', 'info', 'people'),
               r.tmtcOnly ? Badge('限 TMTC／約定院所', 'danger', 'warning') : null,
+              r.individualize ? Badge('劑量需個別化', 'danger', 'danger') : null,
+              r.needsArtSpecification ? Badge('需指定 ART 藥物', 'warning', 'warning') : null,
               excluded ? Badge('已排除活動性結核病', 'success', 'check') : Badge('尚未確認排除活動性結核病', 'danger', 'danger'))),
           h('div.lt-rx-cites', CiteChip(r.cite, r.source || 'TW'))),
         h('div.print-only', KeyValue([
@@ -347,8 +380,10 @@ export default {
           ['提醒事項', rec.alerts.length ? h('ul', rec.alerts.map((a) => h('li', `${a.level === 'danger' ? '重要' : a.level === 'warning' ? '注意' : '說明'}：${a.title}${a.source && a.source !== 'TW' ? '（補充來源）' : ''}`))) : '無'],
         ])),
         !excluded ? Alert({ level: 'danger', code: 'EXCLUDE_ACTIVE_TB', title: '開始治療前必須先排除活動性結核病', detail: '請完成症狀詢問、身體檢查與最近 1 個月內胸部 X 光；本處方僅在排除活動性結核病後適用。', cite: { chapter: '第十章', ref: '10.2.2、10.4.4-1' }, source: 'TW' }) : null,
-        h('h3.lt-sub', '每次劑量與顆數'),
+        gate,
+        h('h3.lt-sub', r.individualize ? '每次參考劑量（需個別化，不可直接開立）' : '每次劑量與顆數'),
         options, altNotes,
+        r.alerts && r.alerts.length ? h('div.stack', h('h3.lt-sub', `${r.id} 劑量警示`), AlertList(r.alerts)) : null,
         h('h3.lt-sub', '療程'),
         facts([
           { k: '頻率', v: FREQ[r.frequency] },
@@ -357,9 +392,10 @@ export default {
           { k: '都治', v: r.dotLabel },
         ]),
         timing,
+        fuTable,
         r.cautions.length ? [h('h3.lt-sub', '注意事項'), h('ul.lt-cautions', r.cautions.map((c) => h('li', icon('warning'), h('span', c))))] : null,
         disclaimer(),
-        actions(r, start, sched),
+        actions(r, start, sched, fu, gated),
         DecisionTrace(rec.trace, { title: '決策邏輯（本次評估觸發的規則）', headingLevel: 4 }));
       mount(rxHost, section);
     }
@@ -367,21 +403,26 @@ export default {
     /* ───────── 輸出：列印、複製、排入行事曆、.ics ───────── */
     const icsTime = textField({ label: '提醒時間', name: 'icsTime', type: 'time', value: saved.icsTime || '08:00', hint: '每次服藥日的提醒時間' });
     const discreet = toggle({ label: '隱私標題（不顯示疾病與藥名）', name: 'discreet', value: saved.discreet ?? true, hint: '行事曆事件標題固定為「服藥提醒」' });
+    const includeFu = toggle({ label: '一併匯出回診與檢查提醒', name: 'includeFollowUps', value: saved.includeFollowUps ?? true, hint: '每月回診、肝功能、心電圖（FQ）等' });
+    includeFu.on((v) => appState.update('ltbi', { includeFollowUps: v }));
     watch(icsTime.input, () => appState.update('ltbi', { icsTime: icsTime.value }));
     discreet.on((v) => appState.update('ltbi', { discreet: v }));
 
-    function actions(r, start, sched) {
+    function actions(r, start, sched, fu, gated) {
       const id = uid('act');
+      const msg = h('div.lt-ics-msg', { role: 'status' });
       return h('section.lt-actions.no-print', { 'aria-labelledby': id },
         h('h3.lt-sub', { id }, '輸出與排程'),
         h('div.row',
-          Button('列印處方摘要', { icon: 'print', onClick: () => printRx() }),
+          Button(gated ? '列印參考摘要' : '列印處方摘要', { icon: 'print', onClick: () => printRx() }),
           CopyButton(() => rxText(r, start, sched), { label: '複製為文字', small: false }),
-          Button('排入行事曆', { icon: 'calendar', variant: 'primary', onClick: () => toSchedule(r, start) })),
-        h('div.lt-ics',
-          h('p.lt-ics-title', icon('download'), ' 直接下載 .ics（可匯入 Google／Apple／Outlook 行事曆）'),
-          formGrid(icsTime, discreet),
-          Button('下載 .ics 行事曆檔', { icon: 'download', onClick: () => downloadIcs(r, start, sched) })));
+          gated ? null : Button('排入行事曆', { icon: 'calendar', variant: 'primary', onClick: () => toSchedule(r, start) })),
+        gated ? h('p.lt-gated.small', icon('lock'), h('span', r.individualize ? '劑量需個別化之處方不提供排程與 .ics 匯出；請由 TMTC／專家確認劑量後再排程。' : '請先指定 ART 藥物，才提供排程與 .ics 匯出。'))
+          : h('div.lt-ics',
+            h('p.lt-ics-title', icon('download'), ' 直接下載 .ics（可匯入 Google／Apple／Outlook 行事曆）'),
+            formGrid(icsTime, discreet, includeFu),
+            Button('下載 .ics 行事曆檔', { icon: 'download', onClick: () => downloadIcs(r, start, sched, fu, msg) }),
+            msg));
     }
 
     function printRx() {
@@ -403,7 +444,8 @@ export default {
       ctx.navigate('/schedule');
     }
 
-    function downloadIcs(r, start, sched) {
+    function downloadIcs(r, start, sched, fu, msg) {
+      mount(msg);
       if (!start || !sched || !sched.ok) { startField.validate(); startField.focus(); toast('請先輸入有效的預計開始治療日', { tone: 'danger' }); return; }
       const t = icsTime.value || '08:00';
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) { icsTime.setError('時間格式需為 HH:MM'); icsTime.focus(); return; }
@@ -411,18 +453,25 @@ export default {
       const isDiscreet = !!discreet.value;
       const detail = [r.name, ...r.drugs.map(doseText), r.fdc && r.fdc.tablets ? `或 ${fdcText(r.fdc)}` : null].filter(Boolean).join('\n');
       const ev = E.scheduleToEvents(sched, { time: t, discreet: isDiscreet, title: 'LTBI 用藥提醒', phaseDetails: { [r.id]: detail } });
-      if (!ev.ok) { toast('無法產生行事曆事件', { tone: 'danger' }); return; }
-      const ics = E.buildIcs({ events: ev.events, calendarName: isDiscreet ? '服藥提醒' : `LTBI ${r.id} 用藥提醒` });
-      if (!ics.ok) { toast('無法產生 .ics 檔', { tone: 'danger' }); return; }
+      if (!ev.ok) { // 例：LTBI_SCHEDULE_INVALID（無法於完治期限內完成）→ 不匯出提醒並說明原因
+        mount(msg, Alert({ level: 'danger', code: ev.errors?.[0]?.code, title: '未匯出服藥提醒', detail: (ev.errors || []).map((e) => e.message) }));
+        ctx.announce(`未匯出服藥提醒：${(ev.errors || []).map((e) => e.message).join('；')}`, { assertive: true });
+        return;
+      }
+      const fuEv = includeFu.value && fu && fu.ok ? E.followUpsToEvents(fu, { discreet: isDiscreet, time: t }) : null;
+      const events = [...ev.events, ...(fuEv && fuEv.ok ? fuEv.events : [])];
+      const ics = E.buildIcs({ events, discreet: isDiscreet, calendarName: isDiscreet ? undefined : `LTBI ${r.id} 用藥與回診提醒` });
+      if (!ics.ok) { mount(msg, Alert({ level: 'danger', title: '無法產生 .ics 檔', detail: (ics.errors || []).map((e) => e.message) })); return; }
       downloadFile(isDiscreet ? ics.filename : `ltbi-${r.id}.ics`, ics.ics, 'text/calendar');
-      toast(`已下載 .ics（${sched.totalPlannedDoses} 次提醒）`);
+      const n = fuEv && fuEv.ok ? fuEv.events.length : 0;
+      mount(msg, Alert({ level: 'success', title: `已下載 .ics：${sched.totalPlannedDoses} 次服藥提醒${n ? `、${n} 項回診／檢查` : ''}`, detail: isDiscreet ? '已使用隱私標題，事件不含疾病與藥名。' : '' }));
     }
 
     function patientSummary() {
       const p = lastInputs.patient; const c = lastInputs.ctx;
       const ageTxt = p.ageMonths != null ? `${p.ageMonths} 個月` : `${p.ageYears} 歲`;
       return [`年齡 ${ageTxt}`, `體重 ${p.weightKg} kg`, p.pregnant && '懷孕', p.breastfeeding && '哺乳',
-        p.hiv.positive && `HIV（ART：${ART.find((a) => a.value === p.hiv.art)?.label}）`, p.conditions.chronicLiverDisease && '慢性肝病',
+        p.hiv.positive && `HIV（ART：${E.ART_LABEL[p.hiv.art] || p.hiv.art}）`, p.conditions.chronicLiverDisease && '慢性肝病',
         p.conditions.alcoholism && '酒癮', p.renal !== 'normal' && RENAL.find((x) => x.value === p.renal)?.label,
         c.interactingDrugs && '併用交互作用藥物', c.tnfBlocker && '即將使用 TNF-α 阻斷劑'].filter(Boolean).join('、');
     }
@@ -435,10 +484,11 @@ export default {
         `處方：${r.name}`,
         '每次劑量：',
         ...r.drugs.map((d) => `  - ${doseText(d)} ${FREQ[d.frequency] || d.frequency}`),
-        r.fdc && r.fdc.tablets ? `  - 或 ${fdcText(r.fdc)}（建議優先）` : null,
+        r.individualize ? '  ［以上劑量需個別化，不可直接開立；請由 TMTC／專家確認］' : null,
+        r.fdc && r.fdc.tablets ? `  - 或 ${fdcText(r.fdc)}${r.fdc.product === 'HP-FDC' ? '（建議優先）' : ''}` : null,
         r.altDrug ? `  - 或 ${doseText(r.altDrug)}` : null,
         `頻率：${FREQ[r.frequency]}；總劑次 ${r.doses} 劑；療程 ${r.months} 個月；${r.dotLabel}`,
-        start && sched && sched.ok ? `開始 ${start}；不中斷預計完成 ${sched.endDate}；完治期限 ${E.addDays(start, r.deadlineDays - 1)}（${r.deadlineDays} 天內）` : `完治期限：開始日起 ${r.deadlineDays} 天內`,
+        start && sched && sched.ok ? `開始 ${start}；不中斷預計完成 ${sched.endDate}；完治期限 ${sched.ltbi ? sched.ltbi.deadlineDate : E.addDays(start, r.deadlineDays - 1)}（${r.deadlineDays} 天內）` : `完治期限：第一個實際服藥日起 ${r.deadlineDays} 天內`,
         ...r.cautions.map((x) => `注意：${x}`),
         ...rec.alerts.map((a) => `提醒（${a.level === 'danger' ? '重要' : a.level === 'warning' ? '注意' : '說明'}）：${a.title}${a.source && a.source !== 'TW' ? '［補充來源］' : ''}`),
         ...rec.adjuncts.map((a) => `可考慮併用：${a.name}（${a.reasons.join('；')}）`),
@@ -458,7 +508,7 @@ export default {
     function resetForm() {
       Object.entries({ ageUnit: 'y', age: null, ageMonths: null, weight: null, sex: 'U', pregnant: false, breastfeeding: false, hiv: false, art: 'none', hivPoor: false, liver: [], renal: 'normal', interacting: false, tnf: false, dst: 'unknown', fqAlt: false, excl: [] })
         .forEach(([k, v]) => { fields[k].value = v; fields[k].setError?.(null); });
-      selected = null;
+      selected = null; userPicked = false;
       recompute(false);
       age.focus();
       ctx.announce('已重設條件');

@@ -37,7 +37,7 @@
 .au-form-card .stack-lg > .form-section + .form-section { border-top: 1px solid var(--line); padding-top: var(--sp-5); }
 
 /* ───────── 處方列 ───────── */
-.au-editor { display: grid; gap: var(--sp-3); container-type: inline-size; }
+.au-editor { display: grid; gap: var(--sp-3); }
 .au-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
 .au-row {
   display: grid; gap: var(--sp-2); padding: var(--sp-3); min-width: 0;
@@ -60,13 +60,9 @@
 .au-f-prod { grid-column: 1 / -1; }
 .au-f-qty .input { text-align: end; font-variant-numeric: tabular-nums; font-weight: 700; }
 .au-f-str[hidden] + .au-f-qty { grid-column: 1 / 2; }
-@container (min-width: 560px) {
+@media (min-width: 640px) and (max-width: 1199px) {
   .au-row-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
   .au-f-prod { grid-column: 1 / -1; }
-}
-@container (min-width: 820px) {
-  .au-row-grid { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
-  .au-f-prod { grid-column: auto; }
 }
 .au-row-calc {
   margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-3);
@@ -215,3 +211,16 @@
 }
 .au .choice input { width: 24px; height: 24px; }
 .au-tot-mg, .au-tot-kg { white-space: nowrap; }
+.au-comp { white-space: normal; }
+.au-unchecked {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-2) var(--sp-3); align-items: start;
+  padding: var(--sp-3) var(--sp-4); border-radius: var(--r-sm); background: var(--accent-soft); border: 1.5px dashed var(--accent); color: var(--ink);
+}
+.au-unchecked > svg { width: 22px; height: 22px; color: var(--accent); margin-top: 2px; }
+.au-unchecked p { margin: 0; font-size: var(--fs-sm); }
+.au-unchecked .au-unchecked-title { font-weight: 800; font-size: var(--fs-md); color: var(--ink); }
+.au-unchecked > .btn { grid-column: 2; justify-self: start; }
+.au-reasons, .au-alts { margin: var(--sp-1) 0 0; padding-inline-start: 1.2em; font-size: var(--fs-sm); }
+.au-alts li { margin-bottom: var(--sp-1); }
+.au-alts .badge { margin-inline-start: 6px; vertical-align: 1px; }
+.cite-chip.is-external { border-style: dotted; }
