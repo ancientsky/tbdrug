@@ -13,6 +13,9 @@ export const ATS_NOTICE = '以下為 ATS/CDC/IDSA 2016 指引表 6 之摘要，�
  *   initialSmearPositive?:boolean, rpoB?:'sensitive'|'resistant'|'not_done',
  *   phaseStartDate?:string, resumeDate?:string}} input
  */
+/** 本工具之「短暫中斷」分界（天）：指引未訂數值；短於此且無再治／反應不佳／疑似抗藥者不要求先驗 rpoB */
+export const SHORT_GAP_DAYS = 14;
+
 export function assessInterruption(input) {
   const i = input || {};
   const errors = [];
@@ -59,6 +62,11 @@ export function assessInterruption(input) {
     } else if (rpoB === 'sensitive') {
       fire(trace, 'INT-TW-CONTINUE', { consecutiveDays: days, rpoB }, '可繼續原處方，待 DST 結果再依 4.5 調整');
       tw = { action: 'continue', label: '可繼續原處方', detail: '中斷治療少於二個月，且 RMP 基因檢測為敏感：可以繼續原處方，待取得 DST 結果後參考 4.5 調整。務必協助解決中斷原因並加強都治。' };
+    } else if (days < SHORT_GAP_DAYS && !i.retreatment && !i.poorResponse && !i.suspectedResistance) {
+      // 指引未訂「短暫漏服」之天數門檻；4.3-4 之 rpoB 條件係針對（失落）再治病人。短暫中斷且無再治／反應不佳／疑似抗藥者：接續原處方並處理順從性（5.1.2-1）
+      fire(trace, 'INT-TW-SHORT-GAP', { consecutiveDays: days, threshold: SHORT_GAP_DAYS }, '短暫中斷：接續原處方並補足劑次，加強服藥順從性');
+      tw = { action: 'continue', label: '短暫中斷：接續原處方並補足劑次', detail: `連續中斷 ${days} 天（少於 ${SHORT_GAP_DAYS} 天；此天數為本工具之分界，指引未訂短暫漏服之門檻）：接續原處方並補足漏服之劑次。請依 5.1.2-1 了解中斷原因、評估服藥順從性，鼓勵加入都治，並通知個案管理師與公衛人員協助。若病人為再治、治療反應不佳或懷疑抗藥，應送驗 RMP（rpoB）抗藥基因（4.3、4.4）。` };
+      out.shortGap = true;
     } else {
       fire(trace, 'INT-TW-RPOB-NEEDED', { consecutiveDays: days, rpoB }, '先送驗 RMP 抗藥基因；敏感才可繼續原處方');
       tw = { action: 'test_then_continue', label: '先確認 RMP 基因檢測，敏感即可繼續原處方', detail: '中斷治療少於二個月者，指引以「RMP 的基因檢測為敏感」作為繼續原處方的條件；請儘速送驗 rpoB 分子檢測。' };

@@ -73,7 +73,15 @@ export function fdcDose(productCode, patientInput) {
         r.notes.push('體重 50 kg 以上（50–54 kg）：可考慮依病人肝腎功能調整至每日 4 錠。');
         r.altTablets = 4;
       }
-      if ((prod.code === 'AKT-4' || prod.code === 'AKT-3') && w >= 71) { r.altTablets = 4; r.notes.push('≥71 kg：指引為「可考慮」投與每日 5 錠；維持每日 4 錠亦符合表 6-2。'); }
+      if ((prod.code === 'AKT-4' || prod.code === 'AKT-3') && w >= 71) {
+        // 表 6-2：≥71 kg「可考慮」每日 5 錠 → 預設 4 錠，5 錠為替代（其成分高於單方最大劑量，審核時為需注意）
+        r.altTablets = 5;
+        const altComp = Object.entries(prod.components).filter(([d]) => DRUGS[d]).map(([d, mg]) => componentCheck(d, mg * 5, p));
+        const over = altComp.filter((c) => c.overMax);
+        r.altNote = `≥71 kg 可考慮投與每日 5 錠（表 6-2）${over.length ? `；惟 5 錠之 ${over.map((c) => `${c.name} ${c.mg} mg`).join('、')} 高於單方每日最大劑量（${over.map((c) => `${c.maxMg} mg`).join('、')}）` : ''}。`;
+        r.altOverMax = over.length > 0; r.altComponents = altComp;
+        r.notes.push(`≥71 kg：本工具預設每日 4 錠；${r.altNote}`);
+      }
     }
   }
   if (p.renalImpaired && !prod.renalOk) {

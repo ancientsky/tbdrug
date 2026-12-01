@@ -300,7 +300,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     // persistence + hand-off to schedule/audit through the shared store
     await page.reload();
     // the shared dev server / concurrently edited engine can transiently fail a module request: retry once
-    if (!(await page.waitForSelector('.tx-code', { timeout: 8000 }).then(() => true, () => false))) { errors.splice(0); await page.reload(); }
+    for (let i = 0; i < 4 && !(await page.waitForSelector('.tx-code', { timeout: 8000 }).then(() => true, () => false)); i += 1) { errors.splice(0); await page.waitForTimeout(3000); await page.reload(); }
     if (!(await page.waitForSelector('.tx-code', { timeout: 8000 }).then(() => true, () => false))) fail(`${L0}: no result after reload → ${errors.join(' ; ')} | ${(await page.locator('#view').innerText()).slice(0, 200)}`);
     ok((await page.inputValue('input[name="weightKg"]')) === '60', `${L0}: inputs not restored after reload`);
     if (vp.name === 'desktop') {

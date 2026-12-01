@@ -449,6 +449,7 @@ function pedsFirstLine(r, p, code, ctx) {
   }
   r.doseMg = pk.doseMg; r.basis = 'peds_mgkg';
   if (code === 'INH') r._prefer = 100;
+  if (code === 'INH' && w >= 25 && w <= 35) { r.tableDiscontinuity = true; r.notes.push('表 8-2 之兒童 INH 劑量於 30 kg 處不連續：體重 <30 kg 為 10（7–15）mg/kg，≥30 kg 為 4–6 mg/kg（例：29.9 kg 約 300 mg、30 kg 為 150 mg）。此落差出自指引表列，本工具依表計算；體重在 30 kg 上下者請由醫師依臨床判斷。'); }
   fire(r.trace, `DOSE-PEDS-${code}`, { weightKg: w, ageYears: round1(p.ageYears), ...(code === 'EMB' ? { embMoreThan2Months: !!ctx.embMoreThan2Months } : {}) },
     `${code} ${r.doseMg} mg/日（目標 ${target} mg/kg）`);
   applyRangeAlerts(r, w, pk, C8('表 8-2'));
@@ -541,13 +542,7 @@ export function checkDoseAgainstRange(drugCode, doseMg, patient, ctx, frequency)
   const out = { status: 'ok', mgPerKg: round1(v), range, maxMg: max, recommendedMg: ref.doseMg, recommendedDailyMg: refDaily, dailyTotalMg: rxDaily, ref };
   if (ref.contraindicated) { out.status = 'contraindicated'; return out; }
   if (max != null && rxDaily > max + 1e-9) { out.status = 'over_max'; return out; }
-  if (rxDaily === refDaily) return out;
   const adult = !pn.isChild;
-  // 表 6-1 一般用法（成人 30–<50 kg）：INH 100 mg 2–3 顆、RMP 150 mg 3 顆——即使換算 mg/kg 超出文字範圍亦屬符合該表
-  if (adult && w >= 30 && w < 50 && ((drugCode === 'INH' && [200, 250, 300].includes(rxDaily)) || (drugCode === 'RMP' && rxDaily === 450))) {
-    if (range && (v > range[1] + 0.05 || v < range[0] - 0.05)) { out.tableConformant = true; out.note = `符合表 6-1 一般用法（50 kg 以下）；換算 ${round1(v)} mg/kg 在文字敘述範圍（${range[0]}–${range[1]} mg/kg）之外，屬指引表與範圍之差異。`; }
-    return out;
-  }
   if (drugCode === 'CS' && adult && pn.renalImpaired) { // 6.2.5 2-5：每週 3 次每次 500 mg，或每日 250 mg
     if ((frequency === 'tiw' && doseMg === 500) || (frequency !== 'tiw' && rxDaily === 250)) return out;
     const over = frequency === 'tiw' ? doseMg > 500 : rxDaily > 250;
@@ -567,20 +562,28 @@ export function checkDoseAgainstRange(drugCode, doseMg, patient, ctx, frequency)
     }
     return out;
   }
-  if (adult && drugCode === 'RFB' && ref.basis === 'adult_band' && isNum(refDaily) && rxDaily >= 2 * refDaily - 1e-9) { out.status = 'very_high'; out.note = `表 6-1 之體重分級劑量為 ${refDaily} mg；開立 ${rxDaily} mg 已達分級劑量之 2 倍以上。`; out.bandDoubled = true; return out; }
+  // ---- n2：以「指引容許區間」分級（單調）：區間內為 ok；區間外依距離分級。區間＝mg/kg 範圍 ∪ 指引表列／通常劑量 ∪ 本工具建議劑量（建議劑量必在 ok 內）----
+  const tol = 0.05 * w;
+  let okLo = range ? range[0] * w - tol : (refDaily ?? rxDaily), okHi = range ? range[1] * w + tol : (refDaily ?? rxDaily);
+  const guideLo = okLo, guideHi = okHi;
+  const widen = (lo, hi) => { okLo = Math.min(okLo, lo); okHi = Math.max(okHi, hi); };
+  if (refDaily != null) widen(refDaily, refDaily);
+  let tableNote = null;
+  if (adult && w >= 30 && w < 50 && drugCode === 'INH') { widen(200, 300); tableNote = '符合表 6-1 一般用法（50 kg 以下：INH 100 mg 2–3 顆）'; } // 表 6-1
+  if (adult && w >= 30 && w < 50 && drugCode === 'RMP') { widen(450, 450); tableNote = '符合表 6-1 一般用法（50 kg 以下：RMP 450 mg）'; }
   const usual = adult && (!pn.renalImpaired || drugCode === 'TBN' || drugCode === 'PAS') && ['TBN', 'CS', 'PAS'].includes(drugCode) ? DRUGS[drugCode].adult.fixedRangeMg : null;
-  if (usual && rxDaily >= usual[0] && rxDaily <= usual[1]) { // 6.2.3 2-1、6.2.5 2-1 之「通常」每日劑量；PAS 見表 12-1（8–12 g/day）
-    if (range && (v < range[0] - 0.05 || v > range[1] + 0.05)) { out.tableConformant = true; out.note = `在指引所列通常每日劑量（${usual[0]}–${usual[1]} mg）內；換算 ${round1(v)} mg/kg 在 mg/kg 範圍之外。`; }
-    else if (!range) { out.tableConformant = true; out.note = `在指引所列每日劑量範圍（${usual[0]}–${usual[1]} mg）內。`; }
+  if (usual) { widen(usual[0], usual[1]); tableNote = `在指引所列通常每日劑量（${usual[0]}–${usual[1]} mg）內`; } // 6.2.3 2-1、6.2.5 2-1；PAS 表 12-1
+  if (max != null) { okHi = Math.min(Math.max(okHi, okLo), Math.max(max, okLo)); okLo = Math.min(okLo, max); } // 達最大劑量者不因 mg/kg 偏低而判不足
+  out.okRangeMg = [Math.round(okLo * 10) / 10, Math.round(okHi * 10) / 10];
+  if (rxDaily >= okLo - 1e-9 && rxDaily <= okHi + 1e-9) {
+    if (range && (rxDaily < guideLo - 1e-9 || rxDaily > guideHi + 1e-9)) { out.tableConformant = true; out.note = `${tableNote || '與本工具建議劑量相同或更接近指引範圍'}；換算 ${round1(v)} mg/kg 在文字敘述範圍（${range[0]}–${range[1]} mg/kg）之外${tableNote ? '，屬指引表與範圍之差異' : '，係現有劑型無法精確落於範圍所致'}。`; }
+    else if (!range && tableNote) { out.tableConformant = true; out.note = `${tableNote}。`; }
     return out;
   }
-  if (range) {
-    if (v > range[1] * OVERDOSE_MARGIN + 1e-9) out.status = 'very_high';
-    else if (v > range[1] + 0.05) out.status = 'high';
-    else if (v < range[0] - 0.05 && !(max != null && rxDaily >= max)) out.status = v < range[0] * UNDERDOSE_MARGIN - 1e-9 ? 'low' : 'slightly_low';
-  } else if (refDaily != null) {
-    if (rxDaily > refDaily) out.status = 'high';
-    else if (rxDaily < refDaily) out.status = 'low';
-  }
+  if (rxDaily > okHi) {
+    const veryHi = range ? Math.max(okHi, range[1] * w * OVERDOSE_MARGIN) : (drugCode === 'RFB' && adult && ref.basis === 'adult_band' ? 2 * refDaily - 1e-9 : Infinity);
+    out.status = rxDaily > veryHi + 1e-9 || (!range && rxDaily >= veryHi) ? 'very_high' : 'high';
+    if (out.status === 'very_high' && !range && drugCode === 'RFB') { out.note = `表 6-1 之體重分級劑量為 ${refDaily} mg；開立 ${rxDaily} mg 已達分級劑量之 2 倍以上。`; out.bandDoubled = true; }
+  } else out.status = rxDaily < okLo * UNDERDOSE_MARGIN - 1e-9 ? 'low' : 'slightly_low';
   return out;
 }

@@ -555,3 +555,60 @@ if (rec.ok && !rec.referral) {
 - F6：LTBI 之 `needsArtSpecification` 僅用於「僅輸入類別」；已指定而表 9-1 未列者（EFV 與 rifampin）為 `artUnlisted:true`，審核發現 `LTBI_ART_UNLISTED`（warning）。
 - F7：1HP 體重恰 45 kg：rifapentine 列 `bandOverlap:true` 並於 `notes`／`alternatives` 說明表 10-5 分級重疊（採 600 mg）。
 - F8：⚠ `hiv.art` 為具體藥物／類別而未給 `positive` → 視為 HIV 感染者（`hiv.impliedByArt:true`）；`positive:false` 卻給 ART → `ok:false`（欄位 `hiv.positive`）。
+
+## 第六輪審查後新增／變更
+
+### 第十三章（兒童抗藥性結核病）中本工具須遵循之規則
+| 章節 | 規則 | 本工具之處理 |
+|---|---|---|
+| 13.1-7 | 兒童指未滿 18 歲 | `isChild` |
+| 13.3.1 | INH 單一抗藥、RMP 敏感：RMP + PZA + EMB（未滿 4 歲不建議 EMB）+ INH，6 個月；嚴重疾病、空洞、痰培養滿 2 個月未陰轉可考慮延長 | `hrPath:'pediatric_13_3_1'`（規則 `TB-PEDS-HR`）；INH 為必要藥物；延長僅提示（`PEDS_HR_EXTEND`，指引未訂月數） |
+| 13.3.1 | 考慮加 LFX（或 MFX）前，以 GeneXpert 檢驗是否已有 RMP 抗藥 | FQ 為選擇性，前提閘門 `rmp_molecular_sensitive`（僅傳統藥敏 S 不解除） |
+| 13.3.1 | inhA 突變常併 ETO/PTO 抗藥，使用前宜以藥敏證實 | `HR_CHILD` 警示文字 |
+| 13.3.1 → 13.3.2 | 已產生 RMP 抗藥：依 13.3.2 | 轉介（`mdr_rr_referral`），不輸出處方 |
+| 13.3.2–13.3.4、表 13-1 | RR/MDR/pre-XDR/XDR 之藥物組合（依年齡與 FQ 敏感性）、4–5 種有效藥、療程 9–18 個月、口服優先 | **一律轉介**，本工具不設計處方；審核僅做基本檢核並聲明範圍（`DR_AUDIT_SCOPE`） |
+| 表 13-2 | 兒童二線藥劑量（LFX <5 歲 20 mg/kg/day BID、≥5 歲 15 mg/kg QD，最大 750 mg；MFX 10–15 mg/kg；CS 15–20 mg/kg BID；PTO 15–20 mg/kg；PAS 200–300 mg/kg；AMK 15–20；SM 20–40；LZD；EMB >2 個月 15 mg/kg；高劑量 INH 15–20 mg/kg 限 inhA 突變且無其他選擇） | 本工具之兒童劑量採表 8-2（與表 13-2 就 LFX、MFX、CS、PTO、PAS、AMK、EMB 一致）；BDQ、CFZ、DLM、TRD、carbapenem 不在本工具範圍（屬 TMTC）；兒童高劑量 INH 未實作（僅成人 Hr-TB 之 10–15 mg/kg 提示） |
+| 13.3.6、表 13-3 | QTc、骨髓抑制、周邊神經、視神經等監測與處理 | 屬 MDR 治療監測，未實作（轉介） |
+
+### M1 治療中才得知 Hr-TB（12.3.1(2)）
+- 新輸入 `disease.rmpMolecularRecent: 'not_done'|'sensitive'|'resistant'`——**最新痰檢體**之快速分子檢測。`'resistant'` → RR 轉介。
+- `regimen.hrPath`: `'known_before_start'`｜`'late_low_risk'`｜`'late_high_risk'`｜`'pediatric_13_3_1'`。
+- ⚠ `hrIdentifiedAfterStart`（成人）低風險：R、E、Z 為必要，INH 與 LFX 為選擇性；高風險（`hrHighRisk`）：LFX 為必要、`expertConsult`。兩者之 LFX 皆帶前提閘門 `rmp_molecular_recent_sensitive`——治療起始時之藥敏／分子檢測敏感**不能**解除。alert `HR_LFX_CLOCK`：加 LFX 者療程自加上之日起算，排程須以該日為開始日（本工具無法推算）。
+- 審核：低風險 REZ（±H）×6 個月為符合（INH 為 info）；未滿足前提而開立 FQ → `FQ_BEFORE_RR_EXCLUDED`。
+
+### n5 閘門代碼
+- ⚠ 前提閘門之 `gatedBy` 改為 `FQ_GATE`（`'FQ_PENDING_RMP_DST'`，已匯出）；`HR_RMP_UNKNOWN`／`HR_RECENT_MOLECULAR` 僅為需確認之警示代碼，不再兼作閘門。
+- `EXPERT_CONSULT_REQUIRED` 現亦出現在 `regimen.alerts`（warning，`ruleId:'TB-EXPERT-CONSULT'`）。
+- `scheduleToEvents().alerts` 不重複輸出 `buildSchedule().alerts` 已有之代碼；僅有藥物待加入時不再出現 `SCHEDULE_END_UNDEFINED`。
+
+### M3 劑量期間（dose periods）
+- 藥物列可帶 `dosePeriods: [{fromDay, toDay|null, doseMg, note}]`（以該階段之治療日計）；目前用於兒童 EMB 使用超過 2 個月（第 61 治療日起改 15 mg/kg）。
+- `phasesFromRegimen` 帶入；`drugSchedules[].dosePeriods: [{fromDay, toDay, doseMg, dailyTotalMg, doseText, note, dates, startDate, endDate}]`；`drugsDueOn(date)` 回傳該日所屬期間之劑量；`scheduleToEvents` 每一期間各自一筆提醒。
+
+### M4 處方文字
+- 新欄位 `prescriptionText`（由最終藥物列逐階段產生）、`situation`（情境描述，原 `title`）、`background`（引述指引之說明，原 `summary`）。
+- ⚠ `title` ＝ `${situation}｜處方 ${regimenCode}`；`summary` ＝ `處方：${prescriptionText}。【說明（引述指引或情境，可能提及未列入本處方之藥物）】${background}`。「【」之前只列實際可開立之藥物。轉介時 `title`＝`situation`、`summary` 不變。
+- 情境描述與階段名稱不再含處方組成代碼（如「HRZE」「INH + RMP」）；階段 `note` 以「【說明】」開頭。
+
+### M5／M7 不良反應
+- ⚠ `assessHepatitis`：治療前肝功能異常且 total bilirubin >3 而未達肝炎定義 → `action:'clinical_evaluation'`（不再為 `'continue'`），規則 `ADR-HEP-BILI-EVAL`。
+- ⚠ `rechallengeSchedule`：未滿 4 歲不列 EMB；禁忌／無劑量之藥物不列；新輸入 `drugs?: string[]`（病人處方中之藥物）；輸出 `skippedDrugs:[{drug, reason}]`；無可重新給藥之藥物 → `ok:false`。
+
+### M6／n7 LTBI 排程守門
+- 新函式 `phasesFromLtbiRecommendation(recommendation, regimenId, selection?)`；`selection = { acknowledgedAlerts?, confirmedByExpert?, dosesAlreadyTaken?, drug?: 'LFX'|'MFX' }`。回傳陣列（單一階段，含 `gate: LTBI_GATE` 與 `drugs`），另帶 `ok`、`errors`、`blocked`、`requiresAcknowledgement`、`acknowledgedAlerts`。
+  - 錯誤代碼：`ACTIVE_TB_NOT_EXCLUDED`（前提，確認／專家確認皆不能略過）、`LTBI_REGIMEN_INELIGIBLE`（含 `eligibleAlternatives`）、`DANGER_ALERT_UNACKNOWLEDGED`（含 `alertCodes`、`alertTitles`；個別化／需專家者為 `EXPERT_CONSULT_REQUIRED`）、`INVALID_CHOICE`、`LTBI_ALREADY_COMPLETED`、`INVALID_INPUT`。
+- ⚠ `buildSchedule`（LTBI 模式）：階段須帶守門標記，否則 `ok:false`（`LTBI_GATE_REQUIRED`）；如需手動排程須傳 `ltbiManual:true`——輸出 `ungated:true`、alert `LTBI_SCHEDULE_UNGATED`、`drugSchedules:[]`，行事曆不含藥物與劑量並附聲明。`phasesFromLtbi()` 即此手動模式之來源。輸出新增 `ltbiGated`、`ungated`。
+- 經守門之 LTBI 行事曆事件含與 TB 相同格式之劑量文字（如「isoniazid 每次 900 mg，每週 1 次」）。
+
+### 審核與劑量（n1、n2、n3、n8、n9）
+- ⚠ n2 `checkDoseAgainstRange`：改以「指引容許區間」分級且保證單調——區間＝mg/kg 範圍 ∪ 指引表列／通常劑量（成人 30–<50 kg INH 200–300 mg、RMP 450 mg；TBN/CS/PAS 通常劑量）∪ 本工具建議劑量；區間內 `ok`，區間外 5% 以內 `slightly_low`、其下 `low`；高於區間 `high`、高於上限 25% `very_high`、超過最大劑量 `over_max`。新增輸出 `okRangeMg:[lo, hi]`。
+- n1：1HP 體重恰 45 kg 時 rifapentine 450 與 600 mg 皆符合。
+- n3：TB 審核新增 `individualized`；`verdictQualifier` 於劑量需個別化時含「個別化劑量，未能完整檢核」，於處方建議標示需專家討論時含「此情境需專家討論，本工具未能完整檢核」。
+- ⚠ n8(i)：AKT-4／AKT-3 於 ≥71 kg 之預設改為 **4 錠**；`altTablets:5`、`altNote`、`altOverMax`、`altComponents`。審核：4 錠符合；5 錠為「可考慮」→ 需注意（成分高於單方最大劑量）。
+- n8(ii)：LTBI 3HR 依建議顆數開立之二合一複方（Rifinah）→ 符合並附 info `LTBI_FDC_BAND`。
+- n9：兒童 INH 於體重 25–35 kg 加註表 8-2 於 30 kg 處不連續（`tableDiscontinuity:true`）。
+
+### 輸入檢核與中斷評估（n4、n6）
+- ⚠ `normalizePatient`：男性哺乳、哺乳／懷孕年齡不合理（需 10–60 歲）、`hiv.positive:false` 卻提供 CD4 或 ART、成人體重 < `ADULT_MIN_WEIGHT_KG`（15 kg，已匯出）→ `ok:false`。
+- RMP 傳統藥敏與分子檢測不一致（任一方向，含最新檢體）→ 以抗藥處理（轉介）＋`RMP_DISCORDANT`、`rmpDiscordant:true`。
+- ⚠ `assessInterruption`：連續中斷 < `SHORT_GAP_DAYS`（14 天，TOOL，已匯出）且無 rpoB 結果、非再治、無反應不佳／疑似抗藥 → `action:'continue'`、`shortGap:true`（依 5.1.2-1 處理順從性；不要求先驗 rpoB）。新輸入 `retreatment?`、`poorResponse?`、`suspectedResistance?`。

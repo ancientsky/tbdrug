@@ -36,7 +36,7 @@ test('C1 Hr-TB 另有一線藥不可使用：依表 5-3 多藥列，不輸出 6 
   assert.notEqual(aud(P, { dst: { inh: 'R', rmp: 'S' }, intolerant: ['E'] }, { plannedTotalMonths: 9, items: [{ code: 'RMP', doseMg: 600 }, { code: 'PZA', doseMg: 1500 }, { code: 'LFX', doseMg: 750 }] }).verdict, 'fail');
   // INH 抗藥、RMP 未確認而表 5-3 列含 FQ：FQ 受限（不可排程）
   const g = t({ dst: { inh: 'R' }, intolerant: ['E'] });
-  assert.ok(hasA(g, 'HR_RMP_UNKNOWN')); assert.ok(g.scheduling.gatedDrugs.some((q) => q.drug === 'LFX' && q.gatedBy === 'HR_RMP_UNKNOWN'));
+  assert.ok(hasA(g, 'HR_RMP_UNKNOWN')); assert.ok(g.scheduling.gatedDrugs.some((q) => q.drug === 'LFX' && q.gatedBy === E.FQ_GATE && q.gateKind === 'precondition'));
   assert.equal(E.buildSchedule({ startDate: '2026-01-05', regimen: g }).ok, false);
 });
 
@@ -68,7 +68,7 @@ test('I2／C2／M2／m12 排程守門：未明確選擇者不排入；必要擇�
   assert.ok(!E.drugsDueOn(s, '2026-01-05').some((x) => x.drug === 'LFX'));
   assert.ok(!/levofloxacin/.test(E.buildIcs({ events: E.scheduleToEvents(s, {}).events }).ics));
   // 即使選擇 LFX，未確認警示前仍不排入；確認後才排入
-  assert.equal(E.phasesFromRegimen(hr, 'min', { optional: ['LFX'] }).length, 0); assert.equal(ph.excluded.find((x) => x.drug === 'LFX').gatedBy, 'HR_RMP_UNKNOWN');
+  assert.equal(E.phasesFromRegimen(hr, 'min', { optional: ['LFX'] }).length, 0); assert.equal(ph.excluded.find((x) => x.drug === 'LFX').gatedBy, E.FQ_GATE);
   // 第五輪 F1：確認警示、選擇或專家確認皆不能排入 LFX；須於輸入中證實 RMP 敏感
   for (const sel of [{ optional: ['LFX'], acknowledgedAlerts: hr.scheduling.requiresAcknowledgement }, { optional: ['LFX'], confirmedByExpert: true }]) assert.ok(!E.phasesFromRegimen(hr, 'min', sel)[0].drugs.some((x) => x.drug === 'LFX'));
   assert.ok(E.phasesFromRegimen(rec(P, { dst: { inh: 'R', rmp: 'S' } }), 'min')[0].drugs.some((x) => x.drug === 'LFX'));
@@ -106,7 +106,7 @@ test('I2／C2／M2／m12 排程守門：未明確選擇者不排入；必要擇�
   assert.equal(fu.alerts[0].code, 'FOLLOWUP_END_UNDEFINED'); assert.ok(fu.events.some((e) => e.label === '回診決定後續處方' && e.date === s2.endDate));
   const fuStd = E.buildFollowUps({ schedule: E.buildSchedule({ startDate: '2026-01-05', regimen: rec(P, {}) }) });
   assert.equal(fuStd.endUndefined, false); assert.ok(fuStd.events.some((e) => e.label === '完治時驗痰')); assert.ok(fuStd.events.some((e) => e.type === 'post'));
-  const ev2 = E.scheduleToEvents(s2, {}); assert.equal(ev2.ok, true); assert.equal(ev2.endUndefined, true); assert.ok(!ev2.events.some((e) => /回診/.test(e.title))); assert.equal(ev2.alerts[0].code, 'SCHEDULE_END_UNDEFINED'); // 第四輪 (a)：回診事件僅由 buildFollowUps 產生一次
+  const ev2 = E.scheduleToEvents(s2, {}); assert.equal(ev2.ok, true); assert.equal(ev2.endUndefined, true); assert.ok(!ev2.events.some((e) => /回診/.test(e.title))); assert.deepEqual(ev2.alerts, []); assert.equal(s2.alerts.filter((a) => a.code === 'SCHEDULE_END_UNDEFINED').length, 1); // 第四輪 (a)／第六輪 n5：回診事件僅由 buildFollowUps 產生一次
 });
 
 test('I3／M3／m7 審核不得比處方建議寬鬆；引擎建議之各擇一選項不得判為不符合', () => {
@@ -216,8 +216,8 @@ test('m1／m4／m5／m6／m8／m3／m10 次要項目', () => {
   }
   // m9：Hr-TB 標題／摘要反映實際處方
   const hb = rec({ ...P, hiv: { positive: true, art: 'pi_ritonavir' } }, { dst: { inh: 'R', rmp: 'S' } });
-  assert.ok(hb.title.includes('rifabutin') && hb.title.includes(hb.regimenCode)); assert.ok(hb.summary.includes('9 個月') && !hb.summary.startsWith('建議 6 個月'));
-  assert.ok(rec(P, { dst: { inh: 'R', rmp: 'S' } }).summary.startsWith('建議 6 個月'));
+  assert.ok(hb.prescriptionText.includes('rifabutin') && !hb.prescriptionText.includes('rifampi') && hb.title.includes(hb.regimenCode)); assert.ok(hb.summary.includes('9 個月') && hb.summary.startsWith('處方：全程 9 個月：rifabutin'));
+  assert.ok(rec(P, { dst: { inh: 'R', rmp: 'S' } }).background.startsWith('建議 6 個月'));
   // m10
   for (const id of ['SCHED-INTERRUPTION', 'SCHED-DRUG-DAYS', 'DOSE-LFX', 'LTBI-HIV-9H-CD4', 'TB-EMB-VISION-RISK', 'TB-OCP', 'FDC-UNSUIT-RENAL', 'TB-PEDS-RETREAT', 'TB-DST-TABLE53', 'DOSE-ADULT-LOWWT', 'TB-HR-TABLE53', 'SCHED-GATE', 'SCHED-PENDING', 'AUD-REFERRAL-MIN-DRUGS', 'AUD-PHASE-ASSUMED']) { assert.equal(E.RULES[id].source, 'TOOL', id); assert.equal(E.RULES[id].cite.tool, true); }
 });

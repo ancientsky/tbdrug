@@ -73,19 +73,19 @@ test('L5 未排除活動性結核病之 LTBI 處方：不符合', () => {
 });
 
 test('L7/S5 LTBI 排程：完治期限與 >1 個月胸部 X 光；無效排程不匯出提醒', () => {
-  const s = E.buildSchedule({ startDate: '2026-01-05', phases: E.phasesFromLtbi('3HP'), interruptions: [{ from: '2026-01-20', to: '2026-03-25' }] });
+  const s = E.buildSchedule({ startDate: '2026-01-05', ltbiManual: true, phases: E.phasesFromLtbi('3HP'), interruptions: [{ from: '2026-01-20', to: '2026-03-25' }] });
   assert.equal(s.mode, 'ltbi'); assert.equal(s.valid, false); assert.equal(s.ltbi.valid, false); assert.equal(s.ltbi.action, 'restart'); assert.equal(s.ltbi.deadlineDate, E.addDays('2026-01-05', 119)); assert.equal(s.ltbi.needCxr, true);
   assert.ok(s.alerts.some((a) => a.code === 'LTBI_SCHEDULE_INVALID' && a.level === 'danger')); assert.ok(s.alerts.some((a) => a.code === 'LTBI_CXR'));
   assert.ok(!JSON.stringify(s.alerts).includes('失落')); assert.ok(!/assessInterruption|ltbiResume/.test(JSON.stringify(s.alerts)));
   const ev = E.scheduleToEvents(s); assert.equal(ev.ok, false); assert.equal(ev.errors[0].code, 'LTBI_SCHEDULE_INVALID'); assert.deepEqual(ev.events, []);
-  const good = E.buildSchedule({ startDate: '2026-01-05', phases: E.phasesFromLtbi('3HP'), interruptions: [{ from: '2026-01-12', to: '2026-01-12' }] });
+  const good = E.buildSchedule({ startDate: '2026-01-05', ltbiManual: true, phases: E.phasesFromLtbi('3HP'), interruptions: [{ from: '2026-01-12', to: '2026-01-12' }] });
   assert.equal(good.valid, true); assert.equal(good.ltbi.needCxr, false); assert.equal(E.scheduleToEvents(good).ok, true);
   // 與 ltbiResume 一致
   const start = '2026-01-05';
   const r = E.ltbiResume({ regimenId: '3HP', startDate: start, dosesTaken: 3, lastDoseDate: '2026-01-19', resumeDate: '2026-03-30' });
   assert.equal(r.action, 'restart'); assert.equal(r.needCxr, true); assert.equal(r.deadlineDate, s.ltbi.deadlineDate);
   // 開始即中斷：期限自第一個實際服藥日起算
-  const late = E.buildSchedule({ startDate: '2026-01-01', phases: E.phasesFromLtbi('1HP'), interruptions: [{ from: '2026-01-01', to: '2026-01-10' }] });
+  const late = E.buildSchedule({ startDate: '2026-01-01', ltbiManual: true, phases: E.phasesFromLtbi('1HP'), interruptions: [{ from: '2026-01-01', to: '2026-01-10' }] });
   assert.equal(late.ltbi.originalStartDate, '2026-01-11'); assert.equal(late.ltbi.deadlineDate, E.addDays('2026-01-11', 39));
   const tb = E.buildSchedule({ startDate: '2026-01-01', phases: [{ id: 'a', doses: 60 }] });
   assert.equal(tb.mode, 'tb'); assert.equal(tb.valid, true); assert.equal(tb.ltbi, null);
@@ -121,7 +121,7 @@ test('L10/S1 ICS：UID 穩定、SEQUENCE/LAST-MODIFIED；隱私模式不洩漏',
   assert.ok(pb[0].sequence > pa[0].sequence); assert.ok(ia.ics.includes('LAST-MODIFIED:20260101T000000Z'));
   assert.deepEqual(E.expandEventDates(pb[0]), b.phases[0].doseDates);
   // 隱私模式
-  const hp = E.buildSchedule({ startDate: '2026-01-01', phases: E.phasesFromLtbi('3HP') });
+  const hp = E.buildSchedule({ startDate: '2026-01-01', ltbiManual: true, phases: E.phasesFromLtbi('3HP') });
   const tbEv = E.scheduleToEvents(b, { discreet: true, phaseDetails: { intensive: 'INH 300 mg' }, extraWeekdayReminders: [{ label: 'EMB、PZA', weekdays: [1, 3, 5] }] }).events;
   const fu = E.followUpsToEvents(E.buildFollowUps({ schedule: b, embEndDate: '2026-03-01', positiveAtBaseline: true }), { discreet: true }).events;
   const fuL = E.followUpsToEvents(E.buildFollowUps({ startDate: '2026-01-01', endDate: hp.endDate, ltbiRegimenId: '9FQ' }), { discreet: true }).events;

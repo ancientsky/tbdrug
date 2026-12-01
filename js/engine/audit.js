@@ -48,7 +48,7 @@ export const FINDING_RULE = Object.freeze({
   HIGH_DOSE_INH_HR: 'AUD-HR-HIGH-INH', AG_CUMULATIVE: 'AUD-AG-CUMULATIVE', EMB_AFTER_2_MONTHS: 'AUD-PEDS-EMB-2M', BREASTFEEDING_FQ: 'AUD-BREASTFEED-FQ',
   RENAL_UNKNOWN: 'AUD-RENAL-UNKNOWN', MONOTHERAPY: 'AUD-MONO', B6_MISSING: 'AUD-B6-MISSING', PHASE_NOT_SPECIFIED: 'AUD-PHASE-ASSUMED', EXPERT_CONSULT: 'AUD-REC-ALERT', ART_DOSE_ADJUST: 'AUD-COMEDICATION', ART_INTERACTION: 'AUD-COMEDICATION', COMED_ANTICOAGULANT: 'AUD-COMEDICATION', COMED_TRANSPLANT: 'AUD-COMEDICATION', COMED_INTERACTING: 'AUD-COMEDICATION', COMED_OCP: 'AUD-COMEDICATION', INH_IN_HR: 'AUD-HR-INH', LTBI_ART_UNLISTED: 'AUD-COMEDICATION',
   LTBI_INELIGIBLE: 'AUD-LTBI-INELIGIBLE', ACTIVE_TB_NOT_EXCLUDED: 'AUD-LTBI-ACTIVE-TB', LTBI_MISSING: 'AUD-LTBI-DRUGSET', LTBI_EXTRA: 'AUD-LTBI-DRUGSET', LTBI_FQ: 'AUD-LTBI-DRUGSET', LTBI_FQ_COMPANION: 'AUD-LTBI-DRUGSET',
-  ITEM_NOT_CHECKED: 'AUD-LTBI-COMPANION', LTBI_DOSE_HIGH: 'AUD-LTBI-DOSE', LTBI_DOSE_LOW: 'AUD-LTBI-DOSE', LTBI_DOSE_SLIGHTLY_LOW: 'AUD-LTBI-DOSE', LTBI_DOSE_VERY_HIGH: 'AUD-LTBI-DOSE', LTBI_DOSE_OVER_MAX: 'AUD-LTBI-DOSE',
+  ITEM_NOT_CHECKED: 'AUD-LTBI-COMPANION', LTBI_FDC_BAND: 'AUD-LTBI-DOSE', LTBI_DOSE_HIGH: 'AUD-LTBI-DOSE', LTBI_DOSE_LOW: 'AUD-LTBI-DOSE', LTBI_DOSE_SLIGHTLY_LOW: 'AUD-LTBI-DOSE', LTBI_DOSE_VERY_HIGH: 'AUD-LTBI-DOSE', LTBI_DOSE_OVER_MAX: 'AUD-LTBI-DOSE',
   LTBI_DOSE_INDIVIDUALIZE: 'AUD-LTBI-DOSE', LTBI_DOSE_DIFF: 'AUD-LTBI-DOSE', LTBI_FREQ: 'AUD-LTBI-FREQ', LTBI_COUNT_SHORT: 'AUD-LTBI-COUNT', LTBI_COUNT_LONG: 'AUD-LTBI-COUNT', DOSES_NOT_CHECKED: 'AUD-LTBI-COUNT', LTBI_DOT: 'AUD-LTBI-DOT',
 });
 /**
@@ -246,6 +246,7 @@ function fdcFindings(F0, T, fdcs, p) {
       fire(T, 'AUD-FDC-BAND-OK', inputs, '顆數符合體重分級');
       if (f.frequency !== 'bid') for (const d of Object.keys(prod.components)) bandOk.add(d);
       const off = ref.tablets === daily ? ref.components.filter((c) => !c.inRange || c.overMax) : [];
+      if (ref.tablets !== daily && ref.altNote) F.push(finding(ref.altOverMax ? 'warning' : 'info', 'FDC_BAND_NOTE', `${prod.label}：採表 6-2「可考慮」之顆數`, ref.altNote + '請確認已評估肝腎功能與耐受性。', `${ref.tablets} 錠（可考慮 ${ref.altTablets} 錠）`, `${daily} 錠`, prod.cite));
       const recLevel = (ref.alerts || []).some((a) => a.code === 'FDC_BAND_OUTRANGE' && a.level === 'warning') ? 'warning' : 'info'; // 審核不得比處方建議端寬鬆
       if (off.length) F.push(finding(recLevel, 'FDC_BAND_NOTE', `${prod.label}：顆數符合指引體重分級`, '此顆數符合表列體重分級，但下列成分與單方劑量範圍/最大劑量不一致（指引內部差異，請依臨床判斷）：' + off.map((c) => `${c.name} ${c.mg} mg（${c.mgPerKg} mg/kg${c.overMax ? `，高於單方最大劑量 ${c.maxMg} mg` : ''}）`).join('、') + '。', `${ref.tablets} 錠`, `${daily} 錠`, prod.cite));
     } else {
@@ -305,9 +306,10 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
     }
     const res = { INH: d.dst.inh, RMP: d.dst.rmp === 'R' || d.rmpMolecular === 'resistant' ? 'R' : d.dst.rmp, EMB: d.dst.emb, PZA: d.dst.pza, LFX: d.dst.fq, MFX: d.dst.fq, LZD: d.dst.lzd }[x];
     const inhHr = x === 'INH' && d.dst.inh === 'R' && !(d.dst.rmp === 'R' || d.rmpMolecular === 'resistant');
-    if (inhHr) { // 12.3.1：INH 抗藥（RMP 未抗藥）是否續用 INH 無定論——任何路徑皆為需注意（不是無條件符合，也不是不符合）
+    const inhCore = rec.phases.some((ph) => ph.drugs.some((q) => q.drug === 'INH' && q.role === 'core')); // 13.3.1：兒童 Hr-TB 之處方本即含 INH
+    if (inhHr && !inhCore) { // 12.3.1：INH 抗藥（RMP 未抗藥）是否續用 INH 無定論——任何路徑皆為需注意（不是無條件符合，也不是不符合）
       fire(T, 'AUD-HR-INH', { category: rec.category, prescribedMg: drugsRx.INH.mg }, 'INH 抗藥仍開立 INH：需注意');
-      F.push(finding('warning', 'INH_IN_HR', 'INH 抗藥仍開立 INH：是否續用無定論', '12.3.1：這類病人是否繼續使用 INH 治療目前並無定論；若使用 INH 沒有副作用，為服藥便利性可考慮繼續使用含 INH 之複方。INH 不可計為有效藥物；針對 inhA mutation 使用高劑量 INH（10–15 mg/kg）可能仍有效，katG mutation 則效果有限，調高劑量需監測肝毒性。', '(H)：可用可不用；不計為有效藥物', x, cite('第十二章', '12.3.1'), 'TW', { drug: 'INH' }));
+      F.push(finding(rec.hrPath === 'late_low_risk' ? 'info' : 'warning', 'INH_IN_HR', 'INH 抗藥仍開立 INH：是否續用無定論', '12.3.1：這類病人是否繼續使用 INH 治療目前並無定論；若使用 INH 沒有副作用，為服藥便利性可考慮繼續使用含 INH 之複方。INH 不可計為有效藥物；針對 inhA mutation 使用高劑量 INH（10–15 mg/kg）可能仍有效，katG mutation 則效果有限，調高劑量需監測肝毒性。', '(H)：可用可不用；不計為有效藥物', x, cite('第十二章', '12.3.1'), 'TW', { drug: 'INH' }));
     }
     if (res === 'R' && !inhHr) {
       flagged.add(x);
@@ -322,9 +324,12 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
   // (a) INH 抗藥而 RMP 敏感性未確認：任何情境下加入 FQ 皆不符合（12.3.1）
   const rmpR = d.dst.rmp === 'R' || d.rmpMolecular === 'resistant';
   const rmpConfirmedS = !rmpR && (d.dst.rmp === 'S' || d.rmpMolecular === 'sensitive');
-  if (d.dst.inh === 'R' && !rmpR && !rmpConfirmedS && (antiTb.includes('LFX') || antiTb.includes('MFX'))) {
+  // 前提依情境而異：治療前即知（藥敏或分子檢測敏感）；治療中才得知（須最新痰檢體之分子檢測，12.3.1(2)）；兒童（GeneXpert，13.3.1）
+  const fqGatedInRec = rec.phases.some((ph) => ph.drugs.some((q) => ['LFX', 'MFX'].includes(q.drug) && q.gateKind === 'precondition'));
+  const fqPreconditionUnmet = d.dst.inh === 'R' && !rmpR && (fqGatedInRec || (d.hrIdentifiedAfterStart ? d.rmpMolecularRecent !== 'sensitive' : !rmpConfirmedS));
+  if (fqPreconditionUnmet && (antiTb.includes('LFX') || antiTb.includes('MFX'))) {
     fire(T, 'AUD-HR-FQ-UNCONFIRMED', { dstRmp: d.dst.rmp, rmpMolecular: d.rmpMolecular, category: rec.category }, 'RMP 敏感性未確認即加入 FQ');
-    F.push(finding('danger', 'FQ_BEFORE_RR_EXCLUDED', 'INH 抗藥且 RMP 敏感性尚未確認，卻已加入 fluoroquinolone', '加上 fluoroquinolone 前最重要的是排除 RIF 抗藥；若病人其實為 MDR-TB，單獨加上 LFX 很可能產生續發性 LFX 抗藥（pre-XDR-TB）。請先以快速分子檢測排除 RMP 抗藥。', '確認 RMP 敏感後才加入 FQ', antiTb.join('+'), cite('第十二章', '12.3.1'), 'TW', { drug: antiTb.includes('LFX') ? 'LFX' : 'MFX' }));
+    F.push(finding('danger', 'FQ_BEFORE_RR_EXCLUDED', 'INH 抗藥且 RMP 敏感性尚未確認，卻已加入 fluoroquinolone', '加上 fluoroquinolone 前最重要的是排除 RIF 抗藥；若病人其實為 MDR-TB，單獨加上 LFX 很可能產生續發性 LFX 抗藥（pre-XDR-TB）。請先以快速分子檢測排除 RMP 抗藥' + (d.hrIdentifiedAfterStart ? '——治療一段時間後才得知 INH 抗藥者，須以「最新的痰檢體」檢測以排除續發 RIF 抗藥（12.3.1(2)），治療起始時之敏感結果不足。' : p.isChild ? '（13.3.1：建議以 GeneXpert 檢驗是否已有 RMP 抗藥）。' : '。'), '確認 RMP 敏感後才加入 FQ', antiTb.join('+'), cite('第十二章', '12.3.1'), 'TW', { drug: antiTb.includes('LFX') ? 'LFX' : 'MFX' }));
   }
   // (b) rifampin 與 ART 之禁忌併用（表 9-1、9.3.1）：不論建議處方為何皆為不符合
   if (p.hiv.positive && antiTb.includes('RMP')) {
@@ -416,7 +421,7 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
       const gl = phase.drugs.find((x) => x.drug === c && x.role === 'core');
       if (gl && gl.gatedBy) { // 帶危險警示而尚不可使用之藥物：未開立不得判為「缺少」
         fire(T, 'AUD-GATED-PENDING', { drug: c, gatedBy: gl.gatedBy, phase: phase.id }, '該藥尚待確認：未開立不列為缺少');
-        F.push(finding('warning', 'DRUG_PENDING_GATE', `${DRUGS[c].name}（${c}）尚不可加入：待處理「${gl.gatedBy}」`, gl.gatedBy === 'HR_RMP_UNKNOWN' ? `表 5-3 該列處方含 fluoroquinolone，但 INH 抗藥而 RMP 敏感性尚未確認：須先以快速分子檢測排除 RMP 抗藥後才可加入（12.3.1）。目前未開立 ${c} 為正確作法；確認 RMP 敏感後請補上並重新審核，期間請照會專家維持足夠之有效用藥。` : `建議處方中之 ${DRUGS[c].name} 帶有危險警示（${gl.gatedBy}），須先處理或經專家確認後才可使用；目前未開立不列為缺少藥物。`, `待確認後加入 ${c}`, antiTb.join('+'), mainCite, 'TW', { drug: c }));
+        F.push(finding('warning', 'DRUG_PENDING_GATE', `${DRUGS[c].name}（${c}）尚不可加入：待處理「${gl.gatedBy}」`, gl.gateKind === 'precondition' ? `表 5-3 該列處方含 fluoroquinolone，但 INH 抗藥而 RMP 敏感性尚未確認：須先以快速分子檢測排除 RMP 抗藥後才可加入（12.3.1）。目前未開立 ${c} 為正確作法；確認 RMP 敏感後請補上並重新審核，期間請照會專家維持足夠之有效用藥。` : `建議處方中之 ${DRUGS[c].name} 帶有危險警示（${gl.gatedBy}），須先處理或經專家確認後才可使用；目前未開立不列為缺少藥物。`, `待確認後加入 ${c}`, antiTb.join('+'), mainCite, 'TW', { drug: c }));
         continue;
       }
       const soft = c === 'EMB' && phase.id === 'continuation';
@@ -532,6 +537,8 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
   }
   if (surfaced.length) fire(T, 'AUD-REC-ALERT', { alerts: surfaced }, '列為需注意');
   const comedNotes = comedicationFindings(F, T, p, { RMP: antiTb.includes('RMP'), RFB: antiTb.includes('RFB'), RPT: false }, {});
+  // n3：處方建議端標示需個別化之劑量（如成人 <30 kg、腎功能不全之兒童）→ 審核須帶限定語
+  const individualized = antiTb.some((x) => x !== 'RPT' && DRUGS[x] && calcDose(x, p, ctx).individualize === true);
   if (phaseAssumed) {
     fire(T, 'AUD-PHASE-ASSUMED', { phaseId: r.phaseId ?? null, monthOfTreatment: month }, `未指定治療階段：以「${phase.label}」審核`);
     F.push(finding('info', 'PHASE_NOT_SPECIFIED', '未指定治療階段或治療月份', `本次以「${phase.label}」之處方審核；若病人已進入後續階段，藥物組成之判定可能不同（例如持續期仍用四種藥）。請指定治療階段或治療第幾個月後重新審核。`, '指定治療階段／月份', '未指定', cite('第四章', '4.2')));
@@ -547,8 +554,8 @@ export function auditTbPrescription(patientInput, diseaseInput, rx) {
     ok: true, verdict, verdictLabel: VERDICT_LABEL[verdict], findings: F, normalized,
     durationChecked: r.plannedTotalMonths != null && !rec.referral,
     phaseAssumed,
-    verdictQualifier: [rec.referral ? '處方組成未能檢核（需專家/TMTC）' : null, phaseAssumed ? `治療階段未指定，以${rec.phases.length > 1 ? '加強期（第一階段）' : '第一階段'}審核` : null, !rec.referral && r.plannedTotalMonths == null ? '療程長度未檢核' : null, ...comedNotes].filter(Boolean).join('；') || null,
-    comedicationNotes: comedNotes,
+    verdictQualifier: [rec.referral ? '處方組成未能檢核（需專家/TMTC）' : null, phaseAssumed ? `治療階段未指定，以${rec.phases.length > 1 ? '加強期（第一階段）' : '第一階段'}審核` : null, !rec.referral && r.plannedTotalMonths == null ? '療程長度未檢核' : null, individualized ? '個別化劑量，未能完整檢核' : null, !rec.referral && rec.expertConsult ? '此情境需專家討論，本工具未能完整檢核' : null, ...comedNotes].filter(Boolean).join('；') || null,
+    comedicationNotes: comedNotes, individualized,
     expected: {
       regimenCode: rec.regimenCode, referenceCode: rec.referenceCode || null, title: rec.title, phaseId: phase ? phase.id : null, phaseLabel: phase ? phase.label : null, totalMonths: rec.totalMonths,
       drugs: phase ? phase.drugs.filter((x) => x.role !== 'omitted').map((x) => ({ drug: x.drug, name: x.name, role: x.role, doseMg: x.doseMg, frequency: x.frequency, frequencyLabel: x.frequencyLabel, contraindicated: x.contraindicated })) : [],
@@ -609,7 +616,7 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
   fire(T, 'AUD-LTBI-DRUGSET', { regimenId: info.id, drugs: names }, setOk ? '藥物組成符合' : '藥物組成不符');
   // 劑量：以表 10-5 之 mg/kg 範圍與最大劑量檢核（非與本工具建議值逐一相等）
   const expDose = {};
-  let individualized = false, lfxRenal = false;
+  let individualized = false, lfxRenal = false, fdcBand = false;
   if (reg.eligible) { for (const d of reg.drugs) expDose[d.drug] = d; if (reg.altDrug) expDose[reg.altDrug.drug] = reg.altDrug; }
   duplicateFindings(F, T, rxDrugs);
   for (const [drug, e] of Object.entries(rxDrugs)) {
@@ -634,7 +641,10 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
     let status = 'ok', why = '';
     if (exp.individualize) individualized = true;
     const hpFdc = info.id === '3HP' && w >= 50 && e.sources.length === 1 && e.sources[0] === 'HP-FDC×3';
+    const sugFdc = reg.fdc && Number.isFinite(reg.fdc.tablets) && reg.fdc.product !== 'HP-FDC' && e.sources.length === 1 && e.sources[0] === `${reg.fdc.product}×${reg.fdc.tablets}`; // 表 10-5 註**：3HR 可依體重使用 INH+RMP 二合一劑型
     if (hpFdc) status = 'ok';
+    else if (sugFdc) { status = 'ok'; fdcBand = true; }
+    else if (drug === 'RPT' && exp.bandOverlap && [450, 600].includes(e.mg)) { status = 'ok'; why = '（表 10-5 之 1HP 分級於 45 kg 重疊：450 mg 與 600 mg 皆符合）'; }
     else if (drug === 'RPT') { status = e.mg === exp.doseMg ? 'ok' : e.mg > exp.maxMg ? 'over_max' : e.mg < exp.doseMg ? 'low' : 'band_high'; why = '（rifapentine 依表 10-5 體重分級，須與分級相同）'; }
     else if (drug === 'INH' && info.id === '1HP') { status = e.mg === 300 ? 'ok' : e.mg > 300 ? 'over_max' : 'low'; why = '（1HP 之 INH 固定每次 300 mg）'; }
     else if (drug === 'INH' && info.id === '3HP') {
@@ -735,6 +745,7 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
   }
   if (reg.eligible && reg.needsArtSpecification && !surfaced.includes('LTBI_ART_UNSPECIFIED')) { surfaced.push('ART'); F.push(finding('warning', 'LTBI_ART_UNSPECIFIED', '未指定 ART 藥物', reg.cautions.join('；'), null, null, cite('第九章', '表 9-1'))); }
   if (reg.eligible && (p.pregnant || p.breastfeeding) && info.tmtcOnly) { surfaced.push('FQ_PREG'); F.push(finding('warning', 'LTBI_FQ_PREG', '懷孕/哺乳婦女使用 6FQ/9FQ：需 TMTC 個別評估', reg.cautions.filter((x) => /懷孕|哺乳/.test(x)).join('；'), null, null, cite('第十章', '10.2.4；第六章 6.2.1 3-3'))); }
+  if (fdcBand) F.push(finding('info', 'LTBI_FDC_BAND', '以二合一複方依體重給藥（表 10-5 註**）', `${reg.fdc.label} 每日 ${reg.fdc.tablets} 錠符合複方之體重分級（${reg.fdc.note}）；各成分換算之 mg/kg 可能與表 10-5 單方之數值略有差異，屬指引表間之差異。`, null, null, cite('第十章', '表 10-5 註**；第六章 表 6-2'), 'TW', { product: reg.fdc.product }));
   if (reg.eligible && reg.artUnlisted) { surfaced.push('ART_UNLISTED'); F.push(finding('warning', 'LTBI_ART_UNLISTED', `${ART_LABEL[p.hiv.art] || 'ART'} 與 rifampin 之併用未列於表 9-1`, reg.cautions.join('；') || '表 9-1 未列此藥物與 rifampin 之交互作用，請與愛滋病專科醫師確認。', null, null, cite('第九章', '表 9-1、9.6'))); }
   const comedNotes = comedicationFindings(F, T, p, { RMP: names.includes('RMP'), RFB: false, RPT: names.includes('RPT') }, { rptDaily: info.id === '1HP', interactingDrugs: !!(ctx && ctx.interactingDrugs) });
   if (surfaced.length) fire(T, 'AUD-REC-ALERT', { alerts: surfaced }, '列為需注意');

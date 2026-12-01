@@ -96,6 +96,8 @@ const CONDITION_KEYS = [
   'gout', 'visualImpairment', 'anticoagulant', 'transplant', 'epilepsy', 'psychiatric',
   'hearingImpairment', 'myastheniaGravis', 'uremia',
 ];
+/** 輸入合理性檢核：成人（≥18 歲）體重下限（本工具之輸入防呆，非指引數值） */
+export const ADULT_MIN_WEIGHT_KG = 15;
 export const RENAL_VALUES = ['normal', 'ccr_lt30', 'hemodialysis', 'unknown'];
 // 類別值（未指定個別藥物）：insti / nnrti / pi_or_cobi / other；個別藥物：dtg ral bic efv rpv dor etr、pi_ritonavir、drv_cobi、evg_cobi
 export const ART_VALUES = ['none', 'insti', 'pi_or_cobi', 'pi_ritonavir', 'drv_cobi', 'evg_cobi', 'nnrti', 'other', 'dtg', 'ral', 'bic', 'efv', 'rpv', 'dor', 'etr'];
@@ -155,6 +157,7 @@ export function normalizePatient(input) {
   const w = p.weightKg;
   if (!isNum(w)) errors.push(err('weightKg', '請輸入體重（公斤）；無體重無法計算劑量，需個別化評估'));
   else if (w < 1 || w > 300) errors.push(err('weightKg', '體重需介於 1–300 公斤'));
+  else if (isNum(age) && age >= 18 && w < ADULT_MIN_WEIGHT_KG) errors.push(err('weightKg', `成人體重 ${w} 公斤不合理（低於 ${ADULT_MIN_WEIGHT_KG} 公斤）：請確認體重與年齡之輸入`));
   const sex = p.sex === 'F' || p.sex === 'M' ? p.sex : null;
   if (p.sex != null && sex === null) errors.push(err('sex', "性別需為 'M' 或 'F'"));
   const renal = p.renal == null ? 'normal' : p.renal;
@@ -165,11 +168,15 @@ export function normalizePatient(input) {
   // 提供了 ART 藥物即表示為 HIV 感染者；若同時明確標示 HIV 陰性則為互相矛盾之輸入（不得默默忽略 ART）
   const artGiven = ART_VALUES.includes(art) && art !== 'none';
   if (artGiven && hivIn.positive === false) errors.push(err('hiv.positive', '已輸入抗愛滋病毒藥物，卻標示為非 HIV 感染者：請確認 HIV 狀態'));
+  if (hivIn.positive === false && isNum(hivIn.cd4)) errors.push(err('hiv.positive', '已輸入 CD4，卻標示為非 HIV 感染者：請確認 HIV 狀態'));
   const hivPos = hivIn.positive === true || (artGiven && hivIn.positive == null);
   if (hivIn.cd4 != null && (!isNum(hivIn.cd4) || hivIn.cd4 < 0 || hivIn.cd4 > 5000)) errors.push(err('hiv.cd4', 'CD4 需介於 0–5000'));
   const pregnant = !!p.pregnant;
   const breastfeeding = !!p.breastfeeding;
   if (pregnant && sex === 'M') errors.push(err('pregnant', '男性不可勾選懷孕'));
+  if (breastfeeding && sex === 'M') errors.push(err('breastfeeding', '男性不可勾選哺乳'));
+  if (breastfeeding && isNum(age) && (age < 10 || age > 60)) errors.push(err('breastfeeding', '哺乳年齡不合理（需 10–60 歲）'));
+  if (pregnant && breastfeeding) { /* 可同時存在（懷孕中仍哺乳）：不視為矛盾 */ }
   if (pregnant && isNum(age) && (age < 10 || age > 60)) errors.push(err('pregnant', '懷孕年齡不合理（需 10–60 歲）'));
   const cIn = p.conditions && typeof p.conditions === 'object' ? p.conditions : {};
   const conditions = {};

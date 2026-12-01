@@ -4,13 +4,13 @@ import { fdcDose, fdcOptions } from '../../js/engine/index.js';
 import { adult, child, assertClean, assertTrace, ids } from './helpers.mjs';
 
 test('AKT-4 / AKT-3 體重分級邊界', () => {
-  const table = [[30, 2], [37, 2], [37.9, 2], [38, 3], [49.9, 3], [50, 3], [54, 3], [54.9, 3], [55, 4], [55.9, 4], [56, 4], [70, 4], [70.9, 4], [71, 5], [75, 5], [76, 5], [90, 5], [120, 5]];
+  const table = [[30, 2], [37, 2], [37.9, 2], [38, 3], [49.9, 3], [50, 3], [54, 3], [54.9, 3], [55, 4], [55.9, 4], [56, 4], [70, 4], [70.9, 4], [71, 4], [75, 4], [76, 4], [90, 4], [120, 4]]; // 第六輪 n8：≥71 kg 預設 4 錠（5 錠為「可考慮」之替代）
   for (const code of ['AKT-4', 'AKT-3']) for (const [w, n] of table) {
     const f = fdcDose(code, adult(w));
     assert.equal(f.suitable, true, `${code} ${w}`); assert.equal(f.tablets, n, `${code} ${w}`); assert.equal(f.bandConformant, true);
     assertClean(f); assertTrace(f);
   }
-  for (const w of [2, 20, 29.9]) { const f = fdcDose('AKT-4', adult(w)); assert.equal(f.suitable, false); assert.equal(f.tablets, null); }
+  for (const w of [15, 20, 29.9]) { const f = fdcDose('AKT-4', adult(w)); assert.equal(f.suitable, false); assert.equal(f.tablets, null); }
   const f50 = fdcDose('AKT-4', adult(52));
   assert.equal(f50.altTablets, 4); assert.ok(ids(f50).includes('FDC-AKT-50-54'));
   assert.equal(fdcDose('AKT-4', adult(49.9)).altTablets, undefined);

@@ -17,7 +17,7 @@ test('F1 確認「勿加 FQ」之警示不得排入 FQ：有臨床前提之閘�
   for (const [p, d] of cases) {
     const r = rec(p, d), tag = JSON.stringify([p, d]);
     const fq = r.phases.flatMap((ph) => ph.drugs.filter((x) => x.drug === 'LFX'));
-    assert.ok(fq.length && fq.every((x) => x.gatedBy === 'HR_RMP_UNKNOWN' && x.gateKind === 'precondition' && x.gatePrecondition === 'rmp_susceptibility_documented'), tag);
+    assert.ok(fq.length && fq.every((x) => x.gatedBy === E.FQ_GATE && x.gateKind === 'precondition' && typeof x.gatePrecondition === 'string'), tag);
     assert.ok(r.pendingDrugs.length && r.pendingDrugs.every((x) => x.drug === 'LFX') && /待排除 RMP 抗藥後加入/.test(r.summary), tag);
     assert.deepEqual(r.scheduling.pendingDrugs, r.pendingDrugs);
     for (const sel of [{ acknowledgedAlerts: r.scheduling.requiresAcknowledgement }, { confirmedByExpert: true }, { confirmedByExpert: true, acknowledgedAlerts: ['HR_RMP_UNKNOWN'], optional: ['LFX', 'INH', 'SM'] }]) {

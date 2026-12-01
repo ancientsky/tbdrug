@@ -58,10 +58,10 @@ test('每週 3 次與每週 1 次', () => {
   assert.equal(tiw.phases[0].doseDates.length, 12);
   const custom = buildSchedule({ startDate: '2026-01-01', phases: [{ id: 'x', doses: 6, frequency: 'tiw', weekdays: [2, 4, 6] }] });
   assert.equal(custom.phases[0].doseDates[0], '2026-01-01');
-  const hp = buildSchedule({ startDate: '2026-01-01', phases: phasesFromLtbi('3HP') });
+  const hp = buildSchedule({ startDate: '2026-01-01', ltbiManual: true, phases: phasesFromLtbi('3HP') });
   assert.equal(hp.phases[0].doseDates.length, 12); assert.equal(hp.endDate, addDays('2026-01-01', 77));
   assert.ok(hp.phases[0].doseDates.every((d) => weekday(d) === 4));
-  const hpMiss = buildSchedule({ startDate: '2026-01-01', phases: phasesFromLtbi('3HP'), interruptions: [{ from: '2026-01-08', to: '2026-01-08' }] });
+  const hpMiss = buildSchedule({ startDate: '2026-01-01', ltbiManual: true, phases: phasesFromLtbi('3HP'), interruptions: [{ from: '2026-01-08', to: '2026-01-08' }] });
   assert.equal(hpMiss.endDate, addDays('2026-01-01', 84)); assert.equal(hpMiss.totalMissedDoses, 1);
   assert.deepEqual(phasesFromLtbi('4R', 100), [{ id: '4R', label: '4R（每日 1 次 RMP，共 120 次）', doses: 20, frequency: 'daily', ltbiRegimenId: '4R', deadlineDays: 160, totalDoses: 120, dosesAlreadyTaken: 100 }]);
   assert.deepEqual(phasesFromLtbi('3HP', 12), []); assert.deepEqual(phasesFromLtbi('3HP', 13), []);
@@ -133,7 +133,7 @@ test('ICS：每週 3 次、每週 1 次、全天事件與隱私模式', () => {
   const ics = buildIcs({ events: ev.events }).ics;
   assert.ok(ics.includes('DTSTART;VALUE=DATE:20260102')); assert.ok(ics.includes('RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=23')); assert.ok(ics.includes('EXDATE;VALUE=DATE:20260112,20260114,20260116'));
   assert.deepEqual(expandEventDates(parseIcs(ics)[0]), s.phases[0].doseDates);
-  const hp = buildSchedule({ startDate: '2026-01-01', phases: phasesFromLtbi('3HP'), interruptions: [{ from: '2026-01-15', to: '2026-01-15' }] });
+  const hp = buildSchedule({ startDate: '2026-01-01', ltbiManual: true, phases: phasesFromLtbi('3HP'), interruptions: [{ from: '2026-01-15', to: '2026-01-15' }] });
   const hpIcs = buildIcs({ events: scheduleToEvents(hp, { time: '20:00' }).events }).ics;
   assert.deepEqual(expandEventDates(parseIcs(hpIcs)[0]), hp.phases[0].doseDates);
   // 每日療程中每週 3 次之藥物（腎功能不全 EMB/PZA）

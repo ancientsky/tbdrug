@@ -54,6 +54,15 @@ export function assessHepatitis(input) {
       steps.push('通常 2 週後肝指數會下降 1/2；若無不適或危險因子，可 2 週甚至 1 個月後再追蹤，直到回到正常值上限 2 倍之內。');
       steps.push('若符合過敏定義，不建議同樣處方 re-challenge，可嘗試轉換其他處方。');
       alerts.push(alert('danger', 'LTBI_HEPATITIS', 'LTBI 治療中肝炎：建議停藥', `${basis}。`, C10('10.2.6、圖 10-2')));
+    } else if (bilirubinCaution) {
+      { // 圖 5-1 未定義此情況：不得輸出「繼續治療／不必停藥」
+      fire(trace, 'ADR-HEP-BILI-EVAL', inputs, 'total bilirubin >3 mg/dL（治療前肝功能已異常）：圖 5-1 未定義，需立即臨床評估');
+      out.action = 'clinical_evaluation'; out.actionLabel = 'total bilirubin >3 mg/dL：圖 5-1 未定義此情況，需立即臨床評估（不可逕行繼續用藥）';
+      steps.push('治療前肝功能已高於正常值 2 倍者，圖 5-1 僅以「肝功能超過治療前 2 倍」定義肝炎，未說明 total bilirubin >3 mg/dL 而肝功能未達此標準時之處置；本工具無法判定可否繼續用藥。');
+      steps.push('請立即由主治醫師評估（症狀、黃疸、凝血功能、其他肝膽疾病與藥物），決定是否暫停肝毒性藥物，並於短期內複驗肝功能與 bilirubin；必要時照會肝膽腸胃科及結核病專家。');
+      out.cite = C10('10.2.6、圖 10-2');
+      return out;
+      }
     } else {
       fire(trace, 'ADR-LTBI-HEP-NONE', inputs, '未達肝炎定義：繼續治療並每月回診評估');
       out.action = 'continue'; out.actionLabel = '未達肝炎定義：可繼續治療';
@@ -63,6 +72,14 @@ export function assessHepatitis(input) {
     return out;
   }
   if (!hepatitis) {
+    if (bilirubinCaution) { // 圖 5-1 未定義此情況：不得輸出「繼續治療／不必停藥」
+      fire(trace, 'ADR-HEP-BILI-EVAL', inputs, 'total bilirubin >3 mg/dL（治療前肝功能已異常）：圖 5-1 未定義，需立即臨床評估');
+      out.action = 'clinical_evaluation'; out.actionLabel = 'total bilirubin >3 mg/dL：圖 5-1 未定義此情況，需立即臨床評估（不可逕行繼續用藥）';
+      steps.push('治療前肝功能已高於正常值 2 倍者，圖 5-1 僅以「肝功能超過治療前 2 倍」定義肝炎，未說明 total bilirubin >3 mg/dL 而肝功能未達此標準時之處置；本工具無法判定可否繼續用藥。');
+      steps.push('請立即由主治醫師評估（症狀、黃疸、凝血功能、其他肝膽疾病與藥物），決定是否暫停肝毒性藥物，並於短期內複驗肝功能與 bilirubin；必要時照會肝膽腸胃科及結核病專家。');
+      out.cite = C5('5.2.1-1-1、圖 5-1');
+      return out;
+    }
     fire(trace, 'ADR-HEP-NONE', inputs, '輕微肝功能異常：不必停藥，追蹤肝功能、繼續治療');
     out.action = 'continue'; out.actionLabel = '未達肝炎定義：追蹤肝功能，繼續治療';
     steps.push('密切觀察或症狀治療即可，不必停藥；追蹤肝功能。');
@@ -251,11 +268,16 @@ export function rechallengeSchedule(input) {
   const full = {};
   for (const d of ['INH', 'RMP', 'EMB', 'PZA']) { full[d] = calcDose(d, p); for (const a of full[d].alerts) if (!alerts.some((x) => x.code === a.code && x.title === a.title)) alerts.push(a); }
   const table = i.type === 'hepatitis' ? T51 : T52;
+  // 僅對「適合此病人且屬其處方」之藥物重新給藥：未滿 4 歲不用 EMB（表 8-1 註）；禁忌或無劑量者略過；可傳入 drugs（病人處方中之藥物代碼）
+  const inRegimen = Array.isArray(i.drugs) && i.drugs.length ? i.drugs.filter((x) => typeof x === 'string') : null;
+  const skipped = [];
+  const usable = (drug) => { if (inRegimen && !inRegimen.includes(drug)) { if (!skipped.some((q) => q.drug === drug)) skipped.push({ drug, reason: '不在病人之處方內' }); return false; } if (drug === 'EMB' && p.ageYears < 4) { if (!skipped.some((q) => q.drug === drug)) skipped.push({ drug, reason: '未滿 4 歲不建議使用 EMB（表 8-1 註）' }); return false; } if (full[drug].contraindicated || full[drug].doseMg == null) { if (!skipped.some((q) => q.drug === drug)) skipped.push({ drug, reason: '對此病人為禁忌或無可用劑量' }); return false; } return true; };
   const includePza = i.includePza !== false;
   const steps = [];
   if (i.type === 'hepatitis') steps.push({ dayFrom: 0, dayTo: 0, dateFrom: i.startDate, dateTo: i.startDate, drug: null, doseMg: null, doseLabel: '—', lft: true, note: '檢測肝功能（ALT、AST、total bilirubin）；確認已 < 正常上限 3 倍或接近治療前' });
   for (const [a, b, drug, dose, lft] of table) {
     if (drug === 'PZA' && !includePza) continue;
+    if (!usable(drug)) continue;
     const fd = full[drug].doseMg;
     const isFull = dose === 'full' || dose >= fd;
     const mg = isFull ? fd : dose;
@@ -268,9 +290,11 @@ export function rechallengeSchedule(input) {
   }
   fire(trace, i.type === 'hepatitis' ? 'RECH-HEP-51' : 'RECH-RASH-52', { weightKg: p.weightKg, includePza, fullDose: { INH: full.INH.doseMg, RMP: full.RMP.doseMg, EMB: full.EMB.doseMg, PZA: full.PZA.doseMg } }, `${steps.length} 個步驟`);
   const notes = i.type === 'hepatitis'
-    ? ['逐一加藥的過程中，可以同時使用足夠劑量的 EMB（' + (full.EMB.doseMg ? `${full.EMB.doseMg} mg，${full.EMB.frequencyLabel}` : '依體重') + '）。', '若藥物性肝炎嚴重或合併黃疸，成功重新使用 INH 及 RMP 之後，不建議嘗試加入 PZA。', '每次肝功能檢測建議包含 ALT、AST 及 total bilirubin；肝功能再度惡化即停止最後加入之藥物。']
+    ? [...(p.ageYears >= 4 && (!inRegimen || inRegimen.includes('EMB')) && full.EMB.doseMg ? ['逐一加藥的過程中，可以同時使用足夠劑量的 EMB（' + `${full.EMB.doseMg} mg，${full.EMB.frequencyLabel}` + '）。'] : p.ageYears < 4 ? ['未滿 4 歲不建議使用 EMB（表 8-1 註）：表 5-1「可同時使用足量 EMB」之作法不適用，請會診兒童感染科決定過渡期用藥。'] : []), '若藥物性肝炎嚴重或合併黃疸，成功重新使用 INH 及 RMP 之後，不建議嘗試加入 PZA。', '每次肝功能檢測建議包含 ALT、AST 及 total bilirubin；肝功能再度惡化即停止最後加入之藥物。']
     : ['減敏治療過程應儘量縮短；若菌量仍大（開洞病灶或痰塗片強陽性），可考慮於過程中輔以針劑，以避免產生抗藥菌。', '出現較嚴重過敏反應時才考慮使用類固醇。'];
   if (!includePza) notes.push('本流程已依輸入排除 PZA。');
+  for (const q of skipped) notes.push(`本流程未列 ${q.drug}：${q.reason}。`);
+  if (!steps.some((x) => x.drug)) return failure([{ field: 'drugs', code: 'INVALID_INPUT', message: '沒有可重新給藥之藥物（請確認病人處方中之藥物）' }], { steps: [] });
   if (p.isChild || p.weightKg < 40) alerts.push(alert('warning', 'RECH_LOWWT', '兒童或低體重者需個別化', '表 5-1/5-2 之起始劑量以成人為對象；本工具已將各步驟劑量上限設為依體重計算之足量，兒童請會診兒童感染科調整。', C5('表 5-1、5-2')));
-  return { ok: true, type: i.type, steps, fullDose: { INH: full.INH.doseMg, RMP: full.RMP.doseMg, EMB: full.EMB.doseMg, PZA: full.PZA.doseMg }, endDate: steps[steps.length - 1].dateTo, notes, alerts, trace, cite: C5(i.type === 'hepatitis' ? '表 5-1' : '表 5-2'), errors: [] };
+  return { ok: true, type: i.type, steps, fullDose: { INH: full.INH.doseMg, RMP: full.RMP.doseMg, EMB: full.EMB.doseMg, PZA: full.PZA.doseMg }, endDate: steps[steps.length - 1].dateTo, skippedDrugs: skipped, notes, alerts, trace, cite: C5(i.type === 'hepatitis' ? '表 5-1' : '表 5-2'), errors: [] };
 }

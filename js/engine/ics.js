@@ -156,8 +156,10 @@ export function scheduleToEvents(schedule, opts) {
   for (const ph of schedule.phases) {
     const detail = opts.phaseDetails && opts.phaseDetails[ph.id];
     const ds = Array.isArray(ph.drugSchedules) ? ph.drugSchedules : [];
-    const same = (d) => d.dates.length === ph.doseDates.length;
-    const everyDay = ds.filter(same), partial = ds.filter((d) => !same(d) && d.dates.length);
+    // 有劑量期間之藥物（如兒童 EMB 第 3 個月起改 15 mg/kg）：各期間各自成為一筆提醒，文字為該期間之劑量
+    const dsx = ds.flatMap((d) => (Array.isArray(d.dosePeriods) && d.dosePeriods.length > 1 ? d.dosePeriods.filter((q) => q && Array.isArray(q.dates) && q.dates.length && typeof q.doseText === 'string').map((q) => ({ ...d, dates: q.dates, doseMg: q.doseMg, doseText: q.doseText, periodNote: q.note || '此期間之劑量' })) : [d]));
+    const same = (d) => !d.periodNote && d.dates.length === ph.doseDates.length;
+    const everyDay = dsx.filter(same), partial = dsx.filter((d) => !same(d) && d.dates.length);
     const txt = (d) => `${d.name}${typeof d.doseText === 'string' && d.doseText ? ` ${d.doseText}` : d.doseMg ? ` ${d.doseMg} mg` : ''}`;
     const auto = everyDay.length && !discreet ? everyDay.map(txt).join('、') : '';
     mk(ph, ph.label, ph.weekdays || [0, 1, 2, 3, 4, 5, 6], detail || auto);
@@ -166,7 +168,8 @@ export function scheduleToEvents(schedule, opts) {
     for (const d of partial) (groups[d.dates.join(',')] ||= []).push(d);
     for (const g of Object.values(groups)) {
       const names = g.map(txt).join('、');
-      mkDates(ph, `${ph.label}：${g[0].frequency === 'tiw' ? '每週 3 次' : '限期'}藥物`, g[0].dates, discreet ? '' : `${names}（${g[0].frequency === 'tiw' ? '每週 3 次' : '僅於此期間使用'}）`, 'drug');
+      const tag = g[0].periodNote ? '此期間之劑量' : g[0].frequency === 'tiw' ? '每週 3 次' : '限期';
+      mkDates(ph, `${ph.label}：${g[0].periodNote ? '劑量依期間調整之' : tag}藥物`, g[0].dates, discreet ? '' : `${names}（${g[0].periodNote ? g[0].periodNote : g[0].frequency === 'tiw' ? '每週 3 次' : '僅於此期間使用'}）`, 'drug');
     }
     for (const x of opts.extraWeekdayReminders || []) {
       if (!x || !Array.isArray(x.weekdays)) continue;
@@ -179,7 +182,9 @@ export function scheduleToEvents(schedule, opts) {
   const endUndefined = schedule.endUndefined === true || schedule.partial === true;
   const evAlerts = [];
   // 「回診決定後續處方」之事件由 buildFollowUps 產生（僅一處產生，避免同日重複）；此處僅回報旗標與警示
-  if (endUndefined) evAlerts.push(alert('warning', 'SCHEDULE_END_UNDEFINED', '後續階段尚未決定：行事曆不含完治日', `提醒僅涵蓋已確定之階段${isIsoDate(schedule.endDate) ? `（至 ${schedule.endDate}）` : ''}；請一併匯出追蹤事件（buildFollowUps 於該日產生「回診決定後續處方」）。`, cite('第四章', '4.3'), 'TOOL'));
+  if (schedule.ungated === true) for (const e of events) if (e.kind === 'medication' && !discreet) e.description = `（手動排程：未經本工具檢核處方之適用性與劑量，不含藥物名稱）\n${e.description || ''}`;
+  const pendingDrugOnly = Array.isArray(schedule.pendingDrugs) && schedule.pendingDrugs.length > 0 && !(Array.isArray(schedule.pendingPhases) && schedule.pendingPhases.length > 0);
+  if (endUndefined && !pendingDrugOnly) evAlerts.push(alert('warning', 'SCHEDULE_END_UNDEFINED', '後續階段尚未決定：行事曆不含完治日', `提醒僅涵蓋已確定之階段${isIsoDate(schedule.endDate) ? `（至 ${schedule.endDate}）` : ''}；請一併匯出追蹤事件（buildFollowUps 於該日產生「回診決定後續處方」）。`, cite('第四章', '4.3'), 'TOOL'));
   // 4.7：血液透析病人透析當天的藥於透析後服用
   const dial = schedule.dialysis && typeof schedule.dialysis === 'object' && schedule.dialysis.hemodialysis === true ? schedule.dialysis : null;
   if (dial) {
@@ -189,7 +194,9 @@ export function scheduleToEvents(schedule, opts) {
     else for (const e of events) if (e.kind === 'medication') e.description = `${e.description || ''}${e.description ? '\n' : ''}${NOTE}`;
     fire(trace, 'DOSE-HD-TIMING', { dialysisWeekdays: wd }, wd ? '於透析日加上提醒' : '每則提醒加註');
   }
-  return { ok: true, events, endUndefined, alerts: evAlerts, trace, errors: [] };
+  // n5：排程（buildSchedule）已提出之警示不重複輸出
+  const have = new Set((Array.isArray(schedule.alerts) ? schedule.alerts : []).map((a) => a && a.code));
+  return { ok: true, events, endUndefined, alerts: evAlerts.filter((a) => !have.has(a.code)), trace, errors: [] };
 }
 
 /** 將 buildFollowUps 之事件轉為全天提醒事件 */

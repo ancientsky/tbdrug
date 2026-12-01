@@ -144,14 +144,14 @@ export const FDC_PRODUCTS = table({
   'AKT-4': {
     code: 'AKT-4', label: 'AKuriT-4 / Trac 4（四合一）', aliases: ['AKuriT-4', 'Trac 4', 'AKT-4'],
     components: { INH: 75, RMP: 150, PZA: 400, EMB: 275 },
-    bands: [[30, 38, 2], [38, 55, 3], [55, 71, 4], [71, Infinity, 5]],
+    bands: [[30, 38, 2], [38, 55, 3], [55, 71, 4], [71, Infinity, 4]], // 表 6-2：55–70 kg 4 錠；≥71 kg「可考慮」5 錠（列為替代）
     minWeight: 30, maxTablets: 5, renalOk: false, population: 'adult',
     cite: { chapter: '第六章', ref: '6.1.7、表 6-2' },
   },
   'AKT-3': {
     code: 'AKT-3', label: 'AKuriT-3 / Trac 3（三合一，含 EMB）', aliases: ['AKuriT-3', 'Trac 3', 'AKT-3'],
     components: { INH: 75, RMP: 150, EMB: 275 },
-    bands: [[30, 38, 2], [38, 55, 3], [55, 71, 4], [71, Infinity, 5]],
+    bands: [[30, 38, 2], [38, 55, 3], [55, 71, 4], [71, Infinity, 4]], // 表 6-2：55–70 kg 4 錠；≥71 kg「可考慮」5 錠（列為替代）
     minWeight: 30, maxTablets: 5, renalOk: false, population: 'adult',
     cite: { chapter: '第六章', ref: '6.1.7、表 6-2' },
   },

@@ -67,7 +67,7 @@ test('M7／m4／I2′ 帶任何危險警示之處方：未逐項確認不可排�
   // (c) 受限之選擇性藥物於 excluded 帶出原因
   const hr = rec(A, { dst: { inh: 'R' } });
   const ex = E.phasesFromRegimen(hr, 'min', { acknowledgedAlerts: hr.scheduling.requiresAcknowledgement }).excluded.find((x) => x.drug === 'LFX');
-  assert.equal(ex.reason, 'precondition'); // 第五輪 F1：有臨床前提之禁止 assert.equal(ex.gatedBy, 'HR_RMP_UNKNOWN'); assert.equal(ex.optional, true);
+  assert.equal(ex.reason, 'precondition'); // 第五輪 F1：有臨床前提之禁止 assert.equal(ex.gatedBy, E.FQ_GATE); assert.equal(ex.optional, true);
 });
 
 test('M3／M7／I3′ rifampin 與 ART 禁忌併用：任何建議路徑皆不符合', () => {
@@ -125,10 +125,10 @@ test('M5 LTBI 6FQ/9FQ 之 LFX 於腎功能不全：依 6.2.1 3-4，每週 3 次�
 });
 
 test('M6／I4′ RENAL_ADJUSTED × 年齡 × 適應症：建議、排程、審核採同一腎功能原則', () => {
-  const kid = { ageYears: 12, weightKg: 35, renal: 'hemodialysis' }, d = { dst: { inh: 'R', rmp: 'S' } };
+  const kid = { ageYears: 12, weightKg: 35, renal: 'hemodialysis' }, d = { dst: { inh: 'R', rmp: 'S' }, rmpMolecular: 'sensitive' };
   const r = rec(kid, d), lfx = r.phases[0].drugs.find((x) => x.drug === 'LFX');
   assert.equal(lfx.individualize, true); assert.equal(lfx.gatedBy, 'PEDS_RENAL'); assert.ok(r.scheduling.requiresAcknowledgement.includes('PEDS_RENAL')); assert.equal(E.buildSchedule({ startDate: '2026-01-05', regimen: r }).ok, false);
-  const items = (f) => r.phases[0].drugs.filter((x) => x.role === 'core').map((x) => (x.drug === 'LFX' ? { code: 'LFX', doseMg: x.doseMg, frequency: f } : E.rxItemFromDose(x)));
+  const items = (f) => r.phases[0].drugs.filter((x) => x.role === 'core' || x.drug === 'LFX').map((x) => (x.drug === 'LFX' ? { code: 'LFX', doseMg: x.doseMg, frequency: f } : E.rxItemFromDose(x))); // 第六輪 M2：兒童 Hr-TB 之 LFX 為選擇性
   for (const f of ['tiw', 'daily']) { const a = aud(kid, d, { plannedTotalMonths: 6, items: items(f) }); assert.equal(a.verdict, 'caution', f); assert.ok(codes(a).includes('RENAL_INDIVIDUALIZE')); assert.ok(!JSON.stringify(a.findings).includes('不採間歇給藥')); assert.ok(!codes(a).includes('FREQ_MISMATCH')); }
   for (const renal of ['ccr_lt30', 'hemodialysis']) for (const [age, w] of [[2, 12], [8, 25], [15, 50], [40, 60], [75, 48]]) for (const ind of ['tb', 'ltbi']) for (const drug of E.RENAL_ADJUSTED) {
     const p = { ageYears: age, weightKg: w, renal }, tag = `${drug} ${age}y ${renal} ${ind}`;
@@ -197,7 +197,8 @@ test('m1／m6／m7／(a)(b) 其他', () => {
   const rr = rec(A, { history: 'relapse', site: 'cns' });
   const sp = E.buildSchedule({ startDate: '2026-01-05', regimen: rr, selection: { confirmedByExpert: true } });
   const a1 = sp.alerts.find((a) => a.code === 'SCHEDULE_END_UNDEFINED'), a2 = E.scheduleToEvents(sp, {}).alerts.find((a) => a.code === 'SCHEDULE_END_UNDEFINED');
-  assert.equal(a1.source, a2.source); assert.equal(a1.ruleId, 'SCHED-PENDING'); assert.equal(a2.ruleId, 'SCHED-PENDING');
+  assert.equal(a1.source, 'TOOL'); assert.equal(a1.ruleId, 'SCHED-PENDING'); assert.equal(a2, undefined); // 第六輪 n5：排程已提出之警示不重複輸出
+  assert.equal(sp.alerts.filter((a) => a.code === 'SCHEDULE_END_UNDEFINED').length, 1);
   // (a) 「回診決定後續處方」僅產生一次
   const all = [...E.scheduleToEvents(sp, {}).events.map((e) => e.title), ...E.buildFollowUps({ schedule: sp }).events.map((e) => e.label)];
   assert.equal(all.filter((t) => /回診決定後續處方/.test(t)).length, 1);

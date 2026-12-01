@@ -179,8 +179,8 @@ test('m1–m12 次要項目', () => {
   const lz = E.calcDose('LZD', { ageYears: 0.2, weightKg: 2.5 }); assert.equal(lz.inRange, false); assert.equal(lz.individualize, true);
   const pas = E.calcDose('PAS', { ageYears: 0.3, weightKg: 3 }); assert.equal(pas.inRange, false); assert.equal(pas.individualize, true);
   // m11
-  const akt = E.fdcDose('AKT-4', { ageYears: 40, weightKg: 75 }); assert.equal(akt.tablets, 5); assert.equal(akt.altTablets, 4);
-  assert.equal(akt.alerts.find((a) => a.code === 'FDC_BAND_OUTRANGE').level, 'warning'); assert.ok(akt.notes.some((n) => n.includes('rifampicin 750 mg') && n.includes('isoniazid 375 mg')));
+  const akt = E.fdcDose('AKT-4', { ageYears: 40, weightKg: 75 }); assert.equal(akt.tablets, 4); assert.equal(akt.altTablets, 5); assert.equal(akt.altOverMax, true);
+  assert.ok(akt.altNote.includes('rifampicin 750 mg') && akt.altNote.includes('isoniazid 375 mg')); assert.ok(akt.notes.some((n) => n.includes('預設每日 4 錠')));
   // m12
   assert.ok(E.RULES['TB-OCP'].condition.includes('指引未定義年齡')); assert.ok(E.RULES['FDC-UNSUIT-RENAL'].action.includes('本工具依 4.7 之推論'));
 });
@@ -209,11 +209,11 @@ test('R2 ltbiSwitch：指標對原處方抗藥時新處方為完整療程', () =
 });
 
 test('R7/R8/R16 LTBI 排程與輸入要求', () => {
-  const r7 = E.buildSchedule({ startDate: '2024-04-01', phases: E.phasesFromLtbi('3HP', 6) });
+  const r7 = E.buildSchedule({ startDate: '2024-04-01', ltbiManual: true, phases: E.phasesFromLtbi('3HP', 6) });
   assert.equal(r7.ok, false); assert.equal(r7.errors[0].field, 'ltbiStartDate'); assert.equal(r7.errors[0].code, 'NEEDS_INPUT');
-  const okS = E.buildSchedule({ startDate: '2024-04-01', ltbiStartDate: '2024-01-01', phases: E.phasesFromLtbi('3HP', 6) });
+  const okS = E.buildSchedule({ startDate: '2024-04-01', ltbiStartDate: '2024-01-01', ltbiManual: true, phases: E.phasesFromLtbi('3HP', 6) });
   assert.equal(okS.ltbi.deadlineDate, E.addDays('2024-01-01', 119)); assert.equal(okS.valid, false);
-  assert.equal(E.buildSchedule({ startDate: '2024-02-12', ltbiStartDate: '2024-01-01', phases: E.phasesFromLtbi('3HP', 6) }).valid, true);
+  assert.equal(E.buildSchedule({ startDate: '2024-02-12', ltbiStartDate: '2024-01-01', ltbiManual: true, phases: E.phasesFromLtbi('3HP', 6) }).valid, true);
   const r8 = E.infantContactPlan({ ageDaysAtExposure: 60, tst1Mm: 7 }); assert.equal(r8.ok, false); assert.deepEqual(r8.needsInput, ['bcgVaccinated']);
   const noLast = E.ltbiResume({ regimenId: '3HP', startDate: '2024-02-20', dosesTaken: 1, resumeDate: '2024-02-20' });
   assert.equal(noLast.ok, true); assert.equal(noLast.plausibilityChecked, false); assert.ok(noLast.alerts.some((a) => a.code === 'LTBI_GAP_UNKNOWN' && a.title.includes('未能檢核')));

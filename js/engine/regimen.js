@@ -2,6 +2,7 @@
 import { LETTER_TO_DRUG, DRUGS } from './drugs.js';
 import { calcDose } from './dosing.js';
 import { fdcOptions } from './fdc.js';
+import { RULES } from './rules.js';
 import { normalizePatient, failure, fire, alert, cite, DAYS_PER_MONTH, round1, isBoostedArt, artRifamycin, ART_LABEL, table, lookup } from './util.js';
 
 export const SITES = table({
@@ -33,6 +34,8 @@ export function normalizeDisease(input) {
     dst[k] = ['S', 'R', 'U'].includes(v) ? v : 'U';
   }
   const rmpMolecular = d.rmpMolecular == null ? 'not_done' : d.rmpMolecular;
+  const rmpMolecularRecent = d.rmpMolecularRecent == null ? 'not_done' : d.rmpMolecularRecent; // 「最新痰檢體」之快速分子檢測（治療中才得知 Hr-TB 時用以排除續發 RMP 抗藥；12.3.1(2)、13.3.1）
+  if (!['not_done', 'sensitive', 'resistant'].includes(rmpMolecularRecent)) errors.push({ field: 'rmpMolecularRecent', code: 'INVALID_INPUT', message: '最新痰檢體之 rpoB 分子檢測需為 not_done / sensitive / resistant' });
   if (!['not_done', 'sensitive', 'resistant'].includes(rmpMolecular)) errors.push({ field: 'rmpMolecular', code: 'INVALID_INPUT', message: 'rpoB 分子檢測需為 not_done / sensitive / resistant' });
   let intolerant = [];
   if (d.intolerant == null) intolerant = [];
@@ -46,7 +49,7 @@ export function normalizeDisease(input) {
   return {
     ok: errors.length === 0, errors,
     disease: {
-      history: lookup(HISTORIES, history) ? history : 'new', site: lookup(SITES, site) ? site : 'pulmonary', dst, rmpMolecular, intolerant,
+      history: lookup(HISTORIES, history) ? history : 'new', site: lookup(SITES, site) ? site : 'pulmonary', dst, rmpMolecular, rmpMolecularRecent: ['not_done', 'sensitive', 'resistant'].includes(rmpMolecularRecent) ? rmpMolecularRecent : 'not_done', intolerant,
       cavitaryOrExtensive: !!d.cavitaryOrExtensive,
       month2CulturePositive: d.month2CulturePositive === true,
       pzaFullIntensive: d.pzaFullIntensive !== false,
@@ -246,7 +249,7 @@ function hivContext(result, p, d) {
 
 /* ---------------- 抗藥性 ---------------- */
 function drReferral(p, d, T) {
-  const rmpR = d.dst.rmp === 'R' || d.rmpMolecular === 'resistant';
+  const rmpR = d.dst.rmp === 'R' || d.rmpMolecular === 'resistant' || d.rmpMolecularRecent === 'resistant';
   const fqR = d.dst.fq === 'R';
   const xdr = fqR && (d.dst.lzd === 'R' || d.dst.bdq === 'R');
   const cls = xdr ? 'XDR-TB' : fqR ? 'pre-XDR-TB' : d.dst.inh === 'R' ? 'MDR-TB' : 'RR-TB';
@@ -257,7 +260,12 @@ function drReferral(p, d, T) {
   result.regimenCode = '—（不自動設計處方）';
   result.summary = '對 rifampin 抗藥（含分子檢測 rpoB 突變）之結核病，比照多重抗藥性結核病處理；本工具不自動設計處方，請轉介 TMTC 團隊。以下僅列出指引第十二章之處方選項與排除條件供討論參考。';
   fire(result.trace, 'TB-RR-REFERRAL', { dstRmp: d.dst.rmp, rmpMolecular: d.rmpMolecular, dstInh: d.dst.inh }, `${cls}：轉介 TMTC`);
-  if (d.dst.rmp === 'S' && d.rmpMolecular === 'resistant') {
+  if (d.dst.rmp === 'R' && (d.rmpMolecular === 'sensitive' || d.rmpMolecularRecent === 'sensitive')) {
+    result.rmpDiscordant = true;
+    result.alerts.push(alert('warning', 'RMP_DISCORDANT', 'RMP 傳統藥敏與分子檢測不一致', '傳統藥敏為 RMP 抗藥而分子檢測為敏感：兩者不一致時不可逕視為敏感（分子檢測僅涵蓋常見突變；亦可能為檢體或檢驗誤差）。本工具以抗藥處理，請複驗並與專家／TMTC 討論。', C12('12.3.1；第三章 3.3.5')));
+  }
+  if ((d.dst.rmp === 'S' && (d.rmpMolecular === 'resistant' || d.rmpMolecularRecent === 'resistant')) || (d.rmpMolecular === 'sensitive' && d.rmpMolecularRecent === 'resistant')) {
+    result.rmpDiscordant = true;
     result.alerts.push(alert('warning', 'RMP_DISCORDANT', 'RMP 分子檢測與傳統藥敏不一致', '分子檢測為 RMP 抗藥而培養藥敏為敏感時，須考慮邊緣性 RMP 抗藥（borderline resistance），本工具以抗藥處理，請與專家討論。', C12('12.3.1')));
   }
   if (fqR && !xdr) fire(result.trace, 'TB-PREXDR', { fq: 'R' }, 'pre-XDR-TB：可考慮 BPaL 或個人化長程處方');
@@ -309,6 +317,7 @@ function sanitize(result, p, d) {
   for (const ph of result.phases) {
     for (const x of ph.drugs) {
       if (x.role === 'omitted') continue;
+      if (x.keepDespiteResistance && x.drug === 'INH' && !d.intolerant.includes('H')) continue; // 13.3.1：兒童 Hr-TB 仍使用 INH
       const why = unusableReason(x, p, d, result.category);
       if (!why) continue;
       if (x.role === 'core') removed.push({ drug: x.drug, phase: ph.label, why });
@@ -380,7 +389,10 @@ function pedsEmbAfter2Months(result, p) {
     if (k < 0) return;
     const x = ph.drugs[k];
     if (i === 0 && ph.months.max <= 2) return;
-    if (i === 0) { x.notes.push('兒童 EMB 使用超過 2 個月：第 3 個月起建議改為 15 mg/kg（表 8-2）。'); x.after2MonthsDoseMg = calcDose('EMB', p, { embMoreThan2Months: true }).doseMg; return; }
+    if (i === 0) { x.notes.push('兒童 EMB 使用超過 2 個月：第 3 個月起建議改為 15 mg/kg（表 8-2）。'); x.after2MonthsDoseMg = calcDose('EMB', p, { embMoreThan2Months: true }).doseMg;
+      // M3：劑量期間（以本階段之治療日計）——排程、行事曆與 drugsDueOn 皆依此切換劑量
+      if (x.doseMg != null && x.after2MonthsDoseMg != null && x.after2MonthsDoseMg !== x.doseMg) x.dosePeriods = [{ fromDay: 1, toDay: 2 * DAYS_PER_MONTH, doseMg: x.doseMg, note: '前 2 個月' }, { fromDay: 2 * DAYS_PER_MONTH + 1, toDay: null, doseMg: x.after2MonthsDoseMg, note: '第 3 個月起（表 8-2：使用超過 2 個月建議 15 mg/kg）' }];
+      return; }
     if (x.targetMgPerKg === 15) return;
     const y = calcDose('EMB', p, { embMoreThan2Months: true });
     for (const key of ['role', 'roleNote', 'previousRole', 'omittedReason']) if (x[key] !== undefined) y[key] = x[key];
@@ -527,16 +539,6 @@ function finalize(result, p, d, opts = {}) {
   if (result.totalMonthsOverride) result.totalMonths = { ...result.totalMonthsOverride };
   injectableLimits(result);
   if (result.phases.length) result.regimenCode = codeOf(result.phases);
-  // m9：Hr-TB 之標題／摘要須反映實際輸出之處方（rifabutin 取代 RMP、療程因下限延長或藥物被移除時不得仍寫「6 個月 (H)REZ + LFX」）
-  if (result.category === 'hr_tb' && result.phases.length && !result.referral) {
-    const ph = result.phases[0], coreDrugs = ph.drugs.filter((x) => x.role === 'core' && !x.contraindicated).map((x) => x.drug);
-    const rfb = coreDrugs.includes('RFB'), changed = rfb || result.totalMonths.min !== 6 || ['EMB', 'PZA', 'LFX'].some((c) => !coreDrugs.includes(c) && !(c === 'LFX' && ph.drugs.some((x) => x.drug === 'LFX' && x.gatedBy)));
-    if (changed) {
-      const mm = result.totalMonths.min === result.totalMonths.max ? `${result.totalMonths.min}` : `${result.totalMonths.min}–${result.totalMonths.max}`;
-      result.title = `${result.title}：${result.regimenCode}${rfb ? '（以 rifabutin 取代 RMP）' : ''}`;
-      result.summary = `本病人之建議處方為 ${result.regimenCode}（總療程 ${mm} 個月），與第十二章之標準 6 個月 (H)REZ + LFX 不同${rfb ? '（併用之 ART 不可使用 RMP，改用 rifabutin）' : ''}${result.totalMonths.min > 6 ? '（療程依適用之下限延長）' : ''}。` + result.summary.replace(/^建議 6 個月 \(H\)REZ \+ LFX。/, '');
-    }
-  }
   siteAdjuncts(result, p, d);
   // 不在處方內之「無法使用」藥物：僅註記，不改變處方
   if (result.phases.length) {
@@ -563,6 +565,10 @@ function finalize(result, p, d, opts = {}) {
   result.pendingDrugs = result.phases.flatMap((ph) => ph.drugs.filter((x) => x.gateKind === 'precondition' && x.role !== 'omitted' && !x.contraindicated).map((x) => ({ phaseId: ph.id, drug: x.drug, name: x.name, role: x.role, gatedBy: x.gatedBy, precondition: x.gatePrecondition, message: 'fluoroquinolone 待排除 RMP 抗藥後加入：請送驗快速分子抗藥性檢測，確認 RMP 敏感並更新藥敏資料後重新產生建議' })));
   if (result.pendingDrugs.length && !/待排除 RMP 抗藥後加入/.test(result.summary || '')) result.summary = `${result.summary || ''} fluoroquinolone 待排除 RMP 抗藥後加入：確認 RMP 敏感前，僅可使用其餘藥物（需照會專家維持足夠之有效用藥），不得將 fluoroquinolone 排入。`.trim();
   const needsExpertAck = result.expertConsult === true || result.phases.some((ph) => [...ph.drugs, ...ph.choices.flatMap((c) => c.options)].some((x) => x.individualize === true && x.role !== 'omitted' && !x.contraindicated && x.doseMg != null));
+  if (needsExpertAck && result.phases.length && !result.alerts.some((a) => a.code === 'EXPERT_CONSULT_REQUIRED')) {
+    fire(result.trace, 'TB-EXPERT-CONSULT', { expertConsult: result.expertConsult === true }, '需專家討論／個別化：排程前須確認');
+    result.alerts.push(alert('warning', 'EXPERT_CONSULT_REQUIRED', '此處方需經結核病專家討論或含需個別化之劑量', `${result.expertConsult ? '此情境指引未完全涵蓋，或處方含本工具之推論／跨章節合併，須與結核病專家（兒童為兒童感染科）討論後使用。' : ''}${result.phases.some((ph) => ph.drugs.some((x) => x.individualize && x.role !== 'omitted')) ? '部分藥物之劑量需個別化（見各藥說明）。' : ''}排入行事曆前須明確確認已完成上述討論／確認。`, RULES['TB-EXPERT-CONSULT'].cite, 'TOOL'));
+  }
   for (const ph of result.phases) ph.choices.forEach((c, k) => { if (typeof c.id !== 'string' || !c.id) c.id = `${ph.id}_choice${k + 1}`; });
   result.scheduling = {
     schedulable: result.phases.length > 0 && !result.referral,
@@ -583,43 +589,119 @@ function finalize(result, p, d, opts = {}) {
     pendingPhases: result.phases.filter((ph) => ph.pending).map((ph) => ph.id),
     requiresExpertConfirmation: result.alerts.filter((a) => a.level === 'danger' && EXPERT_GATES.includes(a.code)).map((a) => a.code),
   };
+  finalText(result);
   return result;
 }
 
+/**
+ * M4：所有對使用者呈現之處方文字，一律於全部轉換（ART 換藥、移除不可使用藥物、療程下限…）完成後，由最終之藥物列在此一處產生。
+ *  - prescriptionText：逐階段列出實際可開立之藥物（全名），不含任何已移除或被取代之藥物
+ *  - title   ＝ 情境描述（situation）＋「｜處方 <regimenCode>」
+ *  - summary ＝「處方：<prescriptionText>。」＋「【說明…】<background>」；background 為引述指引或情境之文字，可能提及未列入本處方之藥物
+ *  - 階段名稱（label）不含藥物代碼；階段之 note 若提及非本階段之藥物則加上【說明】標記
+ */
+const TEXT_MARK = '【說明（引述指引或情境，可能提及未列入本處方之藥物）】';
+function finalText(result) {
+  result.situation = result.title;
+  result.background = result.summary || '';
+  if (result.referral || !result.phases.length) { result.prescriptionText = '本工具未輸出處方（需轉介或專家個別化）'; return; }
+  const mm = (ph) => (ph.months.min === ph.months.max ? `${ph.months.min}` : `${ph.months.min}–${ph.months.max}`);
+  const live = (x) => x.role !== 'omitted' && !x.contraindicated && x.doseMg != null;
+  const parts = result.phases.map((ph) => {
+    if (ph.pending) return `${ph.label}（藥物與長度待定）`;
+    const core = ph.drugs.filter((x) => live(x) && x.role === 'core' && x.gateKind !== 'precondition').map((x) => x.name);
+    const opt = ph.drugs.filter((x) => live(x) && x.role === 'optional' && x.gateKind !== 'precondition').map((x) => x.name);
+    const pend = ph.drugs.filter((x) => live(x) && x.gateKind === 'precondition').map((x) => x.name);
+    const ch = ph.choices.filter((c) => c.options.length).map((c) => `${c.options.map((o) => o.name).join(' 或 ')} 擇一`);
+    return `${ph.label} ${mm(ph)} 個月：${[...core, ...ch].join(' + ') || '（無必要藥物）'}${opt.length ? `；選擇性：${opt.join('、')}` : ''}${pend.length ? `；待排除 RMP 抗藥後加入：${pend.join('、')}` : ''}`;
+  });
+  result.prescriptionText = parts.join('；');
+  result.title = `${result.situation}｜處方 ${result.regimenCode}`;
+  result.summary = `處方：${result.prescriptionText}。${TEXT_MARK}${result.background}`;
+  for (const ph of result.phases) if (typeof ph.note === 'string' && ph.note && !ph.note.startsWith('【說明')) ph.note = `【說明】${ph.note}`;
+}
+
+/** 有臨床前提之閘門代碼（非警示代碼，不可被「確認」）：INH 抗藥而 RMP 抗藥尚未排除時之 fluoroquinolone */
+export const FQ_GATE = 'FQ_PENDING_RMP_DST';
+function gateFq(x, precondition, note) { x.gatedBy = FQ_GATE; x.gateKind = 'precondition'; x.gatePrecondition = precondition; x.roleNote = note; return x; }
+const H_NOTE = '是否續用 INH 無定論；無副作用且為配合複方便利性可續用。inhA 突變可考慮高劑量 INH（10–15 mg/kg，注意肝毒性），katG 突變效果有限。';
 function hrTb(p, d) {
   const result = blank('hr_tb');
-  result.title = 'INH 抗藥、RMP 敏感結核病（Hr-TB）';
+  const A = result.alerts, T = result.trace;
+  const late = !!d.hrIdentifiedAfterStart, high = late && !!d.hrHighRisk;
+  const recentS = d.rmpMolecularRecent === 'sensitive';
+  const baselineS = d.dst.rmp === 'S' || d.rmpMolecular === 'sensitive';
   const lfx = drugLine('LFX', p);
-  const drugs = [drugLine('RMP', p), drugLine('EMB', p), drugLine('PZA', p), lfx,
-    drugLine('INH', p, 'optional', '是否續用 INH 無定論；無副作用且為配合複方便利性可續用。inhA 突變可考慮高劑量 INH（10–15 mg/kg，注意肝毒性），katG 突變效果有限。')];
-  result.phases = [mkPhase('full', '全程', 6, 6, drugs)];
-  result.summary = '建議 6 個月 (H)REZ + LFX。使用 LFX 前務必排除 RMP 抗藥（含 borderline），並可送驗二線藥分子檢測以排除 LFX 及 PZA 抗藥。';
-  fire(result.trace, 'TB-HR-6REZL', { dstInh: d.dst.inh, dstRmp: d.dst.rmp, rmpMolecular: d.rmpMolecular }, '6 (H)REZ + LFX');
-  result.alerts.push(alert('warning', 'HR_EXCLUDE_RR', '加上 LFX 前須排除 RMP 抗藥', '若病人已產生 RMP 抗藥（MDR-TB），單獨加上 LFX 可能製造 pre-XDR-TB。請將菌株送分子抗藥性檢測排除 borderline/續發性 RMP 抗藥；LFX 於腎功能不全需調整。', C12('12.3.1')));
-  const rmpConfirmed = d.dst.rmp === 'S' || d.rmpMolecular === 'sensitive';
-  if (!rmpConfirmed) {
-    result.expertConsult = true;
-    lfx.role = 'optional'; lfx.gatedBy = 'HR_RMP_UNKNOWN'; lfx.gateKind = 'precondition'; lfx.gatePrecondition = 'rmp_susceptibility_documented';
-    lfx.roleNote = '尚未確認 RMP 敏感：須先以分子檢測排除 RMP 抗藥後才可加入 LFX';
-    result.title = 'INH 抗藥（RMP 藥敏尚未確認）';
-    result.summary = 'INH 抗藥但 RMP 敏感性尚未確認：請立即送驗 rpoB 快速分子檢測。確認 RMP 敏感前維持 RMP、EMB、PZA（± INH），不可單獨加上 LFX；確認敏感後採 6 個月 (H)REZ + LFX（自加上 LFX 起算）。若為 RMP 抗藥則依 MDR-TB 轉介 TMTC。';
-    fire(result.trace, 'TB-HR-RMP-UNKNOWN', { dstRmp: d.dst.rmp, rmpMolecular: d.rmpMolecular }, '先排除 RMP 抗藥；未確認前不加 LFX');
-    result.alerts.push(alert('danger', 'HR_RMP_UNKNOWN', 'RMP 敏感性尚未確認：先排除 RMP 抗藥', '使用 (H)REZ+LFX 前最重要的是排除 RIF 抗藥；若病人其實為 MDR-TB，單獨加上 LFX 很可能製造 pre-XDR-TB。請立即送驗快速分子抗藥性檢測，結果出來前勿加入 LFX。', C12('12.3.1')));
-  }
-  if (d.rmpMolecular === 'not_done') result.alerts.push(alert('warning', 'HR_NO_MOLECULAR', '尚未進行 RMP 分子檢測', '建議以最新痰檢體進行快速分子抗藥性檢測。', C12('12.3.1')));
-  if (d.hrIdentifiedAfterStart) {
-    fire(result.trace, 'TB-HR-LATE', { hrHighRisk: d.hrHighRisk }, d.hrHighRisk ? '續發 RMP 抗藥風險高：加 LFX（可同時加另一種二線藥至痰陰轉），自加上 LFX 起算滿 6 個月' : '續發 RMP 抗藥風險低：可維持 R、E、Z ± H 至少 6 個月；若加 LFX 自加上起算滿 6 個月');
-    result.alerts.push(alert('warning', 'HR_LATE', '治療一段時間後才得知 Hr-TB', d.hrHighRisk
-      ? '續發 RIF 抗藥風險高（EMB 抗藥、肺部廣泛病灶、痰陰轉慢或藥物種類不足）：建議加上 LFX，可考慮同時加上另一種二線藥直到痰陰轉；採最新痰檢體做快速分子檢測排除續發 RIF 抗藥；治療時間自加上 LFX 起滿 6 個月；建議照會專家。'
-      : '續發 RIF 抗藥風險低（輕度肺結核、痰陰轉、影像改善、無明顯副作用）：可維持原一線藥（RIF、EMB、PZA ± INH）至少 6 個月；如加上 LFX，先以最新痰檢體排除續發 RIF 抗藥，治療時間自加上 LFX 起算滿 6 個月。', C12('12.3.1')));
+  if (p.isChild) {
+    // 13.3.1：兒童 INH 單一抗藥、RMP 敏感 → RMP、PZA、EMB（未滿 4 歲不建議）及 INH，治療六個月；考慮加上 LFX(or MFX) 前以 GeneXpert 檢驗是否已有 RMP 抗藥
+    result.hrPath = 'pediatric_13_3_1';
+    const molS = recentS || (!late && d.rmpMolecular === 'sensitive');
+    lfx.role = 'optional';
+    if (!molS) gateFq(lfx, 'rmp_molecular_sensitive', 'fluoroquinolone 待排除 RMP 抗藥後加入：13.3.1 建議先以 GeneXpert（快速分子檢測）檢驗是否已有 RMP 抗藥');
+    else lfx.roleNote = '13.3.1：可考慮加上 LFX（或 MFX）；快速分子檢測已排除 RMP 抗藥';
+    const inhLine = drugLine('INH', p, 'core', '13.3.1：兒童較不易產生 INH 相關副作用，且部分 INH 低濃度抗藥可由使用 INH 得到治療上的好處'); inhLine.keepDespiteResistance = true;
+    const drugs = [inhLine, drugLine('RMP', p), drugLine('PZA', p), ...(p.ageYears < 4 ? [] : [drugLine('EMB', p)]), lfx];
+    if (p.ageYears < 4) { fire(T, 'TB-PEDS-EMB-LT4', { ageYears: round1(p.ageYears) }, '未滿 4 歲：處方不含 EMB'); A.push(alert('info', 'PEDS_EMB_LT4', '未滿 4 歲：處方不含 EMB', '13.3.1：未滿 4 歲不建議使用 EMB。', cite('第十三章', '13.3.1'))); }
+    result.phases = [mkPhase('full', '全程', 6, 6, drugs)];
+    result.title = '兒童 INH 抗藥、RMP 敏感結核病（13.3.1）';
+    result.summary = '13.3.1：建議使用 RMP、PZA、EMB（未滿 4 歲不建議使用 EMB）以及 INH，治療六個月；病人有嚴重疾病、肺部空洞、痰培養滿兩個月未陰轉等可考慮延長治療時間。如考慮加上 LFX（或 MFX），須先以 GeneXpert 檢驗是否已有 RMP 抗藥；若已產生 RMP 抗藥請依 13.3.2 處理（轉介）。';
+    fire(T, 'TB-PEDS-HR', { ageYears: round1(p.ageYears), rmpMolecular: d.rmpMolecular, rmpMolecularRecent: d.rmpMolecularRecent, late }, '6 個月 INH + RMP + PZA + EMB（未滿 4 歲不用 EMB）；FQ 為選擇性且須先排除 RMP 抗藥');
+    A.push(alert('warning', 'HR_CHILD', '兒童 INH 抗藥結核病：建議照會兒童感染科', '處方依第十三章 13.3.1；inhA 基因突變造成之 INH 抗藥也經常導致 ethionamide/prothionamide 抗藥，使用前宜以藥敏證實有效。嚴重疾病、肺部空洞或痰培養滿兩個月未陰轉者可考慮延長治療時間，請照會兒童感染科醫師。', cite('第十三章', '13.3.1')));
+    if (d.cavitaryOrExtensive || d.month2CulturePositive || d.severe) { result.expertConsult = true; A.push(alert('warning', 'PEDS_HR_EXTEND', '可考慮延長治療時間', '13.3.1：病人有嚴重疾病、肺部空洞、痰培養滿兩個月未陰轉等，可考慮延長治療時間（指引未訂延長之月數，請與兒童感染科醫師決定）。', cite('第十三章', '13.3.1'))); }
+    if (!baselineS && !recentS) {
+      fire(T, 'TB-HR-RMP-UNKNOWN', { dstRmp: d.dst.rmp, rmpMolecular: d.rmpMolecular, child: true }, '先排除 RMP 抗藥');
+      A.push(alert('danger', 'HR_RMP_UNKNOWN', 'RMP 敏感性尚未確認：先排除 RMP 抗藥', 'INH 抗藥而 RMP 敏感性尚未確認：請立即以 GeneXpert（快速分子檢測）檢驗是否已有 RMP 抗藥；若為 RMP 抗藥，依 13.3.2 處理並轉介。確認前不可加入 fluoroquinolone。', cite('第十三章', '13.3.1、13.3.2')));
+    }
+  } else if (late) {
+    // 12.3.1(2)：治療一段時間後才得知 Hr-TB → 依續發 RIF 抗藥風險決定
+    result.hrPath = high ? 'late_high_risk' : 'late_low_risk';
+    result.expertConsult = high || !recentS && high;
+    const inh = drugLine('INH', p, 'optional', H_NOTE);
+    if (high) {
+      lfx.role = 'core';
+      if (!recentS) gateFq(lfx, 'rmp_molecular_recent_sensitive', 'fluoroquinolone 待排除續發 RMP 抗藥後加入：須以「最新的痰檢體」進行快速分子抗藥性檢測（12.3.1(2)）；治療起始時之藥敏或分子檢測結果不足以排除');
+      else lfx.roleNote = '最新痰檢體之快速分子檢測已排除續發 RMP 抗藥；治療時間自加上 LFX 起算滿 6 個月';
+      result.title = '治療中才得知 INH 抗藥（續發 RMP 抗藥風險高）';
+      result.summary = '12.3.1(2) 續發 RIF 抗藥風險高（EMB 抗藥、肺部廣泛性病灶、痰液陰轉慢，或因副作用等導致藥物種類不足）：建議加上 LFX，並應採集最新的痰檢體進行快速分子抗藥性檢測以排除續發 RIF 抗藥；可考慮同時加上另一種二線藥直到痰液陰轉，之後維持 RIF、EMB、PZA、FQ ± INH；治療時間從加上 LFX 開始起滿六個月。';
+    } else {
+      lfx.role = 'optional';
+      if (!recentS) gateFq(lfx, 'rmp_molecular_recent_sensitive', 'fluoroquinolone 待排除續發 RMP 抗藥後加入：如考慮加上 LFX，須先以「最新的痰檢體」進行快速分子抗藥性檢測（12.3.1(2)）');
+      else lfx.roleNote = '如考慮加上 LFX：最新痰檢體之快速分子檢測已排除續發 RMP 抗藥；治療時間自加上 LFX 起算滿 6 個月';
+      result.title = '治療中才得知 INH 抗藥（續發 RMP 抗藥風險低）';
+      result.summary = '12.3.1(2) 續發 RIF 抗藥風險低（輕度肺結核、痰液陰轉、影像改善、臨床進步、無明顯副作用）：可以維持原來第一線藥物治療（RIF、EMB、PZA ± INH）至少六個月。如果考慮加上 LFX，可送最新的痰檢體進行快速分子抗藥性檢測以排除續發 RIF 抗藥，治療時間從加上 LFX 開始起算要滿六個月。';
+    }
+    result.phases = [mkPhase('full', '全程（自得知 INH 抗藥並調整處方起）', 6, 6, [drugLine('RMP', p), drugLine('EMB', p), drugLine('PZA', p), lfx, inh])];
+    fire(T, 'TB-HR-LATE', { hrHighRisk: high, rmpMolecularRecent: d.rmpMolecularRecent }, high ? '續發 RMP 抗藥風險高：建議加 LFX（須最新痰檢體分子檢測排除續發抗藥），可同時加另一種二線藥至痰陰轉；自加上 LFX 起滿 6 個月' : '續發 RMP 抗藥風險低：維持 R、E、Z ± H 至少 6 個月；LFX 為選擇性且須最新痰檢體分子檢測');
+    A.push(alert('warning', 'HR_LATE', '治療一段時間後才得知 Hr-TB', result.summary + (high ? ' 建議照會專家。' : ''), C12('12.3.1')));
+    A.push(alert('info', 'HR_LFX_CLOCK', '若加上 LFX：療程自加上 LFX 當日起算滿 6 個月', '12.3.1(2)：治療時間從加上 LFX 開始起算要滿六個月。本工具之排程以輸入之開始日起算 6 個月；請以「加上 LFX 之日」（未加 LFX 者為調整為 R、E、Z ± H 之日）作為排程開始日，本工具無法自行推算該日期。', C12('12.3.1')));
+    if (!recentS) {
+      fire(T, 'TB-HR-RMP-UNKNOWN', { rmpMolecularRecent: d.rmpMolecularRecent, late: true }, '未以最新痰檢體排除續發 RMP 抗藥：不加 LFX');
+      A.push(alert(high ? 'danger' : 'warning', 'HR_RECENT_MOLECULAR', high ? '請採集最新痰檢體進行快速分子檢測：排除續發 RMP 抗藥前不可加入 LFX' : '如考慮加上 LFX：須先以最新痰檢體排除續發 RMP 抗藥', '治療一段時間後才得知 INH 抗藥者，治療期間可能已產生續發性 RIF 抗藥；治療起始時之藥敏（或分子檢測）敏感不足以排除。若病人其實已為 MDR-TB，單獨加上 LFX 很可能製造 pre-XDR-TB。', C12('12.3.1')));
+    }
+  } else {
+    // 12.3.1(1)：開始治療前即得知 Hr-TB → 6 個月 (H)REZ + LFX；使用 LFX 前排除（borderline）RIF 抗藥
+    result.hrPath = 'known_before_start';
+    result.title = 'INH 抗藥、RMP 敏感結核病（Hr-TB）';
+    result.summary = '建議 6 個月 (H)REZ + LFX。使用 LFX 前務必排除 RMP 抗藥（含 borderline），並可送驗二線藥分子檢測以排除 LFX 及 PZA 抗藥。';
+    result.phases = [mkPhase('full', '全程', 6, 6, [drugLine('RMP', p), drugLine('EMB', p), drugLine('PZA', p), lfx, drugLine('INH', p, 'optional', H_NOTE)])];
+    fire(T, 'TB-HR-6REZL', { dstInh: d.dst.inh, dstRmp: d.dst.rmp, rmpMolecular: d.rmpMolecular }, '6 (H)REZ + LFX');
+    A.push(alert('warning', 'HR_EXCLUDE_RR', '加上 LFX 前須排除 RMP 抗藥', '若病人已產生 RMP 抗藥（MDR-TB），單獨加上 LFX 可能製造 pre-XDR-TB。請將菌株送分子抗藥性檢測排除 borderline/續發性 RMP 抗藥；LFX 於腎功能不全需調整。', C12('12.3.1')));
+    if (!baselineS) {
+      result.expertConsult = true;
+      lfx.role = 'optional'; gateFq(lfx, 'rmp_susceptibility_documented', 'fluoroquinolone 待排除 RMP 抗藥後加入：尚未確認 RMP 敏感，須先以分子檢測排除 RMP 抗藥');
+      result.title = 'INH 抗藥（RMP 藥敏尚未確認）';
+      result.summary = 'INH 抗藥但 RMP 敏感性尚未確認：請立即送驗 rpoB 快速分子檢測。確認 RMP 敏感前維持 RMP、EMB、PZA（± INH），不可單獨加上 LFX；確認敏感後採 6 個月 (H)REZ + LFX（自加上 LFX 起算）。若為 RMP 抗藥則依 MDR-TB 轉介 TMTC。';
+      fire(T, 'TB-HR-RMP-UNKNOWN', { dstRmp: d.dst.rmp, rmpMolecular: d.rmpMolecular }, '先排除 RMP 抗藥；未確認前不加 LFX');
+      A.push(alert('danger', 'HR_RMP_UNKNOWN', 'RMP 敏感性尚未確認：先排除 RMP 抗藥', '使用 (H)REZ+LFX 前最重要的是排除 RIF 抗藥；若病人其實為 MDR-TB，單獨加上 LFX 很可能製造 pre-XDR-TB。請立即送驗快速分子抗藥性檢測，結果出來前勿加入 LFX。', C12('12.3.1')));
+    }
+    if (d.rmpMolecular === 'not_done') A.push(alert('warning', 'HR_NO_MOLECULAR', '尚未進行 RMP 分子檢測', '建議以最新痰檢體進行快速分子抗藥性檢測。', C12('12.3.1')));
   }
   if (d.dst.emb === 'R' || d.dst.pza === 'R' || d.dst.fq === 'R' || d.intolerant.length) {
     result.expertConsult = true;
-    fire(result.trace, 'TB-HR-EXTRA-RES', { emb: d.dst.emb, pza: d.dst.pza, fq: d.dst.fq, intolerant: d.intolerant }, '需專家個人化調整以維持四種有效藥');
-    result.alerts.push(alert('danger', 'HR_EXTRA', 'Hr-TB 合併其他抗藥或藥物無法使用', '如 EMB、PZA 或 FQ 抗藥，或有藥物無法使用，標準 6(H)REZ+LFX 不足；請照會專家進行個人化處方調整以維持四種有效用藥。下列處方僅為標準參考，不可直接套用（未經專家確認前，本工具不允許將其排入行事曆）。', C12('12.3.1')));
+    fire(T, 'TB-HR-EXTRA-RES', { emb: d.dst.emb, pza: d.dst.pza, fq: d.dst.fq, intolerant: d.intolerant }, '需專家個人化調整以維持四種有效藥');
+    A.push(alert('danger', 'HR_EXTRA', 'Hr-TB 合併其他抗藥或藥物無法使用', '如 EMB、PZA 或 FQ 抗藥，或有藥物無法使用，標準處方不足；請照會專家進行個人化處方調整以維持足夠之有效用藥。下列處方僅為標準參考，不可直接套用（未經專家確認前，本工具不允許將其排入行事曆）。', C12('12.3.1')));
   }
-  if (p.isChild) { result.expertConsult = true; result.alerts.push(alert('warning', 'HR_CHILD', '兒童抗藥性結核', '若懷疑或確認抗藥性結核菌感染，請照會兒童感染科醫師（參考第十三章）。', cite('第八章', '表 8-1 註*'))); }
-  return finalize(result, p, d, { noFdc: true });
+  return finalize(result, p, d, { noFdc: !p.isChild });
 }
 
 /* ---------------- 表 5-3：藥物無法使用 ---------------- */
@@ -718,12 +800,12 @@ function intolerance(p, d) {
     result.alerts.push(alert('danger', 'REGIMEN_NOT_APPLICABLE', '指引處方無法套用於此病人：不輸出處方，請轉介專家', result.summary, cite('第八章', '表 8-1；第五章 表 5-3')));
     return finalize(result, p, d, { noFdc: true, skipMonitoring: true });
   }
-  result.title = `無法使用 ${q.key}（${hr ? 'INH 抗藥；' : ''}不良反應${(d.resistantLetters || []).length ? '／抗藥' : ''}${boosted ? '／併用之 ART 不可用 RMP' : ''}）${q.variant === 'nb' ? '（rifabutin 亦無法使用）' : ''}：表 5-3 建議處方`;
+  result.title = `無法使用 ${q.key.split('').map((L) => INTOL_MAP[L] || L).join('、')}（${hr ? 'INH 抗藥；' : ''}不良反應${(d.resistantLetters || []).length ? '／抗藥' : ''}${boosted ? '／併用之 ART 不可用 RMP' : ''}）${q.variant === 'nb' ? '（rifabutin 亦無法使用）' : ''}：表 5-3 建議處方`;
   result.summary = `${dstKnown ? '藥敏結果已知' : '無藥敏結果'}：${q.code}。此為原則性建議，多無實證依據，請參酌病史與臨床狀況，並建議與結核病專家討論或轉診。`;
   result.notes = q.notes;
   q.parsed.forEach((seg, i) => {
     const drugs = [];
-    for (const L of seg.core) { const x = drugLine(LETTER_TO_DRUG[L], p, 'core', L === 'Q' ? 'FQ：levofloxacin 或 moxifloxacin（400 mg/日）擇一' : ''); if (L === 'Q' && hr && !rmpConfirmed) { x.gatedBy = 'HR_RMP_UNKNOWN'; x.gateKind = 'precondition'; x.gatePrecondition = 'rmp_susceptibility_documented'; x.roleNote = 'fluoroquinolone 待排除 RMP 抗藥後加入：尚未確認 RMP 敏感前不可使用（12.3.1）'; } drugs.push(x); }
+    for (const L of seg.core) { const x = drugLine(LETTER_TO_DRUG[L], p, 'core', L === 'Q' ? 'FQ：levofloxacin 或 moxifloxacin（400 mg/日）擇一' : ''); if (L === 'Q' && hr && !rmpConfirmed) gateFq(x, 'rmp_susceptibility_documented', 'fluoroquinolone 待排除 RMP 抗藥後加入：尚未確認 RMP 敏感前不可使用（12.3.1）'); drugs.push(x); }
     for (const L of seg.optional) drugs.push(drugLine(LETTER_TO_DRUG[L], p, 'optional', '痰塗片陰轉後即可停止'));
     result.phases.push(mkPhase(q.parsed.length === 1 ? 'full' : `phase${i + 1}`, q.parsed.length === 1 ? '全程' : `第 ${i + 1} 階段`, seg.months, seg.months, drugs));
   });
@@ -781,12 +863,12 @@ function pediatric(p, d) {
     fire(T, 'TB-PEDS-HIV', { hiv: true }, '2HRZE / 7–10HRE');
   } else if (noPza) {
     result.phases = [mkPhase('full', '全程', 9, 9, [drugLine('INH', p), drugLine('RMP', p)])];
-    result.title = '兒童無法使用 PZA：9 個月 INH + RMP';
+    result.title = '兒童無法使用 PZA：9 個月處方';
     fire(T, 'TB-PEDS-NOPZA', { intolerantZ: d.intolerant.includes('Z'), pzaR: d.dst.pza === 'R', pzaFullIntensive: d.pzaFullIntensive }, '9HR');
   } else if (retreat) {
     const mn = severeEp || ext42 ? 9 : 6, mx = severeEp ? 12 : 9;
     result.phases = [mkPhase('full', '全程（DST 未知）', mn, mx, [drugLine('INH', p), drugLine('RMP', p), drugLine('PZA', p), embLine()])];
-    result.title = `兒童${HISTORIES[d.history]}（DST 未知）：依 4.3 全程 HRZ${lt4 ? '' : 'E'} ${mn}–${mx} 個月（表 8-1 未涵蓋，需照會兒童感染科）`;
+    result.title = `兒童${HISTORIES[d.history]}（DST 未知）：依 4.3 再治處方 ${mn}–${mx} 個月（表 8-1 未涵蓋，需照會兒童感染科）`;
     result.expertConsult = true;
     fire(T, 'TB-RETREAT-EMPIRIC', { history: d.history, child: true, dstInh: d.dst.inh, dstRmp: d.dst.rmp }, `全程 HRZ${lt4 ? '' : 'E'} ${mn}–${mx} 個月`);
     fire(T, 'TB-RETREAT-MOLECULAR', { rmpMolecular: d.rmpMolecular }, '儘早送驗 INH 及 RMP 抗藥基因');
@@ -868,20 +950,20 @@ function adult(p, d) {
     const tMin = Math.max(6, totalMin), tMax = Math.max(9, totalMax);
     const drugs = [drugLine('INH', p), drugLine(rif, p), drugLine('PZA', p), drugLine('EMB', p)];
     result.phases = [mkPhase('full', '全程（DST 未知）', tMin, tMax, drugs)];
-    result.title = `${HISTORIES[d.history]}（DST 未知）：全程 HRZE 6–9 個月`;
+    result.title = `${HISTORIES[d.history]}（DST 未知）：依 4.3 再治處方 6–9 個月`;
     result.summary = 'DST 結果尚無法取得時，建議全程 INH + RMP + PZA + EMB 6–9 個月；得到 DST 後，INH、RMP 均敏感者可依新病人處方治療。';
     fire(T, 'TB-RETREAT-EMPIRIC', { history: d.history, dstInh: d.dst.inh, dstRmp: d.dst.rmp }, `全程 HRZE ${tMin}–${tMax} 個月`);
     if (tMin > 9 || tMax > 9 || (totalMin > 6 && (d.site === 'bone_joint' || d.site === 'cns'))) {
       result.expertConsult = true;
       const note = '4.3 僅規定 DST 未知時全程 HRZE 6–9 個月；總療程下限來自第七章（部位）或第九章（HIV）。指引未說明此情境 PZA、EMB 應使用多久：請維持 HRZE 至取得 DST，其後之處方與療程依藥敏結果（4.5）與專家建議決定。';
       const p1 = result.phases[0];
-      setMonths(p1, 6, 9); p1.label = 'HRZE 至取得藥敏結果（4.3：6–9 個月）'; p1.id = 'full'; p1.note = note;
+      setMonths(p1, 6, 9); p1.label = '至取得藥敏結果（4.3：6–9 個月）'; p1.id = 'full'; p1.note = note;
       const rest = mkPhase('after_dst', '其後：依藥敏結果與專家建議（處方未定）', Math.max(0, tMin - 6), Math.max(0, tMax - 9), []);
       rest.pending = true; rest.note = `總療程至少 ${tMin} 個月（${tMin === tMax ? tMin : `${tMin}–${tMax}`} 個月；下限依第七/九章）。此階段之藥物組成本工具不輸出。`;
       if (rest.months.max < rest.months.min) setMonths(rest, rest.months.min, rest.months.min);
       result.phases.push(rest);
       result.totalMonthsOverride = { min: tMin, max: tMax };
-      result.title = `${HISTORIES[d.history]}（DST 未知）：HRZE 至取得 DST；總療程至少 ${tMin} 個月（下限依第七/九章，其後處方依藥敏與專家建議）`;
+      result.title = `${HISTORIES[d.history]}（DST 未知）：再治處方至取得 DST；總療程至少 ${tMin} 個月（下限依第七/九章，其後處方依藥敏與專家建議）`;
       A.push(alert('danger', 'RETREAT_EP_DURATION', '再治合併需較長療程之情境：指引未規定取得 DST 後之處方與 PZA/EMB 使用期間', note, cite('第四章', '4.3、4.5；第七章 表 7-1；第九章 9.3.2')));
     }
     if (d.cavitaryOrExtensive) {
@@ -943,7 +1025,7 @@ export function recommendTbRegimen(patientInput, diseaseInput) {
   const dn = normalizeDisease(diseaseInput);
   if (!n.ok || !dn.ok) return failure([...n.errors, ...dn.errors], { phases: [], adjuncts: [], monitoring: [], referral: false });
   const p = n.patient, d = dn.disease;
-  if (d.dst.rmp === 'R' || d.rmpMolecular === 'resistant') {
+  if (d.dst.rmp === 'R' || d.rmpMolecular === 'resistant' || d.rmpMolecularRecent === 'resistant') {
     const r = drReferral(p, d);
     return finalize(r, p, d, { noFdc: true, skipMonitoring: true });
   }
