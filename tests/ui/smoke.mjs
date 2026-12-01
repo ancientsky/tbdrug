@@ -115,6 +115,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       ok((await page.evaluate(() => location.hash)) === '#/rules', `${label}: Enter on a nav link did not navigate`);
 
       // skip link moves focus to main without re-rendering the view
+      await page.waitForSelector('#view h1'); // 等待檢視載入完成（規則目錄模組較大），避免在載入中檢查
       await page.focus('.skip-link'); await page.keyboard.press('Enter');
       ok(await page.evaluate(() => document.activeElement.id === 'main' && !!document.querySelector('#view h1')), `${label}: skip link did not focus main content`);
     } else {

@@ -75,6 +75,10 @@ test('fuzz：活動性結核病處方不變量（6000 例）', () => {
         if (r.category !== 'hr_tb' && (d.cavitaryOrExtensive || d.month2CulturePositive || !d.pzaFullIntensive)) floor = Math.max(floor, 9);
       } else if (d.cavitaryOrExtensive || d.month2CulturePositive) floor = r.category === 'hr_tb' ? 0 : 9;
       assert.ok(r.totalMonths.min >= floor, `療程 ${r.totalMonths.min} < 下限 ${floor}: ${tag}`);
+      // M3：每個（非待定）階段至少 2 種核心藥物；經移除者第一階段至少 3 種
+      r.phases.forEach((ph, k) => { if (ph.pending) return; const n = ph.drugs.filter((x) => x.role === 'core').length + (ph.choices.some((c) => c.options.length) ? 1 : 0); assert.ok(n >= 2, `階段核心藥物 ${n} 種: ${tag}`); if (r.incomplete) assert.ok(n >= (k === 0 ? 3 : 2), `移除後不足: ${tag}`); });
+      if (p.hiv && p.hiv.positive && E.isBoostedArt(p.hiv.art)) assert.ok(!allDrugLines(r).some((x) => x.drug === 'RMP' && x.role !== 'omitted'), '增強型 ART 不得有 RMP: ' + tag);
+      if (['cns', 'pericardial'].includes(d.site)) assert.ok(r.adjuncts.some((a) => a.id === 'steroid'), '類固醇遺失: ' + tag);
       if (r.incomplete) { assert.equal(r.expertConsult, true); assert.ok(r.alerts.some((a) => a.code === 'REGIMEN_INCOMPLETE' && a.level === 'danger'), tag); }
       for (const x of allDrugLines(r)) if (E.DRUGS[x.drug].injectable && x.role !== 'omitted' && x.doseMg != null && r.phases.some((ph) => ph.drugs.includes(x))) { assert.ok(x.cumulativeDoseG && x.durationLimited, tag); if (x.cumulativeDoseG.max > 120) assert.ok(r.alerts.some((a) => a.code === 'AG_CUMULATIVE'), tag); }
     }
@@ -143,6 +147,13 @@ test('fuzz：活動性結核病處方不變量（6000 例）', () => {
         assert.equal(a.ok, true, tag); assertClean(a); assertTrace(a);
         const impractical = r.alerts.some((x) => x.code === 'DOSE_NOT_PRACTICAL');
         if (!impractical) assert.notEqual(a.verdict, 'fail', `自我審核不符合: ${JSON.stringify(a.findings.filter((f) => f.level === 'danger'))} ${tag}`);
+        assert.ok(!a.findings.some((f) => f.code === 'MONOTHERAPY'), '引擎輸出不得為單一藥物: ' + tag);
+        // C1：加入同類藥物（rifamycin／FQ／針劑）後不得為符合
+        for (const [cls, extra] of [[['RMP', 'RFB'], items.some((q) => q.code === 'RMP') ? { code: 'RFB', doseMg: 150 } : { code: 'RMP', doseMg: 300 }], [['LFX', 'MFX'], items.some((q) => q.code === 'LFX') ? { code: 'MFX', doseMg: 400 } : { code: 'LFX', doseMg: 500 }], [['SM', 'KM', 'AMK'], items.some((q) => q.code === 'SM') ? { code: 'KM', doseMg: 500 } : { code: 'SM', doseMg: 500 }]]) {
+          if (!items.some((q) => cls.includes(q.code))) continue;
+          const m = E.auditTbPrescription(p, d, { phaseId: ph.id, plannedTotalMonths: r.totalMonths.min, pyridoxine: true, items: [...items, extra] });
+          assert.equal(m.ok, true); assert.notEqual(m.verdict, 'pass', `同類重複卻符合 ${extra.code}: ${tag}`);
+        }
         if (r.expertConsult || r.alerts.some((x) => x.level === 'danger' && !['AG_CONTRAINDICATED', 'TBN_PREG', 'CS_CONTRA'].includes(x.code))) assert.notEqual(a.verdict, 'pass', '處方端有重大警示時審核不得為符合 ' + tag);
         // (c) 加入不耐/抗藥/禁忌藥物之處方不得判為符合
         const LM = { H: 'INH', R: 'RMP', E: 'EMB', Z: 'PZA', B: 'RFB' };
@@ -232,6 +243,13 @@ test('fuzz：LTBI 不變量（4000 例）', () => {
         if (ctx.activeTbExcluded && ctx.cxrWithinMonth) assert.notEqual(a.verdict, 'fail', `LTBI 自我審核不符合 ${reg.id}: ${JSON.stringify(a.findings.filter((f) => f.level === 'danger'))} ${tag}`);
         else assert.equal(a.verdict, 'fail', '未排除活動性結核病必為不符合');
         for (const f of a.findings) assert.ok('drug' in f && 'product' in f);
+        // R1：任何劑量 ≥ 2 倍最大劑量之項目，或不屬於該處方之項目，皆不得為符合
+        const dbl = items.map((q, k) => (k === 0 ? { ...q, doseMg: q.doseMg * 4 } : q));
+        assert.notEqual(E.auditLtbiPrescription(p, ctx, { regimenId: reg.id, plannedDoses: reg.doses, dot: true, items: dbl }).verdict, 'pass', '4 倍劑量卻符合 ' + tag);
+        for (const foreign of [{ code: 'PZA', doseMg: 1000 }, { code: 'EMB', doseMg: 99999 > 20000 ? 8000 : 8000 }, { code: 'SM', doseMg: 3000 }]) {
+          const x2 = E.auditLtbiPrescription(p, ctx, { regimenId: reg.id, plannedDoses: reg.doses, dot: true, items: [...items, foreign] });
+          assert.equal(x2.ok, true); assert.notEqual(x2.verdict, 'pass', `外加 ${foreign.code} 卻符合 ${reg.id}: ${tag}`);
+        }
       }
     }
     assert.deepEqual(r.recommendedIds, r.regimens.filter((x) => x.preferred).map((x) => x.id));

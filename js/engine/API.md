@@ -347,3 +347,66 @@ if (rec.ok && !rec.referral) {
 
 ### 成人 levofloxacin（活動性結核病）
 預設 750 mg/日（6.2.1 通常劑量）；體重 <50 kg 為 500 mg；>100 kg 為 1000 mg。每次皆附 info 警示 `LFX_DOSE_NOTE`（引述 6.2.1 與表 6-3 並說明兩者不完全一致、醫師可調整）。審核：500–1000 mg 且落在 7.5–10 mg/kg，或 750 mg 且 ≤15 mg/kg → 符合（附說明）。
+
+---
+
+## 第二輪審查後新增／變更
+
+### 來源 `source` 新值 `'TOOL'`
+`source` 現為 `'TW'|'ATS'|'WHO'|'TOOL'`。`'TOOL'`＝**本工具慣例**（指引未規定之運算、分級或安全門檻），其 `cite.tool:true`、`cite.label:'本工具慣例'`（`cite.chapter/ref` 僅為相關背景出處，UI 請勿顯示為指引出處）。`E.SOURCE_LABEL`。屬此類之規則：`SCHED-FU-RESUME-LAB`、`ICS-EVENTS`、`ICS-DISCREET`、`AUD-VERDICT`、`AUD-REC-ALERT`、`AUD-NORMALIZE`、`AUD-DOSE-VERYHIGH`、`AUD-DOSE-SLIGHTLY-LOW`、`AUD-DURATION-UNCHECKED`、`AUD-DUPLICATE-CLASS`、`AUD-RENAL-UNKNOWN`、`TB-DURATION-FLOOR`、`TB-REGIMEN-INCOMPLETE`、`TB-REGIMEN-INSUFFICIENT`、`DOSE-EXTREME-WEIGHT`、`DOSE-OUT-OF-RANGE`、`FDC-BAND-OUTRANGE`、`LTBI-IGRA-NEG-INPUT`。
+
+### `recommendTbRegimen` 欄位總表（含先前未列者）
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `referenceCode` | string? | 指引原列處方（表 5-3 之列；或被移除藥物前之代碼） |
+| `incomplete` / `removedDrugs` | boolean? / `[{drug, phase, why}]` | 有核心藥物因不耐／抗藥／禁忌被移除 |
+| `insufficientReason` | string? | 移除後不足（見下）而改為 `referral:true` 之原因 |
+| `durationFloor` | `{months, reasons[]}` | 最短療程下限及其出處 |
+| `totalMonths` | `{min,max}` | 再治＋CNS/骨關節/HIV 時為下限覆寫值（含 `pending` 階段） |
+| `phase.extendedForFloor` | boolean? | 該階段因療程下限被延長 |
+| `phase.pending` | boolean? | **處方未定之階段**（`drugs:[]`；label「其後：依藥敏結果與專家建議」）；審核此階段回報 `PHASE_NOT_DEFINED` |
+| `phase.note` | string? | 階段說明 |
+| `phase.limitedDrugs` | `[{drug, maxMonths, reason}]`? | 僅於階段前段使用之藥物（針劑） |
+| `phase.embCtx` | object? | 內部用（兒童 EMB >2 個月） |
+| 藥物列 `role` | `'core'|'optional'|'omitted'|'choice'` | |
+| 藥物列 `omittedReason` / `previousRole` | string? | 被移除之原因與原角色 |
+| 藥物列 `replaced` | `'RMP'`? | 因增強型 ART 由 RMP 改為 rifabutin |
+| 藥物列 `onlyFirstMonths` / `tableMonths` | number? | 僅前 N 個月使用；`tableMonths` 為表列原月數（因 120 g 上限而縮短時） |
+| 藥物列 `cumulativeDoseG` / `maxMonthsWithin120g` / `durationLimited` | 針劑 | 累積劑量與上限 |
+| 藥物列 `after2MonthsDoseMg` | number? | 兒童 EMB 第 3 個月起之劑量 |
+| `patient.hiv.boosted` | boolean | `normalizePatient` 產生：ritonavir/cobicistat 增強之 ART |
+
+- `regimenCode` 語法：`[S≤4]` 表示該藥僅使用至多 4 個月；`（依藥敏與專家建議）` 表示待定階段；`+(Q/AG/T)` 為擇一藥物組。
+- **移除後不足即不輸出處方（本工具安全慣例，`E.MIN_CORE_DRUGS = {firstPhase:3, laterPhase:2}`）**：移除不可用藥物後第一階段核心藥物 <3 種或後續階段 <2 種；或表 5-3 之列含不可用藥物（無法照表使用，例：孕婦之 K/T）→ `referral:true`、`phases:[]`、保留 `referenceCode`、`removedDrugs`、danger `REGIMEN_NOT_APPLICABLE`。
+- **不在基礎處方內之不耐不改變處方**：如成人僅註記 `'B'`、兒童腦膜炎註記 `'E'` → 維持原處方並附 info `INTOLERANCE_NOT_IN_REGIMEN`。
+- **EMB/PZA 抗藥**（INH、RMP 未抗藥）比照表 5-3（warning `FIRST_LINE_RESISTANCE`、`expertConsult`）；兒童之 E/Z 由表 8-1 處理（E：處方不含 EMB＋`PEDS_NO_EMB`）。
+- **增強型 ART**：所有路徑皆不以 RMP 為處方藥——表 5-3 路徑將 R 視為不可用（取 rifabutin 之列），其餘路徑以 rifabutin（原劑量 1/2）取代，並有 danger `HIV_PI`＋`expertConsult`；無對應之列時 `referral`。
+- **類固醇**（`adjuncts` 之 `id:'steroid'`）由共用流程依部位產生，所有輸出處方之類別皆有。
+- **pyridoxine**：含 prothionamide（成人 100 mg/day；兒童 1–2 mg/kg/day）或 cycloserine（每 250 mg 補 50 mg）時列出對應劑量；新條件 `conditions.uremia`；`epilepsy` 列入 INH 之補充理由。
+- 哺乳＋處方含 FQ：warning `BREASTFEEDING_FQ`。兒童腎功能不全之 LFX：`individualize`＋`PEDS_RENAL`。
+- `DoseResult.frequency` 新值 `'bid_qid'`（兒童 PAS）；兒童 prothionamide 為 `'bid_tid'`。
+- **錠數表示**：僅 INH 100 mg 以半顆表示（指引 10.4.3 1-2 明載）；其餘藥物非整顆劑量 → `tablets:null`、`needsCompounding:true`，說明「依現有劑型由藥師調劑」。
+- rifabutin 併用增強型 ART：一律為依體重劑量之 1/2（成人 ≤30 kg 75 mg、31–45 kg 112.5 mg、≥46 kg 150 mg；非 150 mg 整數倍時 `individualize:true`、`tablets:null`、warning `RFB_PI_LOWWT`）。
+- `fdcDose`：兒童可溶錠體重落在分級之間（7.x、11.x、15.x、24.x kg）→ `individualize:true`、`bandGap:true`、warning `FDC_BAND_GAP`；AKT ≥71 kg 之 5 錠使成分超過單方最大劑量 → `FDC_BAND_OUTRANGE` 升為 warning 並於 `notes` 明述。
+
+### 審核
+- 回傳新增 `verdictQualifier:string|null`（TB：`'療程長度未檢核'`／`'處方組成未能檢核（需專家/TMTC）'`；LTBI：`'療程劑次未檢核'`）——**UI 請顯示於判定旁**；LTBI 另有 `dosesChecked`。
+- TB 新 finding：`DUPLICATE_CLASS`（danger：兩種 rifamycin／FQ／針劑，含複方成分）、`DUPLICATE_SOURCE`（warning：同一藥物多來源，已加總檢核）、`MISSING_CHOICE_DRUG`（danger）、`MULTIPLE_CHOICE_DRUGS`（warning）、`INSUFFICIENT_DR_REGIMEN`（danger：RR/MDR 未知抗藥之藥物 <4 種）、`DR_AUDIT_SCOPE`（info：抗藥性處方之設計屬 TMTC，本工具僅做基本檢核）、`PHASE_NOT_DEFINED`、`EMB_AFTER_2_MONTHS`、`BREASTFEEDING_FQ`、`FDC_BAND_GAP`；`AG_CUMULATIVE` 超過 120 g 為 danger。
+- 二線藥：prothionamide／cycloserine 500–750 mg、PAS 8–12 g/day 之「通常」每日劑量視為符合並附 `TABLE_CONFORMANT_NOTE`。
+- LTBI：**每一項處方藥物皆被檢核**——6FQ/9FQ 之合併藥物（EMB/PTO/CS）依第六/八章劑量、腎功能頻率、年齡與禁忌；非此處方之藥物為 danger `LTBI_EXTRA`；無法評估者為 warning `ITEM_NOT_CHECKED`；合併藥物超過一種為 `LTBI_FQ_COMPANION`；未提供劑次為 info `DOSES_NOT_CHECKED`；成人 30–<50 kg 之 INH 200–300 mg／RMP 450 mg 若高於表 10-5 之 mg/kg 為 warning `LTBI_DOSE_HIGH`（說明僅符合表 6-1 錠數慣例）。處方端之 warning（低體重、腎功能不明、交互作用、TNF）以 `REC_ALERT_<code>` 呈現。
+
+### LTBI
+- `ltbiSwitch`：依 `ctx.indexDst` 判定原處方是否倚賴指標個案抗藥之藥物（是 → 新處方為完整療程）；新處方倚賴抗藥藥物、或 `indexResistantToOriginal:true` 而新舊處方含相同藥物且未提供 `ctx.indexDst` → `ok:false`（`INELIGIBLE_TARGET`）。
+- `ltbiResume`：可傳 `patient`/`ctx` → `regimenCheck:{eligible,reasons,cautions,eligibleAlternatives}`（不適用時 danger `LTBI_REGIMEN_INELIGIBLE`）；`plausibilityChecked:boolean`（未提供 `lastDoseDate` 時為 false，不做劑次/日期合理性檢核）。
+- `infantContactPlan`：`bcgVaccinated` 必填，否則 `ok:false`、`needsInput:['bcgVaccinated']`。
+- `buildSchedule`：`phasesFromLtbi(id, dosesAlreadyTaken>0)` 時必須提供 `ltbiStartDate`（原始第一次服藥日），否則 `ok:false`（`errors[0].field:'ltbiStartDate'`、`code:'NEEDS_INPUT'`）。
+- 6FQ/9FQ 於腎功能不全：`drugs[0]` 改為 moxifloxacin（`primaryFq:'MFX'`，不需因腎功能調整），`altDrug` 為需個別化之 LFX；regimen 本身不標示 `individualize`。兒童 FQ 需調劑者 `individualize:true`。結果層 alerts 中由藥物產生者帶有 `regimenIds` 與 `drug`。
+
+### 排程／行事曆
+- `scheduleToEvents`：TB 排程 `valid:false`（連續中斷 ≥60 天）時回傳 `ok:false`（`TB_SCHEDULE_INVALID`）。每階段另依 `drugSchedules` 自動產生「每週 3 次藥物」「限期藥物」之提醒（事件 `scope:'phase'|'drug'|'extra'`）；`extraWeekdayReminders` 仍可使用。
+- `buildFollowUps({schedule})`：每月驗痰與每月視力檢查亦依實際服藥日數（每 30 個治療日）定位，不落在中斷期間。
+
+### 其他
+- `assessHepatitis`：治療前肝功能異常且 bilirubin >3 → `bilirubinCaution:true`＋danger `HEP_BILI_ABN_BASE`（`source:'TOOL'`；未改變圖 5-1 之判定）。
+- `assessAdr({type:'vision', severity:'severe'})`：後續建議改為依實際停用之藥物查表 5-3 並注意藥物種類不足。
+- `assessInterruption`：`INT_RESISTANCE` 改為任何中斷皆提示（依 4.1，trace `INT-TW-RESISTANCE-NOTE`），不再使用 14 天門檻。

@@ -110,7 +110,8 @@ test('V1 增強型 ART：任何路徑皆不以 RMP 為處方藥', () => {
   }
   assert.equal(rec(p, { site: 'cns', intolerant: ['H'] }).referenceCode, '9BEZS');
   assert.equal(rec(p, { intolerant: ['E', 'Z'] }).referral, true); // 表 5-3 無 REZ 之列
-  assert.equal(rec(p, { intolerant: ['B'] }).referral, true); // rifampin 與 rifabutin 皆不可用
+  const nb = rec(p, { intolerant: ['B'] }); // rifampin 與 rifabutin 皆不可用 → 表 5-3「R，無法使用 B」列
+  assert.equal(nb.referenceCode, '2HEZS/16HEZ'); assert.ok(!nb.phases.some((ph) => ph.drugs.some((x) => ['RMP', 'RFB'].includes(x.drug))));
   const kid = rec({ ageYears: 8, weightKg: 25, hiv: { positive: true, art: 'evg_cobi' } }, {});
   assert.ok(!kid.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RMP'))); assert.ok(hasA(kid, 'HIV_PI'));
 });
