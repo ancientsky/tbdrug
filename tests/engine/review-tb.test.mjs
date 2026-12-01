@@ -89,12 +89,11 @@ test('#5 任何路徑皆不得將不耐/抗藥/禁忌藥列為 core；regimenCod
       assert.equal(x.contraindicated, false, `${x.drug} core but contraindicated`);
     }
     assert.equal(r.expertConsult || r.referral, true, JSON.stringify(d));
-    assert.ok(hasA(r, 'REGIMEN_INCOMPLETE') || r.referral, JSON.stringify(d));
   }
-  // #20 孕婦：表 5-3 含 K/T 之列不可顯示含禁忌藥之處方代碼
+  // #20 孕婦：表 5-3 含 K/T 之列無法照表使用 → 不輸出處方，保留原列代碼
   const preg = rec({ ageYears: 30, weightKg: 55, sex: 'F', pregnant: true }, { intolerant: ['E', 'Z'] });
-  assert.equal(preg.referenceCode, '2HRQKT/7HRQ'); assert.ok(!/[KT]/.test(preg.regimenCode.replace(/[^A-Z]/g, '')), preg.regimenCode);
-  assert.ok(preg.alerts.find((a) => a.code === 'REGIMEN_INCOMPLETE').detail.includes('無法照表使用'));
+  assert.equal(preg.referenceCode, '2HRQKT/7HRQ'); assert.equal(preg.referral, true); assert.equal(preg.phases.length, 0); assert.ok(!/[KT]/.test(preg.regimenCode));
+  assert.ok(preg.alerts.find((a) => a.code === 'REGIMEN_NOT_APPLICABLE').detail.includes('無法照表使用'));
   assert.equal(aud({ ageYears: 30, weightKg: 55, sex: 'F', pregnant: true }, { intolerant: ['E', 'Z'] }, { items: [I('INH', 300), I('RMP', 600), I('LFX', 750), I('TBN', 750)] }).verdict, 'fail');
 });
 
@@ -142,12 +141,13 @@ test('#9 boosted PI/cobicistat：不視為標準處方；審核為需注意', ()
 });
 
 test('#10 streptomycin 累積劑量與使用期間', () => {
-  const r = rec(std, { intolerant: ['H'] }); // 9REZS：900 mg × 270 天 = 243 g
+  const r = rec(std, { intolerant: ['H'] }); // 9REZS：900 mg × 270 天 = 243 g → 針劑期間上限 4 個月（108 g）
   const sm = r.phases[0].drugs.find((x) => x.drug === 'SM');
-  assert.equal(sm.cumulativeDoseG.max, 243); assert.equal(sm.durationLimited, true); assert.ok(sm.maxMonthsWithin120g < 4.5 && sm.maxMonthsWithin120g > 4.3);
+  assert.equal(sm.tableMonths, 9); assert.equal(sm.onlyFirstMonths, 4); assert.equal(sm.cumulativeDoseG.max, 108); assert.equal(sm.durationLimited, true); assert.ok(sm.maxMonthsWithin120g < 4.5 && sm.maxMonthsWithin120g > 4.3);
+  assert.equal(r.regimenCode, '9REZ[S≤4]'); assert.equal(r.referenceCode, '9REZS'); assert.deepEqual(r.phases[0].limitedDrugs, [{ drug: 'SM', maxMonths: 4, reason: '累積劑量 120 g 上限' }]);
   assert.ok(hasA(r, 'AG_CUMULATIVE'));
-  const a = aud(std, { intolerant: ['H'] }, { items: [I('RMP', 600), I('EMB', 1200), I('PZA', 1500), I('SM', 900)], plannedTotalMonths: 9 });
-  assert.equal(a.verdict, 'caution'); assert.equal(a.findings.find((f) => f.code === 'AG_CUMULATIVE').level, 'warning');
+  const a = aud(std, { intolerant: ['H'] }, { items: [I('RMP', 600), I('EMB', 1200), I('PZA', 1500), I('SM', 900)], plannedTotalMonths: 9, injectableMonths: 9 });
+  assert.equal(a.verdict, 'fail'); assert.equal(a.findings.find((f) => f.code === 'AG_CUMULATIVE').level, 'danger');
   const a2 = aud(std, { intolerant: ['H'] }, { items: [I('RMP', 600), I('EMB', 1200), I('PZA', 1500), I('SM', 900)], plannedTotalMonths: 9, injectableMonths: 2 });
   assert.equal(a2.findings.find((f) => f.code === 'AG_CUMULATIVE').level, 'info');
   const rt = rec(std, { history: 'relapse', cavitaryOrExtensive: true });
@@ -230,8 +230,11 @@ test('#17 兒童 EMB 超過 2 個月改 15 mg/kg（含複方補充單方）', ()
 
 test('#18 二線藥審核：TBN/CS 以 mg/kg 與最大劑量；CS 500 mg 每週 3 次於 CCr<30 可接受', () => {
   const p = E.normalizePatient({ ageYears: 40, weightKg: 80 }).patient;
-  assert.equal(E.checkDoseAgainstRange('CS', 500, p).status, 'low'); // 6.3 mg/kg < 10
-  assert.equal(E.checkDoseAgainstRange('TBN', 500, p).status, 'low');
+  // m9：6.2.3/6.2.5 所列通常每日劑量 500–750 mg 視為符合（附說明）；低於兩者才不足
+  assert.equal(E.checkDoseAgainstRange('CS', 500, p).status, 'ok'); assert.equal(E.checkDoseAgainstRange('CS', 500, p).tableConformant, true);
+  assert.equal(E.checkDoseAgainstRange('TBN', 500, p).status, 'ok'); assert.equal(E.checkDoseAgainstRange('CS', 750, p).status, 'ok');
+  assert.equal(E.checkDoseAgainstRange('CS', 250, p).status, 'low'); assert.equal(E.checkDoseAgainstRange('TBN', 250, p).status, 'low');
+  assert.equal(E.checkDoseAgainstRange('PAS', 8000, E.normalizePatient(std).patient).status, 'ok'); assert.equal(E.checkDoseAgainstRange('PAS', 4000, E.normalizePatient(std).patient).status, 'low');
   assert.equal(E.checkDoseAgainstRange('TBN', 1250, p).status, 'over_max');
   const r = E.normalizePatient({ ...std, renal: 'ccr_lt30' }).patient;
   assert.equal(E.checkDoseAgainstRange('CS', 500, r, {}, 'tiw').status, 'ok');

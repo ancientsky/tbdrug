@@ -590,6 +590,16 @@ fieldset.ln-options { padding: 0; margin: 0; }
 .ln-endings-list li.is-locked .ln-tag { border-style: dashed; }
 .ln-endings-list li.is-current { border: 2px solid var(--primary); }
 .ln-endings-list .ln-here { grid-column: 2; font-size: var(--fs-sm); color: var(--primary); }
+.ln-endings-strip li.is-rescued { color: var(--warning); border-style: dashed; border-color: var(--warning); }
+.ln-endings-list li.is-rescued { border-style: dashed; border-color: var(--warning); }
+.ln-rescued { grid-column: 2; display: inline-flex; gap: 5px; align-items: center; font-size: var(--fs-sm); font-weight: 600; color: var(--warning); }
+.ln-rescued svg { width: 16px; height: 16px; }
+.ln-downgrade { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--danger-bg); border: 1px solid var(--danger); border-inline-start: 6px solid var(--danger); }
+.ln-downgrade h4 { display: flex; gap: var(--sp-2); align-items: center; color: var(--danger); margin-bottom: var(--sp-2); }
+.ln-downgrade p { margin: 0 0 var(--sp-2); color: var(--ink); }
+.ln-downgrade ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.ln-downgrade li { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; padding: var(--sp-2); border-radius: var(--r-sm); background: var(--surface); }
+.ln-review > li.is-harmful { box-shadow: inset 0 0 0 1px var(--danger); }
 .ln-review > li.is-consequence { border-style: dashed; border-inline-start-style: solid; }
 
 /* ───────── motion & forced colours ───────── */

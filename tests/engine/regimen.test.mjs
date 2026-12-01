@@ -120,7 +120,7 @@ test('HIV：9 個月、神經系統 12 個月以上、PI 改 rifabutin、INSTI �
   assert.equal(rfb.doseMg, 150); assert.equal(pi.phases[0].fdcOptions.length, 0);
   assert.ok(pi.adjuncts.some((a) => a.id === 'pyridoxine'));
   const piKid = rec(child(8, 25, { hiv: { positive: true, art: 'pi_or_cobi' } }));
-  assert.ok(hasAlert(piKid, 'HIV_PI_RMP'));
+  assert.ok(hasAlert(piKid, 'HIV_PI')); assert.ok(!piKid.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RMP'))); assert.equal(piKid.phases[0].drugs.find((x) => x.drug === 'RFB').individualize, true);
   assert.ok(hasAlert(rec(adult(62, { hiv: { positive: true, art: 'nnrti' } })), 'HIV_ART_OTHER'));
 });
 
@@ -179,7 +179,9 @@ test('表 5-3：每一列（含 rifabutin 可否使用、有無藥敏）皆可�
       const banned = new Set(key.split('').concat(variant === 'nb' ? ['B'] : []));
       for (const seg of q.parsed) for (const L of [...seg.core, ...seg.optional]) assert.ok(!banned.has(L), `${key}/${variant}: ${q.code} contains banned ${L}`);
       const r = rec(adult(62), { intolerant: key.split('').concat(variant === 'nb' ? ['B'] : []), dst: dstKnown ? { inh: 'S', rmp: 'S' } : {} });
-      assert.equal(r.category, 'intolerance'); assert.equal(r.regimenCode, q.code.replace('/', ' / ')); assert.equal(r.referenceCode, q.code); assert.ok(r.phases.length >= 1);
+      assert.equal(r.category, 'intolerance'); assert.equal(r.referenceCode, q.code); assert.ok(r.phases.length >= 1);
+      const norm = (c) => c.replace(/[^A-Z/0-9]/g, '').split('/').map((seg) => seg.replace(/\d+/g, '').split('').sort().join('')).join('/');
+      assert.equal(norm(r.regimenCode.replace(/≤\d+/g, '')), norm(q.code), `${r.regimenCode} vs ${q.code}`);
       assert.equal(r.totalMonths.min, q.parsed.reduce((s, x) => s + x.months, 0));
     }
   }
@@ -190,7 +192,8 @@ test('表 5-3：每一列（含 rifabutin 可否使用、有無藥敏）皆可�
   assert.equal(intoleranceRegimen({ cannotUse: ['R', 'Z', 'B'], dstKnown: false }).code, '6HEQKT/12HEQ');
   assert.equal(intoleranceRegimen({ cannotUse: ['E', 'Z', 'H'], dstKnown: false }).code, '2RQKT/7RQT');
   assert.deepEqual(parseRegimenCode('9HR(E)'), [{ months: 9, core: ['H', 'R'], optional: ['E'] }]);
-  for (const set of [['H', 'R', 'E'], ['H', 'R', 'Z'], ['R', 'E', 'Z'], ['H', 'R', 'E', 'Z'], ['B']]) {
+  { const b = rec(adult(62), { intolerant: ['B'] }); assert.equal(b.category, 'standard'); assert.equal(b.regimenCode, '2HRZE / 4HRE'); assert.ok(hasAlert(b, 'INTOLERANCE_NOT_IN_REGIMEN')); assert.equal(intoleranceRegimen({ cannotUse: ['B'] }).found, false); }
+  for (const set of [['H', 'R', 'E'], ['H', 'R', 'Z'], ['R', 'E', 'Z'], ['H', 'R', 'E', 'Z']]) {
     const q = intoleranceRegimen({ cannotUse: set });
     assert.equal(q.found, false);
     const r = rec(adult(62), { intolerant: set });

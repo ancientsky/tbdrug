@@ -822,12 +822,12 @@ function adult(p, d) {
     if (hrKnownS) fire(T, 'TB-CONT-STOP-EMB', { dstInh: 'S', dstRmp: 'S' }, '持續期可停用 EMB');
     if (pzaR) {
       result.expertConsult = true;
-      fire(T, 'TB-PZA-R', { dstPza: 'R' }, '不使用 PZA，總療程 9 個月；建議與專家討論');
+      fire(T, 'TB-DST-TABLE53', { dstPza: 'R' }, '不使用 PZA，總療程 9 個月；建議與專家討論');
       A.push(alert('warning', 'PZA_R', 'PZA 抗藥（或 M. bovis）', '指引 4.5：對任一一線藥抗藥請參考第十二章並與專家討論。本工具依「加強期未全程使用 PZA→持續期延長為 7 個月」原則，輸出不含 PZA 之 9 個月處方（比照表 5-3 無法使用 PZA：9HRE／9HR(E)）。', C4('4.2、4.5')));
     }
     if (embR) {
       result.expertConsult = true;
-      fire(T, 'TB-EMB-R', { dstEmb: 'R', hrKnownS }, '不使用 EMB；建議與專家討論');
+      fire(T, 'TB-DST-TABLE53', { dstEmb: 'R', hrKnownS }, '不使用 EMB；建議與專家討論');
       A.push(alert('warning', 'EMB_R', 'EMB 抗藥', `指引 4.5：對任一一線藥抗藥請參考第十二章並與專家討論。${hrKnownS ? 'INH、RMP 均敏感時可依表 5-3（無法使用 EMB：2HRZ/4HR）治療。' : 'INH/RMP 藥敏尚未確認，缺少 EMB 保護時有效藥物可能不足，請儘速取得 DST 並照會專家。'}`, C4('4.5')));
     }
     if (d.history === 'unknown') A.push(alert('warning', 'HISTORY_UNKNOWN', '治療史不明', '無法確認是否曾接受治療時，應考慮抗藥結核的可能性，宜進行抗藥基因檢測。', C4('前言、4.1')));

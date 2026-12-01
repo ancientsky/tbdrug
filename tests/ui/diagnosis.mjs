@@ -75,6 +75,9 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     const pageChecks = async (tag) => {
       ok((await overflow(page)) <= 0, `${L} ${tag}: horizontal overflow ${await overflow(page)} px`);
       ok((await page.locator('h1').count()) === 1, `${L} ${tag}: expected exactly one <h1>`);
+      // axe's target-size check counts controls partly covered by the fixed top bar at the current scroll
+      // position as too small; check from the top of the page so only real target sizes are measured.
+      await page.evaluate(() => window.scrollTo(0, 0));
       await axe(page, `${L} ${tag}`);
     };
 
@@ -197,14 +200,38 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     await tool('tst').getByRole('button', { name: '將 TST 結果帶入治療評估' }).click();
     await sees(tool('pathway'), '請先輸入', `${L} pathway waits for clinical triage`);
     await pick(tool('pathway'), '臨床與胸部 X 光判讀', 'X 光正常');
+    // no CXR within 1 month → blocked; the pending decision is shown but no prescribing button
+    await sees(tool('pathway'), '先完成 1 個月內胸部 X 光', `${L} pathway without CXR → blocked`);
+    await sees(tool('pathway'), '完成胸部 X 光後之判定', `${L} pending decision shown while blocked`);
+    ok(await tool('pathway').locator('[data-code="LT-CXR-REQUIRED-BEFORE-TREATMENT"]').count() === 1, `${L}: CXR-required alert missing`);
+    ok(await tool('pathway').getByRole('button', { name: '前往 LTBI 處方' }).count() === 0, `${L}: prescribing button must not appear while blocked`);
+    await shot('ltbi-cxr-blocked');
+    await sw(tool('pathway'), '有最近 1 個月內胸部 X 光');
     await sees(tool('pathway'), '建議開始治療，視 8 週後 IGRA', `${L} pathway → treat_pending_igra`);
     ok(await tool('pathway').locator('input[value="tst_positive"]').isChecked(), `${L}: TST positive not carried as tst_positive`);
-    ok(await tool('pathway').getByRole('button', { name: '前往 LTBI 處方' }).count() === 1, `${L}: prescribing button missing for treat_pending_igra`);
+    ok(await tool('pathway').getByRole('button', { name: '前往 LTBI 處方' }).waitFor({ timeout: 4000 }).then(() => true, () => false), `${L}: prescribing button missing for treat_pending_igra`);
     await shot('ltbi-pending-igra');
 
-    // indeterminate IGRA (mitogen−nil < 0.5) carried into the pathway
-    await fill(LP, '受檢者年齡', '30');
+    // negative IGRA needs context: missing → needs input (no bare 「觀察」)
     await LP.locator('.dx-tool-btn', { hasText: 'IGRA 判讀' }).click();
+    await pick(tool('igra'), 'IGRA 結果', '陰性');
+    await sees(tool('igra'), '尚無法給出處置建議', `${L} IGRA negative without context → needs input`);
+    ok(await tool('igra').getByRole('button', { name: /前往「是否為結核病接觸者」/ }).count() === 1, `${L}: jump-to-field button for missing context`);
+    ok(!(await tool('igra').locator('.dx-result-body').innerText()).includes('觀察'), `${L}: bare 「觀察」 shown without context`);
+    ok(await tool('igra').getByRole('button', { name: /帶入治療評估/ }).count() === 0, `${L}: needs-input result must not be carried`);
+    await pageChecks('ltbi igra needs input');
+    // 3-year-old contact, 3 weeks after exposure → window prophylaxis + retest
+    await pick(tool('igra'), '是否為結核病接觸者', '是');
+    await sees(tool('igra'), '距與指標個案終止有效暴露之週數', `${L} IGRA still needs weeks`);
+    await fill(tool('igra'), '距終止有效暴露', '3');
+    await sees(tool('igra'), '預防性治療，滿 8 週複驗', `${L} 3-year-old negative IGRA at 3 weeks → window prophylaxis`);
+    await shot('ltbi-igra-window');
+    // adult contact, 4 weeks → retest at 8 weeks
+    await fill(LP, '受檢者年齡', '30'); await fill(tool('igra'), '距終止有效暴露', '4');
+    await sees(tool('igra'), '滿 8 週後再檢驗', `${L} adult negative IGRA at 4 weeks → retest`);
+    ok(!/^觀察$/.test((await tool('igra').locator('.dx-verdict-label').first().textContent()).trim()), `${L}: adult early negative shown as bare 觀察`);
+
+    // indeterminate IGRA (mitogen−nil < 0.5) carried into the pathway
     await pick(tool('igra'), 'IGRA 結果', '無法判讀'); await fill(tool('igra'), 'Nil', '1'); await fill(tool('igra'), 'Mitogen − Nil', '0.2');
     await sees(tool('igra'), '可能為免疫力不佳', `${L} IGRA indeterminate low mitogen`);
     await tool('igra').getByRole('button', { name: '將 IGRA 結果帶入治療評估' }).click();

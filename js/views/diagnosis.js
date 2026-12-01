@@ -12,7 +12,7 @@ import {
 import {
   riskGroupScreening, contactInvestigationPlan, chooseLtbiTest, interpretTst, interpretIgra, assessLtbiPathway,
   infantContactPlan, ltbiLiverMonitoring, LTBI_RISK_GROUPS, LTBI_PLANNED_GROUPS, LTBI_TEST_RESULT_OPTIONS,
-  PRIOR_REGIMEN_OPTIONS, LTBI_DECISION_LABELS,
+  PRIOR_REGIMEN_OPTIONS, LTBI_DECISION_LABELS, IGRA_FOLLOW_UP_LABELS,
 } from '../diagnosis/ltbi.js';
 import { getFlow, walkFlow } from '../content/flows.js';
 
@@ -49,7 +49,7 @@ const RIF_STATUS_TONE = { presumed_sensitive: 'success', resistant: 'danger', ne
 const DECISION_TONE = {
   report_tb: 'danger', exclude_tb_first: 'warning', already_treated_equivalent: 'info', prophylaxis_complete: 'warning', treat: 'success',
   window_prophylaxis: 'warning', stop_prophylaxis: 'info', test_and_prophylaxis: 'warning', observe: 'info', retest_at_8_weeks: 'info',
-  wait_8_weeks: 'info', test: 'info', treat_pending_igra: 'warning',
+  wait_8_weeks: 'info', test: 'info', treat_pending_igra: 'warning', cxr_required: 'danger',
 };
 /** 圖 10-1 判定中意味開始用藥者：提供前往 LTBI 處方的按鈕。 */
 const STARTS_DRUGS = new Set(['treat', 'treat_pending_igra', 'window_prophylaxis', 'test_and_prophylaxis', 'prophylaxis_complete']);
@@ -565,20 +565,31 @@ function ltbiTab(ctx, env) {
       mitogenMinusNil: numberField({ label: 'Mitogen − Nil', name: 'mitogenMinusNil', unit: 'IU/mL', min: -100, max: 100, hint: 'indeterminate 時填寫' }),
       immunosuppressed: toggle({ label: '免疫不全或接受免疫抑制治療', name: 'immunosuppressed' }),
       cd4: numberField({ label: 'CD4', name: 'cd4', unit: 'cells/µL', min: 0, max: 5000, hint: '愛滋感染者可填；可留空' }),
+      isContact: radioGroup({ label: '是否為結核病接觸者', name: 'isContact', options: [{ value: true, label: '是' }, { value: false, label: '否' }], hint: '陰性結果的後續處置依此而定（年齡見共用條件）' }),
+      weeks: numberField({ label: '距終止有效暴露', name: 'weeks', unit: '週', min: 0, max: 520, hint: '接觸者陰性結果必填' }),
     };
     const list = Object.values(f);
+    const jump = { isContact: f.isContact, ageYears: S.ageYears, weeksSinceExposureEnded: f.weeks };
+    const FU_TONE = { refer_for_treatment_evaluation: 'warning', treat_after_excluding_tb: 'warning', repeat_test: 'warning', window_prophylaxis_retest: 'warning', retest_at_8_weeks: 'warning', stop_prophylaxis: 'info', observe: 'info', risk_group_negative: 'info' };
     return {
       id: 'igra', short: 'IGRA 判讀', title: '丙型干擾素釋放試驗（IGRA）判讀', desc: '含 indeterminate 處理', icon: 'audit', cite: '指引 第十章 10.2.3',
-      fields: list, form: h('div.stack', f.result.el, formGrid(f.nil, f.mitogenMinusNil), f.immunosuppressed.el, formGrid(f.cd4)),
-      conditional: () => { const ind = f.result.value === 'indeterminate'; f.nil.el.hidden = !ind; f.mitogenMinusNil.el.hidden = !ind; },
+      fields: list, form: h('div.stack', f.result.el, formGrid(f.nil, f.mitogenMinusNil), h('fieldset.form-section.dx-group', h('legend', '陰性結果之情境'), f.isContact.el, formGrid(f.weeks)), f.immunosuppressed.el, formGrid(f.cd4)),
+      conditional: () => { const ind = f.result.value === 'indeterminate'; f.nil.el.hidden = !ind; f.mitogenMinusNil.el.hidden = !ind; f.weeks.el.hidden = f.isContact.value === false; },
       missing: () => (f.result.value == null ? ['IGRA 結果'] : []),
-      compute: () => interpretIgra({ result: f.result.value, nil: f.nil.value, mitogenMinusNil: f.mitogenMinusNil.value, hiv: S.hiv.value, immunosuppressed: f.immunosuppressed.value, cd4: f.cd4.value }),
-      summary: (r) => `IGRA 判讀：${r.action}`,
+      compute: () => interpretIgra({ result: f.result.value, nil: f.nil.value, mitogenMinusNil: f.mitogenMinusNil.value, hiv: S.hiv.value, immunosuppressed: f.immunosuppressed.value, cd4: f.cd4.value,
+        isContact: typeof f.isContact.value === 'boolean' ? f.isContact.value : undefined,
+        ageYears: age() ?? undefined, weeksSinceExposureEnded: f.isContact.value === false ? undefined : (f.weeks.value ?? undefined) }),
+      summary: (r) => (r.status === 'needs_input' ? `IGRA 陰性，資料不足：請補充 ${r.missing.map((m) => m.label).join('、')}` : `IGRA 判讀：${r.followUpLabel}；${r.action}`),
       render: (r) => h('div.stack',
-        verdict({ tone: r.treatAsPositive ? 'warning' : r.repeat ? 'warning' : 'info', kicker: 'IGRA 判讀與處置', label: r.action }),
-        facts([
+        r.status === 'needs_input'
+          ? verdict({ tone: 'warning', kicker: `IGRA 陰性：${r.followUpLabel}`, label: '尚無法給出處置建議',
+            extra: [h('p.dx-verdict-sub', '請補充下列資料：'), h('ul.dx-missing', r.missing.map((m) => h('li', h('span', m.label),
+              jump[m.field] ? Button(`前往「${fieldLabel(jump[m.field])}」`, { small: true, icon: 'arrow', onClick: () => jump[m.field].focus() }) : null)))] })
+          : verdict({ tone: FU_TONE[r.followUp] || 'info', kicker: `IGRA ${{ positive: '陽性', negative: '陰性', indeterminate: '無法判讀' }[r.result]}：${r.followUpLabel}`, label: r.action }),
+        r.status === 'needs_input' ? null : facts([
+          { k: '後續處置', v: r.followUpLabel, tone: 'neutral', icon: 'arrow' },
           { k: '視為陽性', v: yesNo(r.treatAsPositive), tone: 'neutral', icon: r.treatAsPositive ? 'check' : 'info' },
-          { k: '建議重新採檢', v: yesNo(r.repeat), tone: 'neutral', icon: r.repeat ? 'check' : 'info' },
+          { k: '需再檢驗或重新採檢', v: yesNo(r.repeat), tone: 'neutral', icon: r.repeat ? 'check' : 'info' },
         ]),
         AlertList(r.alerts), cites(r.cite, 'TW'),
         igraCarry(r) ? carryButton(() => igraCarry(r), 'IGRA') : null,
@@ -612,7 +623,7 @@ function ltbiTab(ctx, env) {
         weeksSinceExposureEnded: f.weeks.value, newbornExposure: f.newbornExposure.value, igraFeasible: f.igraFeasible.value,
         pregnant: S.pregnant.value, hiv: S.hiv.value, indexUnclearOrFamilyHesitant: f.indexUnclear.value, priorRegimen: Object.hasOwn(PRIOR_REGIMEN_OPTIONS, f.priorRegimen.value || '') ? f.priorRegimen.value : null,
       }),
-      summary: (r) => `治療評估：${r.decision.label}`,
+      summary: (r) => `治療評估：${r.decision.label}${r.blocked && r.pendingDecision ? `；完成胸部 X 光後：${r.pendingDecision.label}` : ''}`,
       render: (r) => h('div.stack',
         verdict({ tone: DECISION_TONE[r.decision.code] || 'info', kicker: `圖 10-1 判定：${LTBI_DECISION_LABELS[r.decision.code] || '判定'}`, label: r.decision.label }),
         facts([
@@ -621,7 +632,8 @@ function ltbiTab(ctx, env) {
           r.recommendedTest ? { k: '建議檢驗', v: TEST_NAME[r.recommendedTest] || r.recommendedTest, tone: 'neutral', icon: 'search' } : null,
           r.priorRegimenLabel ? { k: '先前處方', v: r.priorRegimenLabel, tone: 'neutral', icon: 'pill' } : null,
         ]),
-        STARTS_DRUGS.has(r.decision.code) ? h('div.dx-cta',
+        r.blocked && r.pendingDecision ? verdict({ tone: DECISION_TONE[r.pendingDecision.code] || 'info', kicker: `完成胸部 X 光後之判定：${LTBI_DECISION_LABELS[r.pendingDecision.code] || ''}`, label: r.pendingDecision.label }) : null,
+        !r.blocked && STARTS_DRUGS.has(r.decision.code) ? h('div.dx-cta',
           h('p', h('strong', '下一步：選擇 LTBI 處方'), h('br'), h('span.small', r.regimenNote)),
           Button('前往 LTBI 處方', { variant: 'primary', icon: 'pill', onClick: () => ctx.navigate('/ltbi') })) : h('p.small.muted', r.regimenNote),
         r.nextSteps.length ? sec('下一步', stepsList(r.nextSteps)) : null,
@@ -650,7 +662,7 @@ function ltbiTab(ctx, env) {
       summary: (r) => `嬰幼兒處置：${r.ltbi.label}`,
       render: (r) => h('div.stack',
         verdict({ tone: 'warning', kicker: 'LTBI 處置', label: r.ltbi.label, extra: r.ltbi.cutoffMm != null ? h('p.dx-verdict-sub', `TST 臨界值 ${r.ltbi.cutoffMm} mm`) : null }),
-        verdict({ tone: 'info', kicker: '卡介苗', label: r.bcg.label }),
+        verdict({ tone: r.bcg.give === true ? 'warning' : 'info', kicker: `卡介苗：${r.bcg.give === true ? '建議接種' : r.bcg.give === false ? '無須接種' : '尚待判定'}`, label: r.bcg.label }),
         AlertList(r.alerts),
         sec('處置步驟（表 8-4）', stepStates(r.steps)),
         cites(r.cite, 'TW'), DecisionTrace(r.trace, { headingLevel: 3 })),
@@ -706,6 +718,7 @@ function ltbiTab(ctx, env) {
 const IGRA_CARRY = { positive: 'igra_positive', negative: 'negative' };
 /** IGRA 判讀 → 圖 10-1 之 testResult（依 API：indeterminate 且 treatAsPositive → indeterminate_low_mitogen）。 */
 function igraCarry(r) {
+  if (r.status === 'needs_input') return null;
   if (r.result === 'indeterminate') return r.treatAsPositive ? 'indeterminate_low_mitogen' : null;
   return IGRA_CARRY[r.result] || null;
 }

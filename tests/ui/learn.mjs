@@ -133,11 +133,18 @@ try {
       const r1 = scoreCasePath(caseId, played);
       ok(r1.complete && (await page.locator('.ln-ending .ln-outcome').textContent()).includes(r1.outcomeLabel), `${label} case: outcome badge does not match ${r1.outcomeLabel}`);
       ok((await page.locator('.ln-ending p').textContent()) === r1.ending.text, `${label} case: ending text not verbatim`);
-      ok((await page.locator('#case-ends-h').textContent()).includes(`已解鎖結局 1/${kMeta.endings.length}`), `${label} case: endings counter wrong after first ending`);
+      const nAuth = kMeta.endings.filter((e) => !e.afterHarm).length;
+      ok((await page.locator('#case-ends-h').textContent()).includes(`已解鎖結局 ${r1.ending.afterHarm ? 0 : 1}/${nAuth}`), `${label} case: endings counter wrong after first ending`);
+      if (r1.harmful && r1.ending.afterHarm) {
+        ok((await page.locator('.ln-downgrade').count()) === 1 && /造成降級/.test(await page.locator('.ln-downgrade').textContent()) && (await page.locator('.ln-downgrade svg').count()) >= 2, `${label} case: downgrade cause not shown with icon + text`);
+        ok((await page.locator('.ln-review > li.is-harmful').count()) === r1.path.filter((p) => p.harmful).length, `${label} case: harmful scenes not marked in the review`);
+        ok((await page.locator('.ln-endings-list li.is-rescued').count()) === 1, `${label} case: rescued ideal ending not shown on its parent row`);
+      }
       ok((await page.locator('.ln-review > li.is-consequence').count()) >= 1, `${label} case: review does not mark the consequence scene`);
       await state('case debrief (detour ending)'); await shot('case-debrief-detour');
       // go back to the scene where we left the best path and find the ideal ending
-      const back = page.getByRole('button', { name: /回到第 1 幕(找更好的結局|再試一次)/ });
+      const back = page.locator('.ln-debrief .ln-actions .btn-primary').first();
+      ok(/回到第 1 幕/.test(await back.textContent()), `${label} case: primary action is not the jump back to scene 1`);
       ok(await back.count() === 1, `${label} case: no invitation to find a better ending`);
       await back.focus(); await page.keyboard.press('Enter');
       await page.waitForSelector('.ln-scene .ln-options[role="radiogroup"]');
@@ -150,14 +157,15 @@ try {
       ok(JSON.stringify(played) === JSON.stringify(kMeta.bestPath), `${label} case: best path played differs from validateCase().bestPath`);
       ok((await page.locator('.ln-debrief .ln-ring[role="img"]').getAttribute('aria-label')).includes('100%'), `${label} case: debrief score is not 100% on the best path`);
       ok((await page.locator('.ln-ending .ln-outcome').textContent()).includes('理想結局'), `${label} case: best path did not end in 理想結局`);
-      const nGot = new Set([r1.ending.id, scoreCasePath(caseId, kMeta.bestPath).ending.id]).size;
-      ok((await page.locator('#case-ends-h').textContent()).includes(`已解鎖結局 ${nGot}/${kMeta.endings.length}`), `${label} case: endings counter not ${nGot} after the second run`);
+      const authored = new Set(kMeta.endings.filter((e) => !e.afterHarm).map((e) => e.id));
+      const nGot = new Set([r1.ending.id, scoreCasePath(caseId, kMeta.bestPath).ending.id].filter((id) => authored.has(id))).size;
+      ok((await page.locator('#case-ends-h').textContent()).includes(`已解鎖結局 ${nGot}/${nAuth}`), `${label} case: endings counter not ${nGot} after the second run`);
       ok((await page.locator('.ln-review > li').count()) === kMeta.decisionCount, `${label} case: debrief should review ${kMeta.decisionCount} scenes`);
       ok((await page.locator('.ln-debrief a[href="#/treatment"]').count()) >= 1, `${label} case: no deep link to #/treatment`);
       await state('case debrief (ideal)'); await shot('case-debrief');
       // list: endings strip + filters
       await page.getByRole('button', { name: '回情境列表' }).click();
-      ok((await page.locator(`button[data-case="${caseId}"]`).locator('xpath=ancestor::article').locator('.ln-endings-count').textContent()).includes(`${nGot}/${kMeta.endings.length}`), `${label} case: list card does not show unlocked endings`);
+      ok((await page.locator(`button[data-case="${caseId}"]`).locator('xpath=ancestor::article').locator('.ln-endings-count').textContent()).includes(`${nGot}/${nAuth}`), `${label} case: list card does not show unlocked endings`);
       await page.locator('label.seg:has-text("公衛人員")').click();
       ok(/共 \d+ 個情境/.test(await page.locator('.ln-cases .ln-count').textContent()) && (await page.locator('.ln-case-card').count()) < 16, `${label} case: audience filter had no effect`);
 
@@ -330,9 +338,15 @@ try {
         const end = k.steps[e.id];
         ok((await page.locator('.ln-ending p').textContent()) === end.text && (await page.locator('.ln-ending .ln-outcome').textContent()).includes(end.outcomeLabel), `endings ${k.id}/${e.id}: wrong ending shown`);
         ok((await page.locator('.ln-review > li').count()) === p.decisions, `endings ${k.id}/${e.id}: review length ≠ ${p.decisions}`);
+        if (end.afterHarm) {
+          const harmScenes = scoreCasePath(k.id, p.choiceIds).path.map((x, i) => (x.harmful ? i + 1 : 0)).filter(Boolean);
+          const txt = await page.locator('.ln-downgrade').textContent();
+          ok(harmScenes.every((n) => txt.includes(`第 ${n} 幕・造成降級`)) && (await page.locator('.ln-downgrade button').count()) === harmScenes.length, `endings ${k.id}/${e.id}: downgrade scenes/retry buttons wrong`);
+        }
         endingsPlayed += 1;
       }
-      ok((await page.locator('#case-ends-h').textContent()).includes(`已解鎖結局 ${meta.endings.length}/${meta.endings.length}`), `endings ${k.id}: not all endings recorded as unlocked`);
+      const nA = meta.endings.filter((e) => !e.afterHarm).length;
+      ok((await page.locator('#case-ends-h').textContent()).includes(`已解鎖結局 ${nA}/${nA}`), `endings ${k.id}: not all endings recorded as unlocked`);
       ok((await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, `endings ${k.id}: horizontal overflow`);
     }
     ok(errors.length === 0, `endings: console errors → ${errors.join(' ; ')}`);

@@ -255,3 +255,5 @@
 .dx-states > li.is-current { border: 2px solid var(--primary); background: var(--primary-soft); }
 .dx-states > li.is-current .dx-state { color: var(--primary-soft-ink); }
 .dx-states > li.is-skipped .dx-state-text { color: var(--muted); text-decoration: line-through; }
+.dx-missing { margin: var(--sp-2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--sp-2); }
+.dx-missing li { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; justify-content: space-between; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); }

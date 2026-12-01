@@ -35,7 +35,16 @@ function OutcomeTag(outcome, { big } = {}) {
   return h('span.ln-tag.ln-outcome', { class: `${m.cls}${big ? ' is-big' : ''}` }, icon(m.icon), h('span', OUTCOME_LABELS[outcome] || outcome));
 }
 const ConsequenceTag = () => h('span.ln-tag.ln-cons-tag', icon('warning'), h('span', '後果場景'));
-const endingsOf = (k) => META.get(k.id).endings.map((e) => ({ ...e, step: k.steps[e.id] }));
+/**
+ * 收集用的結局清單。決定：自動產生的 `<id>_after_harm`（理想結局因有害選擇降為可接受）不另算一格，
+ * 而是附在其「原本的理想結局」那一格下（`variant`）。因此「已解鎖結局 n/N」的 N 只算作者撰寫的結局；
+ * 只以補救方式抵達時，那一格顯示「曾以補救方式抵達」，理想結局本身仍待解鎖（要走一條沒有有害選擇的路）。
+ */
+const endingsOf = (k) => {
+  const all = META.get(k.id).endings;
+  return all.filter((e) => !e.afterHarm).map((e) => ({ ...e, step: k.steps[e.id], variant: k.steps[e.id].ifHarmful && all.some((x) => x.id === k.steps[e.id].ifHarmful) ? k.steps[e.id].ifHarmful : null }));
+};
+const parentOf = (k, endingId) => endingsOf(k).find((e) => e.id === endingId || e.variant === endingId)?.id;
 const reachedOf = (id) => progress.get('cases')[id]?.endings || [];
 
 export function renderCases(host, { ctx, initial }) {
@@ -90,8 +99,11 @@ export function renderCases(host, { ctx, initial }) {
     const ends = endingsOf(k); const got = reachedOf(k.id);
     return h('div.ln-endings-strip',
       h('span.ln-endings-count', icon('lock'), h('span', `已解鎖結局 ${ends.filter((e) => got.includes(e.id)).length}/${ends.length}`)),
-      h('ul', { 'aria-hidden': 'true' }, ends.map((e) => h('li', { class: [got.includes(e.id) ? `${OUTCOME_META[e.outcome].cls} is-got` : 'is-locked', e.id === current ? 'is-current' : ''].join(' ') },
-        icon(got.includes(e.id) ? OUTCOME_META[e.outcome].icon : 'lock')))));
+      h('ul', { 'aria-hidden': 'true' }, ends.map((e) => {
+        const have = got.includes(e.id); const rescued = !have && e.variant && got.includes(e.variant);
+        return h('li', { class: [have ? `${OUTCOME_META[e.outcome].cls} is-got` : rescued ? 'is-rescued' : 'is-locked', e.id === current ? 'is-current' : ''].join(' ') },
+          icon(have ? OUTCOME_META[e.outcome].icon : rescued ? 'warning' : 'lock'));
+      })));
   }
 
   /* ───────── player ───────── */
@@ -210,12 +222,27 @@ export function renderCases(host, { ctx, initial }) {
     const reached = isNew ? [...before, res.ending.id] : before;
     progress.set({ cases: { ...recs, [k.id]: { best, last: pct, at: new Date().toISOString().slice(0, 10), endings: reached } } });
     const ends = endingsOf(k); const got = ends.filter((e) => reached.includes(e.id)).length;
+    const currentParent = parentOf(k, res.ending.id);
+    const downgraded = !!res.ending.afterHarm;
+    const harmIdx = res.path.map((p, i) => (p.harmful ? i : -1)).filter((i) => i >= 0);
     const counts = { best: 0, ok: 0, bad: 0 }; res.path.forEach((p) => { counts[scoreKind(p.score)] += 1; });
-    const firstMiss = res.path.findIndex((p) => p.score !== 2);
+    const firstMiss = harmIdx.length ? harmIdx[0] : res.path.findIndex((p) => p.score !== 2);
     const filtered = CASES.filter((x) => (!st.filterAud || x.audience.includes(st.filterAud)) && (!st.filterTopic || x.topics.includes(st.filterTopic)));
     const nextCase = filtered[(filtered.findIndex((x) => x.id === k.id) + 1) % filtered.length];
     const head = h('h3#case-debrief-h', { tabindex: '-1' }, '演練結果');
-    const invite = !res.optimal && res.outcome === 'good'
+    const invite = downgraded
+      ? h('section.ln-downgrade', { 'aria-labelledby': 'case-down-h' },
+        h('h4#case-down-h', icon('danger'), '結局被降級：本來可以是理想結局'),
+        h('p.small', `路徑中有 ${harmIdx.length} 個「不符合指引或有風險」的選擇，即使後來補救，結局最多只能是可接受。以下是造成降級的那一幕：`),
+        h('ul', harmIdx.map((i) => {
+          const p = res.path[i]; const c = k.steps[p.stepId].choices.find((x) => x.id === p.choiceId);
+          return h('li', h('span.ln-tag.is-bad', icon('danger'), h('span', `第 ${i + 1} 幕・造成降級`)), h('span', `你的選擇：${c.label}`),
+            h('button.btn.btn-sm', { type: 'button', onclick: () => rewind(i) }, arrowIcon('left'), `回到第 ${i + 1} 幕重選`));
+        })))
+      : res.harmful && !res.optimal
+      ? h('div.ln-invite', icon('learn'), h('div', h('p', h('strong', '還有更好的結局等你發現。')),
+        h('p.small', `第 ${harmIdx.map((i) => i + 1).join('、')} 幕的選擇不符合指引或有風險；回到那一幕改選，或從頭重新演練。`)))
+      : !res.optimal && res.outcome === 'good'
       ? h('div.ln-invite', icon('learn'), h('div', h('p', h('strong', '結局理想，但途中繞了遠路。')),
         h('p.small', `第 ${firstMiss + 1} 幕起偏離最佳處置（得分 ${res.score}／${res.caseMaxScore}）。回到那一幕，試試一路都做出最佳處置。`)))
       : !res.optimal
@@ -231,7 +258,9 @@ export function renderCases(host, { ctx, initial }) {
       h('section.ln-debrief', { 'aria-labelledby': 'case-debrief-h' },
         head,
         h('div.ln-ending', { class: OUTCOME_META[res.outcome]?.cls },
-          h('div.ln-ending-head', OutcomeTag(res.outcome, { big: true }), isNew ? h('span.ln-tag.ln-new-tag', icon('success'), h('span', '新解鎖')) : null),
+          h('div.ln-ending-head', OutcomeTag(res.outcome, { big: true }),
+            downgraded ? h('span.ln-tag.is-bad', icon('danger'), h('span', `由理想結局降級（第 ${harmIdx.map((i) => i + 1).join('、')} 幕）`)) : null,
+            isNew ? h('span.ln-tag.ln-new-tag', icon('success'), h('span', downgraded ? '首次以補救方式抵達' : '新解鎖')) : null),
           h('p', res.ending.text)),
         h('div.ln-debrief-top',
           ScoreRing(pct, { label: '得分（相對最佳路徑）' }),
@@ -247,12 +276,15 @@ export function renderCases(host, { ctx, initial }) {
         h('section.ln-endings', { 'aria-labelledby': 'case-ends-h' },
           h('h4#case-ends-h', icon('lock'), `已解鎖結局 ${got}/${ends.length}`),
           h('ol.ln-endings-list', ends.map((e) => {
-            const have = reached.includes(e.id);
-            return h('li', { class: [have ? OUTCOME_META[e.outcome].cls : 'is-locked', e.id === res.ending.id ? 'is-current' : ''].join(' ') },
+            const have = reached.includes(e.id); const rescued = e.variant && reached.includes(e.variant);
+            const here = e.id === currentParent;
+            return h('li', { class: [have ? OUTCOME_META[e.outcome].cls : rescued ? 'is-rescued' : 'is-locked', here ? 'is-current' : ''].join(' ') },
               OutcomeTag(e.outcome),
-              have ? h('span', e.step.text) : h('span.muted', icon('lock'), ' 尚未解鎖——換條路走走看'),
-              e.id === res.ending.id ? h('strong.ln-here', '（本次）') : null);
-          }))),
+              have ? h('span', e.step.text) : h('span.muted', icon('lock'), rescued ? ' 尚未解鎖：需走一條沒有有害選擇的路' : ' 尚未解鎖——換條路走走看'),
+              rescued ? h('span.ln-rescued', icon('warning'), h('span', '曾以補救方式抵達（因有害選擇降為可接受結局）')) : null,
+              here ? h('strong.ln-here', downgraded ? '（本次：降級後抵達）' : '（本次）') : null);
+          })),
+          h('p.small.muted', '「已解鎖」只計作者撰寫的結局；因有害選擇而降級的理想結局附在原本那一格，不另計。')),
         h('section.ln-takeaways', { 'aria-labelledby': 'case-take-h' },
           h('h4#case-take-h', icon('book'), '重點回顧'),
           h('ul', res.ending.takeaways.map((t) => h('li', icon('check'), h('span', t)))),
@@ -261,8 +293,9 @@ export function renderCases(host, { ctx, initial }) {
           h('h4#case-review-h', '逐幕檢討'),
           h('ol.ln-review', res.path.map((p, i) => {
             const step = k.steps[p.stepId]; const c = step.choices.find((x) => x.id === p.choiceId); const bestC = step.choices.find((x) => x.score === 2);
-            return h('li', { class: `is-${scoreKind(p.score)}${p.consequence ? ' is-consequence' : ''}` },
-              h('p.ln-review-q', h('span.ln-path-no', `第 ${i + 1} 幕`, p.consequence ? ' ' : null, p.consequence ? ConsequenceTag() : null), step.text),
+            return h('li', { class: `is-${scoreKind(p.score)}${p.consequence ? ' is-consequence' : ''}${p.harmful ? ' is-harmful' : ''}` },
+              h('p.ln-review-q', h('span.ln-path-no', `第 ${i + 1} 幕`, p.consequence ? ' ' : null, p.consequence ? ConsequenceTag() : null,
+                p.harmful ? ' ' : null, p.harmful ? h('span.ln-tag.is-bad', icon('danger'), h('span', downgraded ? '有害選擇・造成結局降級' : '有害選擇')) : null), step.text),
               h('p', h('span.muted', '你的選擇：'), c.label, ' ', VerdictTag(scoreKind(p.score))),
               p.score !== 2 ? h('p', h('span.muted', '最符合指引：'), bestC.label) : null,
               h('p.small', p.feedback),
@@ -270,12 +303,12 @@ export function renderCases(host, { ctx, initial }) {
           }))),
         toolLinks(k.topics),
         h('div.ln-actions',
-          !res.optimal && firstMiss >= 0 ? h('button.btn.btn-primary', { type: 'button', onclick: () => rewind(firstMiss) }, arrowIcon('left'), res.outcome === 'good' ? `回到第 ${firstMiss + 1} 幕再試一次` : `回到第 ${firstMiss + 1} 幕找更好的結局`) : null,
+          !res.optimal && firstMiss >= 0 ? h('button.btn.btn-primary', { type: 'button', onclick: () => rewind(firstMiss) }, arrowIcon('left'), downgraded ? `回到第 ${firstMiss + 1} 幕（造成降級）重選` : res.outcome === 'good' ? `回到第 ${firstMiss + 1} 幕再試一次` : `回到第 ${firstMiss + 1} 幕找更好的結局`) : null,
           h('button.btn', { class: res.optimal ? 'btn-primary' : '', type: 'button', onclick: () => start(k.id) }, '重新演練'),
           nextCase && nextCase.id !== k.id ? h('button.btn', { type: 'button', onclick: () => start(nextCase.id) }, `下一個情境：${nextCase.title}`, arrowIcon()) : null,
           h('button.btn.btn-ghost', { type: 'button', onclick: () => drawList(k.id) }, '回情境列表'))));
     focusTo(head);
-    ctx.announce(`${res.outcomeLabel}${isNew ? '（新解鎖）' : ''}。得分 ${res.score} ／ ${res.caseMaxScore} 分。已解鎖結局 ${got}/${ends.length}`);
+    ctx.announce(`${res.outcomeLabel}${downgraded ? `（因第 ${harmIdx.map((i) => i + 1).join('、')} 幕的有害選擇，由理想結局降級）` : ''}${isNew && !downgraded ? '（新解鎖）' : ''}。得分 ${res.score} ／ ${res.caseMaxScore} 分。已解鎖結局 ${got}/${ends.length}`);
   }
 
   const startId = initial?.get('case');

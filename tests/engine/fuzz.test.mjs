@@ -127,13 +127,17 @@ test('fuzz：活動性結核病處方不變量（6000 例）', () => {
       const ev = E.scheduleToEvents(s, { time: chance(0.5) ? '07:45' : null, discreet: chance(0.5) });
       const ics = E.buildIcs({ events: ev.events }).ics;
       const back = E.parseIcs(ics);
-      back.forEach((b, k) => assert.deepEqual(E.expandEventDates(b), s.phases[k].doseDates, 'ICS round-trip ' + tag));
+      assert.equal(back.length, ev.events.length);
+      let pk = 0;
+      back.forEach((b, k) => { const src = ev.events[k]; if (src.scope === 'phase') assert.deepEqual(E.expandEventDates(b), s.phases[pk++].doseDates, 'ICS round-trip ' + tag); else assert.ok(E.expandEventDates(b).every((x) => s.phases.some((q) => q.doseDates.includes(x))), 'drug reminder outside dose days'); });
+      assert.equal(pk, s.phases.length);
       for (const line of ics.split('\r\n')) assert.ok(new TextEncoder().encode(line).length <= 75);
     }
     // 自我一致性：審核引擎自己的建議處方不得判為「不符合」
     if (i % 3 === 0) {
       const ph = r.phases[0];
       const items = ph.drugs.filter((x) => x.role === 'core' && !x.contraindicated && x.doseMg != null).map((x) => E.rxItemFromDose(x));
+      for (const ch of ph.choices) { const o = ch.options.find((q) => q.doseMg != null && !q.contraindicated); if (o) items.push(E.rxItemFromDose(o)); }
       if (items.length >= 2) {
         const a = E.auditTbPrescription(p, d, { phaseId: ph.id, plannedTotalMonths: r.totalMonths.min, pyridoxine: true, items });
         assert.equal(a.ok, true, tag); assertClean(a); assertTrace(a);
@@ -308,13 +312,14 @@ test('規則目錄：每條規則格式完整，且皆可由測試情境觸發',
   for (const idx of ['inh_r', 'rmp_r', 'mdr', 'mdr_fq_r']) E.recommendLtbi(adult(60), { ...ok, indexDst: idx });
   E.ltbiSwitch({ fromId: '9H', dosesTaken: 10, toId: '4R', indexResistantToOriginal: true });
   E.tbTreatmentEquivalent({ combination: 'HR', months: 3 });
-  E.infantContactPlan({ ageDaysAtExposure: 5 }); E.infantContactPlan({ ageDaysAtExposure: 100, tst1Mm: 2 });
+  E.infantContactPlan({ ageDaysAtExposure: 5, bcgVaccinated: false }); E.infantContactPlan({ ageDaysAtExposure: 100, tst1Mm: 2, bcgVaccinated: true });
   E.buildFollowUps({ startDate: '2026-01-01', endDate: '2026-06-29', embEndDate: '2026-03-01', positiveAtBaseline: true });
   E.assessInterruption({ phase: 'intensive', consecutiveDays: 5, dosesTakenInPhase: 5, dosesPlannedInPhase: 60, rpoB: 'sensitive', phaseStartDate: '2026-01-01', resumeDate: '2026-04-01' });
   E.assessInterruption({ phase: 'intensive', consecutiveDays: 80, dosesTakenInPhase: 10, dosesPlannedInPhase: 60, daysTreatedBefore: 10 });
   for (const t of ['uric_acid', 'renal', 'vision', 'rash', 'gi', 'cytopenia', 'neuropathy', 'flu_like', 'hearing']) for (const severity of ['mild', 'severe']) for (const v of [1, 20]) for (const arthritis of ['none', 'mild']) E.assessAdr({ type: t, severity, uricAcid: v / 2 + 4, creatinineRise: v / 10, arthritis });
   const S = (code, doseMg, frequency = 'daily') => ({ code, doseMg, frequency });
   E.auditTbPrescription(adult(62), { dst: { rmp: 'R' } }, { items: [S('INH', 300), S('RMP', 600)] });
+  E.auditTbPrescription(child(8, 25), {}, { monthOfTreatment: 4, items: [S('INH', 250), S('RMP', 375), S('EMB', 500)] });
   E.auditTbPrescription(adult(62), {}, { phaseId: 'continuation', plannedTotalMonths: 4, pyridoxine: false, addedDrugs: ['LFX'], poorResponse: true, items: [S('INH', 100), S('RMP', 900), S('PZA', 2000), S('LFX', 750), { code: 'AKT-3', tablets: 2 }] });
   E.auditTbPrescription(adult(62, { conditions: { diabetes: true } }), {}, { phaseId: 'intensive', plannedTotalMonths: 12, pyridoxine: false, items: [S('INH', 300), S('RFB', 300), S('PZA', 1500, 'tiw'), S('EMB', 1200)] });
   E.auditTbPrescription(adult(62, { renal: 'ccr_lt30' }), {}, { plannedTotalMonths: 6, items: [{ code: 'AKT-4', tablets: 4 }] });

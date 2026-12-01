@@ -173,6 +173,7 @@ function fdcFindings(F0, T, fdcs, p) {
       F.push(finding(renalIssue ? 'danger' : 'warning', 'FDC_UNSUITABLE', `${prod.label} 不適用於此病人`, ref.reasons.join(' '), '改以單方依體重/腎功能開立', `${f.code} × ${f.tablets} 錠`, renalIssue ? cite('第六章', '6.1.7；第四章 4.7') : prod.cite));
       continue;
     }
+    if (ref.bandGap) F.push(finding('warning', 'FDC_BAND_GAP', `${prod.label}：體重落在表 8-3 分級之間`, `表 8-3 以整數公斤分級；體重 ${round1(p.weightKg)} kg 介於兩級之間，請對照下列各成分 mg/kg（表 8-2）確認顆數：` + ref.components.map((c) => `${c.name} ${c.mg} mg（${c.mgPerKg} mg/kg${c.rangeMgPerKg ? `；範圍 ${c.rangeMgPerKg[0]}–${c.rangeMgPerKg[1]}` : ''}）`).join('、') + '。', `${ref.tablets} 顆（或上一級）`, `${daily} 顆`, prod.cite));
     if (ref.tablets === daily || (ref.altTablets && ref.altTablets === daily)) {
       fire(T, 'AUD-FDC-BAND-OK', inputs, '顆數符合體重分級');
       if (f.frequency !== 'bid') for (const d of Object.keys(prod.components)) bandOk.add(d);
@@ -564,10 +565,11 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
   for (const a of rec.alerts) {
     if (a.level !== 'danger' || ['EXCLUDE_ACTIVE_TB', 'LTBI_NO_REGIMEN'].includes(a.code)) continue;
     if (a.regimenIds && !a.regimenIds.includes(info.id)) continue;
+    if (a.drug && !names.includes(a.drug)) continue; // 僅呈現與所開藥物相關之藥物層級警示
     surfaced.push(a.code);
     F.push(finding('warning', `REC_ALERT_${a.code}`, `處方建議端之重大警示：${a.title}`, a.detail, null, null, a.cite, a.source));
   }
-  if (reg.eligible) for (const a of [...reg.alerts, ...rec.alerts.filter((x) => !x.regimenIds && x.level === 'warning' && ['RENAL_UNKNOWN', 'LTBI_INTERACTION', 'TNF', 'WINDOW_PROPHYLAXIS'].includes(x.code))]) {
+  if (reg.eligible) for (const a of [...reg.alerts, ...rec.alerts.filter((x) => !x.regimenIds && x.level === 'warning' && ['RENAL_UNKNOWN', 'LTBI_INTERACTION', 'TNF'].includes(x.code))]) {
     if (a.level !== 'warning' || F.some((f) => f.code === `REC_ALERT_${a.code}` || f.code === a.code)) continue;
     surfaced.push(a.code);
     F.push(finding('warning', `REC_ALERT_${a.code}`, `處方建議端之警示：${a.title}`, a.detail, null, null, a.cite, a.source));

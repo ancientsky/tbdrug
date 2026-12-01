@@ -32,7 +32,7 @@ test('Rifater：每 10 kg 1 錠、最多 5 錠、<40 kg 與需 >5 錠者不適�
   for (const w of [30, 39.9, 60, 76, 120]) { const f = fdcDose('RFT', adult(w)); assert.equal(f.suitable, false, `${w}`); assert.equal(f.tablets, null); }
   const f5 = fdcDose('RFT', adult(50)); // INH 400 mg 超過單方上限：僅資訊提示
   assert.ok(f5.components.find((c) => c.drug === 'INH').overMax);
-  assert.ok(f5.alerts.every((a) => a.level === 'info'));
+  assert.ok(f5.alerts.every((a) => a.level !== 'danger')); assert.equal(f5.alerts.find((a) => a.code === 'FDC_BAND_OUTRANGE').level, 'warning'); assert.ok(f5.notes.some((n) => n.includes('高於單方每日最大劑量')));
 });
 
 test('Rifinah：≥50 kg RFN300×2；<50 kg RFN150×3', () => {

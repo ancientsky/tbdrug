@@ -187,7 +187,8 @@ test('等同完成 LTBI 治療（10.4.4-7）', () => {
 test('表 8-4 嬰幼兒接觸者', () => {
   const nb = infantContactPlan({ ageDaysAtExposure: 10, bcgVaccinated: false });
   assert.equal(nb.group, 'newborn'); assert.equal(nb.action, 'complete_prophylaxis');
-  assert.equal(infantContactPlan({ ageDaysAtExposure: 30 }).group, 'newborn');
+  assert.equal(infantContactPlan({ ageDaysAtExposure: 30, bcgVaccinated: true }).group, 'newborn');
+  assert.equal(infantContactPlan({ ageDaysAtExposure: 60, tst1Mm: 7 }).ok, false); assert.deepEqual(infantContactPlan({ ageDaysAtExposure: 60, tst1Mm: 7 }).needsInput, ['bcgVaccinated']);
   const i1 = infantContactPlan({ ageDaysAtExposure: 200, bcgVaccinated: true, tst1Mm: 12 });
   assert.equal(i1.cutoffMm, 10); assert.equal(i1.action, 'complete_ltbi');
   const i2 = infantContactPlan({ ageDaysAtExposure: 200, bcgVaccinated: true, tst1Mm: 8 });
@@ -196,6 +197,6 @@ test('表 8-4 嬰幼兒接觸者', () => {
   assert.equal(infantContactPlan({ ageDaysAtExposure: 200, bcgVaccinated: true, tst1Mm: 3, tst2Mm: 11 }).action, 'complete_ltbi');
   assert.equal(infantContactPlan({ ageDaysAtExposure: 200, bcgVaccinated: true, tst1Mm: 3, tst2Mm: 4 }).action, 'stop');
   assert.equal(infantContactPlan({ ageDaysAtExposure: 200, bcgVaccinated: true, tst1Mm: 3, tst1AfterExposureEnd8w: true }).action, 'stop');
-  assert.equal(infantContactPlan({ ageDaysAtExposure: 800 }).ok, false);
+  assert.equal(infantContactPlan({ ageDaysAtExposure: 800, bcgVaccinated: true }).ok, false);
   assertTrace(nb); assertTrace(i1);
 });

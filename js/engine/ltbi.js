@@ -404,7 +404,7 @@ export function recommendLtbi(patientInput, ctxInput) {
       for (const l of lines) {
         for (const a of l.alerts) {
           if (reg.drugs.includes(l)) reg.alerts.push(a);
-          if (!alerts.some((x) => x.code === a.code && x.title === a.title)) alerts.push({ ...a, title: `${a.title}`, regimenIds: [d.id] });
+          if (!alerts.some((x) => x.code === a.code && x.title === a.title)) alerts.push({ ...a, title: `${a.title}`, regimenIds: [d.id], drug: l.drug });
           else { const x = alerts.find((q) => q.code === a.code && q.title === a.title); if (x.regimenIds && !x.regimenIds.includes(d.id)) x.regimenIds.push(d.id); }
         }
         if (reg.drugs.includes(l) && (l.individualize || l.inRange === false)) reg.individualize = true;

@@ -104,7 +104,9 @@ test('療程、反應不佳只加一藥、RR-TB 用一線藥', () => {
   const rr = tb(adult(62), { dst: { rmp: 'R' } }, { items });
   assert.equal(rr.verdict, 'fail'); assert.ok(codes(rr).includes('FIRST_LINE_IN_RR') && codes(rr).includes('NEEDS_EXPERT_REVIEW'));
   const rr2 = tb(adult(62), { dst: { rmp: 'R' } }, { items: [S('LFX', 750), S('LZD', 600), S('CS', 750)] });
-  assert.equal(rr2.verdict, 'caution');
+  assert.equal(rr2.verdict, 'fail'); assert.ok(codes(rr2).includes('INSUFFICIENT_DR_REGIMEN')); // 僅 3 種
+  const rr3 = tb(adult(62), { dst: { rmp: 'R' } }, { items: [S('LFX', 750), S('LZD', 600), S('CS', 750), S('PZA', 1500), S('EMB', 1200)] });
+  assert.equal(rr3.verdict, 'caution'); assert.ok(codes(rr3).includes('DR_AUDIT_SCOPE'));
   const hr = tb(adult(62), { dst: { inh: 'R', rmp: 'S' }, rmpMolecular: 'sensitive' }, { plannedTotalMonths: 6, items: [S('RMP', 600), S('EMB', 1200), S('PZA', 1500), S('LFX', 750)] });
   assert.equal(hr.verdict, 'pass');
   const hrM = tb(adult(62), { dst: { inh: 'R', rmp: 'S' } }, { items: [S('RMP', 600), S('EMB', 1200), S('PZA', 1500), S('MFX', 400)] });
