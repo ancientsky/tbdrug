@@ -1,0 +1,107 @@
+
+
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="//fonts.googleapis.com/earlyaccess/notosanstc.css" rel="stylesheet">
+    <title>18-第十一章 都治策略.pdf - 衛生福利部疾病管制署</title>
+    <style>
+        html, body {
+            height: 100% !important;
+            overflow-y: hidden;
+            background: black !important;
+        }
+
+        .viewer-text {
+            color: white;
+            font-size: 1em;
+            /*line-height: 50px;*/
+        }
+
+        .viewer-button {
+            color: white !important;
+        }
+        .navbar-right{
+            float: right !important;
+        }
+        @media (max-width: 768px) {
+            .navbar-inverse .navbar-collapse, .navbar-inverse .navbar-form {
+                display: block !important;
+            }
+
+            .navbar-collapse.collapse {
+                padding: 13px 5px 0px 5px;
+                margin: 0;
+            }
+
+            .viewer-text {
+                line-height: unset;
+            }
+        }
+    </style>
+    <link href="/Content/bootstrap.min.css" rel="stylesheet"/>
+
+    <link href="/Content/jquery-ui.min.css" rel="stylesheet"/>
+<link href="/Content/animate.css" rel="stylesheet"/>
+<link href="/Scripts/line-icons/line-icons.css" rel="stylesheet"/>
+<link href="/Content/font-awesome.css" rel="stylesheet"/>
+<link href="/Scripts/scrollbar/css/jquery.mCustomScrollbar.css" rel="stylesheet"/>
+<link href="/Scripts/owl-carousel2/owlcarousel/assets/owl.carousel.min.css" rel="stylesheet"/>
+<link href="/Scripts/owl-carousel2/owlcarousel/assets/owl.theme.default.min.css" rel="stylesheet"/>
+<link href="/Content/icofont.css" rel="stylesheet"/>
+<link href="/Scripts/line-icons-pro/styles.css" rel="stylesheet"/>
+<link href="/Scripts/cubeportfolio/css/cubeportfolio.min.css" rel="stylesheet"/>
+<link href="/Content/j_accessible.css" rel="stylesheet"/>
+<link href="/Content/datatables.min.css" rel="stylesheet"/>
+<link href="/Scripts/sky-forms-pro/skyforms/css/sky-forms-green.css" rel="stylesheet"/>
+<link href="/Scripts/slick/slick.css" rel="stylesheet"/>
+<link href="/Content/colorV3.css" rel="stylesheet"/>
+<link href="/Content/hover-min.css" rel="stylesheet"/>
+<link href="/Scripts/multilevelpushmenu/demo/covermode/covermode.css" rel="stylesheet"/>
+<link href="/Content/style.css" rel="stylesheet"/>
+<link href="/Content/dataTables.bootstrap5.min.css" rel="stylesheet"/>
+<link href="/Content/ie10-viewport-bug-workaround.css" rel="stylesheet"/>
+
+</head>
+<body>
+    <h1 style="display: none">18-第十一章 都治策略.pdf</h1>
+    <div class="navbar navbar-inverse navbar-fixed-top">
+        <div class="container">
+            <div class="navbar-collapse collapse in show " style="width: 100%;">
+                <div class="viewer-text text-center">
+                    18-第十一章 都治策略.pdf
+                    <ul class="nav navbar-nav navbar-right">
+                        <li class="nav-item">
+                            <a class="nav-link viewer-button" href="/Uploads/61882e26-1ef4-4642-8340-dbaae1ffc577.pdf" title="18-第十一章 都治策略.pdf" download="18-第十一章 都治策略.pdf">
+                                下載<i class="fa fa-download"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div style="height: 100%;">
+        <div style="width: 100%; height: 100%;">
+            <embed id="embedPdf" src="/Uploads/61882e26-1ef4-4642-8340-dbaae1ffc577.pdf#toolbar=0" style="width: 100%; height: 100%;" type="application/pdf">
+                <noembed>
+                    <h1>18-第十一章 都治策略.pdf file</h1>
+                </noembed>
+            </embed>
+        </div>
+    </div>
+    <script src="/Scripts/jquery-3.7.1.js"></script>
+
+    <script src="/Scripts/bootstrap.bundle.min.js"></script>
+
+    <script>
+        // FireFox
+        if (navigator.userAgent.toLowerCase().indexOf('firefox') > -1) {
+            $('#embedPdf').css('padding-top', '18px');
+        }
+    </script>
+</body>
+</html>
