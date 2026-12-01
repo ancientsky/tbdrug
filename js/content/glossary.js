@@ -98,9 +98,11 @@ const drugs = [
 ];
 
 /** @type {Array<{abbr:string, en:string, zh:string, kind:'term', cite:object, source:string}>} */
-export const GLOSSARY = terms.map(([abbr, en, zh]) => ({ abbr, en, zh, kind: 'term', cite: CITE_TERMS, source: 'TW' }));
+export const GLOSSARY = terms.map(([abbr, en, zh]) => ({ abbr, en, zh, zhMissing: false, note: '', kind: 'term', cite: CITE_TERMS, source: 'TW' }));
 /** @type {Array<{abbr:string, en:string, zh:string, kind:'drug', cite:object, source:string}>} */
-export const DRUG_ABBREVIATIONS = drugs.map(([abbr, en, zh]) => ({ abbr, en, zh, kind: 'drug', cite: CITE_DRUGS, source: 'TW' }));
+export const NO_ZH_NAME_NOTE = '指引「抗結核藥品名稱縮寫對照表」僅列英文全名，未提供中文名稱';
+/** zh 為空字串者，zhMissing 為 true，note 說明指引未提供中文名稱（不自行翻譯）。 */
+export const DRUG_ABBREVIATIONS = drugs.map(([abbr, en, zh]) => ({ abbr, en, zh, zhMissing: !zh, note: zh ? '' : NO_ZH_NAME_NOTE, kind: 'drug', cite: CITE_DRUGS, source: 'TW' }));
 
 /** 處方代碼中的單字母藥物縮寫（表 5-3 註）。 */
 export const REGIMEN_LETTERS = { H: 'isoniazid', R: 'rifampin', E: 'ethambutol', Z: 'pyrazinamide', B: 'rifabutin', S: 'streptomycin', Q: 'fluoroquinolone', T: 'prothionamide', K: 'kanamycin', P: 'rifapentine' };

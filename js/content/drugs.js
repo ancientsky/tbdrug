@@ -8,7 +8,7 @@ const c = (chapter, ref) => ({ chapter, ref });
  * @property {string} abbr          指引縮寫
  * @property {string} name          英文學名
  * @property {string} zh            中文說明用名稱
- * @property {'first'|'second'|'ltbi'|'fdc'} line
+ * @property {'first'|'second'|'ltbi'} line      （複方製劑另列於 FDC_CARDS，其 line 為 'fdc'）
  * @property {string} mechanism
  * @property {{adult:string, pediatric:string|null, max:string|null, notes:string[]}} dose
  * @property {string} renal
@@ -30,13 +30,13 @@ export const DRUG_CARDS = [
     dose: { adult: '5（4–6）mg/kg，每日一次', pediatric: '< 30 kg：10（7–15）mg/kg；≥ 30 kg：4–6 mg/kg，每日一次', max: '300 mg/日',
       notes: ['一般用法：50 kg 以下 100 mg × 2–3 顆；50 kg（含）以上 100 mg × 3 顆', 'LTBI：成人 5 mg/kg、兒童 10 mg/kg（7–15），最大 300 mg；3HP 每週一次，≥ 12 歲 15 mg/kg、2–11 歲 25 mg/kg，最大 900 mg；1HP 每日 300 mg', '300 mg/顆劑型為公費藥，僅限潛伏結核感染使用'] },
     renal: '腎功能不全不需調整劑量；CCr < 30 mL/min 時應加開 pyridoxine。',
-    pregnancy: '孕婦可以使用；服用 INH 時應同時給予 pyridoxine。',
+    pregnancy: '孕婦可以使用（6.1.1）。治療結核病的孕婦「服用 INH 時，應同時開給她 pyridoxine」（4.6.2-1）；LTBI 治療之孕婦及哺乳婦女使用 INH 者「可同時補充 pyridoxine」（10.2.4）。',
     adverse: { common: ['肝炎（10–20% 轉胺酶暫時輕微升高；嚴重肝炎發生率與年齡有關：35 歲以下約 0.3%、35–49 歲 1.2%、50–64 歲 2.3%）', '周邊神經炎（與劑量有關）', '皮疹'], rare: ['痙攣、毒性腦病變、視神經炎及萎縮、記憶障礙、精神病症', '類狼瘡症候群（< 1%）', '發熱、Stevens-Johnson syndrome、溶血性貧血、血管炎、白血球偏低'] },
     monitoring: ['治療前及第 2、4、8 週考慮檢驗 AST、ALT、bilirubin（有肝炎或 HIV 者更密集）', '留意肢端麻木或刺痛'],
     interactions: ['抑制併用藥代謝：phenytoin、carbamazepine 血中濃度升高，應監測濃度並調整劑量', '與 PAS 併用有協同效應，INH 血中濃度升高', '與 cycloserine 併用易有神經系統副作用', '服用後 2 小時才投予制酸劑'],
-    pearls: ['一般不建議常規使用 pyridoxine；孕婦、糖尿病、尿毒症、癲癇、酗酒、營養不良、HIV、慢性肝病、末梢神經炎、哺乳者可考慮給予（50 mg）', '不良反應後逐一加藥時先加 INH（EBA 最高，並保護 RMP）'],
+    pearls: ['pyridoxine：6.1.1 指出「一般不建議常規使用」，但孕婦或合併糖尿病、尿毒症、癲癇、酗酒或營養不良者「最好同時投予」', '4.2-4 列舉「可以考慮」給予 pyridoxine（50 mg）的情形：糖尿病、腎功能不全、營養不良、慢性肝病、酗酒、感染 HIV、末梢神經炎、懷孕、哺乳、使用 cycloserine／高劑量 isoniazid', '各章措辭強度不同：結核病治療中的孕婦為「應」（4.6.2-1）；CCr < 30 mL/min 為「應加開」（4.7）；LTBI 孕婦及哺乳婦女為「可同時補充」（10.2.4）', '不良反應後逐一加藥時先加 INH（EBA 最高，並保護 RMP）'],
     food: '宜避免與食物併用（酸性環境吸收較佳）；為配合作息與 DOT，指引 4.2 亦指出不必強調空腹，但時間最好固定。',
-    cite: c('第六章', '6.1.1、表 6-1；第四章 4.2-4'), source: 'TW',
+    cite: c('第六章', '6.1.1、表 6-1；第四章 4.2-4、4.6.2-1、4.7；第十章 10.2.4'), source: 'TW',
   },
   {
     id: 'RMP', abbr: 'RMP (R)', name: 'rifampicin (rifampin)', zh: '立汎黴素', line: 'first',
@@ -56,7 +56,7 @@ export const DRUG_CARDS = [
     id: 'PZA', abbr: 'PZA (Z)', name: 'pyrazinamide', zh: '吡嗪醯胺', line: 'first',
     mechanism: 'nicotinamide 類似物，對巨噬細胞內酸性環境中生長緩慢的結核菌最具殺菌力，具滅菌功能；治療前兩個月使用效果最佳並減少復發。對 M. bovis（含卡介苗菌株）無效。抗藥與 pncA 突變有關。',
     dose: { adult: '25（15–30）mg/kg，每日一次', pediatric: '35（30–40）mg/kg，每日一次', max: '2000 mg/日',
-      notes: ['一般用法（500 mg/顆）：40–55 kg 2 顆（1000 mg）；56–75 kg 3 顆（1500 mg）；≥ 76 kg 4 顆（2000 mg）'] },
+      notes: ['一般用法（500 mg/顆）：40–55 kg 2 顆（1000 mg）；56–75 kg 3 顆（1500 mg）；≥ 76 kg 4 顆（2000 mg）', '指引表 6-1 之體重級距為 40–55、56–75、≥ 76 kg，未定義介於兩級之間的體重（如 55.5 kg）及未滿 40 kg 者；本工具之劑量引擎在達到下一級距下限前沿用較低級距，未滿 40 kg 則依 mg/kg 計算'] },
     renal: '腎功能不全（CCr < 30 mL/min）：頻率改為每週 3 次，每次劑量不變；含 PZA 之複方（AKT-4、Rifater）不應開立。',
     pregnancy: '孕婦可以使用。',
     adverse: { common: ['肝毒性（2–20%，< 25 mg/kg 時低於 5%）', '高尿酸血症', '腸胃不適（第一線藥物中最常引起）'], rare: ['多關節痛', '血糖升高（糖尿病人須監測血糖）', '皮疹'] },
@@ -70,7 +70,7 @@ export const DRUG_CARDS = [
     id: 'EMB', abbr: 'EMB (E)', name: 'ethambutol', zh: '乙胺丁醇', line: 'first',
     mechanism: '抑制結核菌細胞壁合成（embA、embB），一般劑量為抑菌；合併使用可避免抗藥性產生，尤其在原發性 INH 抗藥時可減少 RMP 抗藥產生。CNS 穿透力差，主要經腎排泄。',
     dose: { adult: '15（15–20）mg/kg，每日一次', pediatric: '20（15–25）mg/kg；使用超過 2 個月建議 15 mg/kg；未滿 4 歲不建議使用', max: '1600 mg/日',
-      notes: ['一般用法（400 mg/顆）：40–55 kg 2 顆（800 mg）；56–75 kg 3 顆（1200 mg）；≥ 76 kg 4 顆（1600 mg）'] },
+      notes: ['一般用法（400 mg/顆）：40–55 kg 2 顆（800 mg）；56–75 kg 3 顆（1200 mg）；≥ 76 kg 4 顆（1600 mg）', '指引表 6-1 之體重級距為 40–55、56–75、≥ 76 kg，未定義介於兩級之間的體重（如 55.5 kg）及未滿 40 kg 者；本工具之劑量引擎在達到下一級距下限前沿用較低級距，未滿 40 kg 則依 mg/kg 計算'] },
     renal: '約 80% 由腎臟排除；CCr < 30 mL/min：頻率改為每週 3 次，每次劑量不變。',
     pregnancy: '孕婦可以使用。',
     adverse: { common: ['視神經病變（視力模糊、視野缺損、辨色異常；與劑量及使用時間有關，通常發生於使用超過 4–5 個月；腎衰竭者較易發生）'], rare: ['高尿酸血症', '過敏反應、皮膚炎、關節痛、腸胃不適、頭痛、頭暈、精神混亂'] },
@@ -111,8 +111,8 @@ export const DRUG_CARDS = [
   {
     id: 'RPT', abbr: 'RPT (P)', name: 'rifapentine', zh: '利福噴汀', line: 'ltbi',
     mechanism: '長效 rifamycin，用於 LTBI 短程處方 3HP（每週一次共 12 次）與 1HP（每日一次共 28 次）；對 CYP3A4 之誘導效果較 rifabutin 強。',
-    dose: { adult: '3HP：每週一次，依體重 10.0–14.0 kg 300 mg；14.1–25.0 kg 450 mg；25.1–32.0 kg 600 mg；32.1–49.9 kg 750 mg；≥ 50.0 kg 900 mg。1HP：每日一次，< 35 kg 300 mg；35–45 kg 450 mg；≥ 45 kg 600 mg', pediatric: '3HP 適用 2 歲（含）以上；1HP 適用 13 歲（含）以上', max: '3HP 900 mg／次；1HP 600 mg／日',
-      notes: ['HP 複方（INH 300 mg + RPT 300 mg）：限體重 50 kg（含）以上，固定每次 3 顆共 12 次', '單方 150 mg 劑型'] },
+    dose: { adult: '3HP：每週一次，依體重 10.0–14.0 kg 300 mg；14.1–25.0 kg 450 mg；25.1–32.0 kg 600 mg；32.1–49.9 kg 750 mg；≥ 50.0 kg 900 mg。1HP：每日一次，指引原文為「< 35 kg 300 mg；35-45 kg 450 mg；≥ 45 kg 600 mg」', pediatric: '3HP 適用 2 歲（含）以上；1HP 適用 13 歲（含）以上', max: '3HP 900 mg／次；1HP 600 mg／日',
+      notes: ['HP 複方（INH 300 mg + RPT 300 mg）：限體重 50 kg（含）以上，固定每次 3 顆共 12 次', '單方 150 mg 劑型', '1HP 之體重級距「35-45 kg」與「≥ 45 kg」在 45 kg 重疊，指引原文即如此，剛好 45 kg 者應給 450 或 600 mg 在原文中並不明確；本工具之劑量引擎於剛好 45 kg 時採 600 mg', '3HP 之級距（10.0–14.0、14.1–25.0、25.1–32.0、32.1–49.9、≥ 50.0 kg）以小數一位銜接，無重疊'] },
     renal: '指引第十章未列腎功能調整建議。',
     pregnancy: '3HP 與 1HP 目前不建議孕婦使用。',
     adverse: { common: ['3HP：類流感症狀、疲倦、噁心、頭痛', '1HP：皮疹、蕁麻疹'], rare: ['肝炎（發生率低於 9H）', '骨髓抑制（極少數）', '過敏反應'] },
@@ -207,13 +207,13 @@ export const DRUG_CARDS = [
 ];
 
 /** 固定成分複方製劑（6.1.7、表 6-2、表 8-3）。 */
-export const FDC_CARDS = [
+const FDC_RAW = [
   { id: 'AKT4', names: ['AKuriT-4', 'Trac 4'], components: { INH: 75, RMP: 150, PZA: 400, EMB: 275 },
     dosing: [{ range: '30–37 kg', tablets: 2 }, { range: '38–54 kg', tablets: 3 }, { range: '55–70 kg', tablets: 4 }, { range: '≥ 71 kg', tablets: 5, note: '可考慮' }],
-    notes: ['50 kg 以上可考慮依肝腎功能調整至每日 4 錠（表 6-2）', '每日劑量超過 5 錠或體重小於 30 kg 不建議使用，須單方開立', '腎功能不全者不應開立（避免 PZA 過量）'], cite: c('第六章', '6.1.7、表 6-2') },
+    notes: ['50 kg 以上可考慮依肝腎功能調整至每日 4 錠（表 6-2）', '每日劑量超過 5 錠或體重小於 30 kg 不建議使用，須單方開立', '腎功能不全者不應開立（避免 PZA 過量）', '指引之體重分級為 30–37、38–54、55–70、≥ 71 kg，未定義介於兩級之間的體重（如 37.5 kg）；本工具之劑量引擎在達到下一級距下限前沿用較低級距'], cite: c('第六章', '6.1.7、表 6-2') },
   { id: 'AKT3', names: ['AKuriT-3', 'Trac 3'], components: { INH: 75, RMP: 150, EMB: 275 },
     dosing: [{ range: '30–37 kg', tablets: 2 }, { range: '38–54 kg', tablets: 3 }, { range: '55–70 kg', tablets: 4 }, { range: '≥ 71 kg', tablets: 5, note: '可考慮' }],
-    notes: ['每日劑量超過 5 錠或體重小於 30 kg 不建議使用，須單方開立'], cite: c('第六章', '6.1.7、表 6-2') },
+    notes: ['50 kg 以上可考慮依肝腎功能調整至每日 4 錠（表 6-2）', '每日劑量超過 5 錠或體重小於 30 kg 不建議使用，須單方開立', '指引之體重分級為 30–37、38–54、55–70、≥ 71 kg，未定義介於兩級之間的體重（如 37.5 kg）；本工具之劑量引擎在達到下一級距下限前沿用較低級距'], cite: c('第六章', '6.1.7、表 6-2') },
   { id: 'RFT', names: ['Rifater'], components: { INH: 80, RMP: 120, PZA: 250 },
     dosing: [{ range: '每 10 kg', tablets: 1, note: '每日最多 5 錠' }],
     notes: ['每日劑量超過 5 錠或體重小於 40 kg 不建議使用，須單方開立', '腎功能不全者不應開立（避免 PZA 過量）'], cite: c('第六章', '6.1.7、表 6-2') },
@@ -231,6 +231,9 @@ export const FDC_CARDS = [
     dosing: [{ range: '≥ 50 kg', tablets: 3, note: '每週一次共 12 次（3HP）' }],
     notes: ['限體重 50 kg（含）以上，固定每次 3 顆，不依體重或年齡調整'], cite: c('第十章', '10.4.3-1') },
 ];
+
+/** 固定成分複方製劑卡；每張皆帶 line:'fdc' 與 source:'TW'。 */
+export const FDC_CARDS = FDC_RAW.map((f) => ({ line: 'fdc', source: 'TW', ...f }));
 
 export function getDrugCard(id) { return DRUG_CARDS.find((d) => d.id === id) || null; }
 export function getFdcCard(id) { return FDC_CARDS.find((d) => d.id === id) || null; }
