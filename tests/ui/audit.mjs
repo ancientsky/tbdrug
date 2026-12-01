@@ -128,7 +128,7 @@ function compare(L, name, ui, res) {
   ok(ui.toolBadges === res.findings.filter((f) => f.source === 'TOOL').length, `${L} ${name}: 本工具慣例 badges do not match TOOL findings`);
   ok(JSON.stringify(ui.ruleLinksOk) === JSON.stringify(res.findings.map((f) => (f.ruleId ? `#/rules?id=${encodeURIComponent(f.ruleId)}` : null))), `${L} ${name}: finding rule links do not match ruleId`);
   ok(ui.flagged === res.findings.filter((f) => f.code === 'ITEM_NOT_CHECKED').length, `${L} ${name}: ITEM_NOT_CHECKED must be flagged 未能檢核`);
-  ok(ui.drScope === (res.findings.some((f) => f.code === 'DR_AUDIT_SCOPE') || !!res.recommendation?.referral) || res.expected.regimenId != null, `${L} ${name}: DR/referral scope notice mismatch`);
+  ok(ui.drScope === (res.findings.some((f) => f.code === 'DR_AUDIT_SCOPE') || (!!res.recommendation?.referral && !res.recommendation?.pendingPrecondition)) || res.expected.regimenId != null, `${L} ${name}: DR/referral scope notice mismatch`);
   const a = ui.findings.map((f) => `${f.level}:${f.code}:${f.title}`); const b = res.findings.map((f) => `${f.level}:${f.code}:${f.title}`);
   ok(JSON.stringify(a) === JSON.stringify(b), `${L} ${name}: findings differ\n    UI:     ${a.join(' | ')}\n    engine: ${b.join(' | ')}`);
   ok(ui.traceCount === res.trace.length, `${L} ${name}: trace steps ${ui.traceCount} ≠ engine ${res.trace.length}`);
@@ -321,7 +321,7 @@ const SCENARIOS = [
       await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 12);
     },
     engine: () => E.auditTbPrescription({ ageYears: 8, weightKg: 25, renal: 'ccr_lt30' }, { site: 'cns' }, { items: [{ code: 'RHZ-DT', tablets: 4 }, { code: 'AMK', doseMg: 500 }], monthOfTreatment: 1, plannedTotalMonths: 12 }),
-    expect: 'fail', code: 'REC_ALERT_PEDS_AG_RENAL',
+    expect: 'fail', code: 'RENAL_INDIVIDUALIZE',
   },
   {
     name: 'akt4-5tabs-80kg',

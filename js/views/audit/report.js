@@ -195,7 +195,7 @@ export function ExpectedSummary(res, mode) {
       rec.background ? ['指引說明', h('span.au-bg', rec.background)] : null,
       res.comedicationNotes?.length ? ['併用藥物', res.comedicationNotes.join('；')] : null,
       rec.adjuncts?.length ? ['輔助治療', h('ul.au-reasons', rec.adjuncts.map((a) => h('li', `${a.name}${a.dose ? `：${a.dose}` : ''}${a.strength === 'consider' ? '（可考慮）' : ''}${a.reasons?.length ? `（${a.reasons.join('、')}）` : ''}`)))] : null,
-      e.referenceCode && e.referenceCode !== e.regimenCode ? ['指引原列處方', `${e.referenceCode}（部分藥物因不耐／抗藥／禁忌已移除）`] : null,
+      e.referenceCode && e.referenceCode !== e.regimenCode && !rec.pendingPrecondition ? ['指引原列處方', `${e.referenceCode}${rec.removedDrugs?.length ? '（部分藥物因不耐／抗藥／禁忌已移除）' : ''}`] : null,
       ['審核階段', e.phaseLabel || (rec.referral ? '需轉介：不提供處方' : '—')],
       rec.referral ? null : ['建議總療程', e.totalMonths ? `${e.totalMonths.min === e.totalMonths.max ? e.totalMonths.min : `${e.totalMonths.min}–${e.totalMonths.max}`} 個月（1 個月以 30 天計）` : '—'],
       rec.durationFloor && rec.durationFloor.months > 0 && !rec.referral ? ['最短療程', h('span', `${rec.durationFloor.months} 個月：`, rec.durationFloor.reasons.map((x) => x.reason).join('；'))] : null,

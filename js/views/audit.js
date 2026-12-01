@@ -558,7 +558,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
   /** 抗藥性／轉介情境：說明本工具的檢核範圍 */
   function drScope(res, tb) {
     const scope = res.findings.find((f) => f.code === 'DR_AUDIT_SCOPE');
-    if (!tb || (!scope && !res.recommendation.referral)) return null;
+    if (!tb || (!scope && !res.recommendation.referral) || (!scope && res.recommendation.pendingPrecondition)) return null;
     return h('div.au-scope', { dataset: { state: 'dr-scope' } },
       icon('people'),
       h('div', h('p.au-scope-title', scope ? '抗藥性結核病：處方設計屬 TMTC 團隊權責' : '此情境需轉介專家／TMTC'),

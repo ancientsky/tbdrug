@@ -523,7 +523,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     await select(page, '原處方', '9H'); await fill(page, '原處方已服劑次', 30); await select(page, '新處方', '3HP'); await fill(page, '原處方最後服藥日', '2026-11-25'); await fill(page, '新處方開始日', '2026-12-01'); await settled(page);
     const swA = E.ltbiSwitch({ fromId: '9H', dosesTaken: 30, toId: '3HP', lastDoseDate: '2026-11-25', resumeDate: '2026-12-01', patient: aP.patient, ctx: aP.ctx });
     const outA = await panel(page).locator('.lt-tool-out').first().innerText();
-    ok(swA.schedulable === false && swA.blockedBy === 'LTBI_ART_UNSPECIFIED' && outA.includes('先指定 ART') && !outA.includes('需再服'), `${tag}: class-only ART → switch to 3HP blocked`);
+    ok(swA.schedulable === false && swA.blockedBy === 'LTBI_ART_UNSPECIFIED' && outA.includes('先指定 ART') && !outA.includes('需再服'), `${tag}: class-only ART → switch to 3HP blocked (${JSON.stringify([swA.schedulable, swA.blockedBy, outA.slice(0, 160)])})`);
     await page.getByRole('tab', { name: '中斷與接續' }).click();
     await select(page, '處方', '3HP'); await fill(page, '開始治療日', '2026-11-01'); await fill(page, '已服劑次', 4); await fill(page, '最後服藥日', '2026-11-22'); await fill(page, '預計接續日', '2026-12-01'); await settled(page);
     const rA = E.ltbiResume({ regimenId: '3HP', startDate: '2026-11-01', dosesTaken: 4, lastDoseDate: '2026-11-22', resumeDate: '2026-12-01', patient: aP.patient, ctx: aP.ctx });

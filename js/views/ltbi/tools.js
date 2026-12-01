@@ -209,11 +209,11 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
       ]),
       h('p.small.muted', '亦可與醫師討論改用其他處方（見「轉換處方」分頁）。')));
   }
-  if (base && base !== 'completed') {
+  if (sw || retreat || (base && base !== 'completed')) {
     blocks.push(res.schedulable === false
       ? h('section.lt-actions.no-print', h('p.lt-ics-title', '接續後的服藥提醒'), h('div.lt-gated', { dataset: { code: res.blockedBy || '' } }, icon('lock'), h('div',
         h('p', h('strong', '目前不提供排程或提醒匯出')),
-        h('p.small', { REEVALUATION_AFTER_GAP_REQUIRED: '須先完成中斷後之重新評估（身體檢查、臨床評估與中斷後 1 個月內胸部 X 光）。', LTBI_REGIMEN_INELIGIBLE: '原處方已不適用於此病人：請先轉換處方。', LTBI_ART_UNSPECIFIED: '請先指定 ART 藥物並確認可與 rifamycin 併用。' }[res.blockedBy] || '引擎判定此情形不可排程。'))))
+        h('p.small', { REEVALUATION_AFTER_GAP_REQUIRED: '須先完成中斷後之重新評估（身體檢查、臨床評估與中斷後 1 個月內胸部 X 光）。', LTBI_REGIMEN_INELIGIBLE: '原處方已不適用於此病人：請先轉換處方。', LTBI_ART_UNSPECIFIED: '請先指定 ART 藥物並確認可與 rifamycin 併用。', LTBI_RETREAT_INDEX_RESISTANT: '原療程因指標個案抗藥而無效：請在「處方建議」開立新處方。' }[res.blockedBy] || '引擎判定此情形不可排程。'))))
       : resumeIcs(res, { start, resumeDate, info, ctx, shared, interruption }));
   }
   blocks.push(h('h3.lt-sub', '提醒事項'), AlertList(res.alerts, { empty: '沒有額外提醒。' }), DecisionTrace(res.trace, { title: '決策邏輯', headingLevel: 4 }));
