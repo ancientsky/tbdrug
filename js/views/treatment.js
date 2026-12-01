@@ -77,7 +77,9 @@ export default {
             disclaimer()));
         return;
       }
+      const wasOpen = !!out.querySelector('.tx-trace-card details.trace[open]');
       mount(out, printHeader(patient, disease), renderResult(rec, { patient, disease, mode: prefs.get('mode'), modeControl: modeCtl.el, actions: actions() }));
+      if (wasOpen) out.querySelector('.tx-trace-card details.trace')?.setAttribute('open', '');
     }
 
     function run() {

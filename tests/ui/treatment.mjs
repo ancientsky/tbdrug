@@ -212,11 +212,14 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       if (rec.alerts.some((x) => x.source === 'TOOL') || rec.trace.some((x) => x.source === 'TOOL')) ok((await page.locator('.tx-flags').textContent()).includes('本工具慣例'), `${L}: 本工具慣例 flag missing`);
       ok(!(await page.locator('.tx-out .cite-chip').allTextContents()).some((t) => /指引.*本工具慣例|本工具慣例.*指引/.test(t)), `${L}: TOOL content labelled as 指引`);
       if (rec.alerts.some((x) => x.source && !['TW', 'TOOL'].includes(x.source))) ok(await page.locator('.tx-out .badge', { hasText: '補充來源' }).count() > 0, `${L}: 補充來源 badge missing`);
+      await page.waitForTimeout(350); // let any pending debounced recompute settle
       // decision trace: prominent, keyboard toggle, every rule links to the catalogue
       const trace = page.locator('.tx-trace-card details.trace');
       ok(await trace.count() === 1, `${L}: decision trace missing`);
+      const before = await trace.evaluate((d) => d.open);
       await trace.locator('summary').focus(); await page.keyboard.press('Enter');
-      ok(await trace.evaluate((d) => d.open), `${L}: trace not keyboard-toggleable`);
+      ok((await trace.evaluate((d) => d.open)) === !before, `${L}: trace not keyboard-toggleable`);
+      if (before) await page.keyboard.press('Enter');
       const ids = await trace.locator('a.rule-link').evaluateAll((as) => as.map((a) => decodeURIComponent(a.getAttribute('href').replace('#/rules?id=', ''))));
       ok(ids.length > 0 && ids.every((id) => E.RULES[id]), `${L}: trace rule links invalid`);
       ok(new Set(rec.trace.map((t) => t.ruleId)).size === new Set(ids).size, `${L}: trace rule set differs from engine`);
