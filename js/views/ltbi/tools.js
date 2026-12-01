@@ -170,15 +170,15 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
     blocks.push(h('p.lt-check.small', icon('check'), h('span', res.reevaluation.message)));
   }
   // 2. 結論（有前提時為條件式；有危險警示時絕不顯示為成功）。排程被拒時（例如所選服藥日），由 onSchedule 降為警示
-  let outcomeEl = null; let outcomeArgs = null;
+  const outcomeHost = h('div.lt-outcome-host'); let outcomeArgs = null;
   const alertsHost = h('div.lt-alerts-host');
   const drawAlerts = (refused) => mount(alertsHost, AlertList(refused ? res.alerts.filter((a) => a.level !== 'success') : res.alerts, { empty: '沒有額外提醒。' }));
   const onSchedule = (refused) => {
     drawAlerts(refused);
-    if (!outcomeEl || !outcomeArgs) return;
+    if (!outcomeArgs) return;
     const args = refused && outcomeArgs.tone === 'success'
       ? { ...outcomeArgs, tone: 'warning', sub: `${outcomeArgs.sub || ''} 但依目前的排程選擇無法排入（原因見下方「接續後的服藥提醒」）。` } : outcomeArgs;
-    const next = verdict(args); outcomeEl.replaceWith(next); outcomeEl = next;
+    mount(outcomeHost, verdict(args));
   };
   drawAlerts(false);
   if (!sw && !retreat && !notStarted) {
@@ -196,8 +196,8 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
       sub: base === 'continue' ? `剩餘 ${res.remainingDoses} 劑，自 ${fmt.date(resumeDate)} 起不再中斷，預計 ${fmt.date(res.projectedEndDate)} 完成。`
         : base === 'restart' ? `自 ${fmt.date(resumeDate)} 起需重新服滿完整 ${res.restart ? res.restart.doses : res.totalDoses} 劑。`
           : late ? `最後服藥日 ${fmt.date(res.projectedEndDate)} 晚於完治期限 ${fmt.date(res.deadlineDate)}；是否視為完治請與診治醫師及衛生單位確認。` : '已服滿療程劑次。' });
-    outcomeEl = verdict(outcomeArgs);
-    blocks.push(outcomeEl);
+    mount(outcomeHost, verdict(outcomeArgs));
+    blocks.push(outcomeHost);
   }
   const rc = res.regimenCheck;
   if (rc && !rc.eligible && !sw && !retreat) {

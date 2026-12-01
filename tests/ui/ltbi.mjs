@@ -582,7 +582,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     const s3 = E.buildSchedule({ startDate: '2026-12-01', phases: [...g3].map((p) => ({ ...p, weekdays: [1] })), ltbiStartDate: '2026-10-01' });
     ok(!s3.ok && s3.errors[0].code === 'REEVALUATION_AFTER_GAP_REQUIRED' && await panel(page).getByRole('button', { name: /匯出.*提醒（\.ics）/ }).count() === 0
       && await panel(page).locator('.lt-export .lt-gated[data-code="REEVALUATION_AFTER_GAP_REQUIRED"]').count() === 1 && (await panel(page).locator('.lt-export').innerText()).includes(s3.errors[0].message.slice(0, 20)), `${tag}: weekday pushing first dose >30 days after last dose → refused with engine reason`);
-    ok(!(await panel(page).locator('.lt-tool-out .lt-verdict.tone-success').count()) && !(await panel(page).locator('.lt-tool-out .alert.level-success').count()), `${tag}: nothing in success style beside the schedule refusal ${JSON.stringify(await panel(page).locator('.lt-tool-out .lt-verdict.tone-success, .lt-tool-out .alert.level-success').evaluateAll((els) => els.map((e) => e.className + ':' + e.innerText.slice(0, 40))))}`);
+    ok(!(await panel(page).locator('.lt-tool-out .lt-verdict.tone-success').count()) && !(await panel(page).locator('.lt-tool-out .alert.level-success').count()), `${tag}: nothing in success style beside the schedule refusal`);
     await common(`${tag} resume weekday refusal`);
     await shot('resume-weekday');
     await select(page, '每週服藥日', '2'); await settled(page);
