@@ -489,7 +489,7 @@ export default {
       const segments = segs.map((s) => {
         if (s.k === 'gap') return { label: `中斷 ${shortDate(s.start)}–${shortDate(s.end)}`, days: s.days, start: s.start, end: s.end, kind: 'gap' };
         const p = sched.phases[s.k]; const n = (seen.get(s.k) || 0) + 1; seen.set(s.k, n);
-        return { label: `${p.label}${n > 1 ? '（續）' : ''}`, days: s.days, start: s.start, end: s.end, detail: n === 1 ? `${freqText(p.frequency, p.weekdays)}・${p.plannedDoses} 劑` : null };
+        return { phaseId: `phase-${s.k}`, label: `${p.label}${n > 1 ? '（續）' : ''}`, days: s.days, start: s.start, end: s.end, detail: n === 1 ? `${freqText(p.frequency, p.weekdays)}・${p.plannedDoses} 劑` : null };
       });
       const byDate = new Map();
       fuEv.filter((e) => e.date >= firstDose && e.date <= sched.endDate).forEach((e) => { byDate.set(e.date, [...(byDate.get(e.date) || []), e.label]); });

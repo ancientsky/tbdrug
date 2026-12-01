@@ -64,12 +64,15 @@ export function Timeline({ title = '療程時間軸', segments = [], markers = [
   const total = segments.reduce((s, x) => s + (x.days || 0), 0) || 1;
   const W = 720; const padX = 10; const barY = 26; const barH = 26;
   const x = (day) => padX + (day / total) * (W - padX * 2);
-  let acc = 0; let phaseIdx = 0;
+  let acc = 0;
+  // 同一治療階段（phaseId／id 相同，例如中斷後接續的「加強期（續）」）沿用同一顏色，不因中斷而換色。
+  const phaseColour = new Map();
   const rects = []; const legend = [];
-  segments.forEach((s) => {
+  segments.forEach((s, i) => {
     const isGap = s.kind === 'gap';
-    const cls = isGap ? 'tl-gap' : `tl-phase-${phaseIdx % 4}`;
-    if (!isGap) phaseIdx += 1;
+    const key = s.phaseId ?? s.id ?? `seg-${i}`;
+    if (!isGap && !phaseColour.has(key)) phaseColour.set(key, phaseColour.size);
+    const cls = isGap ? 'tl-gap' : `tl-phase-${phaseColour.get(key) % 4}`;
     rects.push(h('rect', { class: cls, x: x(acc) + 1, y: barY, width: Math.max(2, x(acc + s.days) - x(acc) - 2), height: barH, rx: 6 }));
     legend.push(h('li', h('span.swatch', { class: cls, 'aria-hidden': 'true' }),
       h('strong', s.label), h('span', `${s.days} 天（約 ${fmt.num(s.days / unitDays, 1)} 個月）`),

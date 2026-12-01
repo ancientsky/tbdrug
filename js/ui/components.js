@@ -13,7 +13,8 @@ export function Badge(text, tone, iconName) {
 export function CiteChip(cite, source) {
   const label = citeLabel(cite);
   const nodes = [];
-  if (label) nodes.push(h('span.cite-chip', { title: typeof cite === 'object' && cite?.text ? cite.text : null }, icon('book'), h('span.sr-only', '出處：'), label));
+  // 工具慣例只需一個標籤：出處文字若只是「本工具慣例」就不重複顯示（下方徽章已說明）。
+  if (label && !(source === 'TOOL' && /^本工具慣例/.test(label))) nodes.push(h('span.cite-chip', { title: typeof cite === 'object' && cite?.text ? cite.text : null }, icon('book'), h('span.sr-only', '出處：'), label));
   if (source === 'TOOL') nodes.push(Badge('本工具慣例（非指引條文）', 'accent', 'info'));
   else if (source && source !== 'TW') nodes.push(Badge(`補充來源：${SOURCE_LABEL[source] || source}`, 'accent', 'external'));
   return nodes;
