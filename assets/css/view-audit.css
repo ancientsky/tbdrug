@@ -202,3 +202,15 @@
 .au-row-grid .field { align-content: start; }
 .au-dose { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .au-role { font-size: var(--fs-xs); color: var(--muted); }
+.au-compare .table { min-width: 0; }
+@media (max-width: 479px) { .au-result .kv { grid-template-columns: minmax(0, 1fr); } .au-result .kv dd { margin-bottom: var(--sp-2); } }
+@media (max-width: 479px) {
+  .au-compare .table td, .au-compare .table th { padding: 6px 8px; }
+  .au-compare .table caption { padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); }
+  .au-compare .badge { padding: 2px 6px; }
+}
+@media (max-width: 479px) {
+  .au-drug-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .au-src { overflow-wrap: anywhere; }
+}
+.au .choice input { width: 24px; height: 24px; }

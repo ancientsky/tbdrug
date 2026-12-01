@@ -1,0 +1,300 @@
+// UI scenario + accessibility test for #/schedule (Playwright + axe-core).
+//   npm i --no-save axe-core   (once)
+//   node tests/ui/schedule.mjs [--shots <dir>]
+// Serves the repo with `python3 -m http.server` on a free port and drives the view like a user.
+// Every date shown in the DOM (completion date, phase start/end, every dose day in the month grid) is compared with
+// the engine's buildSchedule() for the same input; the downloaded .ics is parsed with parseIcs/expandEventDates and its
+// dose dates must equal the schedule's dose dates; discreet mode must not leak disease or drug words.
+// Layout/a11y: 360 px and 1280 px, light and dark — no console errors, no horizontal overflow, zero axe violations.
+import { spawn } from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+import { mkdir, readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const E = await import(pathToFileURL(path.join(root, 'js/engine/index.js')).href);
+const shotsArg = process.argv.indexOf('--shots');
+const shotsDir = shotsArg > -1 ? path.resolve(process.argv[shotsArg + 1]) : null;
+
+let chromium; let axeSource;
+try { ({ chromium } = require('playwright')); } catch { console.error('Playwright is not installed.'); process.exit(2); }
+try { axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8'); } catch { console.error('axe-core is missing: run `npm i --no-save axe-core`.'); process.exit(2); }
+
+const port = await new Promise((resolve) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
+const origin = `http://127.0.0.1:${port}`;
+for (let i = 0; i < 50; i += 1) {
+  const up = await new Promise((r) => { const c = net.connect(port, '127.0.0.1', () => { c.end(); r(true); }); c.on('error', () => r(false)); });
+  if (up) break; await new Promise((r) => setTimeout(r, 100));
+}
+
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const failures = []; let checks = 0;
+const fail = (m) => { failures.push(m); console.error(`  ✗ ${m}`); };
+const ok = (cond, m) => { checks += 1; if (!cond) fail(m); };
+const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: expected ${JSON.stringify(b).slice(0, 200)}, got ${JSON.stringify(a).slice(0, 200)}`);
+
+async function axe(page, label) {
+  await page.evaluate(axeSource);
+  const res = await page.evaluate(async (tags) => window.axe.run(document, { runOnly: { type: 'tag', values: tags } }), AXE_TAGS);
+  checks += 1;
+  for (const v of res.violations) fail(`${label}: axe ${v.id} (${v.impact}) — ${v.help} → ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
+}
+const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+const LEAK = ['結核', 'tbdrug', '肺', 'TB', 'LTBI', '潛伏', 'INH', 'RMP', 'PZA', 'EMB', 'RPT', 'HRZE', '3HP', 'isoniazid', 'rifamp', 'rifapentine', 'pyrazinamide', 'ethambutol', '異菸', '利福', '吡嗪', '乙胺'];
+
+/* ───────── page helpers ───────── */
+async function fresh(page) {
+  await page.goto('about:blank'); // unload the app first: the view saves its state on cleanup
+  await page.goto(`${origin}/index.html#/about`);
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(`${origin}/index.html#/schedule`);
+  await page.waitForSelector('.sc-hero-date');
+}
+const heroIso = (page) => page.getAttribute('.sc-hero-date', 'data-iso');
+async function waitHero(page, iso, label) {
+  try { await page.waitForFunction((v) => document.querySelector('.sc-hero-date')?.dataset.iso === v, iso, { timeout: 5000 }); ok(true, label); }
+  catch { fail(`${label}: completion date shown ${await heroIso(page).catch(() => '?')} ≠ engine ${iso}`); }
+}
+async function setStart(page, iso) { await page.fill('input[name="start"]', iso); }
+async function addInterruption(page, from, to) {
+  const n = await page.locator('fieldset.sc-int').count();
+  await page.click('[data-add-int]');
+  await page.fill(`input[name="int${n}-from"]`, from);
+  await page.fill(`input[name="int${n}-to"]`, to);
+  await page.locator(`input[name="int${n}-to"]`).blur();
+}
+/** Pages through the whole month grid and returns every dose day shown (data-date of cells with a dose number). */
+async function gridDoseDates(page) {
+  await page.click('.sc-cal [role="tab"]:has-text("月曆")');
+  await page.click('.sc-calnav-jump button:has-text("療程開始")');
+  const all = [];
+  for (let guard = 0; guard < 120; guard += 1) {
+    all.push(...await page.$$eval('.sc-grid td[data-date]', (tds) => tds.filter((t) => t.dataset.dose).map((t) => [t.dataset.date, Number(t.dataset.dose)])));
+    const next = page.locator('.sc-calnav button[aria-label="下個月"]');
+    if (await next.isDisabled()) break;
+    await next.click();
+  }
+  return all;
+}
+async function downloadIcs(page) {
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.sc-dlbar button')]);
+  return readFile(await dl.path(), 'utf8');
+}
+function engineSchedule(startDate, phases, interruptions = []) {
+  return E.buildSchedule({ startDate, phases, interruptions });
+}
+const allDoses = (s) => s.phases.flatMap((p) => p.doseDates);
+
+/** Common verification: hero date, phase table, grid dose days, .ics dose dates, discreet leak check. */
+async function verify(page, label, expected, { followUps = true, extraTiw = null } = {}) {
+  await waitHero(page, expected.endDate, `${label} completion date`);
+  const phaseIsos = await page.$$eval('.sc-summary table [data-iso]', (els) => els.map((e) => e.dataset.iso));
+  eq(phaseIsos, expected.phases.flatMap((p) => [p.startDate, p.endDate]), `${label} phase start/end dates in table`);
+  if (expected.delayDays > 0) {
+    ok((await page.textContent('.sc-hero')).includes(`順延 ${expected.delayDays} 天`), `${label}: delay of ${expected.delayDays} days not shown`);
+  }
+  const grid = await gridDoseDates(page);
+  eq(grid.map(([d]) => d), allDoses(expected), `${label} dose days in month grid`);
+  eq(grid.map(([, n]) => n), allDoses(expected).map((_, i) => i + 1), `${label} dose numbering in grid`);
+
+  const ics = await downloadIcs(page);
+  const evs = E.parseIcs(ics);
+  const meds = evs.filter((e) => e.summary === '服藥提醒');
+  const medDates = [...new Set(meds.flatMap((e) => E.expandEventDates(e)))].sort();
+  if (extraTiw) {
+    const base = meds.filter((e) => !e.rrule?.BYDAY || e.rrule.FREQ !== 'WEEKLY' || expected.phases.some((p) => p.frequency !== 'daily'));
+    ok(base.length > 0, `${label}: no medication events in .ics`);
+    const tiwDates = meds.filter((e) => e.rrule?.FREQ === 'WEEKLY').flatMap((e) => E.expandEventDates(e)).sort();
+    eq(tiwDates, extraTiw, `${label} .ics thrice-weekly (EMB/PZA) reminder dates = filterByWeekdays(doseDates)`);
+    eq(meds.filter((e) => e.rrule?.FREQ === 'DAILY').flatMap((e) => E.expandEventDates(e)).sort(), allDoses(expected), `${label} .ics daily dose dates`);
+  } else {
+    eq(medDates, allDoses(expected), `${label} .ics dose dates = schedule dose dates`);
+  }
+  ok(meds.every((e) => e.time === '08:00' && e.tzid === 'Asia/Taipei' && e.hasAlarm), `${label}: medication events not 08:00 Asia/Taipei with alarm`);
+  const leaks = LEAK.filter((w) => ics.includes(w));
+  ok(leaks.length === 0, `${label}: discreet .ics leaks ${leaks.join(', ')}`);
+  if (followUps) {
+    const fu = E.buildFollowUps({ startDate: expected.phases[0].startDate, endDate: expected.endDate, embEndDate: expected.phases[expected.phases.length - 1].endDate, positiveAtBaseline: false, postTreatmentYears: 3 });
+    const fuIcs = evs.filter((e) => e.summary === '回診/檢查提醒').map((e) => e.date).sort();
+    eq(fuIcs, fu.events.map((e) => e.date).sort(), `${label} .ics follow-up dates = buildFollowUps`);
+  }
+  return ics;
+}
+
+const browser = await chromium.launch();
+if (shotsDir) await mkdir(shotsDir, { recursive: true });
+
+/* ───────── functional scenarios (desktop, light) ───────── */
+{
+  console.log('▸ scenarios');
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', locale: 'zh-TW', acceptDownloads: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  const STD6 = [{ id: 'intensive', label: '加強期', doses: 60, frequency: 'daily' }, { id: 'continuation', label: '持續期', doses: 120, frequency: 'daily' }];
+  const STD9 = [STD6[0], { id: 'continuation', label: '持續期', doses: 210, frequency: 'daily' }];
+
+  // 1. 2+4 daily, leap-day adjacent start
+  await fresh(page); await setStart(page, '2028-02-28');
+  await verify(page, '2+4 from 2028-02-28', engineSchedule('2028-02-28', STD6));
+
+  // 2. 2+4 daily across a year boundary; non-discreet export carries the drug-free default title
+  await fresh(page); await setStart(page, '2027-12-30');
+  const s2 = engineSchedule('2027-12-30', STD6);
+  await verify(page, '2+4 from 2027-12-30', s2);
+  await page.click('label.toggle:has-text("隱私模式")');
+  await page.waitForFunction(() => document.querySelector('.sc-preview')?.textContent.includes('結核病用藥提醒'));
+  const ics2 = await downloadIcs(page);
+  ok(ics2.includes('結核病用藥提醒'), '2+4 non-discreet: title should name the disease when privacy mode is off');
+  await page.click('label.toggle:has-text("隱私模式")');
+
+  // 3. 2+7 with two interruptions (crossing a year boundary)
+  await fresh(page); await setStart(page, '2027-11-20');
+  await page.selectOption('select[name="preset"]', 'std9');
+  const ints = [{ from: '2027-12-24', to: '2028-01-02' }, { from: '2028-03-01', to: '2028-03-14' }];
+  for (const r of ints) await addInterruption(page, r.from, r.to);
+  const s3 = engineSchedule('2027-11-20', STD9, ints);
+  await verify(page, '2+7 with 2 interruptions', s3);
+  eq(await page.getAttribute('.sc-hero .nowrap[data-iso]', 'data-iso'), s3.plannedEndDateWithoutInterruption, '2+7: planned date without interruption');
+  // interruption links carry the engine-derived phase data to #/interruption
+  const href = await page.getAttribute('.sc-int-assess', 'href');
+  ok(/phase=intensive/.test(href) && /taken=34/.test(href) && /planned=60/.test(href) && /resume=2028-01-03/.test(href), `2+7: interruption assessment link wrong: ${href}`);
+  // missed days are marked with text, not colour alone
+  await page.click('.sc-calnav-jump button:has-text("療程開始")');
+  await page.click('.sc-calnav button[aria-label="下個月"]');
+  ok((await page.textContent('.sc-grid td[data-date="2027-12-25"]')).includes('中斷'), '2+7: missed day has no text description');
+
+  // 4. validation: ordering and overlap
+  await addInterruption(page, '2028-03-10', '2028-03-05');
+  await page.waitForSelector('input[name="int2-to"][aria-invalid="true"]');
+  ok((await page.textContent('.sc-result')).includes('最後一天不可早於第一天'), 'reversed interruption not reported');
+  await page.fill('input[name="int2-to"]', '2028-03-20');
+  try { await page.waitForFunction(() => document.querySelector('.sc-result')?.textContent.includes('重疊'), null, { timeout: 4000 }); ok(true, ''); } catch { fail('overlapping interruption not reported'); }
+  ok(await page.locator('input[name="int2-to"][aria-invalid="true"]').count() === 1, 'overlap error not on the field');
+  const errId = (await page.getAttribute('input[name="int2-to"]', 'aria-describedby')) || '';
+  ok(errId.split(' ').some((id) => id.endsWith('-err')), 'interruption error not associated via aria-describedby');
+  await axe(page, 'validation errors');
+  await page.click('fieldset.sc-int >> nth=2 >> button:has-text("移除")');
+  await waitHero(page, s3.endDate, 'after removing invalid interruption');
+
+  // 5. thrice-weekly (both phases), default Mon/Wed/Fri
+  await fresh(page); await setStart(page, '2026-12-01');
+  for (const i of [0, 1]) { await page.selectOption(`select[name="p${i}-freq"]`, 'tiw'); await page.waitForSelector(`input[name="p${i}-wd-1"]`); }
+  const TIW = [{ id: 'intensive', label: '加強期', doses: Math.round((60 / 7) * 3), frequency: 'tiw', weekdays: [1, 3, 5] }, { id: 'continuation', label: '持續期', doses: Math.round((120 / 7) * 3), frequency: 'tiw', weekdays: [1, 3, 5] }];
+  await verify(page, 'thrice-weekly', engineSchedule('2026-12-01', TIW));
+  // weekday validation: exactly three days
+  await page.uncheck('input[name="p0-wd-1"]');
+  await page.waitForFunction(() => document.querySelector('.sc-result')?.textContent.includes('請剛好選 3 天'));
+  ok(true, 'tiw requires exactly three weekdays');
+
+  // 6. renal: daily HR with EMB/PZA thrice weekly (Tue/Thu/Sat)
+  await fresh(page); await setStart(page, '2026-12-01');
+  await page.click('label.toggle:has-text("腎功能不全")');
+  await page.waitForSelector('input[name="renal-days-1"]');
+  await page.uncheck('input[name="renal-days-1"]'); await page.uncheck('input[name="renal-days-3"]'); await page.uncheck('input[name="renal-days-5"]');
+  await page.check('input[name="renal-days-2"]'); await page.check('input[name="renal-days-4"]'); await page.check('input[name="renal-days-6"]');
+  const s6 = engineSchedule('2026-12-01', STD6);
+  await page.waitForFunction(() => document.querySelector('.sc-grid td[data-date="2026-12-03"] .m-tiw'));
+  ok(await page.locator('.sc-grid td[data-date="2026-12-02"] .m-tiw').count() === 0, 'renal: 3× marker on a non-selected weekday');
+  await verify(page, 'renal EMB/PZA tiw', s6, { extraTiw: E.filterByWeekdays(allDoses(s6), [2, 4, 6]).sort() });
+
+  // 7. 3HP weekly on Fridays + completion deadline
+  await fresh(page); await setStart(page, '2026-12-01');
+  await page.click('label.seg:has-text("潛伏結核感染")');
+  await page.waitForSelector('select[name="ltbi"]');
+  await page.selectOption('select[name="ltbi-wd"]', '5');
+  const s7 = engineSchedule('2026-12-01', E.phasesFromLtbi('3HP').map((p) => ({ ...p, weekdays: [5] })));
+  await verify(page, '3HP weekly', s7, { followUps: false });
+  eq(await page.getAttribute('.sc-deadline-v', 'data-iso'), E.addDays(s7.phases[0].startDate, 119), '3HP deadline (first dose + 120 days − 1)');
+  ok(allDoses(s7).every((d) => E.weekday(d) === 5) && allDoses(s7).length === 12, '3HP engine sanity');
+  // a long interruption pushes 3HP past its deadline → ltbiResume restart
+  await addInterruption(page, '2026-12-20', '2027-02-20');
+  const s7b = engineSchedule('2026-12-01', E.phasesFromLtbi('3HP').map((p) => ({ ...p, weekdays: [5] })), [{ from: '2026-12-20', to: '2027-02-20' }]);
+  await waitHero(page, s7b.endDate, '3HP with interruption');
+  ok((await page.textContent('.sc-deadline')).includes('超過期限'), '3HP: deadline overrun not shown');
+  ok((await page.textContent('.sc-summary')).includes('應重啟'), '3HP: ltbiResume restart not shown');
+
+  // 8. keyboard operation of the month grid
+  await fresh(page); await setStart(page, '2026-12-01');
+  await waitHero(page, engineSchedule('2026-12-01', STD6).endDate, 'keyboard setup');
+  await page.click('.sc-calnav-jump button:has-text("療程開始")');
+  await page.focus('.sc-grid td[tabindex="0"]');
+  const at = () => page.evaluate(() => document.activeElement.dataset.date);
+  eq(await at(), '2026-12-01', 'grid: initial focus');
+  await page.keyboard.press('ArrowRight'); eq(await at(), '2026-12-02', 'grid: ArrowRight');
+  await page.keyboard.press('ArrowDown'); eq(await at(), '2026-12-09', 'grid: ArrowDown');
+  await page.keyboard.press('End'); eq(await at(), '2026-12-12', 'grid: End');
+  await page.keyboard.press('PageDown'); eq(await at(), '2027-01-12', 'grid: PageDown changes month');
+  ok((await page.textContent('.sc-month-title')) === '2027 年 1 月', 'grid: month title after PageDown');
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); eq(await at(), '2026-12-29', 'grid: ArrowUp crosses back');
+  await page.keyboard.press('Enter');
+  ok((await page.textContent('.sc-detail')).includes('2026 年 12 月 29 日'), 'grid: Enter shows the day detail');
+  ok((await page.textContent('.sc-detail')).includes('第 29 / 180 劑'), 'grid: detail dose number');
+  ok(await page.locator('.sc-grid td[tabindex="0"]').count() === 1, 'grid: roving tabindex');
+
+  // 9. hand-off from another view via appState.schedule (documented contract)
+  await page.evaluate(() => localStorage.setItem('tbdrug:state:v1', JSON.stringify({ patient: {}, disease: {}, ltbi: {}, rx: {}, schedule: { kind: 'tb', source: '結核病處方', title: '2HRZE / 7HR(E)', startDate: '2027-01-04', phases: [{ id: 'intensive', label: '加強期', months: 2 }, { id: 'continuation', label: '持續期', months: 7 }] } })));
+  await page.reload(); await page.waitForSelector('.sc-hero-date');
+  await waitHero(page, engineSchedule('2027-01-04', STD9).endDate, 'hand-off via appState.schedule');
+  ok((await page.textContent('.sc-banner')).includes('結核病處方'), 'hand-off banner missing');
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('tbdrug:state:v1')); s.schedule.pendingInterruptions = [{ from: '2027-02-01', to: '2027-02-10' }]; localStorage.setItem('tbdrug:state:v1', JSON.stringify(s)); });
+  await page.reload(); await page.waitForSelector('.sc-hero-date');
+  await waitHero(page, engineSchedule('2027-01-04', STD9, [{ from: '2027-02-01', to: '2027-02-10' }]).endDate, 'pendingInterruptions consumed');
+  ok(!(await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1')).schedule.pendingInterruptions)), 'pendingInterruptions not removed after use');
+
+  ok(errors.length === 0, `scenario console errors → ${errors.join(' ; ')}`);
+  await ctx.close();
+}
+
+/* ───────── layout + accessibility matrix ───────── */
+for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop', width: 1280, height: 900 }]) {
+  for (const scheme of ['light', 'dark']) {
+    const L = `${vp.name}/${scheme}`;
+    console.log(`▸ ${L}`);
+    const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, colorScheme: scheme, reducedMotion: 'reduce', locale: 'zh-TW' });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('request', (r) => { if (!r.url().startsWith(origin) && !/^(data|blob):/.test(r.url())) errors.push(`external request: ${r.url()}`); });
+    await fresh(page); await setStart(page, '2027-11-20');
+    await page.selectOption('select[name="preset"]', 'std9');
+    await addInterruption(page, '2027-12-24', '2028-01-02');
+    await page.click('label.toggle:has-text("治療前痰塗片")');
+    await waitHero(page, engineSchedule('2027-11-20', STD9_(), [{ from: '2027-12-24', to: '2028-01-02' }]).endDate, `${L} setup`);
+    await page.click('.sc-calnav button[aria-label="下個月"]');
+    for (const tab of ['月曆', '清單', '時間軸']) {
+      await page.click(`.sc-cal [role="tab"]:has-text("${tab}")`);
+      ok((await overflow(page)) <= 0, `${L} ${tab}: horizontal overflow ${await overflow(page)} px`);
+      ok((await page.locator('h1').count()) === 1, `${L}: expected one <h1>`);
+      await axe(page, `${L} ${tab}`);
+      if (shotsDir) await page.screenshot({ path: path.join(shotsDir, `schedule-${vp.name}-${scheme}-${tab === '月曆' ? 'grid' : tab === '清單' ? 'list' : 'timeline'}.png`), fullPage: true });
+    }
+    if (vp.name === 'mobile') {
+      const small = await page.evaluate(() => [...document.querySelectorAll('.sc a[href], .sc button, .sc input, .sc select, .sc summary, .sc td[role="gridcell"][data-date]')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.width < 24 || r.height < 24) && !el.closest('.sr-only') && getComputedStyle(el).display !== 'inline' && !(el.type === 'checkbox' || el.type === 'radio'); }).map((el) => el.outerHTML.slice(0, 80)));
+      ok(small.length === 0, `${L}: targets smaller than 24×24 px → ${small.join(' | ')}`);
+    }
+    ok(errors.length === 0, `${L}: console errors → ${errors.join(' ; ')}`);
+    await ctx.close();
+  }
+}
+function STD9_() { return [{ id: 'intensive', label: '加強期', doses: 60, frequency: 'daily' }, { id: 'continuation', label: '持續期', doses: 210, frequency: 'daily' }]; }
+
+// reflow at 320 px
+{
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 640 }, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  await fresh(page); await setStart(page, '2028-02-28'); await page.waitForTimeout(400);
+  ok((await overflow(page)) <= 0, `320px: horizontal overflow ${await overflow(page)} px`);
+  await ctx.close();
+}
+
+await browser.close(); server.kill();
+if (failures.length) { console.error(`\n${failures.length} failure(s) in ${checks} checks`); process.exit(1); }
+console.log(`\n✓ schedule UI: ${checks} checks passed, 0 axe violations`);

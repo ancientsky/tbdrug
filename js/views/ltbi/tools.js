@@ -203,7 +203,7 @@ function renderSwitch(res, target) {
     ]),
     h('div.grid-2',
       h('div', h('h3.lt-sub', `原處方 ${res.fromId}`), doseStrip({ taken: Math.round(res.proportionCompleted * fromInfo.doses), total: fromInfo.doses, label: `原處方 ${res.fromId}` })),
-      h('div', h('h3.lt-sub', `新處方 ${res.toId}`), doseStrip({ taken: res.toTotalDoses - res.remainingDoses, total: res.toTotalDoses, label: `新處方 ${res.toId}（已折算完成／待服）` }))),
+      h('div', h('h3.lt-sub', `新處方 ${res.toId}`), doseStrip({ taken: res.toTotalDoses - res.remainingDoses, total: res.toTotalDoses, label: `新處方 ${res.toId}`, takenWord: '依比例折算完成' }))),
   ];
   if (target && target.eligible) {
     blocks.push(h('h3.lt-sub', `${res.toId} 每次劑量（依目前病人條件）`),

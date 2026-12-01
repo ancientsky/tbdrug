@@ -308,7 +308,7 @@ export default {
         options = h('div.lt-options',
           h('section.lt-option.is-rec', { 'aria-labelledby': `${headId}-b` },
             h('h4.lt-option-title', { id: `${headId}-b` }, Badge('方案 A', 'primary'), ' 複方（指引建議優先）'),
-            h('div.lt-dose', { dataset: { drug: 'HP-FDC', tablets: String(r.fdc.tablets) } }, DosePill({ drug: 'HP 複方', name: r.fdc.label, doseMg: r.fdc.tablets, unit: '顆', frequency: r.frequency, tablets: [`${r.fdc.label} × ${r.fdc.tablets} 顆`], notes: [r.fdc.note] }))),
+            h('div.lt-dose', { dataset: { drug: 'HP-FDC', tablets: String(r.fdc.tablets) } }, DosePill({ drug: 'HP 複方', name: 'INH 300 mg / RPT 300 mg 固定劑量複方', doseMg: r.fdc.tablets, unit: '顆', frequency: r.frequency, tablets: [`${r.fdc.label} × ${r.fdc.tablets} 顆`], notes: [r.fdc.note] }))),
           h('section.lt-option', { 'aria-labelledby': `${headId}-a` },
             h('h4.lt-option-title', { id: `${headId}-a` }, Badge('方案 B', 'info'), ' 單方合併'),
             singles));
@@ -318,7 +318,8 @@ export default {
           r.altDrug ? h('div.stack', h('p.lt-or-label', h('span', '或改用')),
             h('div.lt-dose', { dataset: { drug: r.altDrug.drug, doseMg: String(r.altDrug.doseMg) } }, DosePill({ drug: r.altDrug.drug, name: r.altDrug.name, doseMg: r.altDrug.doseMg, frequency: r.altDrug.frequency, mgPerKg: r.altDrug.mgPerKg, maxMg: r.altDrug.maxMg, tablets: r.altDrug.tablets && r.altDrug.tablets.length ? r.altDrug.tablets : ['現有劑型無法湊出：需個別調配'], badge: '擇一' }))) : null);
       }
-      const altNotes = r.alternatives.length ? h('ul.lt-notes', r.alternatives.map((a) => h('li', a))) : null;
+      const altList = r.alternatives.filter((a) => !(r.altDrug && a.startsWith(`或 ${r.altDrug.name}`)));
+      const altNotes = altList.length ? h('ul.lt-notes', altList.map((a) => h('li', a))) : null;
 
       const timing = start && sched && sched.ok ? h('div.stack',
         facts([

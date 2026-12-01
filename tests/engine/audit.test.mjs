@@ -84,7 +84,7 @@ test('禁忌與特殊族群', () => {
   const pi = tb(adult(62, { hiv: { positive: true, art: 'pi_or_cobi' } }), {}, { phaseId: 'intensive', plannedTotalMonths: 9, items: [S('INH', 300), S('RMP', 600), S('PZA', 1500), S('EMB', 1200)] });
   assert.equal(pi.verdict, 'fail'); assert.ok(codes(pi).includes('RMP_WITH_PI'));
   const piOk = tb(adult(62, { hiv: { positive: true, art: 'pi_or_cobi' } }), {}, { phaseId: 'intensive', plannedTotalMonths: 9, pyridoxine: true, items: [S('INH', 300), S('RFB', 150), S('PZA', 1500), S('EMB', 1200)] });
-  assert.equal(piOk.verdict, 'pass');
+  assert.equal(piOk.verdict, 'caution'); assert.ok(codes(piOk).includes('REC_ALERT_HIV_PI')); // 表 9-1/9-2 註二與 9.3.1 不一致 → 需注意
   const rfb = tb(adult(62), {}, { phaseId: 'intensive', items: [S('INH', 300), S('RFB', 300), S('PZA', 1500), S('EMB', 1200)] });
   assert.equal(rfb.verdict, 'caution'); assert.ok(codes(rfb).includes('RFB_FOR_RMP'));
   const rpt = tb(adult(62), {}, { items: [F('HP-FDC', 3)] });
@@ -103,7 +103,7 @@ test('療程、反應不佳只加一藥、RR-TB 用一線藥', () => {
   assert.equal(add.verdict, 'fail'); assert.ok(codes(add).includes('SINGLE_DRUG_ADDITION'));
   const rr = tb(adult(62), { dst: { rmp: 'R' } }, { items });
   assert.equal(rr.verdict, 'fail'); assert.ok(codes(rr).includes('FIRST_LINE_IN_RR') && codes(rr).includes('NEEDS_EXPERT_REVIEW'));
-  const rr2 = tb(adult(62), { dst: { rmp: 'R' } }, { items: [S('LFX', 750), S('LZD', 600), S('CS', 500, 'bid')] });
+  const rr2 = tb(adult(62), { dst: { rmp: 'R' } }, { items: [S('LFX', 750), S('LZD', 600), S('CS', 750)] });
   assert.equal(rr2.verdict, 'caution');
   const hr = tb(adult(62), { dst: { inh: 'R', rmp: 'S' }, rmpMolecular: 'sensitive' }, { plannedTotalMonths: 6, items: [S('RMP', 600), S('EMB', 1200), S('PZA', 1500), S('LFX', 750)] });
   assert.equal(hr.verdict, 'pass');

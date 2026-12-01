@@ -173,6 +173,10 @@ export function assessTbDiagnosis(input = {}) {
   for (const [k, allowed] of Object.entries(ENUMS)) {
     if (!allowed.includes(i[k])) throw new Error(`Invalid ${k}: ${i[k]} (allowed: ${allowed.join('|')})`);
   }
+  if (i.extrapulmonarySite === '') i.extrapulmonarySite = null;
+  if (i.extrapulmonarySite != null && !(i.extrapulmonarySite in EP_ADVICE)) {
+    throw new Error(`Invalid extrapulmonarySite: ${i.extrapulmonarySite} (allowed: ${Object.keys(EP_ADVICE).join('|')})`);
+  }
   const t = createTracer();
   const alerts = [];
   const nextSteps = [];
@@ -324,19 +328,23 @@ export function assessTbDiagnosis(input = {}) {
   if (i.extrapulmonarySite) {
     extrapulmonary = extrapulmonaryAdvice(i.extrapulmonarySite, { ageYears: i.ageYears });
     alerts.push(...extrapulmonary.alerts);
-    t.trace.push(...extrapulmonary.trace);
+    t.merge(extrapulmonary.trace);
     t.fire('DX-SITE-CLASSIFY', { extrapulmonarySite: i.extrapulmonarySite });
   }
 
   // 分子抗藥性檢測
   const molecularDst = molecularDstIndication(i.riskFactors);
-  t.trace.push(...molecularDst.trace);
+  t.merge(molecularDst.trace);
   if (molecularDst.indicated && cls !== 'ntm' && cls !== 'unlikely' && cls !== 'insufficient') {
     alerts.push(alertFromRule('DST-MOLECULAR-INDICATED', 'warning', `符合快速分子抗藥性檢測適用族群：${molecularDst.reasons.map((r) => r.label).join('；')}。不論痰塗片是否陽性，應送驗。`));
   }
 
   const reporting = reportingAssessment(i, cls, t);
-  if (reporting.required) alerts.unshift({ level: 'danger', code: 'RPT-REQUIRED', title: '應通報結核病', detail: reporting.basis.map((b) => b.text).join('；'), cite: { chapter: '第二章', ref: '2.5' }, source: 'TW' });
+  if (reporting.required) { t.fire('RPT-REQUIRED', { basis: reporting.basis.map((b) => b.ruleId) }); alerts.unshift(alertFromRule('RPT-REQUIRED', 'danger', reporting.basis.map((b) => b.text).join('；'))); }
+
+  const seenAlert = new Set();
+  const uniqueAlerts = alerts.filter((a) => { const k = `${a.code}|${a.detail}`; if (seenAlert.has(k)) return false; seenAlert.add(k); return true; });
+  alerts.length = 0; alerts.push(...uniqueAlerts);
 
   return {
     classification: TB_CLASSIFICATION[cls],

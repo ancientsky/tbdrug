@@ -40,12 +40,17 @@ export function fdcDose(productCode, patientInput) {
     r.alerts.push(alert(level, ruleId.replace(/-/g, '_'), `${prod.label} 不適用`, reason, prod.cite, ruleId === 'FDC-UNSUIT-CHILD' ? 'TW' : 'TW'));
   };
 
+  const whoNote = () => {
+    fire(r.trace, 'FDC-WHO-25KG', { ageYears: round1(p.ageYears), weightKg: w }, '（補充）WHO：體重 ≥25 kg 之兒童可採成人劑量與成人複方，需醫師個別判斷');
+    r.alerts.push(alert('info', 'FDC_WHO_25KG', '補充參考（WHO）：體重 ≥25 kg 之兒童', 'WHO 建議體重 ≥25 kg 之兒童可採成人劑量與成人複方；此非臺灣指引內容，臺灣指引兒童劑量見表 8-2，請由醫師個別判斷。', { chapter: 'WHO', ref: 'WHO consolidated guidelines on tuberculosis, Module 5 (children and adolescents), 2022' }, 'WHO'));
+  };
   if (prod.population === 'child') {
     if (!p.isChild) unsuit('FDC-PEDS-DT-OUT', { ageYears: Math.floor(p.ageYears) }, '兒童複方可溶錠僅列於兒童結核病章節（表 8-3）。');
-    else if (w < 4 || w >= 25) unsuit('FDC-PEDS-DT-OUT', { weightKg: w }, `表 8-3 僅列 4–24 kg 之顆數；體重 ${round1(w)} kg 需以單方依 mg/kg 開立${w >= 25 ? '（WHO 補充：≥25 kg 可採成人劑量與成人複方）' : ''}。`);
+    else if (w < 4 || w >= 25) { unsuit('FDC-PEDS-DT-OUT', { weightKg: w }, `表 8-3 僅列 4–24 kg 之顆數；體重 ${round1(w)} kg 需以單方依表 8-2（mg/kg）開立。`); if (w >= 25) whoNote(); }
   } else if (prod.population === 'adult' && p.isChild) {
     unsuit('FDC-UNSUIT-CHILD', { ageYears: round1(p.ageYears), weightKg: w },
-      '指引之成人複方體重分級僅針對成人；兒童（未滿 18 歲）請依表 8-2 以單方計算，或 4–24 kg 使用兒童複方可溶錠。（WHO 補充：體重 ≥25 kg 之兒童可採成人劑量，需由醫師個別判斷）');
+      '指引之成人複方體重分級僅針對成人；兒童（未滿 18 歲）請依表 8-2 以單方計算，或 4–24 kg 使用兒童複方可溶錠。');
+    if (w >= 25) whoNote();
   } else if (w < prod.minWeight) {
     unsuit('FDC-UNSUIT-WEIGHT', { weightKg: w, minWeight: prod.minWeight }, `體重小於 ${prod.minWeight} 公斤不建議使用，須單方開立並依體重調整劑量。`);
   } else if (prod.maxWeightExclusive && w >= prod.maxWeightExclusive) {
@@ -64,7 +69,7 @@ export function fdcDose(productCode, patientInput) {
         r.notes.push('體重 50 kg 以上（50–54 kg）：可考慮依病人肝腎功能調整至每日 4 錠。');
         r.altTablets = 4;
       }
-      if ((prod.code === 'AKT-4' || prod.code === 'AKT-3') && w >= 71) r.notes.push('≥71 kg：指引為「可考慮」投與每日 5 錠。');
+      if ((prod.code === 'AKT-4' || prod.code === 'AKT-3') && w >= 71) { r.altTablets = 4; r.notes.push('≥71 kg：指引為「可考慮」投與每日 5 錠；維持每日 4 錠亦符合表 6-2。'); }
     }
   }
   if (p.renalImpaired && !prod.renalOk) {
@@ -82,8 +87,9 @@ export function fdcDose(productCode, patientInput) {
     const off = prod.population === 'ltbi' ? [] : r.components.filter((c) => !c.inRange || c.overMax);
     if (off.length && r.suitable) {
       fire(r.trace, 'FDC-BAND-OUTRANGE', { product: prod.code, tablets: tabs, components: off.map((c) => `${c.drug} ${c.mg} mg (${c.mgPerKg} mg/kg)`) }, '符合指引體重分級，但部分成分換算超出單方容許範圍（僅提示）');
-      r.alerts.push(alert('info', 'FDC_BAND_OUTRANGE', '符合指引體重分級，成分換算與單方範圍略有差異',
-        off.map((c) => `${c.name} ${c.mg} mg（${c.mgPerKg} mg/kg${c.rangeMgPerKg ? `；單方範圍 ${c.rangeMgPerKg[0]}–${c.rangeMgPerKg[1]} mg/kg` : ''}${c.overMax ? `；高於單方最大劑量 ${c.maxMg} mg` : ''}）`).join('；') + '。此為指引分級表本身之差異，非開立錯誤；如有疑慮可改以單方依體重開立。', prod.cite));
+      const over = off.filter((c) => c.overMax);
+      r.alerts.push(alert('info', 'FDC_BAND_OUTRANGE', over.length ? '符合指引體重分級，但成分高於單方最大劑量（指引內部不一致）' : '符合指引體重分級，成分換算與單方範圍有差異',
+        off.map((c) => `${c.name} ${c.mg} mg（${c.mgPerKg} mg/kg${c.rangeMgPerKg ? `；單方範圍 ${c.rangeMgPerKg[0]}–${c.rangeMgPerKg[1]} mg/kg` : ''}${c.overMax ? `；高於單方最大劑量 ${c.maxMg} mg` : ''}）`).join('；') + '。此顆數符合表 6-2 之體重分級，但與表 6-1 單方劑量/最大劑量不一致，屬指引內部差異，請依臨床判斷；如有疑慮可改以單方依體重開立。', prod.cite));
     }
   }
   return r;

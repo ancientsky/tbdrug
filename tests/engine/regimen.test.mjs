@@ -179,7 +179,7 @@ test('表 5-3：每一列（含 rifabutin 可否使用、有無藥敏）皆可�
       const banned = new Set(key.split('').concat(variant === 'nb' ? ['B'] : []));
       for (const seg of q.parsed) for (const L of [...seg.core, ...seg.optional]) assert.ok(!banned.has(L), `${key}/${variant}: ${q.code} contains banned ${L}`);
       const r = rec(adult(62), { intolerant: key.split('').concat(variant === 'nb' ? ['B'] : []), dst: dstKnown ? { inh: 'S', rmp: 'S' } : {} });
-      assert.equal(r.category, 'intolerance'); assert.equal(r.regimenCode, q.code); assert.ok(r.phases.length >= 1);
+      assert.equal(r.category, 'intolerance'); assert.equal(r.regimenCode, q.code.replace('/', ' / ')); assert.equal(r.referenceCode, q.code); assert.ok(r.phases.length >= 1);
       assert.equal(r.totalMonths.min, q.parsed.reduce((s, x) => s + x.months, 0));
     }
   }

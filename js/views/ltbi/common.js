@@ -61,10 +61,10 @@ export const cites = (cite, source) => h('span.lt-cites', CiteChip(cite, source)
 /**
  * 劑次圖：已服（實心）／剩餘（空心）。≤ 40 劑逐劑畫點，否則畫比例條。皆附文字說明。
  */
-export function doseStrip({ taken, total, label = '劑次進度' }) {
+export function doseStrip({ taken, total, label = '劑次進度', takenWord = '已服' }) {
   const remaining = Math.max(0, total - taken);
   const pct = total ? Math.round((taken / total) * 100) : 0;
-  const text = `${label}：已服 ${taken} 劑、剩餘 ${remaining} 劑，共 ${total} 劑（${pct}%）`;
+  const text = `${label}：${takenWord} ${taken} 劑、剩餘 ${remaining} 劑，共 ${total} 劑（${pct}%）`;
   let svg;
   if (total <= 40) {
     const per = total <= 14 ? total : Math.ceil(total / 2);
@@ -85,7 +85,7 @@ export function doseStrip({ taken, total, label = '劑次進度' }) {
   return h('figure.lt-strip', { role: 'group', 'aria-label': text },
     svg,
     h('figcaption.lt-legend',
-      h('span', h('span.lt-key.is-taken', { 'aria-hidden': 'true' }), `已服 ${taken} 劑`),
+      h('span', h('span.lt-key.is-taken', { 'aria-hidden': 'true' }), `${takenWord} ${taken} 劑`),
       h('span', h('span.lt-key', { 'aria-hidden': 'true' }), `剩餘 ${remaining} 劑`),
       h('span.muted', `共 ${total} 劑（完成 ${pct}%）`)));
 }
@@ -97,7 +97,7 @@ export function windowBar({ start, deadline, marks = [], over = null, label = '�
   const allDates = [start, deadline, ...marks.map((m) => m.date), over].filter(Boolean);
   const end = allDates.reduce((a, b) => (b > a ? b : a), deadline);
   const span = Math.max(1, E.diffDays(start, end));
-  const W = 600; const pad = 10;
+  const W = 600; const pad = 14;
   const x = (d) => pad + (E.diffDays(start, d) / span) * (W - pad * 2);
   const parts = [
     h('rect', { class: 'lt-win-track', x: pad, y: 18, width: W - pad * 2, height: 14, rx: 7 }),
@@ -117,7 +117,7 @@ export function windowBar({ start, deadline, marks = [], over = null, label = '�
       h('li', h('span.lt-key.k-start', { 'aria-hidden': 'true' }), h('span', '開始 ', h('strong', fmt.date(start)))),
       marks.map((m, i) => h('li', h('span.lt-num', { 'aria-hidden': 'true' }, String(i + 1)), h('span', `${m.label} `, h('strong', fmt.date(m.date))), m.badge || null)),
       h('li', h('span.lt-key.k-deadline', { 'aria-hidden': 'true' }), h('span', '完治期限 ', h('strong', fmt.date(deadline)))),
-      over && over > deadline ? h('li', h('span.lt-key.k-over', { 'aria-hidden': 'true' }), Badge(`超過期限 ${E.diffDays(deadline, over)} 天`, 'danger', 'warning')) : null));
+      over && over > deadline ? h('li', Badge(`超過期限 ${E.diffDays(deadline, over)} 天`, 'danger', 'warning')) : null));
 }
 
 /** 欄位標籤（給錯誤摘要使用） */

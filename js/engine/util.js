@@ -76,7 +76,10 @@ const CONDITION_KEYS = [
   'hearingImpairment', 'myastheniaGravis',
 ];
 export const RENAL_VALUES = ['normal', 'ccr_lt30', 'hemodialysis'];
-export const ART_VALUES = ['none', 'insti', 'pi_or_cobi', 'nnrti', 'other'];
+export const ART_VALUES = ['none', 'insti', 'pi_or_cobi', 'pi_ritonavir', 'drv_cobi', 'evg_cobi', 'nnrti', 'other'];
+/** ritonavir 或 cobicistat 增強之 ART（強 CYP3A4 抑制劑）：'pi_or_cobi'（未細分）、'pi_ritonavir'、'drv_cobi'、'evg_cobi' */
+export const BOOSTED_ART = ['pi_or_cobi', 'pi_ritonavir', 'drv_cobi', 'evg_cobi'];
+export const isBoostedArt = (art) => BOOSTED_ART.includes(art);
 
 function err(field, message) { return { field, code: 'INVALID_INPUT', message }; }
 
@@ -119,7 +122,7 @@ export function normalizePatient(input) {
     pregnant,
     breastfeeding,
     renal: RENAL_VALUES.includes(renal) ? renal : 'normal',
-    hiv: { positive: !!hivIn.positive, art: ART_VALUES.includes(art) ? art : 'none', cd4: isNum(hivIn.cd4) ? hivIn.cd4 : null },
+    hiv: { positive: !!hivIn.positive, art: ART_VALUES.includes(art) ? art : 'none', cd4: isNum(hivIn.cd4) ? hivIn.cd4 : null, boosted: !!hivIn.positive && BOOSTED_ART.includes(art) },
     conditions,
     isChild: isNum(age) ? age < 18 : false, // 指引 8.1：兒童指未滿 18 歲
     renalImpaired: renal === 'ccr_lt30' || renal === 'hemodialysis',

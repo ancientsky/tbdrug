@@ -50,7 +50,8 @@ export function FindingsSection(findings, headingLevel = 3) {
     return h('div.au-none', icon('success'), h('p', '沒有與指引不一致或需注意的項目。'));
   }
   return h('div.au-groups', GROUPS.map((g) => {
-    const list = findings.filter((f) => f.level === g.level);
+    const known = GROUPS.map((x) => x.level);
+    const list = findings.filter((f) => f.level === g.level || (g.level === 'info' && !known.includes(f.level)));
     if (!list.length) return null;
     return h('section.au-group', { class: `level-${g.level}`, dataset: { level: g.level } },
       h(`h${headingLevel}.au-group-title`, icon(g.icon), g.title, h('span.au-group-count', `${list.length} 項`)),
@@ -67,7 +68,7 @@ function findingsFor(drug, findings) {
 }
 const STATUS = {
   danger: ['不一致', 'danger', 'danger'], warning: ['需注意', 'warning', 'warning'], info: ['在容許範圍', 'info', 'info'],
-  ok: ['一致', 'success', 'success'], notRx: ['未開立', 'info', 'info'], notRxOpt: ['未開立（選用）', 'primary', 'info'],
+  ok: ['一致', 'success', 'success'], unlisted: ['無建議可比對', 'info', 'info'], notRx: ['未開立', 'info', 'info'], notRxOpt: ['未開立（選用）', 'primary', 'info'],
 };
 
 export function comparisonRows(res, mode) {
@@ -82,9 +83,10 @@ export function comparisonRows(res, mode) {
     const worst = ['danger', 'warning', 'info'].find((l) => rel.some((f) => f.level === l));
     let status;
     if (worst) status = worst;
-    else if (rx) status = 'ok';
+    else if (rx && e) status = 'ok';
+    else if (rx) status = 'unlisted';
     else status = e && e.role && e.role !== 'core' ? 'notRxOpt' : 'notRx';
-    let guide = '不在建議處方中';
+    let guide = mode === 'ltbi' && !res.expected.eligible ? '此處方不適用，無建議劑量' : '不在建議處方中';
     if (e) {
       if (e.contraindicated || e.doseMg == null) guide = '不建議使用';
       else guide = [`${fmt.num(e.doseMg, 1)} mg`, e.frequencyLabel || freqLabel(e.frequency), e.role ? ROLE_LABEL[e.role] || e.role : null];

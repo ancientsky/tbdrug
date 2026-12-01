@@ -194,6 +194,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     const pageChecks = async (tag) => {
       ok((await overflow(page)) <= 0, `${L} ${tag}: horizontal overflow ${await overflow(page)} px`);
       ok((await page.locator('h1').count()) === 1, `${L} ${tag}: expected exactly one <h1>`);
+      await page.evaluate(() => window.scrollTo(0, 0)); // the fixed mobile tab bar can sit over whatever was scrolled to
       await axe(page, `${L} ${tag}`);
     };
 
@@ -254,7 +255,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     await page.locator('.au-editor:visible .au-remove').nth(1).click();
     ok(await page.locator('.au-editor:visible .au-row').count() === 2, `${L}: row not removed`);
     ok(await page.evaluate(() => document.activeElement?.matches('select[id$="-p"]') && document.activeElement.value === 'EMB'), `${L}: focus not moved to the next row after removal`);
-    const sizes = await page.evaluate(() => [...document.querySelectorAll('.au-form-card button, .au-form-card select, .au-form-card input:not([type=radio]):not([type=checkbox]), .au-example')].filter((n) => n.offsetParent).map((n) => { const r = n.getBoundingClientRect(); return [r.width, r.height]; }));
+    const sizes = await page.evaluate(() => [...document.querySelectorAll('.au-form-card button, .au-form-card select, .au-form-card input, .au-form-card summary, .au-example')].filter((n) => n.offsetParent).map((n) => { const r = n.getBoundingClientRect(); return [r.width, r.height]; }));
     ok(sizes.every(([w, hh]) => w >= 24 && hh >= 24), `${L}: interactive targets smaller than 24 px`);
 
     // 練習範例
@@ -263,6 +264,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
       await page.waitForSelector('.au-verdict');
       ok((await page.locator('.au-verdict').getAttribute('data-verdict')) === verdict, `${L}: example “${label}” → ${await page.locator('.au-verdict').getAttribute('data-verdict')}, expected ${verdict}`);
     }
+    await page.waitForFunction(() => !document.querySelector('#toasts .toast'), null, { timeout: 8000 }); // transient toast may overlap targets
     await pageChecks('examples');
 
     // 重設

@@ -102,6 +102,10 @@ export const DIAGNOSIS_RULES = [
     cite: c('第三章', '3.3.6；第八章 8.4；第十章 10.2.3'), source: 'TW' },
 
   // 通報
+  { id: 'RPT-REQUIRED', title: '應通報結核病', domain: 'tb-reporting',
+    condition: '符合 2.5 所列任一通報條件',
+    action: '通報結核病（通報後若排除診斷可銷案）',
+    cite: c('第二章', '2.5'), source: 'TW' },
   { id: 'RPT-TREATED', title: '接受抗結核治療之結核病人皆應通報', domain: 'tb-reporting',
     condition: '細菌學確診，或醫師臨床診斷為結核病並決定施予一完整療程之抗結核治療',
     action: '應通報',
@@ -264,6 +268,14 @@ export const DIAGNOSIS_RULES = [
     condition: '指標個案痰塗片陽性且 NAAT 陰性',
     action: '毋須立即進行接觸者檢查，待痰培養及鑑定結果再決定執行方式',
     cite: c('第十章', '表 10-2 備註 2'), source: 'TW' },
+  { id: 'LT-CONTACT-PENDING', title: '指標個案培養結果未出', domain: 'ltbi-contact',
+    condition: '指標個案痰培養與鑑定結果尚未確定',
+    action: '表 10-2 依培養與鑑定結果分欄；先完成接觸者胸部 X 光，LTBI 檢驗對象待培養結果確定',
+    cite: c('第十章', '表 10-2'), source: 'TW' },
+  { id: 'LT-CONTACT-SOURCE-AGE', title: '尋找感染源以 5 歲以上接觸者為主', domain: 'ltbi-contact',
+    condition: '指標個案為單純肺外結核或未滿 5 歲確診個案，而接觸者未滿 5 歲',
+    action: '單純肺外以 5 歲以上同住接觸者、未滿 5 歲確診個案以 5 歲以上家戶或密切接觸者為主',
+    cite: c('第十章', '表 10-2'), source: 'TW' },
   { id: 'LT-CONTACT-8WK', title: '5 歲以上接觸者於終止有效暴露滿 8 週後檢驗', domain: 'ltbi-contact',
     condition: '5 歲以上接觸者，需做 LTBI 檢驗',
     action: '與指標個案終止有效暴露滿 8 週後，再進行 LTBI 診斷及治療評估',
@@ -336,6 +348,10 @@ export const DIAGNOSIS_RULES = [
     condition: '同一 TST 結果依第十章（5／10 mm 二級）與第八章 8.3（5／10／15 mm 三級）判讀結論不同',
     action: '提示差異：接觸者及 LTBI 政策對象依第十章（及表 8-4）判讀；第八章 8.3 之 15 mm 標準適用於無危險因素之近期卡介苗接種兒童',
     cite: c('第十章', '10.2.3；第八章 8.3-4-2'), source: 'TW' },
+  { id: 'LT-BCG-UNKNOWN', title: '卡介苗接種史不明', domain: 'ltbi-test',
+    condition: '無法確認是否接種過卡介苗，且不屬以 5 mm 判讀之免疫不全對象',
+    action: '指引依接種史分別以 10 mm（已接種）與 5 mm（未接種）判讀，未規定接種史不明時之標準；本工具同時列出兩種判讀，請查證接種紀錄',
+    cite: c('第十章', '10.2.3、圖 10-1 註 5；第八章 表 8-4 備註 2'), source: 'TW' },
   { id: 'LT-TST-READ-TIME', title: 'TST 判讀時間', domain: 'ltbi-test',
     condition: '施打 PPD RT23 2 TU 後',
     action: '於 48～72 小時判讀硬結橫徑',
@@ -388,10 +404,18 @@ export const DIAGNOSIS_RULES = [
     condition: '未滿 5 歲接觸者，與指標個案終止有效暴露滿 8 週之 LTBI 檢驗結果為陰性',
     action: '可停止預防性治療',
     cite: c('第十章', '10.2.5；第八章 表 8-4'), source: 'TW' },
-  { id: 'LT-PATH-2TO5-POS', title: '2 歲至未滿 5 歲檢驗陽性', domain: 'ltbi-pathway',
-    condition: '2 歲（含）至未滿 5 歲接觸者，胸部 X 光正常，IGRA 或 TST 陽性',
+  { id: 'LT-PATH-2TO5-POS', title: '2 歲至未滿 5 歲 IGRA 陽性', domain: 'ltbi-pathway',
+    condition: '2 歲（含）至未滿 5 歲接觸者，胸部 X 光正常，IGRA 陽性',
     action: '給予 LTBI 治療',
     cite: c('第十章', '圖 10-1'), source: 'TW' },
+  { id: 'LT-PATH-2TO5-TST-POS', title: '2 歲至未滿 5 歲以 TST 檢驗且陽性', domain: 'ltbi-pathway',
+    condition: '2 歲（含）至未滿 5 歲接觸者，胸部 X 光正常，無法執行 IGRA 而以 TST 檢驗，TST 陽性',
+    action: '建議開始治療，視 8 週後 IGRA 檢驗結果，醫師評估決定是否完成 LTBI 治療',
+    cite: c('第十章', '圖 10-1、註 4'), source: 'TW' },
+  { id: 'LT-PATH-TEST-NOT-STANDARD', title: '檢驗工具與年齡之建議不符', domain: 'ltbi-pathway',
+    condition: '未滿 2 歲卻以 IGRA 結果判讀；或 5 歲（含）以上以 TST 結果判讀',
+    action: '指引建議未滿 2 歲以 TST、2 歲（含）以上以 IGRA 檢驗（5 歲以上僅極少數無法完成 IGRA 者使用 TST）；圖 10-1 未列此組合，本工具依陽性結果處理並提示',
+    cite: c('第十章', '10.4.2、10.2.3'), source: 'TW' },
   { id: 'LT-PATH-5PLUS-POS', title: '5 歲以上 IGRA 陽性', domain: 'ltbi-pathway',
     condition: '5 歲（含）以上，胸部 X 光正常，IGRA 陽性',
     action: '排除活動性結核病後給予 LTBI 治療',
@@ -462,6 +486,9 @@ export const DIAGNOSIS_RULES = [
     cite: c('第十章', '圖 10-2、10.2.6'), source: 'TW' },
 ];
 
+/** 規則目錄之別名（與 js/engine 之命名一致）。 */
+export const RULES = DIAGNOSIS_RULES;
+
 const INDEX = new Map(DIAGNOSIS_RULES.map((r) => [r.id, r]));
 
 /** 以 id 查詢規則；找不到時丟出錯誤（避免 trace 引用不存在的規則）。 */
@@ -485,13 +512,20 @@ export function findRules({ domain, text } = {}) {
  */
 export function createTracer() {
   const trace = [];
+  const seen = new Set();
   return {
     trace,
+    /** 同一規則在同一次決策中只記錄一次（保留第一次觸發的 inputs／outcome）。 */
     fire(id, inputs = {}, outcome) {
       const r = getRule(id);
+      if (seen.has(r.id)) return trace.find((e) => e.ruleId === r.id);
       const entry = { ruleId: r.id, title: r.title, when: r.condition, inputs, outcome: outcome ?? r.action, cite: r.cite, source: r.source };
-      trace.push(entry);
+      seen.add(r.id); trace.push(entry);
       return entry;
+    },
+    /** 併入子決策的 trace（去除重複規則）。 */
+    merge(list = []) {
+      for (const e of list) { if (!seen.has(e.ruleId)) { seen.add(e.ruleId); trace.push(e); } }
     },
   };
 }

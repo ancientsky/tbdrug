@@ -47,7 +47,7 @@
 .sc-hero.is-bad .sc-hero-date { color: var(--danger); }
 .sc-hero-sub { margin: 0 0 var(--sp-2); color: var(--ink-2); font-size: var(--fs-sm); }
 
-.sc-stats { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); }
+.sc-stats { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fit, minmax(5.25rem, 1fr)); }
 .sc-stats li { display: grid; align-content: start; gap: 2px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); min-width: 0; }
 .sc-stat-k { font-size: var(--fs-xs); color: var(--muted); font-weight: 700; }
 .sc-stat-v { font-size: var(--fs-xl); font-weight: 800; line-height: 1.2; }

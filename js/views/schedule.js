@@ -455,7 +455,7 @@ export default {
         ['已服', pr ? pr.dosesTaken : '—', pr ? `截至 ${shortDate(pr.asOf)}` : null],
         ['漏服', pr ? pr.dosesMissed : sched.totalMissedDoses, pr ? '中斷日' : null],
         ['剩餘', pr ? pr.dosesRemaining : '—', null],
-        ['服藥遵從率', pr && pr.adherencePct != null ? `${pr.adherencePct}%` : '—', '已服 ÷（已服＋漏服）'],
+        ['服藥遵從率', pr && pr.adherencePct != null ? `${pr.adherencePct}%` : '—', '至今已服比例'],
       ];
       const stats = h('ul.sc-stats', tiles.map(([k, v, sub]) => h('li', h('span.sc-stat-k', k), h('span.sc-stat-v.num', String(v)), sub ? h('span.sc-stat-sub', sub) : null)));
       const phaseLabel = pr ? ({ completed: '已完成', not_started: '尚未開始' }[pr.currentPhaseId] || sched.phases.find((p) => p.id === pr.currentPhaseId)?.label || '—') : null;
@@ -483,17 +483,25 @@ export default {
           h('p.sc-deadline-s', ltbi.ok ? h('strong', `可於期限內完成（餘裕 ${E.diffDays(sched.endDate, ltbi.deadline)} 天）`) : h('strong', `超過期限 ${ltbi.over} 天：應評估重啟或轉換處方`)),
           h('p.small.muted', '期限依指引 10.4.4（表 10-5）：自開始治療日起計算（含當日）；此處以實際首劑日為開始日。'))) : null;
 
-      const alerts = [...sched.alerts, ...(ltbi?.resume?.ok ? ltbi.resume.alerts : [])];
+      // engine 的 SCHED_INTERRUPTION 說明含 API 名稱（assessInterruption / ltbiResume）；顯示時換成功能名稱。
+      const alerts = [...sched.alerts, ...(ltbi?.resume?.ok ? ltbi.resume.alerts : [])]
+        .map((a) => (typeof a.detail === 'string' ? { ...a, detail: a.detail.replace(/（assessInterruption \/ ltbiResume）/, model.kind === 'ltbi' ? '（潛伏結核感染頁的中斷與接續）' : '（中斷與例外）') } : a));
       const longGap = sched.longestInterruptionDays >= 14 && model.kind === 'tb';
       const trace = [...sched.trace, ...(fu?.trace || []), ...(ltbi?.resume?.trace || [])];
 
+      // engine 若標示此療程無效／須重啟（LTBI 超過完治期限等），以醒目橫幅呈現（欄位名稱寬鬆比對，向後相容）。
+      const invalid = sched.valid === false || sched.invalid === true || sched.restartRequired === true || sched.restartNeeded === true || sched.status === 'restart' || sched.status === 'invalid';
+      const notices = [sched.notice, ...(Array.isArray(sched.notices) ? sched.notices : [])].filter(Boolean)
+        .map((n) => (typeof n === 'string' ? { level: 'info', title: '排程說明', detail: n } : { level: n.level || 'info', title: n.title || '排程說明', detail: n.detail || n.message || '', cite: n.cite || null, source: n.source }));
       mount(resultHost,
+        invalid ? Alert({ level: 'danger', title: sched.invalidReason || sched.statusLabel || '此療程依目前日期無法有效完成，須重新評估或重啟', detail: sched.invalidDetail || '請依提示評估是否重啟治療或轉換處方；下方日期僅供參考。' }, { headingLevel: 2 }) : null,
+        notices.length ? AlertList(notices) : null,
         Card({ title: '排程結果', icon: 'calendar', tone: 'primary', class: 'sc-summary' },
           hero, ltbiBlock, stats, progress, table,
-          ltbi?.resume?.ok ? h('p.sc-resume', icon('info'), `最後一次中斷（${shortDate(ltbi.resumeFor.from)}–${shortDate(ltbi.resumeFor.to)}）後接續：`, h('strong', ltbi.resume.actionLabel)) : null,
+          ltbi?.resume?.ok ? h('p.sc-resume', icon('info'), h('span', `最後一次中斷（${shortDate(ltbi.resumeFor.from)}–${shortDate(ltbi.resumeFor.to)}）後接續：`, h('strong', ltbi.resume.actionLabel))) : null,
           alerts.length ? h('div.stack', h('h3.sc-sub', '提示'), AlertList(alerts)) : null,
-          longGap || (ints.length && model.kind === 'tb') ? h('p.sc-assess', icon('pause'), '中斷後是否可直接接續、需補哪些檢查，請逐一按中斷旁的「評估此中斷」，或前往 ', h('a', { href: '#/interruption' }, '中斷與例外'), '。') : null,
-          model.kind === 'ltbi' && ints.length ? h('p.sc-assess', icon('shield'), 'LTBI 中斷後的接續、重啟與轉換處方，請見 ', h('a', { href: '#/ltbi' }, '潛伏結核感染'), '。') : null,
+          longGap || (ints.length && model.kind === 'tb') ? h('p.sc-assess', icon('pause'), h('span', '中斷後是否可直接接續、需補哪些檢查，請逐一按中斷旁的「評估此中斷」，或前往 ', h('a', { href: '#/interruption' }, '中斷與例外'), '。')) : null,
+          model.kind === 'ltbi' && ints.length ? h('p.sc-assess', icon('shield'), h('span', 'LTBI 中斷後的接續、重啟與轉換處方，請見 ', h('a', { href: '#/ltbi' }, '潛伏結核感染'), '。')) : null,
           DecisionTrace(trace, { title: '排程決策邏輯' })));
     }
 

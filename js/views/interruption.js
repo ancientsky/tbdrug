@@ -168,7 +168,7 @@ export default {
       let projection = null;
       if (['continue', 'test_then_continue'].includes(r.action) && m.mode === 'dates' && r.remainingDosesInPhase > 0) {
         const s = E.buildSchedule({ startDate: m.resume, phases: [{ id: input.phase, label: input.phase === 'intensive' ? '加強期' : '持續期', doses: r.remainingDosesInPhase }] });
-        if (s.ok) projection = h('p.ir-proj', icon('calendar'), '若自 ', h('strong', zhDate(m.resume)), ` 起每日服藥不再中斷，本階段剩餘 ${r.remainingDosesInPhase} 劑預計於 `, h('strong', { dataset: { iso: s.endDate } }, zhDate(s.endDate)), ' 完成。');
+        if (s.ok) projection = h('p.ir-proj', icon('calendar'), h('span', '若自 ', h('strong', zhDate(m.resume)), ` 起每日服藥不再中斷，本階段剩餘 ${r.remainingDosesInPhase} 劑預計於 `, h('strong', { dataset: { iso: s.endDate } }, zhDate(s.endDate)), ' 完成。'));
       }
 
       const tests = r.requiredTests.length
@@ -180,6 +180,7 @@ export default {
           h('h2#ir-supp-h', '補充參考（非台灣指引）'),
           h('div.ir-cites', CiteChip(null, 'ATS'))),
         h('p.ir-supp-note', icon('info'), r.supplementary?.note || '以下內容非臺灣指引，僅供臨床判斷參考。'),
+        suppExtras(r.supplementary),
         r.supplementary ? h('p.ir-supp-line', h('span.ir-supp-k', 'ATS/CDC/IDSA 2016 的作法：'), Badge(SUPP_LABEL[r.supplementary.action] || r.supplementary.action, 'accent'), h('strong', r.supplementary.label)) : null,
         h('ul.alert-list', atsAlerts.map((a) => h('li', Alert({ ...a, cite: a.cite ? `${a.cite.chapter} ${a.cite.ref}` : null }, { headingLevel: 3 })))),
         h('p.small.muted', '不作為本工具的主要建議；與臺灣指引不同時，以臺灣指引及診治醫師判斷為準，必要時提出病例審查。')) : null;
@@ -193,6 +194,19 @@ export default {
           DecisionTrace(r.trace, { title: '判定決策邏輯' })),
         supp,
         Card({ tone: 'sunken', class: 'ir-ltbi' }, h('p', icon('shield'), ' 潛伏結核感染（LTBI）治療中斷：完治期限內能否接續、何時須重啟，請用 ', h('a', { href: '#/ltbi' }, '潛伏結核感染 › 中斷與接續'), '。')));
+    }
+
+    /** engine 日後在 supplementary 新增的說明欄位（如「未經原文核對」notice）一律顯示，不吞掉。 */
+    function suppExtras(sp) {
+      if (!sp) return null;
+      const KNOWN = new Set(['action', 'label', 'detail', 'note', 'source', 'cite']);
+      const extra = Object.entries(sp).filter(([k, v]) => !KNOWN.has(k) && v != null && v !== false && (typeof v === 'string' || v === true || (typeof v === 'object' && (v.title || v.detail || v.message))));
+      if (!extra.length) return null;
+      return extra.map(([k, v]) => Alert({
+        level: 'warning', code: `SUPP_${k.toUpperCase()}`, source: 'ATS',
+        title: typeof v === 'object' ? (v.title || '補充參考注意事項') : (k === 'unverified' || v === true ? '尚未與原始文獻逐字核對' : '補充參考注意事項'),
+        detail: typeof v === 'object' ? (v.detail || v.message || '') : (v === true ? '此補充參考內容尚未與 ATS/CDC/IDSA 原文核對，引用前請自行確認。' : v),
+      }, { headingLevel: 3 }));
     }
 
     function applyBlock(r, range) {

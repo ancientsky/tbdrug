@@ -195,14 +195,15 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
 
     // invalid weight → inline error, field described, no doses
     await page.fill('input[name="weightKg"]', '0');
-    await page.waitForFunction(() => !!document.querySelector('.tx-out .alert.level-warning'), null, { timeout: 4000 }).catch(() => {});
+    await page.waitForFunction(() => !!document.querySelector('input[name="weightKg"][aria-invalid="true"]') && !document.querySelector('.tx-out .dose'), null, { timeout: 4000 }).catch(() => {});
     ok(await page.locator('.tx-out .dose').count() === 0, `${L0} invalid: doses still shown`);
     ok(await page.locator('input[name="weightKg"][aria-invalid="true"]').count() === 1, `${L0} invalid: weight not aria-invalid`);
     ok(await page.evaluate(() => { const i = document.querySelector('input[name="weightKg"]'); return (i.getAttribute('aria-describedby') || '').split(' ').some((id) => document.getElementById(id)?.classList.contains('field-error') && document.getElementById(id).textContent.includes('不可小於')); }), `${L0} invalid: error not associated`);
     await axe(page, `${L0} invalid`);
     await page.fill('input[name="weightKg"]', '60');
     ok(await page.waitForFunction(() => document.querySelectorAll('.tx-out .dose').length > 0, null, { timeout: 4000 }).then(() => true, () => false), `${L0}: did not recover after fixing weight`);
-    ok((await page.evaluate(() => document.getElementById('announcer').textContent)).length > 0, `${L0}: result change not announced`);
+    await page.waitForTimeout(250);
+    ok((await page.evaluate(() => document.getElementById('announcer').textContent)).includes('處方建議已更新'), `${L0}: result change not announced`);
 
     // persistence + hand-off to schedule/audit through the shared store
     await page.reload(); await page.waitForSelector('.tx-code');

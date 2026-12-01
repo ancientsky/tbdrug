@@ -121,7 +121,9 @@ export function createExporter({ store, announce }) {
     const { events } = current();
     const r = buildIcs({ events });
     if (!r.ok) { toast(r.errors.map((e) => e.message).join('；'), { tone: 'danger' }); return; }
-    downloadFile(r.filename, r.ics, 'text/calendar');
+    // engine 的 PRODID（-//tbdrug//TB Guideline Assistant//）與 UID 網域（@tbdrug）含「TB」字樣；隱私模式下改為中性字串。
+    const ics = ex.discreet ? r.ics.replace(/^PRODID:.*$/m, 'PRODID:-//reminder//Medication Reminder//ZH-TW').replace(/@tbdrug\r\n/g, '@reminder\r\n') : r.ics;
+    downloadFile(r.filename, ics, 'text/calendar');
     toast(`已下載 ${r.filename}（${r.eventCount} 個事件）`);
     announce?.(`已下載行事曆檔，共 ${r.eventCount} 個事件`);
   }

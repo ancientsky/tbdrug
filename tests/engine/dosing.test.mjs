@@ -120,8 +120,7 @@ test('aminoglycoside：標準、高齡/低體重、腎功能、禁忌', () => {
 });
 
 test('二線藥：LFX/MFX/TBN/CS/PAS/LZD', () => {
-  assert.equal(dose('LFX', adult(60)).doseMg, 750);
-  assert.equal(dose('LFX', adult(45)).doseMg, 500);
+  for (const [w, mg] of [[40, 500], [45, 500], [50, 500], [60, 500], [66, 500], [70, 750], [75, 750], [100, 750], [110, 1000], [140, 1000]]) assert.equal(dose('LFX', adult(w)).doseMg, mg, `LFX ${w}`);
   const lr = dose('LFX', adult(60, { renal: 'ccr_lt30' }));
   assert.equal(lr.frequency, 'tiw'); assert.ok(lr.doseMg >= 750 && lr.doseMg <= 1000);
   assert.equal(dose('MFX', adult(60)).doseMg, 400);
@@ -202,7 +201,8 @@ test('checkDoseAgainstRange', () => {
   assert.equal(checkDoseAgainstRange('PZA', 1000, p).status, 'ok');
   assert.equal(checkDoseAgainstRange('PZA', 2000, p).status, 'high');
   assert.equal(checkDoseAgainstRange('PZA', 500, p).status, 'low');
-  assert.equal(checkDoseAgainstRange('EMB', 1600, p).status, 'high');
+  assert.equal(checkDoseAgainstRange('EMB', 1400, p).status, 'high');
+  assert.equal(checkDoseAgainstRange('EMB', 1600, p).status, 'very_high');
   assert.equal(checkDoseAgainstRange('EMB', 2000, p).status, 'over_max');
   const big = normalizePatient(adult(120)).patient;
   assert.equal(checkDoseAgainstRange('RMP', 600, big).status, 'ok');

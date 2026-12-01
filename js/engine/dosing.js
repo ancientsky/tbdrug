@@ -1,6 +1,6 @@
 // 單方藥物劑量計算（第六章表 6-1/6-3、第八章表 8-2、4.7 腎功能、第九章 rifabutin）
 import { DRUGS, ADULT_BANDS, FREQ_LABEL } from './drugs.js';
-import { normalizePatient, failure, fire, alert, cite, round1, isNum } from './util.js';
+import { normalizePatient, failure, fire, alert, cite, round1, isNum, isBoostedArt } from './util.js';
 
 const C6 = (ref) => cite('第六章', ref);
 const C8 = (ref) => cite('第八章', ref);
@@ -64,6 +64,8 @@ function base(drugCode) {
 }
 function setFreq(r, f) { r.frequency = f; r.frequencyLabel = FREQ_LABEL[f]; }
 function finish(r, w) {
+  r.perDose = (r.drug === 'LFX' || r.drug === 'LZD') && r.frequency === 'bid';
+  r.dailyTotalMg = isNum(r.doseMg) ? r.doseMg * (r.perDose ? 2 : 1) : null;
   if (isNum(r.doseMg)) {
     r.mgPerKg = round1(r.doseMg / w);
     if (r.rangeMgPerKg && r.inRange === null) {
@@ -111,7 +113,10 @@ function adultInh(r, p) {
   }
   r.doseMg = w >= 50 ? 300 : pk.doseMg;
   r.basis = w >= 50 ? 'adult_band' : 'adult_mgkg';
-  fire(r.trace, 'DOSE-ADULT-INH', { weightKg: w }, `INH ${r.doseMg} mg/日`);
+  fire(r.trace, 'DOSE-ADULT-INH', { weightKg: w }, w < 50 && r.doseMg < 200
+    ? `INH ${r.doseMg} mg/日（表 6-1 列 50 kg 以下 2–3 顆，惟 200 mg 於此體重已超過 6 mg/kg；本工具採落在 4–6 mg/kg 內之劑量——此為工具對表/範圍衝突之處理，開立 200–300 mg 仍屬符合表 6-1）`
+    : `INH ${r.doseMg} mg/日`);
+  if (w < 50 && r.doseMg < 200) r.notes.push('表 6-1 一般用法為 50 kg 以下 100 mg 2–3 顆；此體重 200 mg 已超過 6 mg/kg，本工具採 mg/kg 容許範圍內之劑量，醫師開立 200–300 mg 亦符合表 6-1。');
   if (w >= 50) { if (300 / w < d.range[0]) applyRangeAlerts(r, w, { cappedAtMax: true, inRange: true }, C6('表 6-1')); }
   else applyRangeAlerts(r, w, pk, C6('表 6-1'));
   if (p.renalImpaired) fire(r.trace, 'DOSE-RENAL-NOCHANGE', { drug: 'INH', renal: p.renal }, 'INH 不須調整劑量與頻率（應加開 pyridoxine）');
@@ -123,7 +128,10 @@ function adultRmp(r, p) {
   r.doseMg = w >= 50 ? 600 : pk.doseMg;
   r.basis = w >= 50 ? 'adult_band' : 'adult_mgkg';
   r._prefer = r.doseMg % 300 === 0 ? 300 : 150;
-  fire(r.trace, 'DOSE-ADULT-RMP', { weightKg: w }, `RMP ${r.doseMg} mg/日`);
+  fire(r.trace, 'DOSE-ADULT-RMP', { weightKg: w }, w < 50 && r.doseMg !== 450
+    ? `RMP ${r.doseMg} mg/日（表 6-1 列 50 kg 以下 150 mg 3 顆＝450 mg，惟於此體重已超過 12 mg/kg；本工具採落在 8–12 mg/kg 內之劑量——此為工具對表/範圍衝突之處理，開立 450 mg 仍屬符合表 6-1）`
+    : `RMP ${r.doseMg} mg/日`);
+  if (w < 50 && r.doseMg !== 450) r.notes.push('表 6-1 一般用法為 50 kg 以下 450 mg；此體重 450 mg 已超過 12 mg/kg，本工具採 mg/kg 容許範圍內之劑量，醫師開立 450 mg 亦符合表 6-1。');
   if (w >= 50) { if (600 / w < d.range[0]) applyRangeAlerts(r, w, { cappedAtMax: true, inRange: true }, C6('表 6-1')); }
   else applyRangeAlerts(r, w, pk, C6('表 6-1'));
   if (p.renalImpaired) fire(r.trace, 'DOSE-RENAL-NOCHANGE', { drug: 'RMP', renal: p.renal }, 'RMP 不須調整劑量與頻率');
@@ -173,21 +181,28 @@ function rifabutin(r, p) {
     r.doseMg = band[2]; r.basis = 'adult_band'; r.inRange = true;
     fire(r.trace, 'DOSE-RFB-BAND', { weightKg: w }, `rifabutin ${r.doseMg} mg/日`);
   }
-  const pi = p.hiv.positive && p.hiv.art === 'pi_or_cobi';
+  const pi = p.hiv.positive && isBoostedArt(p.hiv.art);
   if (pi) {
-    r.doseMg = 150; r.inRange = true;
-    fire(r.trace, 'DOSE-RFB-PI', { art: p.hiv.art }, 'rifabutin 減為 150 mg 每日 1 次');
-    r.notes.push('併用含 ritonavir/cobicistat 之蛋白酶抑制劑：rifabutin 減半為 150 mg 每日 1 次。');
-    r.alerts.push(alert('warning', 'RFB_DRVC', 'rifabutin 與 DRV/c 不建議併用',
-      'rifabutin 與 cobicistat-boosted darunavir（Prezcobix）併用時 rifabutin 濃度增加、DRV/c 濃度下降，指引不建議同時使用；請與愛滋病專科醫師討論改用嵌入酶抑制劑組合。', cite('第九章', '表 9-2 註二')));
+    if (p.isChild) {
+      // 表 9-2/9.3.1 僅述成人 150 mg qd；兒童依「原劑量 1/2」原則減半，且不得高於表 8-2 範圍
+      const step = pedsStep('RFB', w);
+      r.doseMg = Math.max(step, Math.floor((r.doseMg / 2) / step + 1e-9) * step);
+      r.individualize = true; r.inRange = true;
+      r.alerts.push(alert('warning', 'RFB_PI_CHILD', '兒童 rifabutin 併用 ritonavir/cobicistat：劑量需個別化', '指引僅敘述成人減為 150 mg 每日 1 次（原劑量之 1/2）；兒童依同一原則將依體重計算之劑量減半，但缺乏資料，請會診兒童感染科並考慮血中濃度監測。', cite('第九章', '9.3.1；第八章 表 8-2')));
+    } else { r.doseMg = 150; r.inRange = true; }
+    r.maxMg = r.doseMg;
+    fire(r.trace, 'DOSE-RFB-PI', { art: p.hiv.art, child: p.isChild }, `rifabutin 減半為 ${r.doseMg} mg 每日 1 次`);
+    r.notes.push('併用含 ritonavir/cobicistat 之抗愛滋病毒藥物：rifabutin 劑量減為原劑量之 1/2（成人 150 mg 每日 1 次）。');
+    r.alerts.push(alert('warning', 'RFB_DRVC', 'rifabutin 與 DRV/c、EVG/c 指引表列「不建議同時使用」',
+      '表 9-1 與表 9-2 註二：rifabutin 與 cobicistat-boosted darunavir（Prezcobix）或 EVG/c 併用時，指引不建議同時使用；需合併 ritonavir 之蛋白酶抑制劑處方亦已不推薦。請與愛滋病專科醫師討論改用嵌入酶抑制劑（DTG/RAL）組合。', cite('第九章', '表 9-1、表 9-2 註二')));
   }
   if (p.renalImpaired) {
     if (pi) {
       r.individualize = true;
       r.alerts.push(alert('warning', 'RFB_PI_RENAL', 'rifabutin 劑量需個別化',
-        '同時有嚴重腎功能不全與蛋白酶抑制劑併用，指引未提供合併調整方式，請會診專家並考慮血中濃度監測。', C6('6.1.6')));
+        '同時有嚴重腎功能不全與 ritonavir/cobicistat 併用，指引未提供合併調整方式，請會診專家並考慮血中濃度監測。', C6('6.1.6')));
     } else {
-      r.doseMg = r.doseMg / 2; r.inRange = true;
+      r.doseMg = r.doseMg / 2; r.inRange = true; r.maxMg = r.doseMg;
       r.notes.push('嚴重腎功能不全（CCr <30 mL/min）：劑量減半。');
     }
     fire(r.trace, 'DOSE-RFB-RENAL', { renal: p.renal }, pi ? '需個別化' : `劑量減半為 ${r.doseMg} mg`);
@@ -261,10 +276,16 @@ function levofloxacin(r, p, ctx) {
     fire(r.trace, 'DOSE-PEDS-OTHER', { drug: 'LFX', ageYears: round1(p.ageYears), weightKg: w }, `LFX ${r.doseMg} mg${pd.bid ? ' bid' : ' qd'}`);
     applyRangeAlerts(r, w, pk, C8('表 8-2'));
   } else {
-    r.rangeMgPerKg = null; r.maxMg = 1000;
-    r.doseMg = w >= 50 ? 750 : 500; r.basis = 'fixed'; r.inRange = true;
-    fire(r.trace, 'DOSE-LFX', { weightKg: w }, `LFX ${r.doseMg} mg/日（容許 500–1000 mg）`);
-    r.notes.push('指引：LFX 500–1000 mg/day，通常給予 750 mg/day（表 6-3：7.5–10 mg/kg）。本工具於體重 <50 kg 時建議 500 mg，請依臨床調整。');
+    // 表 6-3：7.5–10 mg/kg（500–1000 mg）；6.2.1：通常 750 mg/day。於 500/750/1000 mg 中取落在 7.5–10 mg/kg 者（750 mg 優先）。
+    r.targetMgPerKg = null; r.rangeMgPerKg = [7.5, 10]; r.maxMg = 1000;
+    const fits = (mg) => mg / w >= 7.5 - 1e-9 && mg / w <= 10 + 1e-9;
+    let mg;
+    if (fits(750)) mg = 750; else if (fits(500)) mg = 500; else if (fits(1000)) mg = 1000;
+    else mg = w < 50 ? 500 : w > 100 ? 1000 : 750;
+    r.doseMg = mg; r.basis = fits(mg) ? 'adult_mgkg' : 'fixed'; r.inRange = true;
+    if (!fits(mg)) { r.bandConformant = true; r.notes.push(`500/750/1000 mg 於此體重皆無法落在 7.5–10 mg/kg；採 ${mg} mg（${round1(mg / w)} mg/kg），仍在指引 500–1000 mg 範圍內。`); }
+    fire(r.trace, 'DOSE-LFX', { weightKg: w }, `LFX ${r.doseMg} mg/日（${round1(mg / w)} mg/kg；表 6-3：7.5–10 mg/kg、500–1000 mg）`);
+    r.notes.push('指引 6.2.1：LFX 500–1000 mg/day，通常給予 750 mg/day；表 6-3：7.5–10 mg/kg。兩者不一致時本工具以表 6-3 之 mg/kg 選擇錠數，醫師可於 500–1000 mg 範圍內調整。');
   }
   if (p.renalImpaired && !p.isChild) {
     setFreq(r, 'tiw');
@@ -325,7 +346,7 @@ function simpleSecondLine(r, p, code, ctx) {
     if (p.pregnant) {
       r.contraindicated = true; r.doseMg = null;
       fire(r.trace, 'DOSE-TBN-PREG', { pregnant: true }, '孕婦不建議使用 prothionamide');
-      r.alerts.push(alert('danger', 'TBN_PREG', 'prothionamide 不建議孕婦使用', '此藥會經過胎盤並有致畸胎性。', C6('6.2.3 2-3')));
+      r.alerts.push(alert('danger', 'TBN_PREG', 'prothionamide 不建議孕婦使用（原則上避免）', '此藥會經過胎盤並有致畸胎性，指引不建議孕婦使用（4.6.2：原則上避免）；本工具不輸出劑量，如臨床判斷仍須使用請由專家決定。', C6('6.2.3 2-3；第四章 4.6.2-2')));
     }
     if (p.renalImpaired && !p.pregnant) fire(r.trace, 'DOSE-RENAL-NOCHANGE', { drug: 'TBN', renal: p.renal }, 'TBN 腎臟病人無須調整劑量');
   } else {
@@ -407,28 +428,62 @@ export function calcDose(drugCode, patientInput, ctx = {}) {
   return finish(r, w);
 }
 
-/** 檢查一個實際開立劑量是否落在指引容許範圍。回傳 {status:'ok'|'low'|'high'|'over_max', mgPerKg, range, maxMg} */
-export function checkDoseAgainstRange(drugCode, doseMg, patient, ctx = {}) {
+/** 本工具自訂之過量分級門檻：高於 mg/kg 上限 25% 以上視為「明顯過量」（非指引文字）。 */
+export const OVERDOSE_MARGIN = 1.25;
+
+/**
+ * 檢查一個實際開立劑量是否落在指引容許範圍。
+ * @param {string} drugCode
+ * @param {number} doseMg 每次給藥劑量
+ * @param {object} patient normalizePatient().patient（或原始輸入）
+ * @param {object} [ctx]
+ * @param {string} [frequency] 開立頻率；'bid' 時以每日總量（×2）比對
+ * @returns {{status:'ok'|'low'|'high'|'very_high'|'over_max'|'contraindicated'|'error', mgPerKg, range, maxMg, recommendedMg, recommendedDailyMg, dailyTotalMg, tableConformant?, note?, ref}}
+ */
+export function checkDoseAgainstRange(drugCode, doseMg, patient, ctx = {}, frequency) {
   const ref = calcDose(drugCode, patient, ctx);
-  if (!ref.ok) return { status: 'error', ref };
-  const w = ref.mgPerKg && ref.doseMg ? ref.doseMg / ref.mgPerKg : patient.weightKg;
-  const v = doseMg / patient.weightKg;
-  const out = { status: 'ok', mgPerKg: round1(v), range: ref.rangeMgPerKg, maxMg: ref.maxMg, recommendedMg: ref.doseMg, ref };
+  if (!ref.ok || !isNum(doseMg) || doseMg <= 0) return { status: 'error', ref };
+  const pn = normalizePatient(patient).patient;
+  const w = pn.weightKg;
+  const rxDaily = doseMg * (frequency === 'bid' ? 2 : 1);
+  const mult = ref.perDose ? 2 : 1;
+  const refDaily = isNum(ref.doseMg) ? ref.doseMg * mult : null;
+  const range = ref.rangeMgPerKg && ref.rangeMgPerKg[0] != null ? [ref.rangeMgPerKg[0] * mult, ref.rangeMgPerKg[1] * mult] : null;
+  const max = isNum(ref.maxMg) ? ref.maxMg * mult : null;
+  const v = rxDaily / w;
+  const out = { status: 'ok', mgPerKg: round1(v), range, maxMg: max, recommendedMg: ref.doseMg, recommendedDailyMg: refDaily, dailyTotalMg: rxDaily, ref };
   if (ref.contraindicated) { out.status = 'contraindicated'; return out; }
-  if (isNum(ref.maxMg) && doseMg > ref.maxMg + 1e-9) { out.status = 'over_max'; return out; }
-  if (doseMg === ref.doseMg) return out;
-  const usual = !ref.basis || ref.basis.startsWith('peds') ? null : DRUGS[drugCode].adult && DRUGS[drugCode].adult.fixedRangeMg;
-  if (usual && ref.rangeMgPerKg && doseMg >= usual[0] && doseMg <= usual[1] && ref.frequency !== 'tiw' && !patient.renalImpaired) return out; // 指引所列「通常」每日劑量
-  if (ref.rangeMgPerKg) {
-    const [lo, hi] = ref.rangeMgPerKg;
-    if (hi != null && v > hi + 0.05) out.status = 'high';
-    else if (lo != null && v < lo - 0.05 && !(isNum(ref.maxMg) && doseMg >= ref.maxMg)) out.status = 'low';
-  } else if (isNum(ref.doseMg)) {
-    const fr = DRUGS[drugCode].adult && DRUGS[drugCode].adult.fixedRangeMg;
-    if (fr && !patient.isChild) { if (doseMg < fr[0]) out.status = 'low'; else if (doseMg > fr[1]) out.status = 'high'; }
-    else if (doseMg > ref.doseMg) out.status = 'high';
-    else if (doseMg < ref.doseMg) out.status = 'low';
+  if (max != null && rxDaily > max + 1e-9) { out.status = 'over_max'; return out; }
+  if (rxDaily === refDaily) return out;
+  const adult = !pn.isChild;
+  // 表 6-1 一般用法（成人 30–<50 kg）：INH 100 mg 2–3 顆、RMP 150 mg 3 顆——即使換算 mg/kg 超出文字範圍亦屬符合該表
+  if (adult && w >= 30 && w < 50 && ((drugCode === 'INH' && [200, 250, 300].includes(rxDaily)) || (drugCode === 'RMP' && rxDaily === 450))) {
+    if (range && (v > range[1] + 0.05 || v < range[0] - 0.05)) { out.tableConformant = true; out.note = `符合表 6-1 一般用法（50 kg 以下）；換算 ${round1(v)} mg/kg 在文字敘述範圍（${range[0]}–${range[1]} mg/kg）之外，屬指引表與範圍之差異。`; }
+    return out;
   }
-  void w;
+  if (drugCode === 'CS' && adult && pn.renalImpaired) { // 6.2.5 2-5：每週 3 次每次 500 mg，或每日 250 mg
+    if ((frequency === 'tiw' && doseMg === 500) || (frequency !== 'tiw' && rxDaily === 250)) return out;
+    out.status = rxDaily > 250 && frequency !== 'tiw' ? 'high' : doseMg > 500 ? 'high' : 'low';
+    return out;
+  }
+  if (drugCode === 'LFX' && adult && ctx.indication !== 'ltbi') {
+    const inAbs = rxDaily >= 500 && rxDaily <= 1000;
+    if (pn.renalImpaired) { out.status = rxDaily >= 750 && rxDaily <= 1000 ? 'ok' : rxDaily < 750 ? 'low' : 'over_max'; return out; }
+    if (rxDaily < 500) { out.status = 'low'; return out; }
+    if (v < 7.5 - 0.05 && rxDaily < 1000) { out.status = 'low'; return out; }
+    if (v > 10 + 0.05 && inAbs && rxDaily > 500) {
+      if (rxDaily === 750 && v <= 15 + 0.05) { out.note = `750 mg 為指引 6.2.1 所述「通常」劑量；換算 ${round1(v)} mg/kg 高於表 6-3 之 7.5–10 mg/kg。`; out.tableConformant = true; return out; }
+      out.status = 'high'; return out; // 仍在 500–1000 mg 絕對範圍內：不列為明顯過量
+    }
+    return out;
+  }
+  if (range) {
+    if (v > range[1] * OVERDOSE_MARGIN + 1e-9) out.status = 'very_high';
+    else if (v > range[1] + 0.05) out.status = 'high';
+    else if (v < range[0] - 0.05 && !(max != null && rxDaily >= max)) out.status = 'low';
+  } else if (refDaily != null) {
+    if (rxDaily > refDaily) out.status = 'high';
+    else if (rxDaily < refDaily) out.status = 'low';
+  }
   return out;
 }

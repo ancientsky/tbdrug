@@ -2,7 +2,7 @@
 import { LETTER_TO_DRUG, DRUGS } from './drugs.js';
 import { calcDose } from './dosing.js';
 import { fdcOptions } from './fdc.js';
-import { normalizePatient, failure, fire, alert, cite, DAYS_PER_MONTH, round1 } from './util.js';
+import { normalizePatient, failure, fire, alert, cite, DAYS_PER_MONTH, round1, isBoostedArt } from './util.js';
 
 export const SITES = Object.freeze({
   pulmonary: '肺結核', lymph: '結核性淋巴腺炎', pleural: '結核性肋膜炎', genitourinary: '生殖泌尿道結核',
@@ -34,9 +34,13 @@ export function normalizeDisease(input) {
   }
   const rmpMolecular = d.rmpMolecular == null ? 'not_done' : d.rmpMolecular;
   if (!['not_done', 'sensitive', 'resistant'].includes(rmpMolecular)) errors.push({ field: 'rmpMolecular', code: 'INVALID_INPUT', message: 'rpoB 分子檢測需為 not_done / sensitive / resistant' });
-  let intolerant = Array.isArray(d.intolerant) ? [...new Set(d.intolerant)] : [];
+  let intolerant = [];
+  if (d.intolerant == null) intolerant = [];
+  else if (typeof d.intolerant === 'string') intolerant = [...new Set(d.intolerant.toUpperCase().replace(/[\s,、+]/g, '').split(''))];
+  else if (Array.isArray(d.intolerant)) intolerant = [...new Set(d.intolerant.map((x) => (typeof x === 'string' ? x.toUpperCase() : x)))];
+  else { errors.push({ field: 'intolerant', code: 'INVALID_INPUT', message: "無法使用的藥物需為陣列，如 ['H','Z']" }); }
   if (intolerant.some((x) => !['H', 'R', 'E', 'Z', 'B'].includes(x))) {
-    errors.push({ field: 'intolerant', code: 'INVALID_INPUT', message: "無法使用的藥物需為 'H','R','E','Z','B'（B=rifabutin）" });
+    errors.push({ field: 'intolerant', code: 'INVALID_INPUT', message: "無法使用的藥物需為 'H','R','E','Z','B'（B=rifabutin）；含無法辨識之代碼" });
     intolerant = [];
   }
   return {
@@ -94,7 +98,7 @@ function attachFdc(result, p) {
   for (const ph of result.phases) {
     const daily = ph.drugs.filter((d) => (d.role === 'core' || d.role === 'optional') && !d.contraindicated && ['INH', 'RMP', 'PZA', 'EMB'].includes(d.drug)).map((d) => d.drug);
     if (!(daily.includes('INH') && daily.includes('RMP'))) continue;
-    const f = fdcOptions(p, daily);
+    const f = fdcOptions(p, daily, ph.embCtx || {});
     if (f.ok && f.options.length) {
       ph.fdcOptions = f.options;
       fire(result.trace, 'TB-FDC', { phase: ph.id, drugs: daily }, `列出 ${f.options.length} 種複方選項（適用 ${f.options.filter((o) => o.suitable).length} 種）`);
@@ -166,7 +170,7 @@ function commonContext(result, p, d, opts = {}) {
   }
   if (has('EMB') && (c.visualImpairment || p.ageYears >= 65 || p.renalImpaired)) {
     fire(T, 'TB-EMB-VISION-RISK', { visualImpairment: c.visualImpairment, ageYears: Math.floor(p.ageYears), renal: p.renal }, '視神經炎高風險：確定全敏感後可考慮停用 EMB，每月查視力');
-    A.push(alert('warning', 'EMB_RISK', 'EMB 視神經炎風險較高', '老年、腎功能不佳或既有視力問題者較易發生視神經炎；確定為藥物全敏感之結核病後，可考慮停止使用 EMB。使用期間每月檢查視力及辨色力。', C5('5.1.2-6')));
+    A.push(alert('warning', 'EMB_RISK', 'EMB 視神經炎風險較高', '老年（本工具以 ≥65 歲提示，指引未定義年齡）、腎功能不佳或既有視力問題者較易發生視神經炎；確定為藥物全敏感之結核病後，可考慮停止使用 EMB。使用期間每月檢查視力及辨色力。', C5('5.1.2-6')));
   }
   if (has('PZA') && c.gout) {
     fire(T, 'TB-GOUT', { gout: true }, '注意痛風發作；不可用 allopurinol 治療 PZA 造成之高尿酸');
@@ -189,7 +193,7 @@ function hivContext(result, p, d) {
     fire(T, 'TB-HIV-ART-OTHER', { art }, '請查表 9-1 交互作用並與愛滋病專科醫師討論');
     A.push(alert('warning', 'HIV_ART_OTHER', '抗愛滋病毒藥物與 rifamycin 交互作用', '本工具無法逐一判定此類 ART 與 rifampin/rifabutin 之交互作用，請參閱指引表 9-1，並與愛滋病專科醫師共同決定處方。', cite('第九章', '表 9-1')));
   }
-  if (art === 'pi_or_cobi' && result.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RMP' && x.role !== 'omitted'))) {
+  if (isBoostedArt(art) && result.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RMP' && x.role !== 'omitted'))) {
     result.expertConsult = true;
     fire(T, 'TB-HIV-ART-OTHER', { art, regimenHasRmp: true }, 'RMP 不可與蛋白酶抑制劑併用：需改 rifabutin 或更換 ART，請會診專家');
     A.push(alert('danger', 'HIV_PI_RMP', '處方含 RMP，但病人使用蛋白酶抑制劑/cobicistat', 'rifampin 會大幅降低蛋白酶抑制劑濃度，必須更換為 rifabutin（150 mg 每日 1 次）或調整 ART；此情境（兒童、抗藥或藥物不耐）本工具未自動替換，請與愛滋病專科及結核病專家共同決定。', cite('第九章', '9.3.1、表 9-2')));
@@ -254,22 +258,125 @@ function blank(category) {
     phases: [], totalMonths: { min: 0, max: 0 }, adjuncts: [], alerts: [], monitoring: [], trace: [], errors: [],
   };
 }
-function finalize(result, p, d, opts = {}) {
+const INTOL_MAP = { H: 'INH', R: 'RMP', E: 'EMB', Z: 'PZA', B: 'RFB' };
+function unusableReason(x, p, d, category) {
+  for (const L of d.intolerant) if (INTOL_MAP[L] === x.drug) return '病人因不良反應無法使用';
+  const res = { INH: d.dst.inh, RMP: d.dst.rmp, EMB: d.dst.emb, PZA: d.dst.pza, LFX: d.dst.fq, MFX: d.dst.fq };
+  if (res[x.drug] === 'R' && !(category === 'hr_tb' && x.drug === 'INH' && x.role === 'optional')) return '藥敏顯示抗藥';
+  if (x.contraindicated) return '對此病人為禁忌或不建議';
+  if (x.drug === 'EMB' && p.ageYears < 4 && category !== 'pediatric') return '未滿 4 歲不建議使用 EMB';
+  return null;
+}
+/** 移除不可開立之藥物（不耐、抗藥、禁忌、未滿 4 歲之 EMB），並標示處方不完整 */
+function sanitize(result, p, d) {
+  const removed = [];
+  for (const ph of result.phases) {
+    for (const x of ph.drugs) {
+      if (x.role === 'omitted') continue;
+      const why = unusableReason(x, p, d, result.category);
+      if (!why) continue;
+      if (x.role === 'core') removed.push({ drug: x.drug, phase: ph.label, why });
+      x.previousRole = x.role; x.role = 'omitted'; x.omittedReason = why; x.roleNote = why;
+    }
+    for (const c of ph.choices) {
+      c.options = c.options.filter((o) => !unusableReason(o, p, d, result.category));
+      if (!c.options.length) removed.push({ drug: c.label, phase: ph.label, why: '所列選項皆不可使用' });
+    }
+  }
+  if (removed.length) {
+    result.expertConsult = true; result.incomplete = true;
+    result.removedDrugs = removed;
+    const list = [...new Set(removed.map((r) => `${r.drug}（${r.why}）`))].join('、');
+    fire(result.trace, 'TB-REGIMEN-INCOMPLETE', { removed: removed.map((r) => r.drug), intolerant: d.intolerant, dst: d.dst, pregnant: p.pregnant, ageYears: round1(p.ageYears) }, `自處方移除：${list}；需專家個別化`);
+    result.alerts.push(alert('danger', 'REGIMEN_INCOMPLETE', '指引處方中有此病人不可使用的藥物：不可照表開立，需專家個別化',
+      `下列藥物已自處方移除：${list}。${result.referenceCode ? `指引原列處方為 ${result.referenceCode}，無法照表使用；` : ''}剩餘藥物可能不足以構成有效處方，切勿直接套用，也不可只補上單一藥物；請與疾管署推薦之結核病專家討論或轉介（兒童請照會兒童感染科）。`, cite('第五章', '5.3.1；第四章 4.4-4')));
+  }
+}
+/** 部位（7.9/表 7-1）、HIV（9.3.2）、4.2 之最短療程 */
+function durationFloors(p, d, category) {
+  const out = [];
+  if (d.site === 'cns') out.push({ months: 12, maxMonths: 18, reason: '中樞神經系統結核：12–18 個月', cite: cite('第七章', '7.9、表 7-1') });
+  if (d.site === 'bone_joint') out.push({ months: 9, maxMonths: 12, reason: '骨結核：9–12 個月', cite: cite('第七章', '7.9、表 7-1') });
+  if (p.hiv.positive) out.push({ months: d.site === 'cns' ? 12 : 9, reason: d.site === 'cns' ? 'HIV 感染合併神經系統結核：12 個月' : 'HIV 感染：9 個月', cite: cite('第九章', '9.3.2') });
+  if (category !== 'hr_tb') {
+    if (d.cavitaryOrExtensive) out.push({ months: 9, reason: '胸部 X 光廣泛侵犯或開洞：持續期延長（總療程 9 個月）', cite: C4('4.2') });
+    if (d.month2CulturePositive) out.push({ months: 9, reason: '第 2 個月痰培養仍陽性：持續期延長（總療程 9 個月）', cite: C4('4.2') });
+    if (!d.pzaFullIntensive || d.dst.pza === 'R' || d.intolerant.includes('Z')) out.push({ months: 9, reason: '加強期未全程使用 PZA：總療程 9 個月', cite: C4('4.2') });
+  }
+  return out;
+}
+function sumMonths(result) {
   result.totalMonths = {
     min: result.phases.reduce((s, ph) => s + ph.months.min, 0),
     max: result.phases.reduce((s, ph) => s + ph.months.max, 0),
   };
-  if (p.ageYears < 4 && result.category !== 'pediatric') {
-    let changed = false;
-    for (const ph of result.phases) for (const x of ph.drugs) if (x.drug === 'EMB' && x.role !== 'omitted') { x.role = 'omitted'; x.roleNote = '未滿 4 歲不建議使用 EMB'; changed = true; }
-    if (changed) {
-      result.expertConsult = true;
-      fire(result.trace, 'TB-PEDS-EMB-LT4', { ageYears: round1(p.ageYears), category: result.category }, '處方不含 EMB；需兒童感染科個別化');
-      result.alerts.push(alert('danger', 'PEDS_LT4_COMPLEX', '未滿 4 歲之抗藥/藥物不耐情境：需兒童感染科個別化處方', '此處方來源（第十二章 Hr-TB 或表 5-3）以成人為對象且含 EMB，而表 8-1 註明未滿四歲不建議使用 EMB；本工具已將 EMB 自處方移除，剩餘藥物可能不足，不可直接套用，請照會兒童感染科醫師。', cite('第八章', '表 8-1 註*、**')));
-      if (result.regimenCode) result.regimenCode += '（未滿 4 歲不含 EMB，需個別化）';
+}
+function setMonths(ph, min, max) {
+  ph.months = { min, max }; ph.days = { min: min * DAYS_PER_MONTH, max: max * DAYS_PER_MONTH }; ph.doses = { min: min * DAYS_PER_MONTH, max: max * DAYS_PER_MONTH };
+}
+function applyFloors(result, p, d) {
+  const floors = result.category === 'pediatric' ? [] : durationFloors(p, d, result.category);
+  const need = floors.reduce((m, f) => Math.max(m, f.months), 0);
+  const needMax = floors.reduce((m, f) => Math.max(m, f.maxMonths || f.months), 0);
+  result.durationFloor = { months: need, reasons: floors };
+  if (!result.phases.length) return;
+  sumMonths(result);
+  if (['hr_tb', 'intolerance'].includes(result.category) && result.totalMonths.min < need) {
+    const before = { ...result.totalMonths };
+    const last = result.phases[result.phases.length - 1];
+    const addMin = need - result.totalMonths.min;
+    const newMin = last.months.min + addMin;
+    const newMax = Math.max(last.months.max + Math.max(0, needMax - result.totalMonths.max), newMin);
+    setMonths(last, newMin, newMax);
+    last.extendedForFloor = true;
+    sumMonths(result);
+    result.expertConsult = true;
+    const src = result.category === 'hr_tb' ? '第十二章 Hr-TB 處方' : '表 5-3 處方';
+    fire(result.trace, 'TB-DURATION-FLOOR', { category: result.category, site: d.site, hiv: p.hiv.positive, tableMonths: before.min, floorMonths: need }, `療程由 ${before.min} 個月延長為至少 ${need} 個月；需專家確認`);
+    result.alerts.push(alert('danger', 'DURATION_FLOOR', `療程不得短於 ${need} 個月：${src}未涵蓋此情境，需專家確認`,
+      `${src}原為 ${before.min === before.max ? before.min : `${before.min}–${before.max}`} 個月，但此病人另適用下列最短療程：${floors.map((f) => `${f.reason}（${f.cite.chapter} ${f.cite.ref}）`).join('；')}。指引未說明兩者如何合併；本工具將最後一個階段延長，使總療程至少 ${need} 個月（此為工具之保守處理，非指引原文），確切處方與療程請與專家討論。`, floors[0].cite));
+  }
+}
+function pedsEmbAfter2Months(result, p) {
+  if (!p.isChild) return;
+  result.phases.forEach((ph, i) => {
+    const k = ph.drugs.findIndex((x) => x.drug === 'EMB');
+    if (k < 0) return;
+    const x = ph.drugs[k];
+    if (i === 0 && ph.months.max <= 2) return;
+    if (i === 0) { x.notes.push('兒童 EMB 使用超過 2 個月：第 3 個月起建議改為 15 mg/kg（表 8-2）。'); x.after2MonthsDoseMg = calcDose('EMB', p, { embMoreThan2Months: true }).doseMg; return; }
+    if (x.targetMgPerKg === 15) return;
+    const y = calcDose('EMB', p, { embMoreThan2Months: true });
+    for (const key of ['role', 'roleNote', 'previousRole', 'omittedReason']) if (x[key] !== undefined) y[key] = x[key];
+    ph.drugs[k] = y; ph.embCtx = { embMoreThan2Months: true };
+  });
+}
+function injectableLimits(result) {
+  for (const ph of result.phases) for (const x of ph.drugs) {
+    if (!DRUGS[x.drug].injectable || x.role === 'omitted' || x.doseMg == null) continue;
+    const perMonth = x.frequency === 'daily' ? 30 : 30 * 2.5 / 7;
+    const mMin = x.onlyFirstMonths ? Math.min(x.onlyFirstMonths, ph.months.min) : ph.months.min;
+    const mMax = x.onlyFirstMonths ? Math.min(x.onlyFirstMonths, ph.months.max) : ph.months.max;
+    x.cumulativeDoseG = { min: round1(x.doseMg * perMonth * mMin / 1000), max: round1(x.doseMg * perMonth * mMax / 1000) };
+    x.maxMonthsWithin120g = Math.floor((120000 / (x.doseMg * perMonth)) * 10) / 10;
+    x.durationLimited = true;
+    const lim = `針劑使用期間有限：依表 5-3 註，痰塗片陰轉/影像改善或已加上足夠有效藥物後即可停止；累積總劑量建議不超過 120 g（以 ${x.doseMg} mg ${x.frequencyLabel}計約 ${x.maxMonthsWithin120g} 個月）。`;
+    x.notes.push(lim);
+    const over = x.cumulativeDoseG.max > 120;
+    fire(result.trace, 'TB-AG-CUMULATIVE', { drug: x.drug, doseMg: x.doseMg, frequency: x.frequency, months: mMax }, over ? `依表列期間使用累積約 ${x.cumulativeDoseG.max} g，超過 120 g：最長約 ${x.maxMonthsWithin120g} 個月` : `累積約 ${x.cumulativeDoseG.max} g（≤120 g）`);
+    if (over && !result.alerts.some((a) => a.code === 'AG_CUMULATIVE' && a.title.includes(x.name))) {
+      result.alerts.push(alert('danger', 'AG_CUMULATIVE', `${x.name} 若依表列 ${mMax} 個月全程使用，累積劑量約 ${x.cumulativeDoseG.max} g，超過 120 g`,
+        `指引建議針劑累積總劑量不超過 120 g（耳毒性、腎毒性與累積劑量有關）。以 ${x.doseMg} mg ${x.frequencyLabel}計，最長約 ${x.maxMonthsWithin120g} 個月；實際應於痰塗片陰轉或影像改善後停用針劑，並每月追蹤聽力、平衡與腎功能。`, cite('第六章', '6.1.5 2-1、3-4；第五章 表 5-3 註')));
     }
   }
-  if (!result.regimenCode) result.regimenCode = codeOf(result.phases);
+}
+function finalize(result, p, d, opts = {}) {
+  sanitize(result, p, d);
+  applyFloors(result, p, d);
+  pedsEmbAfter2Months(result, p);
+  sumMonths(result);
+  injectableLimits(result);
+  if (result.phases.length) result.regimenCode = codeOf(result.phases);
   collect(result);
   if (!opts.noFdc) attachFdc(result, p);
   hivContext(result, p, d);
@@ -346,7 +453,10 @@ export function parseRegimenCode(code) {
  */
 export function intoleranceRegimen(q) {
   const trace = [];
-  const set = [...new Set((q && q.cannotUse) || [])];
+  q = q && typeof q === 'object' ? q : {};
+  const raw = typeof q.cannotUse === 'string' ? q.cannotUse.toUpperCase().split('') : Array.isArray(q.cannotUse) ? q.cannotUse : [];
+  const set = [...new Set(raw.filter((x) => typeof x === 'string').map((x) => x.toUpperCase()))];
+  if (set.some((x) => !['H', 'R', 'E', 'Z', 'B'].includes(x))) return failure([{ field: 'cannotUse', code: 'INVALID_INPUT', message: "cannotUse 需為 'H','R','E','Z','B' 之陣列" }], { found: false });
   const bUnusable = set.includes('B') || q.rifabutinUsable === false;
   const key = ['H', 'R', 'E', 'Z'].filter((x) => set.includes(x)).join('');
   const row = TABLE_5_3[key];
@@ -393,7 +503,7 @@ function intolerance(p, d) {
     for (const L of seg.optional) drugs.push(drugLine(LETTER_TO_DRUG[L], p, 'optional', '痰塗片陰轉後即可停止'));
     result.phases.push(mkPhase(q.parsed.length === 1 ? 'full' : `phase${i + 1}`, q.parsed.length === 1 ? '全程' : `第 ${i + 1} 階段`, seg.months, seg.months, drugs));
   });
-  result.regimenCode = q.code;
+  result.regimenCode = q.code; result.referenceCode = q.code;
   result.alerts.push(alert('warning', 'INTOL_EXPERT', '處方調整請與專家討論', '表 5-3 所列處方僅供大方向參考；調整後仍應持續追蹤，及早發現治療效果不佳或抗藥性。使用 FQ 時務必確認處方中有足夠種類的有效藥物。', C5('5.3.1、5.3.2')));
   if (p.isChild || p.pregnant) result.alerts.push(alert('warning', 'INTOL_SPECIAL', '特殊族群', '表 5-3 以成人為對象；兒童或孕婦（針劑、prothionamide 禁忌）須由專家個別化調整。', C5('表 5-3')));
   return finalize(result, p, d);
@@ -411,6 +521,18 @@ function pediatric(p, d) {
   if (lt4) fire(T, 'TB-PEDS-EMB-LT4', { ageYears: round1(p.ageYears) }, '處方不含 EMB');
   const noPza = d.intolerant.includes('Z') || d.dst.pza === 'R' || !d.pzaFullIntensive;
   const severeEp = ['miliary', 'bone_joint', 'genitourinary'].includes(d.site) || (d.severe && d.site !== 'pulmonary' && d.site !== 'cns');
+  const hrS = d.dst.inh === 'S' && d.dst.rmp === 'S';
+  const retreat = RETREAT.includes(d.history) && !hrS;
+  const ext42 = d.cavitaryOrExtensive || d.month2CulturePositive;
+  if (noPza && (d.site === 'cns' || p.hiv.positive || severeEp)) {
+    result.referral = true; result.expertConsult = true;
+    result.title = '兒童無法使用 PZA 且為腦膜炎／HIV 感染／嚴重肺外結核：需兒童感染科個別化處方';
+    result.regimenCode = '—（表 8-1 無不含 PZA 之對應處方）';
+    result.summary = '表 8-1 僅於肺結核/輕度肺外結核列出無法耐受 PZA 時之 9 個月 INH+RMP 療程；腦膜炎、HIV 感染及嚴重肺外結核之建議處方皆含 PZA，指引未提供不含 PZA 之替代處方，本工具不輸出處方。';
+    fire(T, 'TB-PEDS-NOPZA-REFER', { site: d.site, hiv: p.hiv.positive, severeEp, intolerantZ: d.intolerant.includes('Z'), pzaR: d.dst.pza === 'R', pzaFullIntensive: d.pzaFullIntensive }, '不輸出處方：照會兒童感染科');
+    result.alerts.push(alert('danger', 'PEDS_NOPZA_NO_REGIMEN', '無法使用 PZA：表 8-1 無對應處方，請照會兒童感染科', result.summary + ' 切勿開立含 PZA 之處方。', C8('表 8-1 註†')));
+    return finalize(result, p, d, { noFdc: true, skipMonitoring: true });
+  }
   if (d.site === 'cns') {
     const ph1 = mkPhase('intensive', '加強期', 2, 2, [drugLine('INH', p), drugLine('RMP', p), drugLine('PZA', p)]);
     const opts = ['LFX', 'MFX', 'AMK', 'TBN'].map((c) => drugLine(c, p, 'choice'));
@@ -431,6 +553,14 @@ function pediatric(p, d) {
     result.phases = [mkPhase('full', '全程', 9, 9, [drugLine('INH', p), drugLine('RMP', p)])];
     result.title = '兒童無法使用 PZA：9 個月 INH + RMP';
     fire(T, 'TB-PEDS-NOPZA', { intolerantZ: d.intolerant.includes('Z'), pzaR: d.dst.pza === 'R', pzaFullIntensive: d.pzaFullIntensive }, '9HR');
+  } else if (retreat) {
+    const mn = severeEp || ext42 ? 9 : 6, mx = severeEp ? 12 : 9;
+    result.phases = [mkPhase('full', '全程（DST 未知）', mn, mx, [drugLine('INH', p), drugLine('RMP', p), drugLine('PZA', p), embLine()])];
+    result.title = `兒童${HISTORIES[d.history]}（DST 未知）：依 4.3 全程 HRZ${lt4 ? '' : 'E'} ${mn}–${mx} 個月（表 8-1 未涵蓋，需照會兒童感染科）`;
+    result.expertConsult = true;
+    fire(T, 'TB-RETREAT-EMPIRIC', { history: d.history, child: true, dstInh: d.dst.inh, dstRmp: d.dst.rmp }, `全程 HRZ${lt4 ? '' : 'E'} ${mn}–${mx} 個月`);
+    fire(T, 'TB-RETREAT-MOLECULAR', { rmpMolecular: d.rmpMolecular }, '儘早送驗 INH 及 RMP 抗藥基因');
+    result.alerts.push(alert(d.rmpMolecular === 'not_done' ? 'danger' : 'warning', 'RETREAT_MOLECULAR', '再治病人：儘早送驗抗藥基因', '再次治療病人抗藥風險較高，應盡早將檢體送驗 INH 及 RMP 抗藥基因；如為抗藥請依第十二、十三章處理。', C4('4.3-1')));
   } else if (severeEp) {
     result.phases = [
       mkPhase('intensive', '加強期', 2, 2, [drugLine('INH', p), drugLine('RMP', p), drugLine('PZA', p), embLine()]),
@@ -440,22 +570,25 @@ function pediatric(p, d) {
     fire(T, 'TB-PEDS-SEVERE-EP', { site: d.site, severe: d.severe }, '2HRZE / 7–10HR');
     result.alerts.push(alert('info', 'PEDS_SEVERE', '嚴重肺外結核', '包括粟粒性結核、先天性感染、骨關節結核、腎結核（不含腦膜炎）；危及生命之感染可加上第四種藥物。', C8('表 8-1 註††')));
   } else {
+    const cont = ext42 ? 7 : 4;
     result.phases = [
       mkPhase('intensive', '加強期', 2, 2, [drugLine('INH', p), drugLine('RMP', p), drugLine('PZA', p), embLine()]),
-      mkPhase('continuation', '持續期', 4, 4, [drugLine('INH', p), drugLine('RMP', p)]),
+      mkPhase('continuation', '持續期', cont, cont, [drugLine('INH', p), drugLine('RMP', p)]),
     ];
-    result.title = '兒童肺結核/輕度肺外結核：6 個月';
+    result.title = ext42 ? '兒童肺結核/輕度肺外結核：依 4.2 延長為 9 個月（表 8-1 未涵蓋，需照會兒童感染科）' : '兒童肺結核/輕度肺外結核：6 個月';
     fire(T, 'TB-PEDS-STD', { site: d.site }, lt4 ? '2HRZ / 4HR（未滿 4 歲不用 EMB）' : '2HRZE / 4HR');
+    if (d.cavitaryOrExtensive) fire(T, 'TB-CONT-7M-CAVITY', { cavitaryOrExtensive: true, child: true }, '持續期延長為 7 個月');
+    if (d.month2CulturePositive) fire(T, 'TB-CONT-7M-CULTURE', { month2CulturePositive: true, child: true }, '持續期延長為 7 個月');
   }
   if (d.site !== 'cns' && (['pleural', 'pericardial', 'miliary'].includes(d.site))) {
     fire(T, 'TB-PEDS-STEROID', { site: d.site }, '可考慮使用類固醇');
     result.adjuncts.push({ id: 'steroid', name: 'prednisolone（或等效類固醇）', dose: '1–2 mg/kg/day，使用 6–8 週', strength: 'consider', reasons: ['肋膜炎、心包膜炎、嚴重粟粒性結核、嚴重氣管內結核：考慮使用'], cite: C8('8.4-5') });
   }
   if (lt4) result.alerts.push(alert('info', 'PEDS_EMB_LT4', '未滿 4 歲：處方不含 EMB', '表 8-1 註明未滿四歲不建議使用 EMB；滿 4 歲以上病灶嚴重或 INH 抗藥性較高地區可考慮在加強期加上 EMB。', C8('表 8-1、8-3')));
-  if (RETREAT.includes(d.history) || d.cavitaryOrExtensive || d.month2CulturePositive) {
+  if (RETREAT.includes(d.history) || ext42) {
     result.expertConsult = true;
-    fire(T, 'TB-PEDS-RETREAT', { history: d.history, cavitaryOrExtensive: d.cavitaryOrExtensive, month2CulturePositive: d.month2CulturePositive }, '照會兒童感染科');
-    result.alerts.push(alert('warning', 'PEDS_CONSULT', '請照會兒童感染科醫師', '兒童再治、空洞/廣泛病灶或第 2 個月培養仍陽性時，表 8-1 未提供延長療程之細則；若懷疑抗藥性請照會兒童感染科醫師，並儘速送驗分子抗藥性檢測。', C8('表 8-1 註*')));
+    fire(T, 'TB-PEDS-RETREAT', { history: d.history, cavitaryOrExtensive: d.cavitaryOrExtensive, month2CulturePositive: d.month2CulturePositive }, '表 8-1 未涵蓋：套用 4.2/4.3 並照會兒童感染科');
+    result.alerts.push(alert('danger', 'PEDS_CONSULT', '表 8-1 未涵蓋此情境：請照會兒童感染科醫師', '兒童再治、空洞/廣泛病灶或第 2 個月培養仍陽性時，表 8-1 未提供療程細則；第四章 4.2（持續期延長為 7 個月）與 4.3（再治、DST 未知時全程 HRZE 6–9 個月）並未限定成人，本工具據以輸出較保守之處方（工具之處理，非表 8-1 原文），不可視為定論。請照會兒童感染科醫師並儘速送驗分子抗藥性檢測。', C8('表 8-1 註*；第四章 4.2、4.3')));
   }
   result.summary = '依表 8-1 兒童抗結核藥物建議療程；劑量依表 8-2（mg/kg）。每次回診測量體重並調整劑量。';
   return finalize(result, p, d);
@@ -465,7 +598,7 @@ function pediatric(p, d) {
 function adult(p, d) {
   const T = [];
   const hrKnownS = d.dst.inh === 'S' && d.dst.rmp === 'S';
-  const usePi = p.hiv.positive && p.hiv.art === 'pi_or_cobi';
+  const usePi = p.hiv.positive && isBoostedArt(p.hiv.art);
   const rif = usePi ? 'RFB' : 'RMP';
   const retreatEmpiric = RETREAT.includes(d.history) && !hrKnownS;
   const pzaR = d.dst.pza === 'R';
@@ -505,8 +638,10 @@ function adult(p, d) {
   totalMax = Math.max(totalMax, totalMin);
 
   if (usePi) {
-    fire(T, 'TB-HIV-ART-PI-RFB', { art: p.hiv.art }, '以 rifabutin 取代 RMP（150 mg qd）');
-    A.push(alert('warning', 'HIV_PI', '蛋白酶抑制劑：RMP 改為 rifabutin', '使用蛋白酶抑制劑為主之 ART 時，rifampin 必須更換為 rifabutin，且 rifabutin 單日劑量減半（150 mg 每日 1 次）；或與愛滋病專科醫師討論轉換為嵌入酶抑制劑組合。', cite('第九章', '9.3.1、表 9-2')));
+    result.expertConsult = true;
+    fire(T, 'TB-HIV-ART-PI-RFB', { art: p.hiv.art }, '依 9.3.1 以 rifabutin 150 mg qd 取代 RMP，但表 9-1/9-2 註二不建議 DRV/c、EVG/c 與 rifabutin 併用：需與愛滋病專科討論');
+    A.push(alert('danger', 'HIV_PI', 'ritonavir/cobicistat 增強之 ART：指引前後不一致，處方需與愛滋病專科醫師共同決定',
+      '第九章 9.3.1 內文：「必須使用以蛋白酶抑制劑為主的藥物組合時，此時 rifampin 必須隨同更換為 rifabutin」，且 rifabutin 劑量減為原劑量 1/2（150 mg 每日 1 次）。但表 9-1 與表 9-2 註二：「Rifabutin 和 cobicistat-boosted darunavir…rifabutin 濃度增加，但是 DRV/c 濃度下降，因此並不建議同時使用」，EVG/c 併用 rifabutin 亦「不建議同時使用」；表 9-1 註一並指出需合併 ritonavir 之蛋白酶抑制劑處方已不推薦。下列以 rifabutin 取代 RMP 之處方僅依 9.3.1 內文列出，不可視為標準處方；請優先與愛滋病專科醫師討論將 ART 轉換為嵌入酶抑制劑（DTG 50 mg BID 或 RAL 800 mg BID 併用 rifampin）。', cite('第九章', '9.3.1、表 9-1、表 9-2 註二')));
   }
 
   if (retreatEmpiric) {
@@ -516,6 +651,12 @@ function adult(p, d) {
     result.title = `${HISTORIES[d.history]}（DST 未知）：全程 HRZE 6–9 個月`;
     result.summary = 'DST 結果尚無法取得時，建議全程 INH + RMP + PZA + EMB 6–9 個月；得到 DST 後，INH、RMP 均敏感者可依新病人處方治療。';
     fire(T, 'TB-RETREAT-EMPIRIC', { history: d.history, dstInh: d.dst.inh, dstRmp: d.dst.rmp }, `全程 HRZE ${tMin}–${tMax} 個月`);
+    if (tMin > 9 || tMax > 9 || (totalMin > 6 && (d.site === 'bone_joint' || d.site === 'cns'))) {
+      result.expertConsult = true;
+      result.phases[0].note = '4.3 僅規定 DST 未知時全程 HRZE 6–9 個月；總療程下限來自第七章（部位）或第九章（HIV）。指引未說明此情境 PZA、EMB 應使用多久：請維持 HRZE 至取得 DST，再依 4.5 與專家決定後續處方。';
+      result.title = `${HISTORIES[d.history]}（DST 未知）：HRZE 至取得 DST；總療程至少 ${tMin} 個月（下限依第七/九章，需專家確認）`;
+      A.push(alert('warning', 'RETREAT_EP_DURATION', '再治合併需較長療程之情境：指引未規定 PZA/EMB 使用期間', result.phases[0].note, cite('第四章', '4.3；第七章 表 7-1；第九章 9.3.2')));
+    }
     if (d.cavitaryOrExtensive) {
       const sm = drugLine('SM', p, 'optional', '肺部廣泛或開洞病灶、或預期較高風險產生 RMP 獲得性抗藥者，可於加強期（前 2 個月）加入；需權衡耳毒性');
       sm.onlyFirstMonths = 2;

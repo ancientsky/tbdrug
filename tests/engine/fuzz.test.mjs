@@ -76,7 +76,7 @@ test('fuzz：活動性結核病處方不變量（6000 例）', () => {
     }
     if (p.hiv && p.hiv.positive && p.hiv.art === 'pi_or_cobi' && r.category !== 'intolerance' && r.category !== 'hr_tb' && p.ageYears >= 18) assert.ok(!allDrugLines(r).some((x) => x.drug === 'RMP'), 'PI 不可併 RMP: ' + tag);
     if (p.hiv && p.hiv.positive && p.hiv.art === 'pi_or_cobi' && allDrugLines(r).some((x) => x.drug === 'RMP' && x.role !== 'omitted')) assert.ok(r.alerts.some((a) => a.code === 'HIV_PI_RMP' && a.level === 'danger'), tag);
-    if (p.pregnant || p.renal !== 'normal') { if (allDrugLines(r).some((x) => x.drug === 'INH' && !x.contraindicated)) assert.ok(r.adjuncts.some((a) => a.id === 'pyridoxine' && a.strength === 'should'), 'B6: ' + tag); }
+    if (p.pregnant || p.renal !== 'normal') { if (allDrugLines(r).some((x) => x.drug === 'INH' && !x.contraindicated && x.role !== 'omitted')) assert.ok(r.adjuncts.some((a) => a.id === 'pyridoxine' && a.strength === 'should'), 'B6: ' + tag); }
     if (r.category === 'standard' && d.site === 'cns') assert.ok(r.totalMonths.min >= 12, tag);
     if (r.category === 'standard' && d.site === 'bone_joint') assert.ok(r.totalMonths.min >= 9, tag);
     if (r.category === 'standard' && p.hiv && p.hiv.positive) assert.ok(r.totalMonths.min >= 9, tag);

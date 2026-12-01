@@ -38,6 +38,8 @@ const ok = (cond, m) => { checks += 1; if (!cond) fail(m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`);
 
 async function axe(page, label) {
+  // content scrolled beneath the shell's fixed mobile tab bar is reported as an obscured target; test from the top
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.evaluate(axeSource);
   const res = await page.evaluate(async (tags) => window.axe.run(document, { runOnly: { type: 'tag', values: tags } }), AXE_TAGS);
   checks += 1;
