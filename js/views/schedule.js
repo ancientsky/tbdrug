@@ -393,7 +393,7 @@ export default {
         phaseDetails[p.id] = `${p.label}：每日 ${daily.join('、')}${tiw.length ? `；${wdText(tiw[0].weekdays)}加服 ${tiw.map((d) => d.name || d.drug).join('、')}` : ''}`;
       });
       const block = !sched.valid ? (sched.mode === 'ltbi'
-        ? { title: '此 LTBI 排程無法於完治期限內完成，不匯出服藥提醒', detail: `完治期限 ${fmt.date(sched.ltbi.deadlineDate)}，依目前中斷最快 ${fmt.date(sched.endDate)} 才能服滿。應重啟治療：請按上方「以恢復服藥日重新開始」或改用新的開始日重新排程。` }
+        ? { title: '此 LTBI 排程無法於完治期限內完成，不匯出服藥提醒', detail: `完治期限 ${fmt.date(sched.ltbi.deadlineDate)}，依目前中斷最快 ${fmt.date(sched.endDate)} 才能服滿。應重啟治療：請按上方「以 … 重新開始完整療程」，或改用新的開始日重新排程。` }
         : { title: '連續中斷 ≥ 2 個月（失落），不匯出服藥提醒', detail: '不可直接順延原療程；請先完成中斷評估，依再治原則重新排程後再匯出。' }) : null;
       exporter.update({ sched, fuEvents: fuEv, kind: model.kind, phaseDetails, extraWeekdayReminders: extra.length ? extra : undefined, block, seriesId: model.seriesId });
 
