@@ -123,7 +123,7 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
   const blocks = [];
   // 1. 前提與阻擋（危險在前）
   if (sw) {
-    blocks.push(verdict({ tone: 'danger', kicker: '需轉換處方', headingLevel: 3, label: res.actionLabel,
+    blocks.push(verdict({ tone: 'danger', kicker: '需轉換處方', headingLevel: 3, label: String(res.actionLabel).replace(/ltbiSwitch/g, '「轉換處方」分頁'),
       extra: h('div.stack',
         res.regimenCheck ? h('ul.lt-reasons', res.regimenCheck.reasons.map((x) => h('li', x))) : null,
         (res.switchTo || []).length ? h('div.row', (res.switchTo || []).slice(0, 4).map((to) => Button(`以「轉換處方」試算 ${info.id} → ${to}`, { small: true, icon: 'arrow', onClick: () => shared.openSwitch && shared.openSwitch({ fromId: info.id, dosesTaken: res.dosesTaken, toId: to }) })))
@@ -161,7 +161,7 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
           : late ? `最後服藥日 ${fmt.date(res.projectedEndDate)} 晚於完治期限 ${fmt.date(res.deadlineDate)}；是否視為完治請與診治醫師及衛生單位確認。` : '已服滿療程劑次。' }));
   }
   const rc = res.regimenCheck;
-  if (rc && !rc.eligible) {
+  if (rc && !rc.eligible && !sw) {
     blocks.push(verdict({ tone: 'danger', kicker: '處方不適用', headingLevel: 3, label: `${info.id} 依目前病人條件不適用：不宜直接接續`,
       extra: h('div', h('ul.lt-reasons', rc.reasons.map((x) => h('li', x))), h('p.lt-verdict-sub', rc.eligibleAlternatives.length ? `可改用：${rc.eligibleAlternatives.join('、')}（以「轉換處方」計算剩餘療程）` : '沒有適用的指引處方，請轉介 TMTC 或專家。')) }));
   } else if (rc) {

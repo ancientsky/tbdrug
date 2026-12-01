@@ -46,7 +46,7 @@ export function VerdictBanner(res, { action } = {}) {
 }
 
 /** 單一發現：等級文字、說明、期望 vs 實際、出處 chip（非 TW 來源加「補充來源」） */
-const GRADE = { ok: ['在範圍內', 'success', 'success'], slightly_low: ['略低於範圍', 'warning', 'warning'], low: ['低於範圍', 'danger', 'danger'], high: ['高於範圍', 'warning', 'warning'], very_high: ['明顯過高', 'danger', 'danger'], over_max: ['超過最大劑量', 'danger', 'danger'] };
+const GRADE = { ok: ['可接受（指引容許劑量）', 'success', 'success'], slightly_low: ['略低於範圍', 'warning', 'warning'], low: ['低於範圍', 'danger', 'danger'], high: ['高於範圍', 'warning', 'warning'], very_high: ['明顯過高', 'danger', 'danger'], over_max: ['超過最大劑量', 'danger', 'danger'] };
 /** 複方相關發現：逐成分列出換算 mg/kg 與單方範圍（engine 之 checkDoseAgainstRange），並附 engine 之單方補充建議（fdcDose） */
 function FdcBreakdown(f, ctx) {
   if (!f.product || !FDC_PRODUCTS[f.product] || !ctx || !ctx.patientInput) return null;
