@@ -2,7 +2,7 @@
 import { fdcDose } from './fdc.js';
 import { calcDose, pickDose, tabletsFor } from './dosing.js';
 import { FDC_PRODUCTS } from './drugs.js';
-import { normalizePatient, failure, fire, alert, cite, round1, roundToStep, isNum, isIsoDate, addDays, diffDays, isBoostedArt, artRifamycin, ART_LABEL, table, lookup, echo } from './util.js';
+import { normalizePatient, failure, fire, alert, cite, round1, roundToStep, isNum, isIsoDate, addDays, diffDays, isBoostedArt, artRifamycin, ART_LABEL, table, lookup, echo, comedications } from './util.js';
 
 const C10 = (ref) => cite('第十章', ref);
 
@@ -168,6 +168,8 @@ export function inh3hpDose(w, ageYears) {
   return { perKg, doseMg: Math.min(900, Math.max(50, roundToStep(perKg * w, 50))) };
 }
 
+/** 含 rifamycin（RMP 或 rifapentine）之 LTBI 處方 */
+export const RIF_REGIMENS = Object.freeze(['3HP', '1HP', '3HR', '4R']);
 /** 本工具提示「免疫不全」之 CD4 門檻（指引未定義數值） */
 export const HIV_LOW_CD4 = 200;
 
@@ -344,6 +346,13 @@ export function recommendLtbi(patientInput, ctxInput) {
   }
 
   // 共通注意
+  const comeds = comedications(p, c); // 共用：與審核同一來源
+  res.comedications = comeds;
+  if (comeds.length) {
+    fire(trace, 'LTBI-INTERACTION', { comedications: comeds.map((x) => x.key) }, '含 rifamycin 處方（3HP/1HP/4R/3HR）需評估交互作用：不列為優先，排程前須確認');
+    for (const dd of defs) if (RIF_REGIMENS.includes(dd.id)) dd.cautions.push(`併用${comeds.map((x) => x.label).join('、')}：須評估是否適用含 rifamycin 之處方（10.2.4）並調整／監測併用藥`);
+    alerts.push(Object.assign(alert('warning', 'LTBI_COMEDICATION', `併用與 rifamycin 交互作用之藥物：${comeds.map((x) => x.label).join('、')}`, `10.2.4：同時服用易與 RMP 或 RPT 產生交互作用之藥物（如 coumadin、methadone、phenytoin 等），亦須評估是否適用 3HP、1HP、4R、3HR。${comeds.map((x) => `${x.label}——${x.note}`).join(' ')} 含 rifamycin 之處方不列為優先；如仍選用，排入行事曆前須確認已完成評估。`, C10('10.2.4')), { regimenIds: RIF_REGIMENS.slice(), comedications: comeds.map((x) => x.key) }));
+  }
   if (c.interactingDrugs) {
     fire(trace, 'LTBI-INTERACTION', { interactingDrugs: true }, '含 rifamycin 處方（3HP/1HP/4R/3HR）需評估交互作用');
     alerts.push(alert('warning', 'LTBI_INTERACTION', '併用易與 rifamycin 交互作用之藥物', '如 coumadin、methadone、phenytoin 等：須評估是否適用 3HP/1HP/4R/3HR；RMP 及 RPT 活化 CYP450 會使併用藥濃度偏低，若併用藥療效不足可能危及生命時要格外謹慎。', C10('10.2.4、附件 10-1')));
@@ -401,7 +410,7 @@ export function recommendLtbi(patientInput, ctxInput) {
   }
 
   // 組裝
-  const artBlocksPreferred = (id) => { const st = artState[id]; return !!st && ['unspecified', 'unknown'].includes(st.status); };
+  const artBlocksPreferred = (id) => { const st = artState[id]; return (!!st && ['unspecified', 'unknown'].includes(st.status)) || (comeds.length > 0 && RIF_REGIMENS.includes(id)); };
   const artUnspecified = (id) => { const st = artState[id]; return !!st && st.status === 'unspecified'; };
   const artUnlisted = (id) => { const st = artState[id]; return !!st && st.status === 'unknown'; };
   const anyShort = defs.some((d) => d.eligible && LTBI_REGIMENS[d.id].short && !artBlocksPreferred(d.id));
@@ -409,7 +418,7 @@ export function recommendLtbi(patientInput, ctxInput) {
     const info = LTBI_REGIMENS[d.id];
     const reg = {
       ...info, eligible: d.eligible, preferred: false, reasons: d.reasons, cautions: d.cautions,
-      drugs: [], fdc: null, alternatives: [], alerts: [], individualize: false, needsArtSpecification: d.eligible && artUnspecified(d.id), artUnlisted: d.eligible && artUnlisted(d.id),
+      drugs: [], fdc: null, alternatives: [], alerts: [], individualize: false, needsArtSpecification: d.eligible && artUnspecified(d.id), artUnlisted: d.eligible && artUnlisted(d.id), comedicationCaution: d.eligible && comeds.length > 0 && RIF_REGIMENS.includes(d.id),
       dotLabel: info.dot === 'required' ? '必須加入都治（DOPT）' : '鼓勵加入都治',
       cite: C10('10.4.3、表 10-5'),
     };
@@ -426,7 +435,7 @@ export function recommendLtbi(patientInput, ctxInput) {
       }
       void lines;
       if (reg.individualize) { res.individualize = true; res.expertConsult = true; reg.cautions.push('劑量需個別化（見警示）'); }
-      if (reg.needsArtSpecification || reg.artUnlisted) reg.preferred = false;
+      if (reg.needsArtSpecification || reg.artUnlisted || reg.comedicationCaution) reg.preferred = false;
       else if (info.short) reg.preferred = true;
       else if (!anyShort && !info.tmtcOnly) reg.preferred = true;
       else if (info.tmtcOnly && indexDst === 'mdr' && d.id === '9FQ') reg.preferred = true;
@@ -513,10 +522,17 @@ export function ltbiResume(input) {
   }
   if (gapDays != null && gapDays > 30) {
     out.needCxr = true;
+    // 10.4.4-1、10.4.4-5：中斷超過 1 個月 → 先重新評估排除活動性結核病，通過後才可接續／重啟；行動不得為單純之「接續」
+    out.actionAfterEvaluation = out.action;
+    out.action = out.action === 'restart' ? 'reevaluate_then_restart' : 'reevaluate_then_continue';
+    out.actionLabel = `中斷超過 1 個月：先重新評估（身體檢查、臨床評估與 1 個月內胸部 X 光）排除活動性結核病，通過後再${out.actionAfterEvaluation === 'restart' ? '重啟治療' : '接續完成原療程'}`;
+    for (const a of alerts) if (a.code === 'LTBI_CONTINUE') { a.level = 'info'; a.title = '重新評估通過後：可接續完成原療程'; }
     fire(trace, 'LTBI-RESUME-CXR', { gapDays }, '中斷超過 1 個月：再做胸部 X 光及臨床評估');
     alerts.push(alert('danger', 'LTBI_CXR', '中斷超過 1 個月：接續前須排除活動性結核病', '務必再做身體檢查、臨床評估與 1 個月內的胸部 X 光以排除活動性結核病，才可接續或重啟治療。', C10('10.4.4-1、10.4.4-5')));
   } else if (gapDays == null) {
-    alerts.push(alert('info', 'LTBI_GAP_UNKNOWN', '未提供最後服藥日：未能檢核劑次與日期之合理性', '無最後服藥日，無法確認已服劑次是否與日期相符，亦無法判斷中斷是否超過 1 個月；若中斷超過 1 個月，接續前須再做胸部 X 光及臨床評估以排除活動性結核病。', C10('10.4.4-5')));
+    out.needCxr = 'unknown';
+    for (const a of alerts) if (a.code === 'LTBI_CONTINUE') a.level = 'info';
+    alerts.push(alert('warning', 'LTBI_GAP_UNKNOWN', '未提供最後服藥日：未能檢核劑次與日期之合理性', '無最後服藥日，無法確認已服劑次是否與日期相符，亦無法判斷中斷是否超過 1 個月；若中斷超過 1 個月，接續前須再做胸部 X 光及臨床評估以排除活動性結核病。', C10('10.4.4-5')));
   }
   return out;
 }
