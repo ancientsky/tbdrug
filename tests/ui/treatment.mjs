@@ -1,0 +1,250 @@
+// UI scenario + accessibility test for #/treatment (Playwright + axe-core).
+//   npm i --no-save axe-core   (once)
+//   node tests/ui/treatment.mjs [--shots <dir>]
+// Serves the repo with `python3 -m http.server` on a free port and drives realistic prescribing scenarios at
+// 360 px and 1280 px, light and dark. Every number shown in the DOM (dose mg, mg/kg, frequency, FDC tablets
+// and component mg) is compared with what js/engine returns for the same input; omitted/contraindicated drugs
+// must not appear as prescription lines; referral and invalid input must show no doses. Also: no console
+// errors, no horizontal overflow, zero axe violations (WCAG 2.x A/AA), keyboard-operable trace with rule links.
+import { spawn } from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const E = await import(pathToFileURL(path.join(root, 'js/engine/index.js')).href);
+const shotsArg = process.argv.indexOf('--shots');
+const shotsDir = shotsArg > -1 ? path.resolve(process.argv[shotsArg + 1]) : null;
+
+let chromium; let axeSource;
+try { ({ chromium } = require('playwright')); } catch { console.error('Playwright is not installed.'); process.exit(2); }
+try { axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8'); } catch { console.error('axe-core is missing: run `npm i --no-save axe-core`.'); process.exit(2); }
+
+const port = await new Promise((resolve) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
+const origin = `http://127.0.0.1:${port}`;
+for (let i = 0; i < 50; i += 1) {
+  const up = await new Promise((r) => { const c = net.connect(port, '127.0.0.1', () => { c.end(); r(true); }); c.on('error', () => r(false)); });
+  if (up) break; await new Promise((r) => setTimeout(r, 100));
+}
+
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const failures = []; let checks = 0;
+const fail = (m) => { failures.push(m); console.error(`  ✗ ${m}`); };
+const ok = (cond, m) => { checks += 1; if (!cond) fail(m); };
+async function axe(page, label) {
+  await page.evaluate(axeSource);
+  const res = await page.evaluate(async (tags) => window.axe.run(document, { runOnly: { type: 'tag', values: tags } }), AXE_TAGS);
+  checks += 1;
+  for (const v of res.violations) fail(`${label}: axe ${v.id} (${v.impact}) — ${v.help} → ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
+}
+const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+const num = (s) => Number(String(s).replace(/[^\d.]/g, ''));
+
+/* ───────── scenarios (input = engine input; the UI is driven to the same state) ───────── */
+const SCENARIOS = [
+  { id: 'adult-60kg', name: '60 kg 新病人肺結核成人', patient: { ageYears: 40, weightKg: 60, sex: 'M' }, disease: {} },
+  { id: 'pregnant-45kg', name: '45 kg 懷孕婦女', patient: { ageYears: 28, weightKg: 45, sex: 'F', pregnant: true }, disease: {}, expect: { adjunct: 'pyridoxine' } },
+  { id: 'child-3y', name: '3 歲 14 kg 兒童', patient: { ageYears: 3, weightKg: 14 }, disease: {}, expect: { excluded: ['EMB'] } },
+  { id: 'infant-8m', name: '8 個月 8 kg 嬰兒（月齡輸入）', patient: { ageMonths: 8, weightKg: 8 }, disease: {}, expect: { excluded: ['EMB'] } },
+  { id: 'dialysis', name: '血液透析', patient: { ageYears: 60, weightKg: 55, renal: 'hemodialysis' }, disease: {}, expect: { tiw: ['PZA', 'EMB'] } },
+  { id: 'hiv-pi', name: 'HIV 使用蛋白酶抑制劑', patient: { ageYears: 35, weightKg: 62, sex: 'M', hiv: { positive: true, art: 'pi_or_cobi', cd4: 120 } }, disease: {}, expect: { drug: 'RFB' } },
+  { id: 'rr', name: 'RMP 抗藥 → 轉介', patient: { ageYears: 35, weightKg: 62 }, disease: { rmpMolecular: 'resistant' }, expect: { referral: true } },
+  { id: 'inh-intol', name: 'INH 不耐（表 5-3）', patient: { ageYears: 50, weightKg: 58 }, disease: { intolerant: ['H'] }, expect: { expert: true } },
+  { id: 'hr-intol-e', name: 'INH 抗藥合併 EMB 不耐（檢視層排除）', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' }, intolerant: ['E'] }, expect: { excluded: ['EMB'], viewIntolerant: true } },
+];
+
+async function setForm(page, s) {
+  const p = s.patient; const d = s.disease;
+  await page.locator('.tx-form-foot button').click(); // 重設表單
+  await page.waitForTimeout(80);
+  if (p.ageMonths != null) {
+    await page.locator('input[name="tx-ageMode"][value="months"]').check({ force: true });
+    await page.fill('input[name="ageMonths"]', String(p.ageMonths));
+  } else await page.fill('input[name="ageYears"]', String(p.ageYears));
+  if (p.sex) await page.locator(`input[name="tx-sex"][value="${p.sex}"]`).check({ force: true });
+  if (p.pregnant) await page.locator('label.toggle:has(input[name="pregnant"])').click();
+  if (p.renal) await page.selectOption('select[name="renal"]', p.renal);
+  if (p.hiv?.positive) {
+    await page.locator('label.toggle:has(input[name="hivPositive"])').click();
+    await page.selectOption('select[name="art"]', p.hiv.art);
+    if (p.hiv.cd4 != null) await page.fill('input[name="cd4"]', String(p.hiv.cd4));
+  }
+  if (d.rmpMolecular) await page.selectOption('select[name="rmpMolecular"]', d.rmpMolecular);
+  for (const [k, v] of Object.entries(d.dst || {})) await page.locator(`input[name="tx-dst-${k}"][value="${v}"]`).check({ force: true });
+  for (const L of d.intolerant || []) await page.locator(`input[name="tx-intolerant-${L}"]`).check({ force: true });
+  await page.fill('input[name="weightKg"]', String(p.weightKg)); // last: triggers recompute
+}
+const codeIs = (page, code) => page.waitForFunction((c) => document.querySelector('.tx-code')?.textContent.includes(c), code, { timeout: 5000 }).then(() => true, () => false);
+const setMode = async (page, mode) => { const r = page.locator(`input[name="tx-mode"][value="${mode}"]`); if (await r.count()) await r.check({ force: true }); };
+
+async function compareSingle(page, rec, disease, L) {
+  for (const ph of rec.phases) {
+    const scope = page.locator(`.tx-phase[data-phase="${ph.id}"]`);
+    ok(await scope.count() === 1, `${L}: phase ${ph.id} not rendered`);
+    const shown = await scope.locator(':scope > ul.tx-drugs > li.tx-drug').evaluateAll((els) => els.map((e) => ({
+      drug: e.dataset.drug, amount: e.querySelector('.dose-amount')?.textContent || '', gauge: e.querySelector('.dose-gauge-text')?.textContent || '',
+      tabs: [...e.querySelectorAll('.dose-tabs li')].map((x) => x.textContent),
+    })));
+    const intol = new Set((disease.intolerant || []).map((x) => E.LETTER_TO_DRUG[x]));
+    const expected = ph.drugs.filter((d) => ['core', 'optional'].includes(d.role) && !d.contraindicated && !intol.has(d.drug));
+    ok(shown.map((x) => x.drug).join(',') === expected.map((d) => d.drug).join(','), `${L} ${ph.id}: drugs shown ${shown.map((x) => x.drug)} ≠ engine ${expected.map((d) => d.drug)}`);
+    for (const d of expected) {
+      const s = shown.find((x) => x.drug === d.drug); if (!s) continue;
+      ok(num(s.amount.split('mg')[0]) === d.doseMg, `${L} ${ph.id} ${d.drug}: shows ${s.amount} but engine doseMg=${d.doseMg}`);
+      ok(s.amount.includes(d.frequencyLabel), `${L} ${ph.id} ${d.drug}: frequency “${d.frequencyLabel}” missing (${s.amount})`);
+      if (d.mgPerKg != null && d.rangeMgPerKg) {
+        const m = /換算\s*([\d.]+)\s*mg\/kg/.exec(s.gauge);
+        ok(m && Number(m[1]) === d.mgPerKg, `${L} ${ph.id} ${d.drug}: mg/kg shown ${m && m[1]} ≠ engine ${d.mgPerKg}`);
+        ok(s.gauge.includes(`${d.rangeMgPerKg[0]}–${d.rangeMgPerKg[1]}`), `${L} ${ph.id} ${d.drug}: range not shown`);
+      }
+      if (d.tablets) ok(d.tablets.every((t) => s.tabs.some((x) => x.includes(`${t.strengthMg} mg × ${t.count} 顆`))), `${L} ${ph.id} ${d.drug}: tablets ${JSON.stringify(d.tablets)} not shown (${s.tabs})`);
+    }
+    const excluded = await scope.locator('li.tx-excluded').evaluateAll((els) => els.map((e) => e.dataset.drug));
+    for (const d of ph.drugs.filter((x) => x.role === 'omitted' || x.contraindicated || intol.has(x.drug))) {
+      ok(excluded.includes(d.drug), `${L} ${ph.id}: ${d.drug} should be visibly excluded`);
+    }
+    ok(await scope.locator('li.tx-excluded .dose-amount').count() === 0, `${L} ${ph.id}: excluded line shows a dose`);
+  }
+}
+async function compareFdc(page, rec, L) {
+  for (const ph of rec.phases) {
+    const scope = page.locator(`.tx-phase[data-phase="${ph.id}"]`);
+    for (const f of ph.fdcOptions) {
+      const card = scope.locator(`li.tx-fdc[data-product="${f.product}"]`).first();
+      ok(await card.count() === 1, `${L} ${ph.id}: FDC ${f.product} not listed`);
+      if (!await card.count()) continue;
+      const text = await card.textContent();
+      ok(text.includes(f.suitable ? '適用' : '不適用') && (f.suitable ? !text.includes('不適用') : true), `${L} ${ph.id} ${f.product}: suitability mismatch`);
+      if (f.tablets != null) ok(num(await card.locator('.tx-fdc-n').textContent()) === f.tablets, `${L} ${ph.id} ${f.product}: tablets ≠ ${f.tablets}`);
+      for (const r of f.reasons) ok(text.includes(r), `${L} ${ph.id} ${f.product}: reason missing “${r.slice(0, 20)}”`);
+      for (const c of f.components) {
+        const row = card.locator(`li.tx-comp[data-drug="${c.drug}"]`);
+        if (!(await row.count())) { fail(`${L} ${ph.id} ${f.product}: component ${c.drug} missing`); continue; }
+        ok(num(await row.locator('.tx-comp-num').textContent()) === c.mg, `${L} ${ph.id} ${f.product} ${c.drug}: mg ≠ ${c.mg}`);
+        ok(Number(await row.locator('.tx-comp-perkg').textContent()) === c.mgPerKg, `${L} ${ph.id} ${f.product} ${c.drug}: mg/kg ≠ ${c.mgPerKg}`);
+      }
+    }
+  }
+}
+
+const browser = await chromium.launch();
+if (shotsDir) await mkdir(shotsDir, { recursive: true });
+
+for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop', width: 1280, height: 900 }]) {
+  for (const scheme of ['light', 'dark']) {
+    const L0 = `${vp.name}/${scheme}`;
+    console.log(`▸ ${L0}`);
+    const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, colorScheme: scheme, reducedMotion: 'reduce', locale: 'zh-TW' });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('request', (r) => { if (!r.url().startsWith(origin) && !/^(data|blob):/.test(r.url())) errors.push(`external request: ${r.url()}`); });
+    await page.goto(`${origin}/index.html#/treatment`);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.waitForSelector('.tx-form');
+    ok(await page.locator('.tx-waiting').count() === 1, `${L0}: waiting state not shown initially`);
+    ok(await page.locator('.dose').count() === 0, `${L0}: doses shown before input`);
+    await axe(page, `${L0} empty`);
+
+    const full = vp.name === 'desktop' && scheme === 'light';
+    for (const s of (full || vp.name === 'mobile' ? SCENARIOS : SCENARIOS.slice(0, 3))) {
+      const L = `${L0} ${s.id}`;
+      const rec = E.recommendTbRegimen(s.patient, s.disease);
+      await setMode(page, 'single');
+      await setForm(page, s);
+      ok(await codeIs(page, rec.regimenCode), `${L}: regimen code “${rec.regimenCode}” not shown (got “${await page.locator('.tx-code').textContent().catch(() => '—')}”)`);
+      if (s.expect?.referral) {
+        ok(rec.referral && await page.locator('.dose').count() === 0, `${L}: referral must show no doses`);
+        ok(await page.locator('.tx-flags').textContent().then((t) => t.includes('轉介')), `${L}: referral flag missing`);
+        ok(await page.locator('[data-code="DR_REFERRAL"]').count() === 1, `${L}: referral alert missing`);
+        ok(await page.locator('.tx-actions button', { hasText: '排入療程行事曆' }).count() === 0, `${L}: schedule action offered for a referral`);
+      } else {
+        await compareSingle(page, rec, s.disease, L);
+        for (const id of s.expect?.excluded || []) ok(await page.locator(`li.tx-excluded[data-drug="${id}"]`).count() >= 1, `${L}: ${id} not shown as excluded`);
+        if (s.expect?.adjunct) ok(await page.locator(`[data-adjunct="${s.expect.adjunct}"]`).count() === 1, `${L}: adjunct ${s.expect.adjunct} missing`);
+        if (s.expect?.drug) ok(await page.locator(`li.tx-drug[data-drug="${s.expect.drug}"]`).count() >= 1, `${L}: ${s.expect.drug} not prescribed`);
+        if (s.expect?.expert) ok((await page.locator('.tx-flags').textContent()).includes('專家'), `${L}: expert-consult flag not conspicuous`);
+        if (s.expect?.viewIntolerant) ok(await page.locator('[data-code="VIEW_INTOLERANT_LISTED"]').count() === 1, `${L}: intolerant-drug warning missing`);
+        for (const d of s.expect?.tiw || []) ok((await page.locator(`.tx-phase[data-phase="intensive"] li.tx-drug[data-drug="${d}"] .dose-amount`).textContent()).includes('每週 3 次'), `${L}: ${d} not tiw`);
+        if (rec.phases.some((ph) => ph.fdcOptions.length)) {
+          await setMode(page, 'fdc'); await page.waitForTimeout(150);
+          await compareFdc(page, rec, L);
+          if (shotsDir && ['adult-60kg', 'dialysis'].includes(s.id)) await page.screenshot({ path: path.join(shotsDir, `tx-${vp.name}-${scheme}-${s.id}-fdc.png`), fullPage: true });
+          await setMode(page, 'single');
+        }
+      }
+      // decision trace: prominent, keyboard toggle, every rule links to the catalogue
+      const trace = page.locator('.tx-trace-card details.trace');
+      ok(await trace.count() === 1, `${L}: decision trace missing`);
+      await trace.locator('summary').focus(); await page.keyboard.press('Enter');
+      ok(await trace.evaluate((d) => d.open), `${L}: trace not keyboard-toggleable`);
+      const ids = await trace.locator('a.rule-link').evaluateAll((as) => as.map((a) => decodeURIComponent(a.getAttribute('href').replace('#/rules?id=', ''))));
+      ok(ids.length > 0 && ids.every((id) => E.RULES[id]), `${L}: trace rule links invalid`);
+      ok(new Set(rec.trace.map((t) => t.ruleId)).size === new Set(ids).size, `${L}: trace rule set differs from engine`);
+      ok((await overflow(page)) <= 0, `${L}: horizontal overflow ${await overflow(page)} px`);
+      if (full || ['adult-60kg', 'rr', 'child-3y'].includes(s.id)) await axe(page, L);
+      if (shotsDir && (full || vp.name === 'mobile')) await page.screenshot({ path: path.join(shotsDir, `tx-${vp.name}-${scheme}-${s.id}.png`), fullPage: true });
+    }
+
+    // invalid weight → inline error, field described, no doses
+    await page.fill('input[name="weightKg"]', '0');
+    await page.waitForFunction(() => !!document.querySelector('.tx-out .alert.level-warning'), null, { timeout: 4000 }).catch(() => {});
+    ok(await page.locator('.tx-out .dose').count() === 0, `${L0} invalid: doses still shown`);
+    ok(await page.locator('input[name="weightKg"][aria-invalid="true"]').count() === 1, `${L0} invalid: weight not aria-invalid`);
+    ok(await page.evaluate(() => { const i = document.querySelector('input[name="weightKg"]'); return (i.getAttribute('aria-describedby') || '').split(' ').some((id) => document.getElementById(id)?.classList.contains('field-error') && document.getElementById(id).textContent.includes('不可小於')); }), `${L0} invalid: error not associated`);
+    await axe(page, `${L0} invalid`);
+    await page.fill('input[name="weightKg"]', '60');
+    ok(await page.waitForFunction(() => document.querySelectorAll('.tx-out .dose').length > 0, null, { timeout: 4000 }).then(() => true, () => false), `${L0}: did not recover after fixing weight`);
+    ok((await page.evaluate(() => document.getElementById('announcer').textContent)).length > 0, `${L0}: result change not announced`);
+
+    // persistence + hand-off to schedule/audit through the shared store
+    await page.reload(); await page.waitForSelector('.tx-code');
+    ok((await page.inputValue('input[name="weightKg"]')) === '60', `${L0}: inputs not restored after reload`);
+    if (vp.name === 'desktop') {
+      await page.locator('.tx-actions button', { hasText: '送去處方審核' }).click();
+      await page.waitForFunction(() => location.hash === '#/audit');
+      const st = await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1')));
+      ok(st.patient?.weightKg === 60 && Array.isArray(st.rx?.items) && st.rx.items.length > 0, `${L0}: patient context not preserved for audit`);
+      await page.goto(`${origin}/index.html#/treatment`); await page.waitForSelector('.tx-code');
+      await page.locator('.tx-actions button', { hasText: '排入療程行事曆' }).click();
+      await page.waitForFunction(() => location.hash === '#/schedule');
+      const st2 = await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1')));
+      ok(st2.schedule?.regimen?.regimenCode && st2.rx?.regimen?.phases?.length > 0, `${L0}: regimen not stored for schedule`);
+      errors.splice(0); // other views are built concurrently; their errors are not ours
+      await page.goto(`${origin}/index.html#/treatment`); await page.waitForSelector('.tx-code');
+    }
+
+    // target size inside the view
+    const small = await page.evaluate(() => [...document.querySelectorAll('#view a[href], #view button, #view input, #view select, #view summary')].filter((el) => {
+      const r = el.getBoundingClientRect(); if (!r.width) return false;
+      if (el.closest('label.choice, label.toggle, label.seg, .sr-only')) return false;
+      return (r.width < 24 || r.height < 24) && getComputedStyle(el).display !== 'inline';
+    }).map((el) => el.outerHTML.slice(0, 80)));
+    ok(small.length === 0, `${L0}: targets < 24×24 px → ${small.join(' | ')}`);
+    ok(errors.length === 0, `${L0}: console/page errors → ${errors.join(' ; ')}`);
+    await ctx.close();
+  }
+}
+
+// reflow at 320 px
+{
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 640 }, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  await page.goto(`${origin}/index.html#/treatment`); await page.waitForSelector('.tx-form');
+  await setForm(page, SCENARIOS[4]); await codeIs(page, E.recommendTbRegimen(SCENARIOS[4].patient, {}).regimenCode);
+  await setMode(page, 'fdc'); await page.waitForTimeout(200);
+  ok((await overflow(page)) <= 0, `320px: horizontal overflow ${await overflow(page)} px`);
+  await ctx.close();
+}
+
+await browser.close();
+server.kill();
+console.log(`\n${checks} checks, ${failures.length} failures`);
+process.exit(failures.length ? 1 : 0);

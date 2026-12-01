@@ -1,0 +1,289 @@
+// UI scenario + accessibility test for #/audit 處方審核 (Playwright + axe-core).
+//   npm i --no-save axe-core   (once)
+//   node tests/ui/audit.mjs [--shots <dir>]
+// Serves the repo with `python3 -m http.server` on a free port, enters prescriptions through the UI at
+// 360 px and 1280 px in light and dark, and asserts that the verdict and findings shown are exactly what the
+// engine returns for the same input (the engine is imported here and called independently). Also checks:
+// no console errors, no horizontal overflow, zero axe violations (WCAG 2.x A/AA), engine errors → no verdict,
+// keyboard row editing (Enter adds a row, removing moves focus), verdict announcement, examples.
+import { spawn } from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import * as E from '../../js/engine/index.js';
+
+const require = createRequire(import.meta.url);
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const shotsArg = process.argv.indexOf('--shots');
+const shotsDir = shotsArg > -1 ? path.resolve(process.argv[shotsArg + 1]) : null;
+
+let chromium; let axeSource;
+try { ({ chromium } = require('playwright')); } catch { console.error('Playwright is not installed.'); process.exit(2); }
+try { axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8'); } catch { console.error('axe-core is missing: run `npm i --no-save axe-core`.'); process.exit(2); }
+
+const port = await new Promise((resolve) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
+const origin = `http://127.0.0.1:${port}`;
+for (let i = 0; i < 50; i += 1) {
+  const up = await new Promise((r) => { const c = net.connect(port, '127.0.0.1', () => { c.end(); r(true); }); c.on('error', () => r(false)); });
+  if (up) break; await new Promise((r) => setTimeout(r, 100));
+}
+
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const failures = []; let checks = 0;
+const fail = (m) => { failures.push(m); console.error(`  ✗ ${m}`); };
+const ok = (cond, m) => { checks += 1; if (!cond) fail(m); };
+
+async function axe(page, label) {
+  await page.evaluate(axeSource);
+  const res = await page.evaluate(async (tags) => window.axe.run(document, { runOnly: { type: 'tag', values: tags } }), AXE_TAGS);
+  checks += 1;
+  for (const v of res.violations) fail(`${label}: axe ${v.id} (${v.impact}) — ${v.help} → ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
+}
+const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+/* ───────── UI drivers ───────── */
+const form = (page) => page.locator('.au-form-card');
+const fieldByLabel = (page, re) => form(page).locator('.field', { has: page.locator('label.field-label', { hasText: re }) }).first();
+const fill = (page, re, v) => fieldByLabel(page, re).locator('input').first().fill(String(v));
+const seg = (page, legend, option) => form(page).locator('fieldset', { has: page.locator('legend', { hasText: legend }) }).first().locator('label.seg', { hasText: option }).first().click();
+const sw = (page, label) => form(page).locator('label.toggle', { hasText: label }).first().click();
+const selectByLabel = (page, re, value) => fieldByLabel(page, re).locator('select').first().selectOption(value);
+
+/** 新增一列處方：若最後一列是空白列則直接使用，否則在最後一列按 Enter（測試鍵盤新增）。 */
+async function addRow(page, { code, qty, strength, freq }) {
+  const editor = page.locator('.au-editor:visible');
+  let rows = editor.locator('.au-row');
+  let n = await rows.count();
+  let last = rows.nth(n - 1);
+  if (n === 0 || (await last.locator('select[id$="-p"]').inputValue()) !== '') {
+    if (n === 0) await editor.locator('.au-add').click();
+    else { await last.locator('select[id$="-p"]').focus(); await page.keyboard.press('Enter'); }
+    rows = editor.locator('.au-row'); n = await rows.count(); last = rows.nth(n - 1);
+    ok(await last.locator('select[id$="-p"]').evaluate((el) => el === document.activeElement), 'Enter/新增: focus moves to the new row product select');
+  }
+  await last.locator('select[id$="-p"]').selectOption(code);
+  if (strength != null) await last.locator('select[id$="-s"]').selectOption(String(strength));
+  await last.locator('input[id$="-q"]').fill(String(qty));
+  if (freq) await last.locator('select[id$="-f"]').selectOption(freq);
+}
+
+async function fresh(page) {
+  await page.evaluate(() => { localStorage.removeItem('tbdrug:audit:v1'); localStorage.removeItem('tbdrug:state:v1'); });
+  await page.goto(`${origin}/index.html#/audit`); await page.reload();
+  await page.waitForSelector('.au-form-card');
+}
+async function patient(page, { age, ageUnit, weight, sex, pregnant, renal }) {
+  if (ageUnit === 'm') await seg(page, '年齡單位', '個月');
+  await fill(page, /^年齡/, age);
+  await fill(page, /^體重/, weight);
+  if (sex) await seg(page, '性別', sex === 'F' ? '女' : '男');
+  if (pregnant) await sw(page, '目前懷孕');
+  if (renal) await selectByLabel(page, /^腎功能/, renal);
+}
+async function submit(page) {
+  await page.getByRole('button', { name: '查看審核結果' }).click();
+  await page.waitForSelector('.au-result-body .au-verdict, .au-result-body .au-error, .au-result-body .au-waiting', { timeout: 5000 });
+}
+
+/** UI 呈現的判定與發現（依 DOM 順序） */
+async function shown(page) {
+  return page.evaluate(() => ({
+    verdict: document.querySelector('.au-verdict')?.dataset.verdict || null,
+    label: document.querySelector('.au-verdict-label')?.textContent || null,
+    findings: [...document.querySelectorAll('.au-finding')].map((li) => ({ code: li.dataset.code, level: li.dataset.level, title: li.querySelector('.au-finding-title').textContent.replace(/^[^：]*：/, '') })),
+    traceCount: document.querySelectorAll('.trace .trace-step').length,
+    ruleLinks: document.querySelectorAll('.trace a.rule-link[href^="#/rules?id="]').length,
+    table: !!document.querySelector('.au-compare table caption'),
+    supplementary: document.querySelectorAll('.au-finding .badge.tone-accent').length,
+  }));
+}
+function compare(L, name, ui, res) {
+  ok(res.ok, `${L} ${name}: engine returned ok:false (${JSON.stringify(res.errors)})`);
+  ok(ui.verdict === res.verdict, `${L} ${name}: verdict shown ${ui.verdict} ≠ engine ${res.verdict}`);
+  ok(ui.label === res.verdictLabel, `${L} ${name}: verdict label “${ui.label}” ≠ “${res.verdictLabel}”`);
+  const a = ui.findings.map((f) => `${f.level}:${f.code}:${f.title}`); const b = res.findings.map((f) => `${f.level}:${f.code}:${f.title}`);
+  ok(JSON.stringify(a) === JSON.stringify(b), `${L} ${name}: findings differ\n    UI:     ${a.join(' | ')}\n    engine: ${b.join(' | ')}`);
+  ok(ui.traceCount === res.trace.length, `${L} ${name}: trace steps ${ui.traceCount} ≠ engine ${res.trace.length}`);
+  ok(ui.ruleLinks === res.trace.length, `${L} ${name}: every trace step must deep-link to #/rules?id=`);
+  ok(ui.table, `${L} ${name}: comparison table with caption missing`);
+  ok(ui.supplementary === res.findings.filter((f) => f.source && f.source !== 'TW').length, `${L} ${name}: 補充來源 badges do not match non-TW findings`);
+}
+
+/* ───────── 情境（UI 操作 + 同一輸入之 engine 呼叫） ───────── */
+const SCENARIOS = [
+  {
+    name: 'standard-60kg', shot: true,
+    ui: async (page) => { await patient(page, { age: 45, weight: 60 }); await addRow(page, { code: 'AKT-4', qty: 4 }); await fill(page, /^目前是治療第幾個月/, 1); await fill(page, /^醫師預計總療程/, 6); },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60 }, {}, { items: [{ code: 'AKT-4', tablets: 4 }], monthOfTreatment: 1, plannedTotalMonths: 6 }),
+    expect: 'pass',
+  },
+  {
+    name: 'inh100-70kg',
+    ui: async (page) => { await patient(page, { age: 50, weight: 70 }); await addRow(page, { code: 'INH', strength: 100, qty: 1 }); },
+    engine: () => E.auditTbPrescription({ ageYears: 50, weightKg: 70 }, {}, { items: [{ code: 'INH', doseMg: 100 }] }),
+    expect: 'fail',
+  },
+  {
+    name: 'akt4-2tabs-60kg',
+    ui: async (page) => { await patient(page, { age: 45, weight: 60 }); await addRow(page, { code: 'AKT-4', qty: 2 }); },
+    engine: () => E.auditTbPrescription({ ageYears: 45, weightKg: 60 }, {}, { items: [{ code: 'AKT-4', tablets: 2 }] }),
+    expect: 'fail',
+  },
+  {
+    name: 'renal-daily-emb-pza', shot: true,
+    ui: async (page) => {
+      await patient(page, { age: 68, weight: 60, renal: 'ccr_lt30' });
+      await addRow(page, { code: 'INH', strength: 100, qty: 3 }); await addRow(page, { code: 'RMP', strength: 300, qty: 2 });
+      await addRow(page, { code: 'EMB', strength: 400, qty: 3 }); await addRow(page, { code: 'PZA', strength: 500, qty: 3 });
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 68, weightKg: 60, renal: 'ccr_lt30' }, {}, { items: [{ code: 'INH', doseMg: 300 }, { code: 'RMP', doseMg: 600 }, { code: 'EMB', doseMg: 1200 }, { code: 'PZA', doseMg: 1500 }] }),
+    expect: 'fail',
+  },
+  {
+    name: 'streptomycin-pregnancy',
+    ui: async (page) => {
+      await patient(page, { age: 30, weight: 55, sex: 'F', pregnant: true });
+      await addRow(page, { code: 'INH', strength: 100, qty: 3 }); await addRow(page, { code: 'RMP', strength: 150, qty: 3 });
+      await addRow(page, { code: 'PZA', strength: 500, qty: 2 }); await addRow(page, { code: 'SM', strength: 'mg', qty: 750 });
+    },
+    engine: () => E.auditTbPrescription({ ageYears: 30, weightKg: 55, sex: 'F', pregnant: true }, {}, { items: [{ code: 'INH', doseMg: 300 }, { code: 'RMP', doseMg: 450 }, { code: 'PZA', doseMg: 1000 }, { code: 'SM', doseMg: 750 }] }),
+    expect: 'fail', code: 'CONTRAINDICATED',
+  },
+  {
+    name: 'ltbi-3hp-1year', shot: true,
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方');
+      await patient(page, { age: 12, ageUnit: 'm', weight: 10 });
+      await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await selectByLabel(page, /^醫師開立的 LTBI 處方/, '3HP');
+      await addRow(page, { code: 'INH', strength: 'mg', qty: 250, freq: 'weekly' }); await addRow(page, { code: 'RPT', strength: 150, qty: 2, freq: 'weekly' });
+      await fill(page, /^預計總劑次/, 12);
+    },
+    engine: () => E.auditLtbiPrescription({ ageMonths: 12, weightKg: 10 }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '3HP', items: [{ code: 'INH', doseMg: 250, frequency: 'weekly' }, { code: 'RPT', doseMg: 300, frequency: 'weekly' }], plannedDoses: 12 }),
+    expect: 'fail', code: 'LTBI_INELIGIBLE',
+  },
+  {
+    name: 'pediatric-conforming',
+    ui: async (page) => { await patient(page, { age: 5, weight: 18 }); await addRow(page, { code: 'RHZ-DT', qty: 4 }); await addRow(page, { code: 'EMB', strength: 400, qty: 1 }); await fill(page, /^目前是治療第幾個月/, 1); },
+    engine: () => E.auditTbPrescription({ ageYears: 5, weightKg: 18 }, {}, { items: [{ code: 'RHZ-DT', tablets: 4 }, { code: 'EMB', doseMg: 400 }], monthOfTreatment: 1 }),
+    expect: 'pass',
+  },
+];
+
+const EXAMPLE_VERDICTS = { '符合指引：成人標準處方': 'pass', '劑量不足': 'fail', '複方顆數與體重分級不符': 'fail', '腎功能不全頻率錯誤': 'fail', '符合指引：兒童可溶錠': 'pass', 'LTBI 處方不適用（1 歲用 3HP）': 'fail' };
+
+const browser = await chromium.launch();
+if (shotsDir) await mkdir(shotsDir, { recursive: true });
+
+for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop', width: 1280, height: 900 }]) {
+  for (const scheme of ['light', 'dark']) {
+    const L = `${vp.name}/${scheme}`;
+    console.log(`▸ ${L}`);
+    const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, colorScheme: scheme, reducedMotion: 'reduce', locale: 'zh-TW' });
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('request', (r) => { if (!r.url().startsWith(origin) && !/^(data|blob):/.test(r.url())) errors.push(`external request: ${r.url()}`); });
+    await page.goto(`${origin}/index.html#/audit`);
+    const pageChecks = async (tag) => {
+      ok((await overflow(page)) <= 0, `${L} ${tag}: horizontal overflow ${await overflow(page)} px`);
+      ok((await page.locator('h1').count()) === 1, `${L} ${tag}: expected exactly one <h1>`);
+      await axe(page, `${L} ${tag}`);
+    };
+
+    // 空白狀態
+    await fresh(page);
+    ok(await page.locator('.au-result-body .au-waiting').count() === 1, `${L}: empty form should show the waiting state`);
+    ok(await page.locator('.au-verdict').count() === 0, `${L}: no verdict before input`);
+    await pageChecks('empty');
+
+    for (const sc of SCENARIOS) {
+      errors.length = 0;
+      await fresh(page);
+      await sc.ui(page);
+      await submit(page);
+      const res = sc.engine();
+      ok(res.verdict === sc.expect, `${L} ${sc.name}: engine verdict ${res.verdict}, scenario expects ${sc.expect}`);
+      if (sc.code) ok(res.findings.some((f) => f.code === sc.code), `${L} ${sc.name}: engine has no ${sc.code}`);
+      compare(L, sc.name, await shown(page), res);
+      ok(await page.evaluate(() => document.activeElement?.id === 'au-result-h'), `${L} ${sc.name}: focus not moved to the result heading after 查看審核結果`);
+      // 播報（去抖動後）
+      await page.waitForFunction((label) => document.getElementById('announcer').textContent.includes(label), res.verdictLabel, { timeout: 4000 }).then(() => ok(true, ''), () => fail(`${L} ${sc.name}: verdict not announced`));
+      // 複製摘要
+      await page.getByRole('button', { name: '複製摘要' }).click();
+      const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+      ok(clip.includes(`審核判定：${res.verdictLabel}`) && clip.includes('病審'), `${L} ${sc.name}: copied summary incomplete → ${clip.slice(0, 80)}`);
+      ok(errors.length === 0, `${L} ${sc.name}: console/page errors → ${errors.join(' ; ')}`);
+      await pageChecks(sc.name);
+      if (shotsDir && sc.shot) await page.screenshot({ path: path.join(shotsDir, `audit-${vp.name}-${scheme}-${sc.name}.png`), fullPage: true });
+    }
+
+    // engine ok:false → 顯示錯誤、不顯示判定、錯誤與欄位關聯
+    await fresh(page);
+    await patient(page, { age: 65, weight: 60, sex: 'F', pregnant: true });
+    await addRow(page, { code: 'AKT-4', qty: 4 });
+    await submit(page);
+    const bad = E.auditTbPrescription({ ageYears: 65, weightKg: 60, sex: 'F', pregnant: true }, {}, { items: [{ code: 'AKT-4', tablets: 4 }] });
+    ok(!bad.ok, `${L}: expected engine ok:false for pregnancy at 65`);
+    ok(await page.locator('.au-result-body .au-error').count() === 1 && await page.locator('.au-verdict').count() === 0, `${L}: ok:false must show errors and no verdict`);
+    ok((await page.locator('.au-result-body').textContent()).includes(bad.errors[0].message), `${L}: engine error message not shown`);
+    await pageChecks('engine-error');
+
+    // 數量錯誤：列內錯誤訊息須以 aria-describedby 與輸入關聯
+    await fresh(page);
+    await patient(page, { age: 40, weight: 60 });
+    await addRow(page, { code: 'AKT-4', qty: 1.3 });
+    await page.locator('.au-editor:visible input[id$="-q"]').first().blur();
+    await page.waitForTimeout(400);
+    const assoc = await page.evaluate(() => { const i = document.querySelector('.au-editor input[id$="-q"]'); const ids = (i.getAttribute('aria-describedby') || '').split(' '); const e = ids.map((x) => document.getElementById(x)).find((n) => n && n.classList.contains('field-error') && !n.hidden); return i.getAttribute('aria-invalid') === 'true' && !!e; });
+    ok(assoc, `${L}: invalid row quantity error not associated with its input`);
+    ok(await page.locator('.au-verdict').count() === 0, `${L}: invalid row should not produce a verdict`);
+
+    // 鍵盤：移除列後焦點移到下一列；每列的控制項都有可及名稱
+    await fresh(page);
+    await patient(page, { age: 40, weight: 60 });
+    await addRow(page, { code: 'INH', strength: 100, qty: 3 }); await addRow(page, { code: 'RMP', strength: 300, qty: 2 }); await addRow(page, { code: 'EMB', strength: 400, qty: 3 });
+    const names = await page.evaluate(() => [...document.querySelectorAll('.au-editor .au-row select, .au-editor .au-row input, .au-editor .au-row button')].filter((n) => n.offsetParent).map((n) => (n.labels?.[0]?.textContent || n.getAttribute('aria-label') || '').trim()));
+    ok(names.every((n) => n.length > 0) && names.some((n) => n.includes('第 2 項')), `${L}: every row control needs a name including its row number → ${names.join(' | ')}`);
+    await page.locator('.au-editor:visible .au-remove').nth(1).click();
+    ok(await page.locator('.au-editor:visible .au-row').count() === 2, `${L}: row not removed`);
+    ok(await page.evaluate(() => document.activeElement?.matches('select[id$="-p"]') && document.activeElement.value === 'EMB'), `${L}: focus not moved to the next row after removal`);
+    const sizes = await page.evaluate(() => [...document.querySelectorAll('.au-form-card button, .au-form-card select, .au-form-card input:not([type=radio]):not([type=checkbox]), .au-example')].filter((n) => n.offsetParent).map((n) => { const r = n.getBoundingClientRect(); return [r.width, r.height]; }));
+    ok(sizes.every(([w, hh]) => w >= 24 && hh >= 24), `${L}: interactive targets smaller than 24 px`);
+
+    // 練習範例
+    for (const [label, verdict] of Object.entries(EXAMPLE_VERDICTS)) {
+      await page.locator('.au-example', { hasText: label }).click();
+      await page.waitForSelector('.au-verdict');
+      ok((await page.locator('.au-verdict').getAttribute('data-verdict')) === verdict, `${L}: example “${label}” → ${await page.locator('.au-verdict').getAttribute('data-verdict')}, expected ${verdict}`);
+    }
+    await pageChecks('examples');
+
+    // 重設
+    await page.locator('.au-form-card').getByRole('button', { name: '重設' }).click();
+    await page.locator('dialog.modal').getByRole('button', { name: '重設' }).click();
+    await page.waitForSelector('.au-result-body .au-waiting');
+    ok(await page.locator('.au-editor:visible .au-row').count() === 1, `${L}: reset should leave one blank row`);
+    ok(errors.length === 0, `${L}: console/page errors → ${errors.join(' ; ')}`);
+
+    // 列印樣式：輸入表單隱藏、報告標頭與免責聲明出現
+    await page.locator('.au-example', { hasText: '劑量不足' }).click(); await page.waitForSelector('.au-verdict');
+    await page.emulateMedia({ media: 'print' });
+    const pr = await page.evaluate(() => ({ form: getComputedStyle(document.querySelector('.au-form-card')).display, head: getComputedStyle(document.querySelector('.au-print-head')).display, disc: getComputedStyle(document.querySelector('.au-print-disclaimer')).display, inputs: getComputedStyle(document.querySelector('.au-sec.print-only')).display }));
+    ok(pr.form === 'none' && pr.head !== 'none' && pr.disc !== 'none' && pr.inputs !== 'none', `${L}: print layout wrong → ${JSON.stringify(pr)}`);
+    if (shotsDir && vp.name === 'desktop' && scheme === 'light') await page.pdf?.({ path: path.join(shotsDir, 'audit-report.pdf') }).catch(() => {});
+    await page.emulateMedia({ media: 'screen' });
+    await ctx.close();
+  }
+}
+
+await browser.close();
+server.kill();
+console.log(`\n${checks} checks, ${failures.length} failures`);
+process.exit(failures.length ? 1 : 0);

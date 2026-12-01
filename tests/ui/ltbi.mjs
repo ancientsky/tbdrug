@@ -41,7 +41,7 @@ async function axe(page, label) {
   await page.evaluate(axeSource);
   const res = await page.evaluate(async (tags) => window.axe.run(document, { runOnly: { type: 'tag', values: tags } }), AXE_TAGS);
   checks += 1;
-  for (const v of res.violations) fail(`${label}: axe ${v.id} (${v.impact}) — ${v.help} → ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
+  for (const v of res.violations) fail(`${label}: axe ${v.id} (${v.impact}) — ${v.help} → ${v.nodes.slice(0, 3).map((n) => n.target.join(' ') + ' ' + (n.html || '').slice(0, 140)).join(' | ')}`);
 }
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
@@ -58,8 +58,9 @@ const settled = (page) => page.waitForTimeout(450);
 async function fresh(page) {
   await page.goto(`${origin}/index.html#/`);
   await page.evaluate(() => { try { localStorage.clear(); } catch { /* ignore */ } });
+  await page.reload(); // fresh in-memory stores (hash navigation alone keeps the old document alive)
+  await page.waitForSelector('#view h1');
   await page.goto(`${origin}/index.html#/ltbi`);
-  await page.reload();
   await page.waitForSelector('.lt .lt-compare-card');
 }
 
