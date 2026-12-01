@@ -10,7 +10,7 @@ const terms = [
   ['BCG', 'Bacille Calmette–Guérin', '卡介苗'],
   ['CBC/DC', 'complete blood count/differential count', '全套血球計數／白血球分類'],
   ['Ccr', 'creatinine clearance rate', '肌酸酐廓清率'],
-  ['CD4', 'Cluster of Differentiation 4', 'CD4 淋巴球'],
+  ['CD4', 'Cluster of Differentiation 4', ''],
   ['CDC', 'Centers for Disease Control and Prevention', '美國疾病管制與預防中心'],
   ['CNS', 'central nervous system', '中央神經系統'],
   ['CXR', 'chest X-ray (radiography)', '胸部 X 光'],
@@ -98,7 +98,7 @@ const drugs = [
 ];
 
 /** @type {Array<{abbr:string, en:string, zh:string, kind:'term', cite:object, source:string}>} */
-export const GLOSSARY = terms.map(([abbr, en, zh]) => ({ abbr, en, zh, zhMissing: false, note: '', kind: 'term', cite: CITE_TERMS, source: 'TW' }));
+export const GLOSSARY = terms.map(([abbr, en, zh]) => ({ abbr, en, zh, zhMissing: !zh, note: zh ? '' : '指引「英文簡寫與中英文對照表」未提供中文名稱', kind: 'term', cite: CITE_TERMS, source: 'TW' }));
 /** @type {Array<{abbr:string, en:string, zh:string, kind:'drug', cite:object, source:string}>} */
 export const NO_ZH_NAME_NOTE = '指引「抗結核藥品名稱縮寫對照表」僅列英文全名，未提供中文名稱';
 /** zh 為空字串者，zhMissing 為 true，note 說明指引未提供中文名稱（不自行翻譯）。 */

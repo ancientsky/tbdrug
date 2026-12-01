@@ -214,3 +214,4 @@
   .au-src { overflow-wrap: anywhere; }
 }
 .au .choice input { width: 24px; height: 24px; }
+.au-tot-mg, .au-tot-kg { white-space: nowrap; }

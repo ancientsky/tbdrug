@@ -279,6 +279,8 @@ export const RULE_LIST = Object.freeze(Object.values(map));
 
 /** 規則查詢：關鍵字（比對 id、標題、條件、結論、出處）與 domain / source 篩選 */
 export function searchRules(query = '', filter = {}) {
+  filter = filter && typeof filter === 'object' ? filter : {};
+  query = typeof query === 'string' ? query : '';
   const q = String(query || '').trim().toLowerCase();
   return RULE_LIST.filter((r) => {
     if (filter.domain && r.domain !== filter.domain) return false;

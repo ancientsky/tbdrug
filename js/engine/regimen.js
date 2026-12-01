@@ -440,6 +440,7 @@ export const TABLE_5_3 = Object.freeze({
 
 /** 解析如 '2HEZS/16HEZ'、'9HR(E)' 之處方字串 */
 export function parseRegimenCode(code) {
+  if (typeof code !== 'string') return [];
   return code.split('/').map((seg) => {
     const m = /^(\d+)([A-Z]+)(?:\(([A-Z]+)\))?$/.exec(seg.trim());
     if (!m) return null;

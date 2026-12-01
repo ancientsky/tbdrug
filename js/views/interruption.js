@@ -229,12 +229,12 @@ export default {
         const start = m.mode === 'dates' ? m.resume : todayIso();
         btn = Button(retreat ? '以再治處方重新排程' : '以完整療程重新排程', { icon: 'calendar', variant: 'primary', onClick: () => {
           const cur = ctx.state.get('schedule') || {};
-          const keep = !retreat && (cur.regimen || cur.phases) && (cur.kind || 'tb') === 'tb';
+          const keep = !retreat && (cur.regimen || cur.phases) && cur.source !== 'ltbi' && (cur.kind || 'tb') === 'tb';
           const next = keep
-            ? { ...cur, pendingInterruptions: undefined, interruptions: [], startDate: start, source: '中斷與例外', at: Date.now() }
+            ? { ...cur, kind: 'tb', phases: cur.source === 'treatment' ? undefined : cur.phases, pendingInterruptions: undefined, interruptions: [], startDate: start, source: 'interruption', at: Date.now() }
             : retreat
-              ? { kind: 'tb', source: '中斷與例外', title: '再治：全程 HRZE 6–9 個月（DST 未知）', phases: [{ id: 'full', label: '全程', months: 6, drugs: ['INH', 'RMP', 'PZA', 'EMB'] }], startDate: start, interruptions: [], at: Date.now() }
-              : { kind: 'tb', source: '中斷與例外', title: '2HRZE / 4HR(E) 完整療程', phases: [{ id: 'intensive', label: '加強期', months: 2, drugs: ['INH', 'RMP', 'PZA', 'EMB'] }, { id: 'continuation', label: '持續期', months: 4, drugs: ['INH', 'RMP', 'EMB'] }], startDate: start, interruptions: [], at: Date.now() };
+              ? { kind: 'tb', source: 'interruption', title: '再治：全程 HRZE 6–9 個月（DST 未知）', phases: [{ id: 'full', label: '全程', months: 6, drugs: ['INH', 'RMP', 'PZA', 'EMB'] }], startDate: start, interruptions: [], at: Date.now() }
+              : { kind: 'tb', source: 'interruption', title: '2HRZE / 4HR(E) 完整療程', phases: [{ id: 'intensive', label: '加強期', months: 2, drugs: ['INH', 'RMP', 'PZA', 'EMB'] }, { id: 'continuation', label: '持續期', months: 4, drugs: ['INH', 'RMP', 'EMB'] }], startDate: start, interruptions: [], at: Date.now() };
           delete next.pendingInterruptions;
           ctx.state.set({ schedule: next });
           toast('已帶入新的療程，前往療程與行事曆'); ctx.navigate('/schedule');

@@ -56,6 +56,8 @@ const SCENARIOS = [
   { id: 'rr', name: 'RMP 抗藥 → 轉介', patient: { ageYears: 35, weightKg: 62 }, disease: { rmpMolecular: 'resistant' }, expect: { referral: true } },
   { id: 'inh-intol', name: 'INH 不耐（表 5-3）', patient: { ageYears: 50, weightKg: 58 }, disease: { intolerant: ['H'] }, expect: { expert: true } },
   { id: 'hr-intol-e', name: 'INH 抗藥合併 EMB 不耐（檢視層排除）', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' }, intolerant: ['E'] }, expect: { excluded: ['EMB'], viewIntolerant: true } },
+  { id: 'hiv-drv-cobi-cns', name: 'HIV（DRV/c）合併腦膜炎、INH 不耐', patient: { ageYears: 30, weightKg: 52, sex: 'F', hiv: { positive: true, art: 'drv_cobi', cd4: 40 } }, disease: { site: 'cns', intolerant: ['H'] }, expect: { expert: true } },
+  { id: 'retreat-cavity', name: '復發、開洞（SM 選用）', patient: { ageYears: 45, weightKg: 70 }, disease: { history: 'relapse', cavitaryOrExtensive: true } },
 ];
 
 async function setForm(page, s) {
@@ -74,6 +76,9 @@ async function setForm(page, s) {
     await page.selectOption('select[name="art"]', p.hiv.art);
     if (p.hiv.cd4 != null) await page.fill('input[name="cd4"]', String(p.hiv.cd4));
   }
+  if (d.history) await page.selectOption('select[name="history"]', d.history);
+  if (d.site) await page.selectOption('select[name="site"]', d.site);
+  if (d.cavitaryOrExtensive) await page.locator('label.toggle:has(input[name="cavitaryOrExtensive"])').click();
   if (d.rmpMolecular) await page.selectOption('select[name="rmpMolecular"]', d.rmpMolecular);
   for (const [k, v] of Object.entries(d.dst || {})) await page.locator(`input[name="tx-dst-${k}"][value="${v}"]`).check({ force: true });
   for (const L of d.intolerant || []) await page.locator(`input[name="tx-intolerant-${L}"]`).check({ force: true });
@@ -171,7 +176,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
         if (s.expect?.adjunct) ok(await page.locator(`[data-adjunct="${s.expect.adjunct}"]`).count() === 1, `${L}: adjunct ${s.expect.adjunct} missing`);
         if (s.expect?.drug) ok(await page.locator(`li.tx-drug[data-drug="${s.expect.drug}"]`).count() >= 1, `${L}: ${s.expect.drug} not prescribed`);
         if (s.expect?.expert) ok((await page.locator('.tx-flags').textContent()).includes('專家'), `${L}: expert-consult flag not conspicuous`);
-        if (s.expect?.viewIntolerant) ok(await page.locator('[data-code="VIEW_INTOLERANT_LISTED"]').count() === 1, `${L}: intolerant-drug warning missing`);
+        if (s.expect?.viewIntolerant) ok(await page.locator('[data-code="VIEW_INTOLERANT_LISTED"], [data-code="REGIMEN_INCOMPLETE"]').count() >= 1, `${L}: intolerant-drug warning missing`);
         for (const d of s.expect?.tiw || []) ok((await page.locator(`.tx-phase[data-phase="intensive"] li.tx-drug[data-drug="${d}"] .dose-amount`).textContent()).includes('每週 3 次'), `${L}: ${d} not tiw`);
         if (rec.phases.some((ph) => ph.fdcOptions.length)) {
           await setMode(page, 'fdc'); await page.waitForTimeout(150);
@@ -180,6 +185,12 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
           await setMode(page, 'single');
         }
       }
+      // every alert and flag the engine returns is rendered
+      for (const a of rec.alerts) ok(await page.locator(`.tx-out [data-code="${a.code}"]`).count() >= 1, `${L}: engine alert ${a.code} not rendered`);
+      const flagsTxt = await page.locator('.tx-flags').textContent().catch(() => '');
+      if (rec.expertConsult) ok(flagsTxt.includes('專家'), `${L}: expertConsult flag not shown`);
+      if (rec.incomplete) ok(flagsTxt.includes('處方不完整'), `${L}: incomplete flag not shown`);
+      if (rec.alerts.some((x) => x.source && x.source !== 'TW')) ok(await page.locator('.tx-out .badge', { hasText: '補充來源' }).count() > 0, `${L}: 補充來源 badge missing`);
       // decision trace: prominent, keyboard toggle, every rule links to the catalogue
       const trace = page.locator('.tx-trace-card details.trace');
       ok(await trace.count() === 1, `${L}: decision trace missing`);

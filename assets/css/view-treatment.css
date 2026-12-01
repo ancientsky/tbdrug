@@ -163,3 +163,7 @@
   .tx-fdc { padding: var(--sp-3); }
   .tx-fdc .tx-drug .dose { padding: var(--sp-2) var(--sp-3); }
 }
+.tx-mono { font-family: var(--font-mono); }
+.tx-adjust { padding: var(--sp-4); border-radius: var(--r-md); background: var(--warning-bg); border: 1.5px solid var(--warning); }
+.tx-adjust-block { display: grid; gap: var(--sp-2); }
+.tx-adjust .tx-sec-title svg { color: var(--warning); }

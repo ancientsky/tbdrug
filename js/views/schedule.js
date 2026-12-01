@@ -12,8 +12,10 @@
 //     durationChoice?: 'min' | 'max' | { [phaseId]: months },   //   以 phasesFromRegimen(regimen, durationChoice) 轉成階段，預設 'min'
 //     phases?: Array<{ id: string, label?: string, months?: number, doses?: number,   // 無 regimen 時使用；months 或 doses 擇一
 //                      frequency?: 'daily'|'tiw'|'weekly', weekdays?: number[] /*0=週日*/, drugs?: string[] /*如 ['INH','RMP','PZA','EMB']*/ }>,
-//     // 潛伏結核感染：
-//     ltbiRegimenId?: '3HP'|'1HP'|'3HR'|'4R'|'6H'|'9H'|'6FQ'|'9FQ',   // E.LTBI_REGIMENS 的 key
+//     // 潛伏結核感染（js/views/ltbi.js 寫入：{source:'ltbi', kind:'ltbi', regimenId, regimenName, startDate,
+//     //   phases: phasesFromLtbi(id), dosesAlreadyTaken:0, updatedAt}）：
+//     regimenId?: '3HP'|'1HP'|'3HR'|'4R'|'6H'|'9H'|'6FQ'|'9FQ',   // E.LTBI_REGIMENS 的 key（舊名 ltbiRegimenId 亦接受）
+//     dosesAlreadyTaken?: number,              // 以 phasesFromLtbi(id, dosesAlreadyTaken) 扣除；phases 欄位不另讀取
 //     ltbiWeekday?: 0..6,                      // 3HP 每週服藥日；省略＝依開始日
 //     // 共用：
 //     startDate?: 'YYYY-MM-DD', interruptions?: Array<{ from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' }>,
@@ -21,6 +23,9 @@
 //     renalTiw?: boolean,                      // 腎功能不全：EMB／PZA 每週 3 次
 //     pendingInterruptions?: Array<{ from, to }>,  // 「中斷與例外」頁按「套用到排程」時附加；本頁加入清單後即自 appState 移除
 //   }
+//   js/views/treatment.js 寫入：{ ...舊值, source:'treatment', regimen: TbRegimen, regimenCode }（不含開始日）。
+//   判斷順序：source==='treatment' → 用 regimen（忽略殘留的 kind/phases/startDate/interruptions）；
+//            source==='ltbi' → 用 regimenId；其他來源（如 '中斷與例外'）→ 依 kind，phases 優先於 regimen。
 //   除 pendingInterruptions 外的內容視為一次「帶入」：內容與上次套用的不同時才覆蓋本頁表單（以 JSON 比對）。
 // appState.patient.renal（'normal'|'ccr_lt30'|'hemodialysis'）：僅作為「腎功能不全」開關的預設值。
 // 本頁自己的表單狀態另存於 createStore(…, { persistKey: 'schedule-view:v1' })，不寫回 appState.schedule。
@@ -46,10 +51,11 @@ const PRESETS = {
 const FREQ_OPTS = [{ value: 'daily', label: '每日 1 次' }, { value: 'tiw', label: '每週 3 次（指定星期）' }, { value: 'weekly', label: '每週 1 次（指定星期）' }];
 const DRUG_ABBR = { INH: 'H', RMP: 'R', PZA: 'Z', EMB: 'E', RFB: 'Rfb', SM: 'S', LFX: 'Lfx', MFX: 'Mfx' };
 const clone = (x) => JSON.parse(JSON.stringify(x));
+const SOURCE_NAME = { treatment: '結核病處方', ltbi: '潛伏結核感染', interruption: '中斷與例外' };
 
 const DEFAULTS = {
   kind: 'tb', preset: 'std6', phases: clone(PRESETS.std6.phases), handoff: null,
-  ltbiId: '3HP', ltbiWeekday: 'auto', start: '', asOf: '', renal: null, renalDays: [1, 3, 5],
+  ltbiId: '3HP', ltbiWeekday: 'auto', ltbiTaken: 0, start: '', asOf: '', renal: null, renalDays: [1, 3, 5],
   positive: false, conversion: '', embUntil: 'auto', postYears: 3, interruptions: [],
   tab: 'grid', month: null, selected: null, sig: null,
 };
@@ -73,14 +79,18 @@ function consumeHandoff(state, model) {
   const sig = JSON.stringify(rest);
   if (Object.keys(rest).length && sig !== model.sig) {
     model.sig = sig;
-    const kind = rest.kind || (rest.ltbiRegimenId ? 'ltbi' : 'tb');
+    // 寫入端會以 { ...舊值, ...新值 } 合併，因此可能殘留上一個來源的欄位：先依 source 判斷，再看 kind。
+    const ltbiId = rest.regimenId || rest.ltbiRegimenId;
+    const kind = rest.source === 'treatment' ? 'tb' : rest.source === 'ltbi' ? 'ltbi' : (rest.kind || (ltbiId && !rest.regimen ? 'ltbi' : 'tb'));
     let phases = null; let referral = false;
-    if (kind === 'ltbi' && E.LTBI_REGIMENS[rest.ltbiRegimenId]) {
-      model.kind = 'ltbi'; model.ltbiId = rest.ltbiRegimenId;
+    if (kind === 'ltbi' && E.LTBI_REGIMENS[ltbiId]) {
+      model.kind = 'ltbi'; model.ltbiId = ltbiId;
+      model.ltbiTaken = Number.isInteger(rest.dosesAlreadyTaken) && rest.dosesAlreadyTaken > 0 ? rest.dosesAlreadyTaken : 0;
       model.ltbiWeekday = Number.isInteger(rest.ltbiWeekday) ? rest.ltbiWeekday : 'auto';
     } else if (kind === 'tb') {
-      if (rest.regimen && rest.regimen.ok && rest.regimen.referral) referral = true;
-      else if (rest.regimen && rest.regimen.ok) {
+      const useRegimen = rest.regimen && rest.regimen.ok && (rest.source === 'treatment' || !Array.isArray(rest.phases) || !rest.phases.length);
+      if (useRegimen && rest.regimen.referral) referral = true;
+      else if (useRegimen) {
         const base = E.phasesFromRegimen(rest.regimen, rest.durationChoice || 'min');
         phases = base.map((b, i) => ({ id: b.id, label: b.label, months: b.months, freq: 'daily', weekdays: null, drugs: drugsOfRegimenPhase(rest.regimen.phases[i]) }));
       } else if (Array.isArray(rest.phases) && rest.phases.length) {
@@ -93,18 +103,20 @@ function consumeHandoff(state, model) {
       }
       if (phases) {
         model.kind = 'tb';
-        model.handoff = { label: rest.title || rest.regimenCode || rest.regimen?.regimenCode || '帶入的處方', phases: clone(phases), source: rest.source || null };
+        model.handoff = { label: (rest.source === 'treatment' ? (rest.regimenCode || rest.regimen?.regimenCode) : rest.title || rest.regimenCode || rest.regimen?.regimenCode) || '帶入的處方', phases: clone(phases), source: rest.source || null };
         model.preset = 'handoff'; model.phases = clone(phases);
       }
     }
-    if (E.isIsoDate(rest.startDate)) model.start = rest.startDate;
-    if (Array.isArray(rest.interruptions)) model.interruptions = rest.interruptions.filter((r) => r && E.isIsoDate(r.from) && E.isIsoDate(r.to)).map((r) => ({ from: r.from, to: r.to }));
+    // 「結核病處方」頁不設定開始日：其帶入內容中的 startDate 可能是其他來源殘留，故不採用。
+    if (E.isIsoDate(rest.startDate) && rest.source !== 'treatment') model.start = rest.startDate;
+    if (rest.source === 'treatment' || rest.source === 'ltbi') model.interruptions = [];
+    if (Array.isArray(rest.interruptions) && rest.source !== 'treatment') model.interruptions = rest.interruptions.filter((r) => r && E.isIsoDate(r.from) && E.isIsoDate(r.to)).map((r) => ({ from: r.from, to: r.to }));
     if (typeof rest.positiveAtBaseline === 'boolean') model.positive = rest.positiveAtBaseline;
     if (typeof rest.renalTiw === 'boolean') model.renal = rest.renalTiw;
     model.month = null; model.selected = null;
     notes.banner = referral
       ? { level: 'warning', title: '帶入的處方需轉介，未產生排程', detail: '抗藥性結核病（RR/MDR-TB）處方由專家／TMTC 個別設計，本頁不外推日期；以下為手動選擇的療程。' }
-      : { level: 'info', title: `已帶入${rest.source ? `「${rest.source}」的` : ''}處方：${model.kind === 'ltbi' ? E.LTBI_REGIMENS[model.ltbiId].name : model.handoff?.label || ''}`, detail: '可直接修改下方任何欄位；之後在原頁面重新帶入才會覆蓋。' };
+      : { level: 'info', title: `已帶入${rest.source ? `「${SOURCE_NAME[rest.source] || rest.source}」的` : ''}處方：${model.kind === 'ltbi' ? E.LTBI_REGIMENS[model.ltbiId].name : model.handoff?.label || ''}`, detail: '可直接修改下方任何欄位；之後在原頁面重新帶入才會覆蓋。' };
   }
   if (Array.isArray(pendingInterruptions) && pendingInterruptions.length) {
     pendingInterruptions.forEach((r) => {
@@ -197,7 +209,7 @@ export default {
 
     function phaseEditor(p, i, editable) {
       const dosesOut = h('p.sc-doses', { 'aria-live': 'off' });
-      const sync = () => { dosesOut.replaceChildren(icon('pill'), ` 共 ${dosesOf(p)} 劑`, p.drugs?.length ? h('span.muted', `　${p.drugs.map((d) => DRUG_ABBR[d] || d).join('')}`) : null); };
+      const sync = () => { mount(dosesOut, icon('pill'), ` 共 ${dosesOf(p)} 劑`, p.drugs?.length ? h('span.muted', `　${p.drugs.map((d) => DRUG_ABBR[d] || d).join('')}`) : null); };
       const label = editable ? bindField(textField({ label: '階段名稱', name: `p${i}-label`, value: p.label, required: true }), (v) => { p.label = v || `第 ${i + 1} 階段`; }) : null;
       const months = bindField(numberField({ label: '月數', name: `p${i}-months`, unit: '個月', value: p.months, min: 0.5, max: 24, required: true, hint: '1 個月以 30 天計' }), (v) => { if (Number.isFinite(v) && v >= 0.5 && v <= 24) p.months = v; sync(); });
       const freq = bindField(selectField({ label: '服藥方式', name: `p${i}-freq`, options: FREQ_OPTS, value: p.freq }), (v) => {
@@ -219,11 +231,11 @@ export default {
 
     function ltbiFields() {
       const reg = E.LTBI_REGIMENS[model.ltbiId] || E.LTBI_REGIMENS['3HP'];
-      const sel = bindField(selectField({ label: 'LTBI 處方', name: 'ltbi', value: model.ltbiId, options: Object.values(E.LTBI_REGIMENS).map((r) => ({ value: r.id, label: `${r.name}${r.tmtcOnly ? '（限 TMTC）' : ''}` })) }), (v) => { model.ltbiId = v; }, { structural: true });
+      const sel = bindField(selectField({ label: 'LTBI 處方', name: 'ltbi', value: model.ltbiId, options: Object.values(E.LTBI_REGIMENS).map((r) => ({ value: r.id, label: `${r.name}${r.tmtcOnly ? '（限 TMTC）' : ''}` })) }), (v) => { if (v !== model.ltbiId) model.ltbiTaken = 0; model.ltbiId = v; }, { structural: true });
       const wd = reg.frequency === 'weekly'
         ? bindField(selectField({ label: '每週服藥日', name: 'ltbi-wd', options: [{ value: 'auto', label: '依開始日' }, ...WEEKDAY_OPTIONS], value: model.ltbiWeekday }), (v) => { model.ltbiWeekday = v; })
         : null;
-      return [sel.el, wd?.el, h('p.sc-doses', icon('pill'), ` 共 ${reg.doses} 劑・${reg.frequency === 'weekly' ? '每週 1 次' : '每日 1 次'}・須於 ${reg.deadlineDays} 天內完成・${reg.dot === 'required' ? '須都治（DOT）' : '鼓勵都治'}`)];
+      return [sel.el, wd?.el, h('p.sc-doses', icon('pill'), ` 共 ${reg.doses} 劑${model.ltbiTaken ? `（已服 ${model.ltbiTaken} 劑，排程剩餘 ${E.phasesFromLtbi(reg.id, model.ltbiTaken)[0].doses} 劑）` : ''}・${reg.frequency === 'weekly' ? '每週 1 次' : '每日 1 次'}・須於 ${reg.deadlineDays} 天內完成・${reg.dot === 'required' ? '須都治（DOT）' : '鼓勵都治'}`)];
     }
 
     function renalSection() {
@@ -296,7 +308,7 @@ export default {
     /* ───────── 計算與呈現 ───────── */
     function enginePhases() {
       if (model.kind === 'ltbi') {
-        return E.phasesFromLtbi(model.ltbiId).map((p) => ({ ...p, ...(p.frequency === 'weekly' && model.ltbiWeekday !== 'auto' ? { weekdays: [Number(model.ltbiWeekday)] } : {}) }));
+        return E.phasesFromLtbi(model.ltbiId, Number(model.ltbiTaken) || 0).map((p) => ({ ...p, ...(p.frequency === 'weekly' && model.ltbiWeekday !== 'auto' ? { weekdays: [Number(model.ltbiWeekday)] } : {}) }));
       }
       return model.phases.map((p) => ({ id: p.id, label: p.label, doses: dosesOf(p), frequency: p.freq, ...(p.weekdays && p.freq !== 'daily' ? { weekdays: p.weekdays } : {}) }));
     }
@@ -400,10 +412,10 @@ export default {
         const n = missed.filter((d) => d >= r.from && d <= r.to).length;
         const out = r.from > sched.endDate;
         const link = model.kind === 'tb' && !out ? interruptionLink(sched, r) : null;
-        meta.replaceChildren(
+        meta.replaceChildren(...[
           h('span', `${rangeDays(r)} 天・`, out ? '在療程結束後，不影響排程' : `漏服 ${n} 劑`),
           link ? h('a.sc-int-assess', { href: link }, icon('arrow'), '評估此中斷', h('span.sr-only', `（中斷 ${i + 1}）`)) : null,
-          model.kind === 'ltbi' ? h('a.sc-int-assess', { href: '#/ltbi' }, icon('arrow'), 'LTBI 中斷評估') : null);
+          model.kind === 'ltbi' ? h('a.sc-int-assess', { href: '#/ltbi' }, icon('arrow'), 'LTBI 中斷評估') : null].filter(Boolean));
       });
     }
 

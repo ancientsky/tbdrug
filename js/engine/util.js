@@ -19,16 +19,28 @@ export function isIsoDate(s) {
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
 }
 export function toEpochDay(iso) {
-  const m = ISO_RE.exec(iso);
+  const m = typeof iso === 'string' ? ISO_RE.exec(iso) : null;
+  if (!m) return NaN;
   return Math.round(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000);
 }
 export function fromEpochDay(n) {
-  return new Date(n * 86400000).toISOString().slice(0, 10);
+  return Number.isFinite(n) && Math.abs(n) < 5e6 ? new Date(n * 86400000).toISOString().slice(0, 10) : null;
 }
-export function addDays(iso, n) { return fromEpochDay(toEpochDay(iso) + n); }
-export function diffDays(a, b) { return toEpochDay(b) - toEpochDay(a); } // b - a
-/** 0=週日 … 6=週六 */
-export function weekday(iso) { return ((toEpochDay(iso) % 7) + 11) % 7; }
+/** 無效輸入回傳 null（不丟例外） */
+export function addDays(iso, n) { return isIsoDate(iso) && Number.isFinite(n) ? fromEpochDay(toEpochDay(iso) + Math.round(n)) : null; }
+/** b − a（天）；無效輸入回傳 NaN */
+export function diffDays(a, b) { return toEpochDay(b) - toEpochDay(a); }
+/** 0=週日 … 6=週六；無效輸入回傳 NaN */
+export function weekday(iso) { const e = toEpochDay(iso); return Number.isFinite(e) ? ((e % 7) + 11) % 7 : NaN; }
+/** 加上曆月（非 30 天）；月底溢位時取該月最後一天。無效輸入回傳 null */
+export function addMonths(iso, n) {
+  if (!isIsoDate(iso) || !Number.isInteger(n)) return null;
+  const [y, m, d] = iso.split('-').map(Number);
+  const t = y * 12 + (m - 1) + n;
+  const ny = Math.floor(t / 12), nm = t % 12;
+  const last = new Date(Date.UTC(ny, nm + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(ny, nm, Math.min(d, last))).toISOString().slice(0, 10);
+}
 export const DAYS_PER_MONTH = 30; // 指引 4.2：1 個月以 30 天計算
 
 /* ---------- 數值 ---------- */
@@ -76,7 +88,39 @@ const CONDITION_KEYS = [
   'hearingImpairment', 'myastheniaGravis',
 ];
 export const RENAL_VALUES = ['normal', 'ccr_lt30', 'hemodialysis'];
-export const ART_VALUES = ['none', 'insti', 'pi_or_cobi', 'pi_ritonavir', 'drv_cobi', 'evg_cobi', 'nnrti', 'other'];
+// 類別值（未指定個別藥物）：insti / nnrti / pi_or_cobi / other；個別藥物：dtg ral bic efv rpv dor etr、pi_ritonavir、drv_cobi、evg_cobi
+export const ART_VALUES = ['none', 'insti', 'pi_or_cobi', 'pi_ritonavir', 'drv_cobi', 'evg_cobi', 'nnrti', 'other', 'dtg', 'ral', 'bic', 'efv', 'rpv', 'dor', 'etr'];
+export const ART_LABEL = Object.freeze({
+  none: '未使用 ART', insti: '嵌入酶抑制劑（未指定藥物）', nnrti: 'NNRTI（未指定藥物）', pi_or_cobi: '蛋白酶抑制劑或含 cobicistat（未指定）', other: '其他/不明',
+  dtg: 'dolutegravir (DTG)', ral: 'raltegravir (RAL)', bic: 'bictegravir (BIC)', efv: 'efavirenz (EFV)', rpv: 'rilpivirine (RPV)', dor: 'doravirine (DOR)', etr: 'etravirine (ETR)',
+  pi_ritonavir: 'ritonavir 增強之蛋白酶抑制劑', drv_cobi: 'darunavir/cobicistat (DRV/c)', evg_cobi: 'elvitegravir/cobicistat (EVG/c)',
+});
+/**
+ * 表 9-1／9.6：各 ART 與 rifamycin 之併用（'ok' 可併用；'adjust' 需調整劑量；'caution' 資料有限/需監測；'no' 不建議或不能併用；'unspecified' 類別內有可與不可者，須指定藥物；'unknown' 表 9-1 未列）
+ * 鍵：rmp＝rifampin、rfb＝rifabutin、hp3＝3HP（每週 rifapentine 900 mg）、hp1＝1HP（每日 rifapentine 600 mg）
+ */
+export const ART_RIFAMYCIN = Object.freeze({
+  dtg: { rmp: ['adjust', 'DTG 由 50 mg QD 改為 50 mg BID'], rfb: ['ok', 'DTG 50 mg QD 併用 rifabutin 300 mg QD 不需調整'], hp3: ['ok', '3HP 併用 DTG 50 mg QD：DTG 濃度減少 29%，病毒量仍可維持檢測不到'], hp1: ['caution', '1HP 併用含雙倍劑量 DTG 之處方可維持病毒抑制；國內觀察研究 DTG 50 mg 亦可，惟仍待大型試驗驗證，需監測病毒量'] },
+  ral: { rmp: ['adjust', 'RAL 由 400 mg BID 改為 800 mg BID'], rfb: ['ok', '不需調整劑量'], hp3: ['ok', 'RAL 400 mg BID 併用每週 rifapentine 900 mg 不需調整'], hp1: ['no', 'rifapentine 600 mg QD 使 RAL Cmin↓41%，不建議同時使用'] },
+  bic: { rmp: ['no', 'BIC AUC↓75%，不建議同時使用'], rfb: ['no', 'BIC AUC↓38%，不建議同時使用'], hp3: ['caution', 'rifapentine 會顯著降低 BIC 濃度；國內觀察研究顯示已穩定控制者治療結束後病毒量未受影響，仍待驗證，需監測病毒量'], hp1: ['caution', 'rifapentine 會顯著降低 BIC 濃度；國內觀察研究顯示已穩定控制者治療結束後病毒量未受影響，仍待驗證，需監測病毒量'] },
+  efv: { rmp: ['unknown', '表 9-1 未列（國內已無 efavirenz）'], rfb: ['unknown', '表 9-1 未列'], hp3: ['ok', '9.6：3HP 可併用 2 NRTI + EFV 600 mg'], hp1: ['ok', '9.6：1HP 可併用 2 NRTI + EFV 600 mg'] },
+  rpv: { rmp: ['no', 'RPV AUC↓80%，兩者不能併用'], rfb: ['adjust', 'RPV 劑量由 25 mg QD 調整至 50 mg QD'], hp3: ['no', 'RPV 濃度↓，兩者不能併用'], hp1: ['no', 'RPV 濃度↓，兩者不能併用'] },
+  dor: { rmp: ['no', 'DOR AUC↓88%，兩者不能併用'], rfb: ['adjust', 'DOR 由 100 mg QD 增加至 100 mg 每日 2 次；rifabutin 不需改變劑量'], hp3: ['no', 'DOR 濃度↓，兩者不能併用'], hp1: ['no', 'DOR 濃度↓，兩者不能併用'] },
+  etr: { rmp: ['no', '可能大幅降低 ETR 濃度，不建議併用'], rfb: ['ok', '可維持 rifabutin 300 mg QD（若 ETR 合併 darunavir/ritonavir 則不應選用 rifabutin）'], hp3: ['no', '可能大幅降低 ETR 濃度，不建議同時使用'], hp1: ['no', '可能大幅降低 ETR 濃度，不建議同時使用'] },
+  drv_cobi: { rmp: ['no', 'PI 濃度↓約 75%；所有蛋白酶抑制劑都不建議和 rifampin 併用'], rfb: ['no', 'rifabutin 濃度增加、DRV/c 濃度下降，不建議同時使用'], hp3: ['no', '預計會下降 DRV/c 濃度，不建議'], hp1: ['no', '預計會下降 DRV/c 濃度，不建議'] },
+  evg_cobi: { rmp: ['no', '不能併用'], rfb: ['no', 'EVG AUC↓21%、Cmin↓67%，不建議同時使用'], hp3: ['no', '會降低 cobicistat 及 EVG 濃度，不建議同時使用'], hp1: ['no', '會降低 cobicistat 及 EVG 濃度，不建議同時使用'] },
+  pi_ritonavir: { rmp: ['no', '所有蛋白酶抑制劑都不建議和 rifampin 併用'], rfb: ['caution', '9.3.1：rifabutin 減為 150 mg QD；惟表 9-1 註一：需合併 ritonavir 之蛋白酶抑制劑處方已不推薦'], hp3: ['no', '9.6/10.2.4：使用蛋白酶抑制劑者 rifapentine 會影響愛滋治療'], hp1: ['no', '9.6/10.2.4：使用蛋白酶抑制劑者 rifapentine 會影響愛滋治療'] },
+  pi_or_cobi: { rmp: ['no', '所有蛋白酶抑制劑及 cobicistat 增強藥物都不建議和 rifampin 併用'], rfb: ['caution', '9.3.1 內文建議 rifabutin 150 mg QD，但表 9-1/9-2 註二不建議 DRV/c、EVG/c 與 rifabutin 併用'], hp3: ['no', '使用蛋白酶抑制劑/cobicistat 者不建議'], hp1: ['no', '使用蛋白酶抑制劑/cobicistat 者不建議'] },
+  insti: { rmp: ['unspecified', 'DTG、RAL 可併用但需加倍劑量；BIC、EVG/c 不建議/不能併用'], rfb: ['unspecified', 'DTG、RAL 不需調整；BIC、EVG/c 不建議'], hp3: ['unspecified', 'DTG、RAL 可併用；BIC 資料有限；EVG/c 不建議'], hp1: ['unspecified', 'RAL、EVG/c 不建議；DTG、BIC 資料有限'] },
+  nnrti: { rmp: ['unspecified', 'RPV、DOR、ETR 皆不能/不建議與 rifampin 併用'], rfb: ['unspecified', 'RPV、DOR 需調整劑量；ETR 可併用'], hp3: ['unspecified', 'RPV、DOR、ETR 不能/不建議；EFV 可併用'], hp1: ['unspecified', 'RPV、DOR、ETR 不能/不建議；EFV 可併用'] },
+  other: { rmp: ['unspecified', '請指定 ART 藥物並查表 9-1'], rfb: ['unspecified', '請指定 ART 藥物並查表 9-1'], hp3: ['unspecified', '請指定 ART 藥物並查表 9-1'], hp1: ['unspecified', '請指定 ART 藥物並查表 9-1'] },
+});
+/** 查詢 ART 與 rifamycin 併用：回傳 {status, note}；art 為 'none' 或 HIV 陰性時 status='ok' */
+export function artRifamycin(art, rif) {
+  const row = ART_RIFAMYCIN[art];
+  if (!row || !row[rif]) return { status: 'ok', note: '' };
+  return { status: row[rif][0], note: row[rif][1] };
+}
 /** ritonavir 或 cobicistat 增強之 ART（強 CYP3A4 抑制劑）：'pi_or_cobi'（未細分）、'pi_ritonavir'、'drv_cobi'、'evg_cobi' */
 export const BOOSTED_ART = ['pi_or_cobi', 'pi_ritonavir', 'drv_cobi', 'evg_cobi'];
 export const isBoostedArt = (art) => BOOSTED_ART.includes(art);

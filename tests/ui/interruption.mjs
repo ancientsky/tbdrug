@@ -48,6 +48,7 @@ async function fresh(page, hash = '#/interruption') {
   await page.goto('about:blank');
   await page.goto(`${origin}/index.html#/about`);
   await page.evaluate(() => localStorage.clear());
+  await page.reload(); await page.waitForSelector('#view h1');
   await page.goto(`${origin}/index.html${hash}`);
   await page.waitForSelector('.ir-form input');
 }
@@ -178,6 +179,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
       await page.waitForTimeout(150);
       ok((await overflow(page)) <= 0, `${L} ${ex}: horizontal overflow ${await overflow(page)} px`);
       ok((await page.locator('h1').count()) === 1, `${L}: expected one <h1>`);
+      ok(!/\b(null|undefined|NaN)\b/.test(await page.innerText('.ir')), `${L} ${ex}: literal null/undefined/NaN rendered`);
       await axe(page, `${L} ${ex}`);
       if (shotsDir) await page.screenshot({ path: path.join(shotsDir, `interruption-${vp.name}-${scheme}-${ex}.png`), fullPage: true });
     }

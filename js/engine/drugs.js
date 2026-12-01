@@ -25,7 +25,7 @@ export const DRUGS = Object.freeze({
   },
   RMP: {
     code: 'RMP', letter: 'R', name: 'rifampicin', zh: '立復黴素', line: 1, route: '口服',
-    strengths: [150, 300],
+    strengths: [150, 300], splittable: false,
     adult: { target: 10, range: [8, 12], max: 600 },
     peds: { target: 15, range: [10, 20], max: 600 },
     toxicity: '體液變橘紅、肝炎、血液、胃腸不適、皮膚過敏；藥物交互作用多', cite: { chapter: '第六章', ref: '6.1.2、表 6-1' },
@@ -46,7 +46,7 @@ export const DRUGS = Object.freeze({
   },
   RFB: {
     code: 'RFB', letter: 'B', name: 'rifabutin', zh: 'rifabutin', line: 1, route: '口服',
-    strengths: [150],
+    strengths: [150], splittable: false,
     adult: { target: 5, range: [null, null], max: 300 },
     peds: { lt1y: { target: 15, range: [10, 20], max: 300 }, ge1y: { target: 7.5, range: [5, 10], max: 300 } },
     toxicity: '白血球低下、肝炎、皮膚過敏、眼葡萄膜炎', cite: { chapter: '第六章', ref: '6.1.6、表 6-1' },

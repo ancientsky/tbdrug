@@ -28,6 +28,7 @@ export function buildSchedule(input) {
   if (!isIsoDate(i.startDate)) errors.push({ field: 'startDate', code: 'INVALID_INPUT', message: '開始日期格式需為 YYYY-MM-DD' });
   if (!Array.isArray(i.phases) || !i.phases.length) errors.push({ field: 'phases', code: 'INVALID_INPUT', message: '至少需要一個治療階段' });
   else i.phases.forEach((ph, k) => {
+    if (!ph || typeof ph !== 'object') { errors.push({ field: `phases[${k}]`, code: 'INVALID_INPUT', message: '階段資料格式錯誤' }); return; }
     if (!Number.isInteger(ph.doses) || ph.doses < 1 || ph.doses > 1000) errors.push({ field: `phases[${k}].doses`, code: 'INVALID_INPUT', message: '劑次需為 1–1000 之整數' });
     const f = ph.frequency || 'daily';
     if (!FREQS.includes(f)) errors.push({ field: `phases[${k}].frequency`, code: 'INVALID_INPUT', message: '頻率需為 daily / tiw / weekly' });
@@ -141,7 +142,8 @@ export function phasesFromLtbi(regimenId, dosesAlreadyTaken = 0) {
 }
 /** 篩出落在指定星期的日期（供每日療程中「每週 3 次」藥物使用，如腎功能不全之 EMB/PZA） */
 export function filterByWeekdays(dates, weekdays = [1, 3, 5]) {
-  return (dates || []).filter((d) => weekdays.includes(weekday(d)));
+  const wd = Array.isArray(weekdays) ? weekdays : [1, 3, 5];
+  return (Array.isArray(dates) ? dates : []).filter((d) => wd.includes(weekday(d)));
 }
 
 /**

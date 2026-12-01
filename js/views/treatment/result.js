@@ -53,6 +53,8 @@ function dosePill(d, extraBadges = []) {
   if (d.bandConformant) badges.push(Badge('依指引體重分級', 'primary', 'check'));
   if (d.inRange === false) badges.push(Badge('現有劑型無法精確給藥', 'danger', 'warning'));
   if (DRUGS[d.drug]?.injectable) badges.push(Badge(d.route || '注射', 'accent', 'pill'));
+  if (d.cumulativeDoseG) badges.push(Badge(`累積約 ${d.cumulativeDoseG.min === d.cumulativeDoseG.max ? d.cumulativeDoseG.max : `${d.cumulativeDoseG.min}–${d.cumulativeDoseG.max}`} g（上限 120 g）`, d.cumulativeDoseG.max > 120 ? 'danger' : 'accent', 'warning'));
+  if (d.after2MonthsDoseMg != null) badges.push(Badge(`第 3 個月起 ${d.after2MonthsDoseMg} mg`, 'info', 'calendar'));
   if (d.onlyFirstMonths) badges.push(Badge(`僅前 ${d.onlyFirstMonths} 個月`, 'accent', 'calendar'));
   badges.push(...extraBadges);
   return h('li.tx-drug', { dataset: { drug: d.drug, role: d.role } },
@@ -105,7 +107,7 @@ function fdcCard(f, phase, disease) {
     comps ? (suit ? comps : Disclosure({ summary: '成分換算（參考）' }, comps)) : null,
     suit && comp.length ? h('div.tx-fdc-comp', h('p.tx-fdc-why-k', `另需單方（複方不含 ${comp.map((d) => d.drug).join('、')}）`), h('ul.tx-drugs', comp.map((d) => dosePill(d)))) : null,
     f.notes?.length ? h('ul.dose-notes', f.notes.map((n) => h('li', n))) : null,
-    f.alerts?.filter((a) => a.level === 'info').length ? h('ul.alert-list', f.alerts.filter((a) => a.level === 'info').map((a) => h('li', Alert(a)))) : null,
+    f.alerts?.length ? h('ul.alert-list', f.alerts.map((a) => h('li', Alert(a)))) : null,
     h('div.tx-fdc-foot', CiteChip(f.cite), ruleLinks(f.trace)));
 }
 
@@ -137,7 +139,8 @@ function phaseBlock(ph, rec, ctx) {
   return h('section.tx-phase', { dataset: { phase: ph.id } },
     h('div.tx-phase-head',
       h('h3.tx-phase-title', ph.label),
-      h('p.tx-phase-meta', h('span', span), h('span', `約 ${dosesTxt} 劑（每日服藥日數）`))),
+      h('p.tx-phase-meta', h('span', span), h('span', `約 ${dosesTxt} 劑（每日服藥日數）`)),
+      ph.extendedForFloor ? Badge('已延長以符合最短療程', 'warning', 'calendar') : null),
     body,
     choices,
     excluded.length ? h('div.tx-excl', h('p.tx-fdc-why-k', icon('close'), `不列入處方（${excluded.length}）`), h('ul.tx-excl-list', excluded.map(([d, r]) => excludedLine(d, r)))) : null);
@@ -153,6 +156,7 @@ function verdict(rec, ctx) {
   if (indiv) flags.push(Badge('含需個別化確認之劑量', 'warning', 'warning'));
   const intol = rec.phases.some((ph) => ph.drugs.some((d) => ACTIVE_ROLES.includes(d.role) && intolerantHit(d, ctx.disease)));
   if (intol) flags.push(Badge('含病人無法使用之藥物（已排除）', 'danger', 'danger'));
+  if (rec.incomplete) flags.push(Badge('處方不完整：不可照表開立', 'danger', 'danger'));
   const nonTw = rec.trace.some((t) => t.source && t.source !== 'TW') || rec.alerts.some((a) => a.source && a.source !== 'TW');
   if (nonTw) flags.push(Badge('含補充來源', 'accent', 'external'));
   const tm = rec.totalMonths;
@@ -164,7 +168,23 @@ function verdict(rec, ctx) {
       h('p.tx-title', rec.title),
       !rec.referral && tm ? h('p.tx-total', icon('calendar'), `總療程 ${tm.min === tm.max ? tm.min : `${tm.min}–${tm.max}`} 個月`) : null,
       flags.length ? h('div.tx-flags', flags) : null,
+      rec.referenceCode && rec.referenceCode !== rec.regimenCode ? h('p.tx-summary', '指引原列處方：', h('strong.tx-mono', rec.referenceCode), '（本病人無法照表使用）') : null,
       rec.summary ? h('p.tx-summary', rec.summary) : null));
+}
+
+/** 引擎標示的處方調整：移除之藥物、最短療程（durationFloor）。 */
+function adjustments(rec) {
+  const removed = rec.removedDrugs || [];
+  const floors = rec.phases.length ? (rec.durationFloor?.reasons || []) : [];
+  const extended = rec.phases.filter((ph) => ph.extendedForFloor);
+  if (!removed.length && !floors.length) return null;
+  return h('section.tx-sec.tx-adjust', { 'aria-labelledby': 'tx-adj2-h' },
+    h('h3#tx-adj2-h.tx-sec-title', icon('warning'), '處方調整與療程下限'),
+    removed.length ? h('div.tx-adjust-block', h('p.tx-fdc-why-k', icon('close'), `已自指引處方移除（${removed.length}）`),
+      h('ul.tx-notes', removed.map((r) => h('li', h('strong', r.drug), `（${r.phase}）：${r.why}`)))) : null,
+    floors.length ? h('div.tx-adjust-block', h('p.tx-fdc-why-k', icon('calendar'), `最短療程 ${rec.durationFloor.months} 個月的依據`),
+      h('ul.tx-notes', floors.map((f) => h('li', f.reason, ' ', CiteChip(f.cite)))),
+      extended.length ? h('p.small', Badge('已延長', 'warning', 'calendar'), ` ${extended.map((ph) => ph.label).join('、')}已延長以符合最短療程，需專家確認。`) : null) : null);
 }
 
 export function disclaimer() {
@@ -271,13 +291,14 @@ export function renderResult(rec, ctx) {
   const { disease } = ctx;
   const pieces = [verdict(rec, ctx), disclaimer(), ctx.actions];
   if (rec.referral) {
-    pieces.push(alertsSection(rec.alerts), drOptions(rec), rec.notes?.length ? notesSection(rec.notes) : null, traceCard(rec));
+    pieces.push(adjustments(rec), alertsSection(rec.alerts), drOptions(rec), rec.notes?.length ? notesSection(rec.notes) : null, traceCard(rec));
     return h('div.tx-result-body.stack', pieces);
   }
   const intolDrugs = [...new Set(rec.phases.flatMap((ph) => ph.drugs.filter((d) => ACTIVE_ROLES.includes(d.role) && intolerantHit(d, disease)).map((d) => d.drug)))];
   const viewAlerts = intolDrugs.length ? [{ level: 'danger', code: 'VIEW_INTOLERANT_LISTED', title: `處方含病人無法使用的藥物（${intolDrugs.join('、')}）：已自處方排除`,
     detail: '您勾選的不耐藥物仍出現在引擎輸出的標準參考處方中（例如 INH 抗藥合併藥物不耐時）。本頁已將其標示為「不列入處方」，剩餘藥物可能不足，請與結核病專家討論個人化處方。', cite: null, source: 'TW' }] : [];
   pieces.push(
+    adjustments(rec),
     traceCard(rec),
     h('section.tx-sec', { 'aria-labelledby': 'tx-tl-h' }, h('h3#tx-tl-h.tx-sec-title', icon('calendar'), '療程'), timeline(rec)),
     h('section.tx-sec.tx-rx', { 'aria-labelledby': 'tx-rx-h' },
@@ -310,6 +331,7 @@ export function textSummary(rec, { patient, disease, mode }) {
   L.push(`處方：${rec.regimenCode}${rec.referral ? '' : `；總療程 ${rec.totalMonths.min === rec.totalMonths.max ? rec.totalMonths.min : `${rec.totalMonths.min}–${rec.totalMonths.max}`} 個月`}`);
   if (rec.referral) L.push('※ 需轉介／專家個別化處方，本工具不輸出劑量。');
   if (rec.expertConsult) L.push('※ 務必與結核病專家討論。');
+  if (rec.incomplete) L.push(`※ 處方不完整（已移除：${(rec.removedDrugs || []).map((r) => `${r.drug} ${r.why}`).join('、')}），不可照表開立。`);
   for (const ph of rec.phases) {
     L.push('');
     L.push(`■ ${ph.label}（${ph.months.min === ph.months.max ? ph.months.min : `${ph.months.min}–${ph.months.max}`} 個月）`);

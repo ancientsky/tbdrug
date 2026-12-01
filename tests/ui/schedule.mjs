@@ -52,6 +52,7 @@ async function fresh(page) {
   await page.goto('about:blank'); // unload the app first: the view saves its state on cleanup
   await page.goto(`${origin}/index.html#/about`);
   await page.evaluate(() => localStorage.clear());
+  await page.reload(); await page.waitForSelector('#view h1'); // fresh in-memory stores
   await page.goto(`${origin}/index.html#/schedule`);
   await page.waitForSelector('.sc-hero-date');
 }
@@ -249,6 +250,42 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
   ok(!(await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1')).schedule.pendingInterruptions)), 'pendingInterruptions not removed after use');
 
   ok(errors.length === 0, `scenario console errors → ${errors.join(' ; ')}`);
+
+  // 10. end-to-end: #/ltbi 「排入行事曆」 → #/schedule (shape written by js/views/ltbi.js)
+  {
+    await fresh(page);
+    await page.goto(`${origin}/index.html#/ltbi`); await page.waitForSelector('.lt .lt-compare-card');
+    const fld = (label) => page.locator('.field', { has: page.locator('label.field-label', { hasText: label }) }).first().locator('input').first();
+    await fld('年齡').fill('40'); await fld('體重').fill('62');
+    await page.locator('label.choice', { hasText: '已排除活動性結核病' }).first().click();
+    await page.locator('label.choice', { hasText: '最近 1 個月內胸部' }).first().click();
+    await page.waitForTimeout(450);
+    await page.locator('.lt-rg .lt-card[data-regimen="3HP"] label').click(); await page.waitForTimeout(300);
+    await fld('預計開始治療日').fill('2027-01-05'); await page.waitForTimeout(450);
+    await page.getByRole('button', { name: '排入行事曆' }).click();
+    await page.waitForFunction(() => location.hash === '#/schedule' && document.querySelector('.sc-hero-date'));
+    const st = await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1')).schedule);
+    ok(st.source === 'ltbi' && st.regimenId === '3HP', `LTBI hand-off shape unexpected: ${JSON.stringify(st).slice(0, 160)}`);
+    const exp = engineSchedule('2027-01-05', E.phasesFromLtbi('3HP'));
+    await waitHero(page, exp.endDate, 'LTBI → schedule hand-off: completion date');
+    ok((await page.inputValue('select[name="ltbi"]')) === '3HP' && (await page.inputValue('input[name="start"]')) === '2027-01-05', 'LTBI → schedule: form not filled from hand-off');
+    eq(await page.getAttribute('.sc-deadline-v', 'data-iso'), E.addDays(exp.phases[0].startDate, 119), 'LTBI → schedule: deadline');
+    ok((await page.textContent('.sc-banner')).includes('潛伏結核感染'), 'LTBI → schedule: banner should name the source view');
+
+    // then #/treatment 「排入療程行事曆」 (spreads over the LTBI hand-off: stale kind/phases/startDate must be ignored)
+    await page.goto(`${origin}/index.html#/treatment`); await page.waitForSelector('input[name="weightKg"]');
+    await page.fill('input[name="ageYears"]', '45'); await page.fill('input[name="weightKg"]', '60');
+    await page.waitForSelector('.tx-actions button:has-text("排入療程行事曆")', { timeout: 6000 });
+    await page.locator('.tx-actions button', { hasText: '排入療程行事曆' }).click();
+    await page.waitForFunction(() => location.hash === '#/schedule' && document.querySelector('.sc-hero-date'));
+    const st2 = await page.evaluate(() => JSON.parse(localStorage.getItem('tbdrug:state:v1')).schedule);
+    ok(st2.source === 'treatment' && st2.regimen?.ok, 'treatment hand-off shape unexpected');
+    const tbPhases = E.phasesFromRegimen(st2.regimen, 'min').map((p) => ({ id: p.id, label: p.label, doses: p.doses, frequency: 'daily' }));
+    const start2 = await page.inputValue('input[name="start"]');
+    ok(await page.locator('select[name="preset"]').count() === 1 && (await page.inputValue('select[name="preset"]')) === 'handoff', 'treatment → schedule: should switch to active TB with the handed-off regimen');
+    await waitHero(page, engineSchedule(start2, tbPhases).endDate, 'treatment → schedule: completion date (regimen via phasesFromRegimen)');
+    { const bt = await page.textContent('.sc-banner'); ok(bt.includes(st2.regimen.regimenCode), `treatment → schedule: banner should show the regimen code ${st2.regimen.regimenCode}: ${bt}`); }
+  }
   await ctx.close();
 }
 
@@ -273,6 +310,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
       await page.click(`.sc-cal [role="tab"]:has-text("${tab}")`);
       ok((await overflow(page)) <= 0, `${L} ${tab}: horizontal overflow ${await overflow(page)} px`);
       ok((await page.locator('h1').count()) === 1, `${L}: expected one <h1>`);
+      ok(!/\b(null|undefined|NaN)\b/.test(await page.innerText('.sc')), `${L} ${tab}: literal null/undefined/NaN rendered`);
       await axe(page, `${L} ${tab}`);
       if (shotsDir) await page.screenshot({ path: path.join(shotsDir, `schedule-${vp.name}-${scheme}-${tab === '月曆' ? 'grid' : tab === '清單' ? 'list' : 'timeline'}.png`), fullPage: true });
     }

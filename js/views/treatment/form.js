@@ -3,7 +3,7 @@
 import {
   h, icon, numberField, selectField, segmented, toggle, checkboxGroup, formGrid, formSection, Disclosure,
 } from '../../ui/index.js';
-import { HISTORIES, SITES } from '../../engine/index.js';
+import { HISTORIES, SITES, normalizePatient } from '../../engine/index.js';
 
 const opts = (obj) => Object.entries(obj).map(([value, label]) => ({ value, label }));
 
@@ -15,10 +15,15 @@ export const RENAL_OPTIONS = [
 export const ART_OPTIONS = [
   { value: 'none', label: '尚未使用 ART' },
   { value: 'insti', label: '嵌入酶抑制劑（DTG、RAL 等）' },
-  { value: 'pi_or_cobi', label: '蛋白酶抑制劑或含 cobicistat' },
+  { value: 'pi_ritonavir', label: 'ritonavir 增強之蛋白酶抑制劑' },
+  { value: 'drv_cobi', label: 'darunavir/cobicistat' },
+  { value: 'evg_cobi', label: 'elvitegravir/cobicistat' },
+  { value: 'pi_or_cobi', label: '蛋白酶抑制劑或含 cobicistat（未細分）' },
   { value: 'nnrti', label: 'NNRTI（EFV、RPV 等）' },
   { value: 'other', label: '其他' },
 ];
+/* 只列出引擎接受的 ART 值（引擎可能尚未支援細分類別）。 */
+export const ART_OPTIONS_SUPPORTED = ART_OPTIONS.filter((o) => normalizePatient({ ageYears: 30, weightKg: 60, hiv: { positive: true, art: o.value } }).ok);
 export const COMORBID = [
   { value: 'diabetes', label: '糖尿病' },
   { value: 'malnutrition', label: '營養不良' },
@@ -70,7 +75,7 @@ export function buildForm(prefs) {
     renal: selectField({ label: '腎功能', name: 'renal', options: RENAL_OPTIONS, value: 'normal', hint: 'CCr <30 mL/min 或透析時，EMB、PZA 改每週 3 次' }),
     liver: checkboxGroup({ label: '肝臟狀況', name: 'tx-liver', options: LIVER }),
     hiv: toggle({ label: 'HIV 感染', name: 'hivPositive' }),
-    art: selectField({ label: '目前 ART 類別', name: 'art', options: ART_OPTIONS, value: 'none' }),
+    art: selectField({ label: '目前 ART 類別', name: 'art', options: ART_OPTIONS_SUPPORTED, value: 'none' }),
     cd4: numberField({ label: 'CD4', name: 'cd4', unit: 'cells/μL', min: 0, max: 5000, integer: true, hint: '選填；影響 ART 開始時機建議' }),
     comorbid: checkboxGroup({ label: '共病', name: 'tx-comorbid', options: COMORBID }),
     comeds: checkboxGroup({ label: '合併用藥', name: 'tx-comeds', options: COMEDS }),

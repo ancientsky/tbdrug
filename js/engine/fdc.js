@@ -112,7 +112,8 @@ export function fdcOptions(patientInput, drugCodes, ctx = {}) {
   const n = normalizePatient(patientInput);
   if (!n.ok) return failure(n.errors, { options: [] });
   const p = n.patient;
-  const want = new Set(drugCodes || []);
+  const want = new Set(Array.isArray(drugCodes) ? drugCodes.filter((d) => DRUGS[d] && d !== 'RPT') : []);
+  ctx = ctx && typeof ctx === 'object' ? ctx : {};
   const out = { ok: true, options: [], alerts: [], trace: [] };
   for (const s of SETS) {
     if (!s.covers.every((d) => want.has(d))) continue;

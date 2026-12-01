@@ -10,6 +10,8 @@ const C8 = (ref) => cite('第八章', ref);
  * 若無任何可行劑量落在範圍內，回傳最接近目標者並標示 inRange=false。
  */
 export function pickDose(weightKg, target, range, step, max) {
+  if (![weightKg, target, step, max].every((x) => Number.isFinite(x) && x > 0)) return { doseMg: null, inRange: false, cappedAtMax: false };
+  range = Array.isArray(range) ? range : [null, null];
   const ideal = Math.min(target * weightKg, max);
   const lo = range[0] != null ? range[0] * weightKg : -Infinity;
   const hi = Math.min(range[1] != null ? range[1] * weightKg : Infinity, max);
@@ -26,9 +28,13 @@ export function pickDose(weightKg, target, range, step, max) {
   return { doseMg: best, inRange: within.length > 0, cappedAtMax: target * weightKg > max && best >= max - 1e-9 };
 }
 
-/** 以現有規格湊出劑量（允許半顆）；無法湊出時回傳 null。 */
-export function tabletsFor(doseMg, strengths, name, preferStrength) {
-  if (!strengths || !strengths.length || !isNum(doseMg)) return null;
+/**
+ * 以現有規格湊出劑量；無法湊出時回傳 null。
+ * opts.allowHalf=false（膠囊等不可剝半之劑型）時僅以整顆組合（可混用兩種規格）。
+ */
+export function tabletsFor(doseMg, strengths, name, preferStrength, opts) {
+  if (!Array.isArray(strengths) || !strengths.length || !isNum(doseMg) || doseMg <= 0) return null;
+  const allowHalf = !(opts && opts.allowHalf === false);
   const order = [...strengths].sort((a, b) => b - a);
   if (preferStrength && order.includes(preferStrength)) {
     order.splice(order.indexOf(preferStrength), 1);
@@ -36,8 +42,17 @@ export function tabletsFor(doseMg, strengths, name, preferStrength) {
   }
   for (const s of order) {
     const n = doseMg / s;
-    if (Math.abs(n * 2 - Math.round(n * 2)) < 1e-9 && n > 0 && n <= 8) {
-      return [{ strengthMg: s, count: Math.round(n * 2) / 2, label: `${name} ${s} mg × ${Math.round(n * 2) / 2} 顆` }];
+    const unit = allowHalf ? 2 : 1;
+    if (Math.abs(n * unit - Math.round(n * unit)) < 1e-9 && n > 0 && n <= 8) {
+      const c = Math.round(n * unit) / unit;
+      return [{ strengthMg: s, count: c, label: `${name} ${s} mg × ${c} 顆` }];
+    }
+  }
+  if (!allowHalf && order.length >= 2) {
+    const [big, small] = [Math.max(...order), Math.min(...order)];
+    for (let nb = Math.floor(doseMg / big); nb >= 1; nb--) {
+      const rest = doseMg - nb * big, ns = rest / small;
+      if (Math.abs(ns - Math.round(ns)) < 1e-9 && ns >= 1 && nb + ns <= 8) return [{ strengthMg: big, count: nb, label: `${name} ${big} mg × ${nb} 顆` }, { strengthMg: small, count: Math.round(ns), label: `${name} ${small} mg × ${Math.round(ns)} 顆` }];
     }
   }
   return null;
@@ -73,9 +88,13 @@ function finish(r, w) {
       const v = r.doseMg / w;
       r.inRange = (lo == null || v >= lo - 0.05) && (hi == null || v <= hi + 0.05);
     }
-    if (!r.tablets && !DRUGS[r.drug].injectable) r.tablets = tabletsFor(r.doseMg, DRUGS[r.drug].strengths, r.name, r._prefer);
+    const whole = DRUGS[r.drug].splittable === false;
+    if (!r.tablets && !DRUGS[r.drug].injectable) r.tablets = tabletsFor(r.doseMg, DRUGS[r.drug].strengths, r.name, r._prefer, { allowHalf: !whole });
     if (!r.tablets && DRUGS[r.drug].strengths.length && !DRUGS[r.drug].injectable) {
-      r.notes.push('此劑量無法以現有錠劑整顆或半顆湊出，需由藥師調劑分包。');
+      r.needsCompounding = true;
+      r.notes.push(whole ? '此劑量無法以現有規格整顆湊出（本工具不以半顆表示此藥；市售單方多為膠囊，請依實際劑型確認），需由藥師調劑／磨粉分包。' : '此劑量無法以現有錠劑整顆或半顆湊出，需由藥師調劑／磨粉分包。');
+    } else if (r.tablets && r.tablets.some((t) => t.count % 1 !== 0)) {
+      r.notes.push('半顆之表示以該錠劑可剝半為前提（指引未載明劑型），請依實際劑型確認，必要時由藥師調劑。');
     }
   }
   delete r._prefer;
@@ -262,11 +281,12 @@ function levofloxacin(r, p, ctx) {
     const child = p.isChild;
     const range = child ? [15, 20] : [10, 15];
     r.targetMgPerKg = child ? 17.5 : 12.5; r.rangeMgPerKg = range; r.maxMg = 750;
-    const pk = pickDose(w, r.targetMgPerKg, range, 250, 750);
+    let pk = null;
+    for (const step of (child ? [250, 125, 50, 25] : [250, 125])) { pk = pickDose(w, r.targetMgPerKg, range, step, 750); if (pk.inRange || pk.cappedAtMax) break; }
     r.doseMg = pk.doseMg; r.basis = child ? 'peds_mgkg' : 'adult_mgkg';
-    fire(r.trace, 'LTBI-DOSE-FQ', { drug: 'LFX', weightKg: w, child }, `LFX ${r.doseMg} mg/日`);
+    fire(r.trace, 'LTBI-DOSE-FQ', { drug: 'LFX', weightKg: w, child }, `LFX ${r.doseMg} mg/日（${round1(r.doseMg / w)} mg/kg）`);
     if (pk.cappedAtMax) { r.inRange = true; r.notes.push('已達每日最大劑量 750 mg。'); }
-    else if (!pk.inRange) applyRangeAlerts(r, w, pk, cite('第十章', '表 10-5'));
+    else if (!pk.inRange) { applyRangeAlerts(r, w, pk, cite('第十章', '表 10-5')); r.individualize = true; }
   } else if (p.isChild) {
     const pd = p.ageYears < 5 ? d.peds.lt5y : d.peds.ge5y;
     r.targetMgPerKg = pd.target; r.rangeMgPerKg = pd.range; r.maxMg = pd.max;
@@ -287,7 +307,11 @@ function levofloxacin(r, p, ctx) {
     fire(r.trace, 'DOSE-LFX', { weightKg: w }, `LFX ${r.doseMg} mg/日（${round1(mg / w)} mg/kg；表 6-3：7.5–10 mg/kg、500–1000 mg）`);
     r.notes.push('指引 6.2.1：LFX 500–1000 mg/day，通常給予 750 mg/day；表 6-3：7.5–10 mg/kg。兩者不一致時本工具以表 6-3 之 mg/kg 選擇錠數，醫師可於 500–1000 mg 範圍內調整。');
   }
-  if (p.renalImpaired && !p.isChild) {
+  if (p.renalImpaired && ctx.indication === 'ltbi') {
+    r.individualize = true;
+    fire(r.trace, 'LTBI-FQ-RENAL', { renal: p.renal }, '第十章未提供腎功能調整：需個別化（TMTC）');
+    r.alerts.push(alert('danger', 'LTBI_FQ_RENAL', '腎功能不全使用 LFX 作 LTBI 治療：指引未提供調整方式', '第十章 6FQ/9FQ 以每日給藥 180/270 劑次計算，未提供腎功能不全之劑量/頻率調整；第六章結核病治療之 LFX 於 CCr <30 mL/min 改為每週 3 次，但不可直接套用於 LTBI 劑次計算。請由 TMTC 團隊個別化決定（可考慮 moxifloxacin，其不需因腎功能調整），並以血中濃度監測。', cite('第十章', '10.4.3-6、10.2.6；第六章 6.2.1 3-4')));
+  } else if (p.renalImpaired && !p.isChild) {
     setFreq(r, 'tiw');
     if (ctx.indication !== 'ltbi') { r.doseMg = Math.max(r.doseMg, 750); }
     fire(r.trace, 'DOSE-LFX-RENAL', { renal: p.renal }, `LFX 改每週 3 次，每次 ${ctx.indication === 'ltbi' ? r.doseMg : '750–1000'} mg`);
@@ -403,7 +427,8 @@ function pedsFirstLine(r, p, code, ctx) {
  * @param {object} patientInput  見 API.md Patient
  * @param {object} [ctx] {indication:'tb'|'ltbi', embMoreThan2Months:boolean}
  */
-export function calcDose(drugCode, patientInput, ctx = {}) {
+export function calcDose(drugCode, patientInput, ctx) {
+  ctx = ctx && typeof ctx === 'object' ? ctx : {};
   if (!DRUGS[drugCode] || drugCode === 'RPT') {
     return failure([{ field: 'drug', code: 'UNKNOWN_DRUG', message: `不支援的藥物代碼：${drugCode}（rifapentine 請使用 LTBI 模組）` }], { drug: drugCode });
   }
@@ -440,7 +465,8 @@ export const OVERDOSE_MARGIN = 1.25;
  * @param {string} [frequency] 開立頻率；'bid' 時以每日總量（×2）比對
  * @returns {{status:'ok'|'low'|'high'|'very_high'|'over_max'|'contraindicated'|'error', mgPerKg, range, maxMg, recommendedMg, recommendedDailyMg, dailyTotalMg, tableConformant?, note?, ref}}
  */
-export function checkDoseAgainstRange(drugCode, doseMg, patient, ctx = {}, frequency) {
+export function checkDoseAgainstRange(drugCode, doseMg, patient, ctx, frequency) {
+  ctx = ctx && typeof ctx === 'object' ? ctx : {};
   const ref = calcDose(drugCode, patient, ctx);
   if (!ref.ok || !isNum(doseMg) || doseMg <= 0) return { status: 'error', ref };
   const pn = normalizePatient(patient).patient;

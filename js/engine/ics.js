@@ -108,7 +108,8 @@ export function buildIcs(input) {
  * @param {{time?:string, durationMinutes?:number, alarmMinutesBefore?:number|null, discreet?:boolean,
  *   title?:string, phaseDetails?:Object<string,string>, extraWeekdayReminders?:Array<{phaseId?:string,label:string,weekdays:number[]}>}} [opts]
  */
-export function scheduleToEvents(schedule, opts = {}) {
+export function scheduleToEvents(schedule, opts) {
+  opts = opts && typeof opts === 'object' ? opts : {};
   if (!schedule || !schedule.ok || !Array.isArray(schedule.phases)) return failure([{ field: 'schedule', code: 'INVALID_INPUT', message: '需傳入有效的排程結果' }], { events: [] });
   if (opts.time != null && !validTime(opts.time)) return failure([{ field: 'time', code: 'INVALID_INPUT', message: '時間格式需為 HH:MM' }], { events: [] });
   const trace = [], events = [];
@@ -146,9 +147,10 @@ export function scheduleToEvents(schedule, opts = {}) {
 }
 
 /** 將 buildFollowUps 之事件轉為全天提醒事件 */
-export function followUpsToEvents(followUps, opts = {}) {
+export function followUpsToEvents(followUps, opts) {
+  opts = opts && typeof opts === 'object' ? opts : {};
   const list = Array.isArray(followUps) ? followUps : followUps && followUps.events;
-  if (!Array.isArray(list)) return failure([{ field: 'followUps', code: 'INVALID_INPUT', message: '需傳入追蹤事件' }], { events: [] });
+  if (!Array.isArray(list) || list.some((f) => !f || typeof f !== 'object' || !isIsoDate(f.date))) return failure([{ field: 'followUps', code: 'INVALID_INPUT', message: '需傳入追蹤事件' }], { events: [] });
   const trace = [];
   const discreet = !!opts.discreet;
   const events = list.map((f) => ({
@@ -189,6 +191,7 @@ export function parseIcs(text) {
 }
 /** 展開單一事件（parseIcs 之輸出或 buildIcs 之輸入）為實際發生日期 */
 export function expandEventDates(ev) {
+  if (!ev || typeof ev !== 'object' || !isIsoDate(ev.date)) return [];
   const r = ev.rrule;
   if (!r) return [ev.date];
   const freq = r.freq || r.FREQ, count = +(r.count || r.COUNT), interval = +(r.interval || r.INTERVAL || 1);
