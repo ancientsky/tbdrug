@@ -406,20 +406,19 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     ok(await page.locator('.sc-acks input[type="checkbox"]:checked').count() === 0, 'retreatment: acknowledgement must not persist');
   }
 
-  // 9i. HIV on rilpivirine: the view follows the engine — blocked until acknowledged, or (current engine) a rifabutin
-  //     regimen without rifampin that carries the HIV_ART_AGENT alert
+  // 9i. HIV: rilpivirine → rifabutin regimen (expert consult; never rifampin); bictegravir → referral, nothing schedulable
   {
     const reg = E.recommendTbRegimen({ ageYears: 40, weightKg: 60, hiv: { positive: true, art: 'rpv' } }, { history: 'new' });
-    const r0 = E.buildSchedule({ startDate: '2026-12-01', regimen: reg });
-    await handoff(reg);
-    if (!r0.ok) {
+    ok(!reg.referral && reg.expertConsult && reg.phases.some((p) => p.drugs.some((d) => d.drug === 'RFB' && d.role === 'core')), 'engine: RPV should yield a rifabutin regimen with expert consult');
+    const r0 = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement } });
+    await handoff(reg, { selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement } });
+    if (!r0.ok) { // follow the engine if it gates this regimen
       await page.waitForSelector('.sc-blocked');
-      for (const c of r0.errors.flatMap((e) => e.alertCodes || [])) ok(await page.locator(`.sc-acks input[value="${c}"]`).count() === 1, `RPV: acknowledgement for ${c} missing`);
-      ok(await page.locator('.sc-calcard').isHidden() && await page.locator('.sc-export').isHidden(), 'RPV: nothing scheduled/exported while blocked');
+      ok(await page.locator('.sc-calcard').isHidden(), 'RPV: nothing scheduled while the engine blocks');
     } else {
       await page.waitForSelector('.sc-hero-date');
       await setStart(page, '2026-12-01');
-      const s1 = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
+      const s1 = E.buildSchedule({ startDate: '2026-12-01', regimen: reg, selection: { acknowledgedAlerts: reg.scheduling.requiresAcknowledgement }, durationChoice: Object.fromEntries(reg.phases.map((p) => [p.id, p.months.min])) });
       await waitHero(page, s1.endDate, 'RPV (rifabutin regimen)');
       ok(!s1.phases.some((p) => p.drugSchedules.some((d) => d.drug === 'RMP')), 'engine: RPV regimen must not schedule rifampin');
       ok(await page.locator('.sc-result [data-code="HIV_ART_AGENT"]').count() >= 1, 'RPV: HIV_ART_AGENT alert not shown');
@@ -428,6 +427,13 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
       const det = await page.textContent('.sc-detail');
       ok(det.includes('RFB') && !det.includes('RMP'), 'RPV: day detail should list rifabutin, never rifampin');
     }
+    const bic = E.recommendTbRegimen({ ageYears: 40, weightKg: 60, hiv: { positive: true, art: 'bic' } }, { history: 'new' });
+    const rb = E.buildSchedule({ startDate: '2026-12-01', regimen: bic });
+    ok(bic.referral && rb.blocked, 'engine: bictegravir should be a referral (not schedulable)');
+    await handoff(bic);
+    await page.waitForSelector('.sc-blocked');
+    ok((await page.textContent('.sc-blocked')).includes(rb.errors[0].message), 'BIC: engine reason not shown');
+    ok(await page.locator('.sc-acks input').count() === 0 && await page.locator('.sc-calcard').isHidden() && await page.locator('.sc-export').isHidden(), 'BIC: nothing schedulable — no acknowledgement can unlock a referral');
   }
 
   // 9j. child < 5 y with LFX: twice-daily dosing visible in UI and .ics, same daily total as the recommendation
