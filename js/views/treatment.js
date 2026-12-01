@@ -70,6 +70,12 @@ export default {
       return wrap;
     };
 
+    function focusFormField(n) {
+      const f = form.el.querySelector(`[name="${n}"]`);
+      if (!f) return;
+      f.closest('details')?.setAttribute('open', '');
+      f.scrollIntoView({ block: 'center' }); f.focus();
+    }
     /** 依目前選擇重算輔助用藥（例如選 prothionamide 為第四種藥 → pyridoxine）。 */
     function refreshAdjuncts() {
       const wrapEl = out.querySelector('#tx-adj-wrap');
@@ -132,7 +138,7 @@ export default {
         return;
       }
       const wasOpen = !!out.querySelector('.tx-trace-card details.trace[open]');
-      mount(out, printHeader(patient, disease, rec, sel.acknowledgedAlerts), renderResult(rec, { patient, disease, mode: prefs.get('mode'), modeControl: modeCtl.el, actions: actions() }));
+      mount(out, printHeader(patient, disease, rec, sel.acknowledgedAlerts), renderResult(rec, { patient, disease, mode: prefs.get('mode'), modeControl: modeCtl.el, actions: actions(), focusField: focusFormField }));
       if (wasOpen) out.querySelector('.tx-trace-card details.trace')?.setAttribute('open', '');
       refreshAdjuncts();
     }

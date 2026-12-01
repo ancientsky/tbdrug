@@ -46,7 +46,6 @@ export function VerdictBanner(res, { action } = {}) {
 }
 
 /** 單一發現：等級文字、說明、期望 vs 實際、出處 chip（非 TW 來源加「補充來源」） */
-const GRADE = { ok: ['可接受（指引容許劑量）', 'success', 'success'], slightly_low: ['略低於範圍', 'warning', 'warning'], low: ['低於範圍', 'danger', 'danger'], high: ['高於範圍', 'warning', 'warning'], very_high: ['明顯過高', 'danger', 'danger'], over_max: ['超過最大劑量', 'danger', 'danger'] };
 /** 複方相關發現：逐成分列出換算 mg/kg 與單方範圍（engine 之 checkDoseAgainstRange），並附 engine 之單方補充建議（fdcDose） */
 function FdcBreakdown(f, ctx) {
   if (!f.product || !FDC_PRODUCTS[f.product] || !ctx || !ctx.patientInput) return null;
@@ -57,9 +56,18 @@ function FdcBreakdown(f, ctx) {
   const rows = Object.entries(FDC_PRODUCTS[f.product].components).filter(([d]) => DRUGS[d]).map(([d, mg]) => {
     const total = mg * item.tablets;
     const chk = checkDoseAgainstRange(d, total, n.patient);
-    const range = chk.range && chk.range[0] != null ? `${chk.range[0]}–${chk.range[1]} mg/kg` : '—';
-    const g = GRADE[chk.status];
-    return h('li', h('strong', d), h('span.au-fb-mg', `${fmt.num(total, 1)} mg`), h('span.au-fb-kg', `${fmt.num(chk.mgPerKg, 1)} mg/kg`), h('span.au-fb-range', `範圍 ${range}`), g ? Badge(g[0], g[1], g[2]) : null);
+    const r = chk.range && chk.range[0] != null ? chk.range : null;
+    const range = r ? `${r[0]}–${r[1]} mg/kg` : '—';
+    // 與 engine（audit.js fdcFindings 之成分說明）相同之分類與用語
+    const overMax = chk.maxMg != null && total > chk.maxMg + 1e-9;
+    const below = r && chk.mgPerKg < r[0];
+    const above = r && chk.mgPerKg > r[1];
+    const g = overMax ? ['高於單方最大劑量', 'warning', 'warning']
+      : below && chk.maxMg != null && total >= chk.maxMg ? [`已達單方每日上限 ${chk.maxMg} mg，故可接受`, 'success', 'success']
+        : chk.status === 'slightly_low' ? ['略低於範圍（5% 以內）', 'warning', 'warning']
+          : above ? ['高於 mg/kg 範圍但未超過單方最大劑量', 'info', 'info']
+            : below ? ['低於範圍', 'danger', 'danger'] : ['在範圍內', 'success', 'success'];
+    return h('li', h('strong', d), h('span.au-fb-mg', `${fmt.num(total, 1)} mg`), h('span.au-fb-kg', `${fmt.num(chk.mgPerKg, 1)} mg/kg`), h('span.au-fb-range', `範圍 ${range}`), Badge(g[0], g[1], g[2]));
   });
   const fd = fdcDose(f.product, n.patient);
   const tips = [];

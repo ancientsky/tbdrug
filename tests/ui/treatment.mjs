@@ -73,6 +73,8 @@ const SCENARIOS = [
   { id: 'hr-late-high-recent-s', name: '同上，最新檢體 rpoB 敏感', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R', rmp: 'S' }, hrIdentifiedAfterStart: true, hrHighRisk: true, rmpMolecularRecent: 'sensitive' } },
   { id: 'adult-80kg', name: '80 kg 成人（AKT 無理想錠數）', patient: { ageYears: 45, weightKg: 80, sex: 'M' }, disease: {} },
   { id: 'hr-known-recent-s', name: 'Hr-TB 治療前已知、最新 rpoB 敏感', patient: { ageYears: 40, weightKg: 60 }, disease: { dst: { inh: 'R' }, rmpMolecularRecent: 'sensitive' } },
+  { id: 'renal-unknown', name: '腎功能不明', patient: { ageYears: 55, weightKg: 58, renal: 'unknown' }, disease: {} },
+  { id: 'rr-cns', name: 'RMP 抗藥合併腦膜炎（轉介仍列類固醇）', patient: { ageYears: 40, weightKg: 60 }, disease: { rmpMolecular: 'resistant', site: 'cns' }, expect: { referral: true } },
   { id: 'retreat-cavity', name: '復發、開洞（SM 選用）', patient: { ageYears: 45, weightKg: 70 }, disease: { history: 'relapse', cavitaryOrExtensive: true } },
 ];
 
@@ -198,10 +200,14 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
       if (s.expect?.referral) ok(rec.referral, `${L}: engine no longer refers this scenario (expected referral)`);
       if (rec.referral) {
         ok(rec.referral && await page.locator('.dose').count() === 0, `${L}: referral must show no doses`);
-        ok(await page.locator('.tx-flags').textContent().then((t) => t.includes(rec.pendingPrecondition ? '待檢驗結果' : '轉介')), `${L}: referral/pending flag missing`);
+        ok(await page.locator('.tx-flags').textContent().then((t) => t.includes(rec.pendingPrecondition ? (rec.pendingPrecondition.kind === 'art_agent_specified' ? '待指定 ART' : '待檢驗結果') : '轉介')), `${L}: referral/pending flag missing`);
         if (rec.pendingPrecondition) {
           const pp = await page.locator('.tx-pending-precondition').textContent().catch(() => '');
-          ok(pp.includes('待檢驗結果') && pp.includes(rec.pendingPrecondition.neededTest) && pp.includes('專家'), `${L}: pending-precondition state not rendered`);
+          ok(pp.includes(rec.pendingPrecondition.neededTest) && pp.includes('專家'), `${L}: pending-precondition state not rendered`);
+          if (rec.pendingPrecondition.kind === 'art_agent_specified') {
+            await page.locator('.tx-pending-precondition button', { hasText: 'ART' }).click();
+            ok(await page.evaluate(() => document.activeElement?.name === 'art'), `${L}: jump to ART field failed`);
+          }
         }
         if (rec.referenceCode) ok((await page.locator('.tx-out').textContent()).includes(rec.referenceCode), `${L}: referenceCode ${rec.referenceCode} not shown`);
         if (!rec.pendingPrecondition) for (const r of rec.removedDrugs || []) ok((await page.locator('.tx-adjust').textContent().catch(() => '')).includes(r.why), `${L}: removal reason for ${r.drug} not shown`);
@@ -297,6 +303,8 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
           ok(!(await page.locator(`input[name="tx-opt-${g.phase}-${g.drug}"]`).isDisabled()), `${L}: gated drug still disabled after acknowledgement`);
         }
       }
+      for (const a of rec.adjuncts || []) ok(await page.locator(`.tx-out [data-adjunct="${a.id}"]`).count() >= 1, `${L}: adjunct ${a.id} not shown`);
+      if (rec.ok && !rec.referral) for (const d of rec.phases.flatMap((ph) => ph.drugs).filter((x) => x.renalAssumedNormal && ['core', 'optional'].includes(x.role))) ok((await page.locator(`li.tx-drug[data-drug="${d.drug}"] .tx-drug-meta`).first().textContent().catch(() => '')).includes('腎功能正常時之劑量'), `${L}: ${d.drug} not labelled as normal-renal dose`);
       // every alert and flag the engine returns is rendered
       for (const a of rec.alerts) ok(await page.locator(`.tx-out [data-code="${a.code}"]`).count() >= 1, `${L}: engine alert ${a.code} not rendered`);
       const flagsTxt = await page.locator('.tx-flags').textContent().catch(() => '');

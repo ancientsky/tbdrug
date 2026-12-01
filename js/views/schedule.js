@@ -293,7 +293,11 @@ export default {
       const wd = reg.frequency === 'weekly'
         ? bindField(selectField({ label: '每週服藥日', name: 'ltbi-wd', options: [{ value: 'auto', label: '依開始日' }, ...WEEKDAY_OPTIONS], value: model.ltbiWeekday }), (v) => { model.ltbiWeekday = v; })
         : null;
-      const taken = bindField(numberField({ label: '先前已服劑次', name: 'ltbi-taken', unit: '劑', integer: true, min: 0, max: reg.doses - 1, value: model.ltbiTaken || 0, hint: '接續先前中斷的療程時填寫；0＝新開始' }), (v) => { model.ltbiTaken = Number.isInteger(v) ? v : 0; }, { structural: true });
+      // 經處方檢核模式：已服劑次與中斷資訊由「潛伏結核感染 › 中斷與接續」帶入，本頁不收集重新評估資料
+      const taken = checked
+        ? h('p.sc-fixed', h('span.field-label', '先前已服劑次'), model.ltbiTaken ? ` ${model.ltbiTaken} 劑（由潛伏結核感染帶入）` : ' 0（新開始）',
+          h('span.field-hint', '接續、重啟或轉換療程請用「潛伏結核感染 › 中斷與接續」，該工具會檢核中斷後之重新評估。'))
+        : bindField(numberField({ label: '先前已服劑次', name: 'ltbi-taken', unit: '劑', integer: true, min: 0, max: reg.doses - 1, value: model.ltbiTaken || 0, hint: '接續先前中斷的療程時填寫；0＝新開始' }), (v) => { model.ltbiTaken = Number.isInteger(v) ? v : 0; }, { structural: true });
       const orig = model.ltbiTaken > 0 ? bindField(dateField({ label: '原始第一次服藥日', name: 'ltbi-start', value: model.ltbiStart, required: true, hint: '完治期限自原始第一次服藥日起算（表 10-5）' }), (v) => { model.ltbiStart = v; }) : null;
       return [modeNote, sel.el, wd?.el, formGrid(taken, orig), h('p.sc-doses', icon('pill'), ` 共 ${reg.doses} 劑${model.ltbiTaken ? `（已服 ${model.ltbiTaken} 劑，排程剩餘 ${E.phasesFromLtbi(reg.id, model.ltbiTaken)[0]?.doses ?? 0} 劑）` : ''}・${reg.frequency === 'weekly' ? '每週 1 次' : '每日 1 次'}・須於 ${reg.deadlineDays} 天內完成・${reg.dot === 'required' ? '須都治（DOT）' : '鼓勵都治'}`)];
     }
@@ -448,7 +452,7 @@ export default {
         ...(model.kind === 'tb' && model.hd && (rm || model.renal) ? { hemodialysis: true, ...(model.hdDays?.length ? { dialysisWeekdays: model.hdDays.map(Number) } : {}) } : {}), ...(model.kind === 'ltbi' && model.ltbiTaken > 0 && E.isIsoDate(model.ltbiStart) ? { ltbiStartDate: model.ltbiStart } : {}),
         ...(model.kind === 'ltbi' && !ltbiChecked() ? { ltbiManual: true } : {}) });
       const pendingPhases = model.kind === 'tb' ? model.phases.filter((p) => p.pending) : [];
-      if (!sched.ok && sched.blocked) { outputs.hidden = true; lastOk = null; renderBlocked(sched); return; }
+      if (!sched.ok && (sched.blocked || (model.kind === 'ltbi' && sched.errors?.some((e) => e.code === 'REEVALUATION_AFTER_GAP_REQUIRED')))) { outputs.hidden = true; lastOk = null; renderBlocked({ ...sched, blocked: true }, model.kind === 'ltbi' ? { alerts: ltbiGate.rec?.alerts || [], phases: [] } : null, model.kind); return; }
       if (!sched.ok) {
         outputs.hidden = true; lastOk = null;
         mount(resultHost, RuleAlertList(sched.alerts));
@@ -785,20 +789,27 @@ export default {
         return f;
       });
       const pp = kind === 'tb' ? reg?.pendingPrecondition : null;
+      const ppTitle = pp?.kind === 'art_agent_specified' ? '指定抗病毒藥物後才能決定 rifamycin' : `等待檢驗結果：${pp?.neededTest || pp?.kind}`;
+      const adj = kind === 'tb' && (reg?.referral || pp) ? (reg.adjuncts || []) : [];
       const ppBox = pp ? h('section.sc-await', { 'aria-labelledby': 'sc-await-h' },
-        h('h3#sc-await-h', icon('lock'), `等待檢驗結果：${pp.neededTest || pp.kind}`),
+        h('h3#sc-await-h', icon('lock'), ppTitle),
         h('p', pp.message), pp.reason ? h('p.small', pp.reason) : null,
         reg.referenceCode ? h('p.small', h('strong', '指引原列處方（僅供參考，不含劑量）：'), reg.referenceCode) : null,
         reg.referencePhases?.length ? h('ul.sc-refphases', reg.referencePhases.map((ph) => h('li', h('strong', `${ph.label}：`),
           ph.drugs.map((d, k) => [k ? '、' : '', d.pendingPrecondition ? h('span.sc-await-drug', `${d.name}（待檢驗）`) : d.name])))) : null,
-        h('p', '結果出來後，請在「', h('a', { href: '#/treatment' }, '結核病處方'), '」更新藥敏／分子檢測資料，重新產生處方並帶入。')) : null;
+        h('p', pp.kind === 'art_agent_specified' ? '請在「' : '結果出來後，請在「', h('a', { href: '#/treatment' }, '結核病處方'), pp.kind === 'art_agent_specified' ? '」指定病人實際使用之抗愛滋病毒藥物，重新產生處方並帶入。' : '」更新藥敏／分子檢測資料，重新產生處方並帶入。')) : null;
+      const adjBox = adj.length ? h('section.sc-adjuncts', { 'aria-labelledby': 'sc-adj-b-h' }, h('h3#sc-adj-b-h.sc-sub', icon('pill'), '輔助治療（處方建議所列）'),
+        h('ul', adj.map((a) => h('li', h('strong', a.name), a.dose ? ` ${a.dose}` : '', a.reasons?.length ? h('span.muted', `（${a.reasons.join('；')}）`) : null)))) : null;
+      const needResume = kind === 'ltbi' && sched.errors.some((e) => e.code === 'REEVALUATION_AFTER_GAP_REQUIRED');
+      const resumeBtn = needResume ? Button('前往「中斷與接續」檢核', { icon: 'pause', variant: 'primary', small: true, onClick: () => { ctx.state.update('ltbi', { tab: 'resume' }); ctx.navigate('/ltbi'); } }) : null;
       mount(resultHost, h('section.sc-blocked.card', { 'aria-labelledby': 'sc-blk-h' },
-        h('h2#sc-blk-h', icon('danger'), pp ? '等待檢驗結果，目前無法排程' : codes.length && !other.length ? '請先確認危險警示，才能排程' : choiceErrs.length && !other.length ? '請先選定必要藥物，才能排程' : '此處方目前無法排程'),
+        h('h2#sc-blk-h', icon('danger'), pp ? (pp.kind === 'art_agent_specified' ? '需先指定抗病毒藥物，目前無法排程' : '等待檢驗結果，目前無法排程') : needResume ? '接續或重啟療程須先完成中斷後之重新評估' : codes.length && !other.length ? '請先確認危險警示，才能排程' : choiceErrs.length && !other.length ? '請先選定必要藥物，才能排程' : '此處方目前無法排程'),
         ppBox,
-        // 等待檢驗結果時，具體說明已在上方；不再重複 engine 一般性的「未輸出處方」訊息
-        RuleAlertList(pp ? (reg.alerts || []).filter((a) => a.code === 'REGIMEN_PENDING_PRECONDITION') : sched.alerts),
+        RuleAlertList(pp ? [...(reg.alerts || []).filter((a) => a.code === 'REGIMEN_PENDING_PRECONDITION'), ...sched.alerts] : sched.alerts),
         ackPanel,
-        other.length && !pp ? h('ul.sc-blk-reasons', other.map((e) => h('li', e.message, e.eligibleAlternatives?.length ? h('span', `（此病人可用：${e.eligibleAlternatives.join('、')}）`) : null))) : null,
+        other.length ? h('ul.sc-blk-reasons', other.map((e) => h('li', e.message, e.eligibleAlternatives?.length ? h('span', `（此病人可用：${e.eligibleAlternatives.join('、')}）`) : null))) : null,
+        resumeBtn ? h('div.row', resumeBtn) : null,
+        adjBox,
         pickers.length ? h('div.stack', h('p', '以下「擇一」藥物為處方的必要部分，請選定其一（選項與劑量取自處方建議）：'), pickers) : null,
         kind === 'ltbi'
           ? h('div.row', h('a.btn.btn-sm', { href: '#/ltbi' }, icon('shield'), '回到潛伏結核感染'),

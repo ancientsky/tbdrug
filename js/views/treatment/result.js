@@ -67,6 +67,7 @@ function dosePill(d, extraBadges = []) {
   if (DRUGS[d.drug]?.injectable) badges.push(Badge(d.route || '注射', 'accent', 'pill'));
   if (d.cumulativeDoseG) badges.push(Badge(`累積約 ${d.cumulativeDoseG.min === d.cumulativeDoseG.max ? d.cumulativeDoseG.max : `${d.cumulativeDoseG.min}–${d.cumulativeDoseG.max}`} g（上限 120 g）`, d.cumulativeDoseG.max > 120 ? 'danger' : 'accent', 'warning'));
   if (d.after2MonthsDoseMg != null) badges.push(Badge(`第 3 個月起 ${d.after2MonthsDoseMg} mg`, 'info', 'calendar'));
+  if (d.renalAssumedNormal) badges.push(Badge('腎功能正常時之劑量（腎功能不明）', 'danger', 'warning'));
   if (d.tableDiscrepancy) badges.push(Badge(`${d.tableDiscrepancy.used} 與 ${d.tableDiscrepancy.other} 不一致`, 'warning', 'book'));
   if (d.pendingPrecondition) badges.push(Badge('待排除 RMP 抗藥後加入（目前不可開立）', 'danger', 'lock'));
   if (d.onlyFirstMonths) badges.push(Badge(`限期：僅前 ${d.onlyFirstMonths} 個月${d.tableMonths && d.tableMonths !== d.onlyFirstMonths ? `（表列 ${d.tableMonths} 個月，因累積 120 g 上限縮短）` : ''}`, 'accent', 'calendar'));
@@ -207,7 +208,7 @@ function phaseBlock(ph, rec, ctx) {
 function verdict(rec, ctx) {
   const tone = rec.referral ? 'danger' : rec.expertConsult ? 'warning' : 'success';
   const flags = [];
-  if (rec.referral && rec.pendingPrecondition) flags.push(Badge('待檢驗結果：暫不輸出處方', 'danger', 'lock'));
+  if (rec.referral && rec.pendingPrecondition) flags.push(Badge(rec.pendingPrecondition.kind === 'art_agent_specified' ? '待指定 ART 藥物：暫不輸出處方' : '待檢驗結果：暫不輸出處方', 'danger', 'lock'));
   else if (rec.referral) flags.push(Badge('轉介／不輸出處方', 'danger', 'danger'));
   if (rec.expertConsult) flags.push(Badge('務必與結核病專家討論', 'warning', 'doctor'));
   const indiv = rec.phases.some((ph) => ph.drugs.some((d) => isActive(d, ctx.disease) && d.individualize));
@@ -374,11 +375,11 @@ export function renderResult(rec, ctx) {
   const { disease } = ctx;
   const pieces = [verdict(rec, ctx), disclaimer(), ctx.actions];
   if (rec.referral && rec.pendingPrecondition) {
-    pieces.push(pendingPreconditionBlock(rec), alertsSection(rec.alerts), rec.notes?.length ? notesSection(rec.notes) : null, traceCard(rec));
+    pieces.push(pendingPreconditionBlock(rec, ctx), adjuncts(rec), alertsSection(rec.alerts), rec.notes?.length ? notesSection(rec.notes) : null, traceCard(rec));
     return h('div.tx-result-body.stack', pieces);
   }
   if (rec.referral) {
-    pieces.push(adjustments(rec), alertsSection(rec.alerts), drOptions(rec), rec.notes?.length ? notesSection(rec.notes) : null, traceCard(rec));
+    pieces.push(adjustments(rec), adjuncts(rec), alertsSection(rec.alerts), drOptions(rec), rec.notes?.length ? notesSection(rec.notes) : null, traceCard(rec));
     return h('div.tx-result-body.stack', pieces);
   }
   const intolDrugs = [...new Set(rec.phases.flatMap((ph) => ph.drugs.filter((d) => ACTIVE_ROLES.includes(d.role) && intolerantHit(d, disease)).map((d) => d.drug)))];
@@ -399,12 +400,16 @@ export function renderResult(rec, ctx) {
   return h('div.tx-result-body.stack', pieces);
 }
 /** 待檢驗結果（pendingPrecondition）：不同於一般轉介——先完成指定檢驗；僅列指引原列處方（無劑量）。 */
-function pendingPreconditionBlock(rec) {
+function pendingPreconditionBlock(rec, ctx = {}) {
   const pp = rec.pendingPrecondition;
+  const art = pp.kind === 'art_agent_specified';
+  const field = art ? 'art' : (/recent/.test(pp.kind || '') ? 'rmpMolecularRecent' : 'rmpMolecular');
   return h('section.tx-sec.tx-pending-precondition', { 'aria-labelledby': 'tx-pp-h' },
-    h('h3#tx-pp-h.tx-sec-title', icon('lock'), `待檢驗結果：${pp.neededTest || '需先完成指定檢驗'}`),
+    h('h3#tx-pp-h.tx-sec-title', icon('lock'), art ? '待指定抗愛滋病毒藥物：指定藥名後才能決定 rifamycin' : `待檢驗結果：${pp.neededTest || '需先完成指定檢驗'}`),
+    art && pp.neededTest ? h('p', h('strong', '需要：'), pp.neededTest) : null,
     pp.message ? h('p', pp.message) : null,
     pp.reason ? h('p.small', pp.reason) : null,
+    ctx.focusField ? h('button.btn.btn-sm.no-print', { type: 'button', onclick: () => ctx.focusField(field) }, icon('arrow'), art ? '前往 ART 藥物欄位' : '前往 RMP 檢測欄位') : null,
     h('p.tx-pp-interim', icon('doctor'), h('span', h('strong', '檢驗結果出來前之暫時治療，'), '須與結核病專家共同決定；本工具不輸出劑量，也不可排入行事曆。')),
     rec.referenceCode || rec.referencePhases?.length ? h('div.tx-pp-ref',
       h('p.tx-fdc-why-k', icon('book'), `指引原列處方（僅供參考，非處方）${rec.referenceCode ? `：${rec.referenceCode}` : ''}`),
