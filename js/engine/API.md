@@ -344,3 +344,6 @@ if (rec.ok && !rec.referral) {
 - `assessHepatitis({context:'ltbi'})`：AST 明顯升高而 ALT 未達標時 `astWarning:true`＋warning `LTBI_AST_ELEVATED`。
 - `infantContactPlan`：未接種 BCG、滿 8 週 TST <5 mm → 步驟含儘早接種 BCG。
 - `intoleranceRegimen()` / `(null)` 回傳 `found:false`，不丟例外；所有匯出函式皆經錯誤型別輸入測試。
+
+### 成人 levofloxacin（活動性結核病）
+預設 750 mg/日（6.2.1 通常劑量）；體重 <50 kg 為 500 mg；>100 kg 為 1000 mg。每次皆附 info 警示 `LFX_DOSE_NOTE`（引述 6.2.1 與表 6-3 並說明兩者不完全一致、醫師可調整）。審核：500–1000 mg 且落在 7.5–10 mg/kg，或 750 mg 且 ≤15 mg/kg → 符合（附說明）。

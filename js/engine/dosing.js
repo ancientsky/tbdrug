@@ -296,16 +296,17 @@ function levofloxacin(r, p, ctx) {
     fire(r.trace, 'DOSE-PEDS-OTHER', { drug: 'LFX', ageYears: round1(p.ageYears), weightKg: w }, `LFX ${r.doseMg} mg${pd.bid ? ' bid' : ' qd'}`);
     applyRangeAlerts(r, w, pk, C8('表 8-2'));
   } else {
-    // 表 6-3：7.5–10 mg/kg（500–1000 mg）；6.2.1：通常 750 mg/day。於 500/750/1000 mg 中取落在 7.5–10 mg/kg 者（750 mg 優先）。
+    // 6.2.1：「500~1000 mg/day，通常給予 750 mg/day」；表 6-3：「7.5~10 mg/kg (500~1000 mg)」。
+    // 預設 750 mg；體重 <50 kg 給 500 mg；750 mg 低於 7.5 mg/kg（體重 >100 kg）時給 1000 mg。
     r.targetMgPerKg = null; r.rangeMgPerKg = [7.5, 10]; r.maxMg = 1000;
-    const fits = (mg) => mg / w >= 7.5 - 1e-9 && mg / w <= 10 + 1e-9;
-    let mg;
-    if (fits(750)) mg = 750; else if (fits(500)) mg = 500; else if (fits(1000)) mg = 1000;
-    else mg = w < 50 ? 500 : w > 100 ? 1000 : 750;
-    r.doseMg = mg; r.basis = fits(mg) ? 'adult_mgkg' : 'fixed'; r.inRange = true;
-    if (!fits(mg)) { r.bandConformant = true; r.notes.push(`500/750/1000 mg 於此體重皆無法落在 7.5–10 mg/kg；採 ${mg} mg（${round1(mg / w)} mg/kg），仍在指引 500–1000 mg 範圍內。`); }
-    fire(r.trace, 'DOSE-LFX', { weightKg: w }, `LFX ${r.doseMg} mg/日（${round1(mg / w)} mg/kg；表 6-3：7.5–10 mg/kg、500–1000 mg）`);
-    r.notes.push('指引 6.2.1：LFX 500–1000 mg/day，通常給予 750 mg/day；表 6-3：7.5–10 mg/kg。兩者不一致時本工具以表 6-3 之 mg/kg 選擇錠數，醫師可於 500–1000 mg 範圍內調整。');
+    const mg = w < 50 ? 500 : w > 100 ? 1000 : 750;
+    const v = mg / w;
+    r.doseMg = mg; r.basis = 'fixed'; r.inRange = true;
+    if (v > 10 + 0.05 || v < 7.5 - 0.05) r.bandConformant = true;
+    fire(r.trace, 'DOSE-LFX', { weightKg: w }, `LFX ${r.doseMg} mg/日（${round1(v)} mg/kg）`);
+    const note = `指引兩處敘述不完全一致：6.2.1「LFX 為 500~1000 mg/day，通常給予 750 mg/day」；表 6-3「7.5~10 mg/kg (500~1000 mg)」。本工具預設採通常劑量 750 mg（體重 <50 kg 給 500 mg；>100 kg 給 1000 mg），此劑量換算 ${round1(v)} mg/kg，醫師可於 500–1000 mg 範圍內調整。`;
+    r.notes.push(note);
+    r.alerts.push(alert('info', 'LFX_DOSE_NOTE', 'levofloxacin 劑量：指引兩處敘述不完全一致', note, C6('6.2.1 3-1、表 6-3')));
   }
   if (p.renalImpaired && ctx.indication === 'ltbi') {
     r.individualize = true;

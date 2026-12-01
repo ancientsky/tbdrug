@@ -120,7 +120,7 @@ test('aminoglycoside：標準、高齡/低體重、腎功能、禁忌', () => {
 });
 
 test('二線藥：LFX/MFX/TBN/CS/PAS/LZD', () => {
-  for (const [w, mg] of [[40, 500], [45, 500], [50, 500], [60, 500], [66, 500], [70, 750], [75, 750], [100, 750], [110, 1000], [140, 1000]]) assert.equal(dose('LFX', adult(w)).doseMg, mg, `LFX ${w}`);
+  for (const [w, mg] of [[40, 500], [45, 500], [49.9, 500], [50, 750], [60, 750], [66, 750], [75, 750], [100, 750], [100.1, 1000], [110, 1000], [140, 1000]]) { const x = dose('LFX', adult(w)); assert.equal(x.doseMg, mg, `LFX ${w}`); const n = x.alerts.find((a) => a.code === 'LFX_DOSE_NOTE'); assert.equal(n.level, 'info'); assert.ok(n.detail.includes('通常給予 750 mg/day') && n.detail.includes('7.5~10 mg/kg')); }
   const lr = dose('LFX', adult(60, { renal: 'ccr_lt30' }));
   assert.equal(lr.frequency, 'tiw'); assert.ok(lr.doseMg >= 750 && lr.doseMg <= 1000);
   assert.equal(dose('MFX', adult(60)).doseMg, 400);

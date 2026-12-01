@@ -33,7 +33,7 @@ const R = [
   ['DOSE-AG-ELDERLY', 'dose', 'aminoglycoside 高齡/低體重', '年齡 >60 歲或體重 <50 kg', '可考慮每日 10 mg/kg 或每日 500–750 mg', '第六章', '6.1.5 2-2、6.2.2 2-2', 'TW', '大於 60 歲以上之老人、或體重小於 50kg 者，可考慮給予每日依體重 10mg/kg 或每日劑量 500-750 mg。'],
   ['DOSE-AG-RENAL', 'dose', 'aminoglycoside 腎功能不全', 'CCr <30 mL/min 或透析', '頻率改每週 2–3 次，每次 15 mg/kg（SM 12–18；KM/AMK 12–15）；透析後使用；並警示宜避免', '第六章', '6.1.5 2-5、6.2.2 2-5；第十二章 表 12-1 註 a'],
   ['DOSE-AG-CONTRA', 'dose', 'aminoglycoside 禁忌', '孕婦、聽神經障礙或重症肌無力', '禁忌，不輸出劑量', '第六章', '6.1.5 2-4、6.2.2 2-4', 'TW', '孕婦、聽神經障礙者、重症肌無力病人為禁忌症。'],
-  ['DOSE-LFX', 'dose', '成人 levofloxacin 劑量', '成人使用 LFX（活動性結核病）', '表 6-3：7.5–10 mg/kg（500–1000 mg）；6.2.1：通常 750 mg/day。本工具於 500/750/1000 mg 中取落在 7.5–10 mg/kg 者（750 mg 優先）；皆不落在範圍時 <50 kg 給 500 mg、66.7–75 kg 給 750 mg、>133 kg 給 1000 mg', '第六章', '6.2.1 3-1、表 6-3', 'TW', 'LFX 為 500~1000 mg/day，通常給予 750 mg/day；MFX 為 400 mg/day'],
+  ['DOSE-LFX', 'dose', '成人 levofloxacin 劑量', '成人使用 LFX（活動性結核病）', '6.2.1：500~1000 mg/day，通常給予 750 mg/day；表 6-3：7.5~10 mg/kg (500~1000 mg)——兩處不完全一致。本工具預設 750 mg；體重 <50 kg 給 500 mg；750 mg 低於 7.5 mg/kg（>100 kg）時給 1000 mg；附說明供醫師調整', '第六章', '6.2.1 3-1、表 6-3', 'TW', 'LFX 為 500~1000 mg/day，通常給予 750 mg/day；MFX 為 400 mg/day'],
   ['DOSE-LFX-RENAL', 'dose', 'levofloxacin 腎功能不全', 'CCr <30 mL/min', '改為每週 3 次，每次 750–1000 mg', '第六章', '6.2.1 3-4'],
   ['DOSE-MFX', 'dose', '成人 moxifloxacin 劑量', '成人使用 MFX', '400 mg/day；不需因腎功能調整', '第六章', '6.2.1 3-1、3-4'],
   ['DOSE-TBN', 'dose', '成人 prothionamide 劑量', '成人使用 prothionamide', '15–20 mg/kg/day（通常 500–750 mg），最多 1 g；補充 vitamin B6', '第六章', '6.2.3 2-1、2-5'],
