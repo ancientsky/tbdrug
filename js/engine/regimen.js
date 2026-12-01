@@ -79,10 +79,14 @@ const letterOf = (code) => (code === 'LFX' || code === 'MFX' ? 'Q' : DRUGS[code]
 function codeOf(phases) {
   return phases.map((ph) => {
     const m = ph.months.min === ph.months.max ? `${ph.months.min}` : `${ph.months.min}–${ph.months.max}`;
-    const core = ph.drugs.filter((d) => d.role === 'core' && !d.contraindicated).map((d) => letterOf(d.drug)).join('');
-    const opt = ph.drugs.filter((d) => d.role === 'optional' && !d.contraindicated).map((d) => letterOf(d.drug)).join('');
-    const ch = ph.choices.length ? '+' + ph.choices.map((c) => c.short).join('+') : '';
-    return `${m}${core}${opt ? `(${opt})` : ''}${ch}`;
+    if (ph.pending) return `${m}（依藥敏與專家建議）`;
+    const usable = (d) => !d.contraindicated && (d.role === 'core' || d.role === 'optional');
+    const lim = ph.drugs.filter((d) => usable(d) && d.onlyFirstMonths);
+    const core = ph.drugs.filter((d) => d.role === 'core' && usable(d) && !d.onlyFirstMonths).map((d) => letterOf(d.drug)).join('');
+    const opt = ph.drugs.filter((d) => d.role === 'optional' && usable(d) && !d.onlyFirstMonths).map((d) => letterOf(d.drug)).join('');
+    const ch = ph.choices.filter((c) => c.options.length).length ? '+' + ph.choices.filter((c) => c.options.length).map((c) => c.short).join('+') : '';
+    const limTxt = lim.map((d) => `[${letterOf(d.drug)}≤${d.onlyFirstMonths}]`).join('');
+    return `${m}${core}${opt ? `(${opt})` : ''}${limTxt}${ch}`;
   }).join(' / ');
 }
 function collect(result) {
@@ -272,6 +276,7 @@ function blank(category) {
 const INTOL_MAP = { H: 'INH', R: 'RMP', E: 'EMB', Z: 'PZA', B: 'RFB' };
 function unusableReason(x, p, d, category) {
   for (const L of d.intolerant) if (INTOL_MAP[L] === x.drug) return '病人因不良反應無法使用';
+  if (x.drug === 'RFB' && d.intolerant.includes('B')) return '病人因不良反應無法使用';
   const res = { INH: d.dst.inh, RMP: d.dst.rmp, EMB: d.dst.emb, PZA: d.dst.pza, LFX: d.dst.fq, MFX: d.dst.fq };
   if (res[x.drug] === 'R' && !(category === 'hr_tb' && x.drug === 'INH' && x.role === 'optional')) return '藥敏顯示抗藥';
   if (x.contraindicated) return '對此病人為禁忌或不建議';
@@ -366,28 +371,110 @@ function injectableLimits(result) {
   for (const ph of result.phases) for (const x of ph.drugs) {
     if (!DRUGS[x.drug].injectable || x.role === 'omitted' || x.doseMg == null) continue;
     const perMonth = x.frequency === 'daily' ? 30 : 30 * 2.5 / 7;
-    const mMin = x.onlyFirstMonths ? Math.min(x.onlyFirstMonths, ph.months.min) : ph.months.min;
-    const mMax = x.onlyFirstMonths ? Math.min(x.onlyFirstMonths, ph.months.max) : ph.months.max;
-    x.cumulativeDoseG = { min: round1(x.doseMg * perMonth * mMin / 1000), max: round1(x.doseMg * perMonth * mMax / 1000) };
-    x.maxMonthsWithin120g = Math.floor((120000 / (x.doseMg * perMonth)) * 10) / 10;
+    const cap = Math.floor((120000 / (x.doseMg * perMonth)) * 10) / 10;
+    x.maxMonthsWithin120g = cap;
     x.durationLimited = true;
-    const lim = `針劑使用期間有限：依表 5-3 註，痰塗片陰轉/影像改善或已加上足夠有效藥物後即可停止；累積總劑量建議不超過 120 g（以 ${x.doseMg} mg ${x.frequencyLabel}計約 ${x.maxMonthsWithin120g} 個月）。`;
-    x.notes.push(lim);
-    const over = x.cumulativeDoseG.max > 120;
-    fire(result.trace, 'TB-AG-CUMULATIVE', { drug: x.drug, doseMg: x.doseMg, frequency: x.frequency, months: mMax }, over ? `依表列期間使用累積約 ${x.cumulativeDoseG.max} g，超過 120 g：最長約 ${x.maxMonthsWithin120g} 個月` : `累積約 ${x.cumulativeDoseG.max} g（≤120 g）`);
-    if (over && !result.alerts.some((a) => a.code === 'AG_CUMULATIVE' && a.title.includes(x.name))) {
-      result.alerts.push(alert('danger', 'AG_CUMULATIVE', `${x.name} 若依表列 ${mMax} 個月全程使用，累積劑量約 ${x.cumulativeDoseG.max} g，超過 120 g`,
-        `指引建議針劑累積總劑量不超過 120 g（耳毒性、腎毒性與累積劑量有關）。以 ${x.doseMg} mg ${x.frequencyLabel}計，最長約 ${x.maxMonthsWithin120g} 個月；實際應於痰塗片陰轉或影像改善後停用針劑，並每月追蹤聽力、平衡與腎功能。`, cite('第六章', '6.1.5 2-1、3-4；第五章 表 5-3 註')));
+    const tableMax = x.onlyFirstMonths ? Math.min(x.onlyFirstMonths, ph.months.max) : ph.months.max;
+    const capped = tableMax > cap;
+    if (capped) { x.tableMonths = tableMax; x.onlyFirstMonths = Math.max(1, Math.floor(cap)); }
+    const mMax = x.onlyFirstMonths ? Math.min(x.onlyFirstMonths, ph.months.max) : ph.months.max;
+    const mMin = Math.min(mMax, x.onlyFirstMonths ? Math.min(x.onlyFirstMonths, ph.months.min) : ph.months.min);
+    x.cumulativeDoseG = { min: round1(x.doseMg * perMonth * mMin / 1000), max: round1(x.doseMg * perMonth * mMax / 1000) };
+    x.notes.push(`針劑使用期間有限：依表 5-3 註，使用至影像改善或痰塗片陰轉（或已加上足夠有效藥物）即停止；累積總劑量建議不超過 120 g（以 ${x.doseMg} mg ${x.frequencyLabel}計最長約 ${cap} 個月）。`);
+    ph.limitedDrugs = [...(ph.limitedDrugs || []), { drug: x.drug, maxMonths: mMax, reason: capped ? '累積劑量 120 g 上限' : '表列期間' }];
+    fire(result.trace, 'TB-AG-CUMULATIVE', { drug: x.drug, doseMg: x.doseMg, frequency: x.frequency, tableMonths: tableMax, cappedMonths: capped ? mMax : null }, capped ? `表列 ${tableMax} 個月累積將超過 120 g：針劑期間上限設為 ${mMax} 個月（累積約 ${x.cumulativeDoseG.max} g）` : `累積約 ${x.cumulativeDoseG.max} g（≤120 g）`);
+    if (capped) {
+      x.roleNote = `${x.roleNote ? x.roleNote + '；' : ''}針劑最長 ${mMax} 個月（累積 ≤120 g），並於影像改善或痰塗片陰轉後停用`;
+      result.expertConsult = true;
+      if (!result.alerts.some((a) => a.code === 'AG_CUMULATIVE' && a.title.includes(x.name))) {
+        result.alerts.push(alert('danger', 'AG_CUMULATIVE', `${x.name} 不可依表列 ${tableMax} 個月全程使用：累積劑量將超過 120 g`,
+          `指引建議針劑累積總劑量不超過 120 g（耳毒性、腎毒性與累積劑量有關）。以 ${x.doseMg} mg ${x.frequencyLabel}計，表列 ${tableMax} 個月將達約 ${round1(x.doseMg * perMonth * tableMax / 1000)} g；本工具將針劑期間上限設為 ${mMax} 個月（約 ${x.cumulativeDoseG.max} g），實際應於影像改善或痰塗片陰轉後即停用，停用後之處方是否足夠請與專家討論；用藥期間每月追蹤聽力、平衡與腎功能。`, cite('第六章', '6.1.5 2-1、3-4；第五章 表 5-3 註')));
+      }
     }
   }
 }
+/** boosted PI/cobicistat：任何路徑皆不得以 RMP 為處方藥（9.3.1、表 9-1） */
+function boostedAlert(result, p) {
+  result.expertConsult = true;
+  if (result.alerts.some((a) => a.code === 'HIV_PI')) return;
+  fire(result.trace, 'TB-HIV-ART-PI-RFB', { art: p.hiv.art, category: result.category }, '依 9.3.1 以 rifabutin（原劑量 1/2）取代 RMP，但表 9-1/9-2 註二不建議 DRV/c、EVG/c 與 rifabutin 併用：需與愛滋病專科討論');
+  result.alerts.push(alert('danger', 'HIV_PI', 'ritonavir/cobicistat 增強之 ART：指引前後不一致，處方需與愛滋病專科醫師共同決定',
+    '第九章 9.3.1 內文：「必須使用以蛋白酶抑制劑為主的藥物組合時，此時 rifampin 必須隨同更換為 rifabutin」，且 rifabutin 劑量減為原劑量 1/2（150 mg 每日 1 次）。但表 9-1 與表 9-2 註二：「Rifabutin 和 cobicistat-boosted darunavir…rifabutin 濃度增加，但是 DRV/c 濃度下降，因此並不建議同時使用」，EVG/c 併用 rifabutin 亦「不建議同時使用」；表 9-1 註一並指出需合併 ritonavir 之蛋白酶抑制劑處方已不推薦。下列以 rifabutin 取代 RMP 之處方僅依 9.3.1 內文列出，不可視為標準處方；請優先與愛滋病專科醫師討論將 ART 轉換為嵌入酶抑制劑（DTG 50 mg BID 或 RAL 800 mg BID 併用 rifampin）。', cite('第九章', '9.3.1、表 9-1、表 9-2 註二')));
+}
+function boostedSwap(result, p) {
+  if (!(p.hiv.positive && isBoostedArt(p.hiv.art))) return;
+  let swapped = false;
+  for (const ph of result.phases) ph.drugs.forEach((x, k) => {
+    if (x.drug !== 'RMP' || x.role === 'omitted') return;
+    const y = calcDose('RFB', p); y.role = x.role; y.roleNote = '併用 ritonavir/cobicistat：rifampin 不可使用，依 9.3.1 改為 rifabutin（原劑量 1/2）'; y.replaced = 'RMP';
+    ph.drugs[k] = y; swapped = true;
+  });
+  if (swapped || result.phases.some((ph) => ph.drugs.some((x) => x.drug === 'RFB' && x.role !== 'omitted'))) boostedAlert(result, p);
+}
+/** 類固醇等依部位之輔助治療（表 7-1、7.9；8.4-5）：適用於所有輸出處方之類別 */
+function siteAdjuncts(result, p, d) {
+  if (!result.phases.length || result.adjuncts.some((a) => a.id === 'steroid')) return;
+  const T = result.trace;
+  if (p.isChild) {
+    const C8 = cite('第八章', '8.4-5');
+    if (d.site === 'cns') { fire(T, 'TB-PEDS-STEROID', { site: d.site }, '建議使用類固醇'); result.adjuncts.push({ id: 'steroid', name: 'prednisolone（或等效類固醇）', dose: '1–2 mg/kg/day，使用 6–8 週', strength: 'should', reasons: ['結核性腦膜炎：建議使用（須已開始有效抗結核藥物）'], cite: C8 }); }
+    else if (['pleural', 'pericardial', 'miliary'].includes(d.site)) { fire(T, 'TB-PEDS-STEROID', { site: d.site }, '可考慮使用類固醇'); result.adjuncts.push({ id: 'steroid', name: 'prednisolone（或等效類固醇）', dose: '1–2 mg/kg/day，使用 6–8 週', strength: 'consider', reasons: ['肋膜炎、心包膜炎、嚴重粟粒性結核、嚴重氣管內結核：考慮使用'], cite: C8 }); }
+  } else if (d.site === 'cns') {
+  } else if (d.site === 'pericardial') {
+    fire(T, 'TB-EP-STEROID-PERICARD', { site: d.site, hiv: p.hiv.positive }, '部分建議使用類固醇');
+    result.adjuncts.push({ id: 'steroid', name: '類固醇', dose: '指引未列建議劑量（文獻：prednisolone 60 mg/day 起逐月減量共 3 個月）', strength: 'consider', reasons: ['結核性心包膜炎：部分建議使用（未合併愛滋病或愛滋病控制良好者）'], cite: cite('第七章', '表 7-1、7.9') });
+  }
+}
+/** 移除藥物後有效藥物不足（本工具之安全慣例）：第一階段 <3 種或後續階段 <2 種核心藥物；或表 5-3 之列無法照表使用 → 不輸出處方 */
+export const MIN_CORE_DRUGS = Object.freeze({ firstPhase: 3, laterPhase: 2 });
+function insufficientAfterRemoval(result) {
+  if (!result.incomplete || !result.phases.length) return null;
+  const coreRemoved = (result.removedDrugs || []).length > 0;
+  if (result.category === 'intolerance' && coreRemoved) return '表 5-3 所列處方含此病人不可使用之藥物，無法照表使用';
+  for (let i = 0; i < result.phases.length; i++) {
+    const ph = result.phases[i];
+    if (ph.pending) continue;
+    const n = ph.drugs.filter((x) => x.role === 'core' && !x.contraindicated).length;
+    const need = i === 0 ? MIN_CORE_DRUGS.firstPhase : MIN_CORE_DRUGS.laterPhase;
+    if (n < need) return `移除不可使用之藥物後，「${ph.label}」僅餘 ${n} 種核心藥物（本工具之安全慣例：第一階段至少 ${MIN_CORE_DRUGS.firstPhase} 種、後續階段至少 ${MIN_CORE_DRUGS.laterPhase} 種）`;
+  }
+  return null;
+}
+function toReferral(result, why, p, d) {
+  const ref = result.referenceCode || codeOfAll(result.phases);
+  fire(result.trace, 'TB-REGIMEN-INSUFFICIENT', { category: result.category, removed: (result.removedDrugs || []).map((r) => r.drug), referenceCode: ref }, '不輸出處方與劑量：轉介專家/TMTC');
+  result.referral = true; result.expertConsult = true;
+  result.referenceCode = ref;
+  result.insufficientReason = why;
+  result.phases = [];
+  result.regimenCode = '—（剩餘藥物不足，不輸出處方）';
+  result.title = `${result.title}——無法輸出處方：需專家個別化`;
+  result.summary = `${why}。指引原列處方為 ${ref}；本工具不輸出處方與劑量，以免形成單一或兩種藥物之無效治療。請與疾管署推薦之結核病專家討論或轉介專責醫院/TMTC${p.isChild ? '（兒童請照會兒童感染科）' : ''}；rifamycin 類無法使用時可考慮比照多重抗藥結核病處理。`;
+  result.alerts = result.alerts.filter((a) => a.code !== 'REGIMEN_INCOMPLETE');
+  result.alerts.push(alert('danger', 'REGIMEN_NOT_APPLICABLE', '指引處方無法套用於此病人：不輸出處方，請轉介專家', result.summary + `（不可使用之藥物：${[...new Set((result.removedDrugs || []).map((r) => `${r.drug}—${r.why}`))].join('、')}）`, cite('第五章', '5.3.1；第四章 4.4-4')));
+  void d;
+}
+function codeOfAll(phases) { // 含已移除藥物之原始代碼（供 referenceCode）
+  return phases.map((ph) => `${ph.months.min === ph.months.max ? ph.months.min : `${ph.months.min}–${ph.months.max}`}${ph.drugs.map((x) => letterOf(x.drug)).join('')}`).join('/');
+}
 function finalize(result, p, d, opts = {}) {
+  boostedSwap(result, p);
   sanitize(result, p, d);
+  const why = insufficientAfterRemoval(result);
+  if (why) { toReferral(result, why, p, d); opts = { ...opts, noFdc: true, skipMonitoring: true }; }
   applyFloors(result, p, d);
   pedsEmbAfter2Months(result, p);
   sumMonths(result);
+  if (result.totalMonthsOverride) result.totalMonths = { ...result.totalMonthsOverride };
   injectableLimits(result);
   if (result.phases.length) result.regimenCode = codeOf(result.phases);
+  siteAdjuncts(result, p, d);
+  // 不在處方內之「無法使用」藥物：僅註記，不改變處方
+  if (result.phases.length) {
+    const used = new Set(result.phases.flatMap((ph) => ph.drugs.map((x) => x.drug)));
+    const unused = d.intolerant.filter((L) => !used.has(INTOL_MAP[L]));
+    if (unused.length) result.alerts.push(alert('info', 'INTOLERANCE_NOT_IN_REGIMEN', `已註記無法使用 ${unused.map((L) => INTOL_MAP[L]).join('、')}，但此藥不在建議處方內`, '處方不因此改變；日後如需調整處方（例如以 rifabutin 取代 RMP）時請避開。', null));
+  }
   collect(result);
   if (!opts.noFdc) attachFdc(result, p);
   hivContext(result, p, d);
@@ -552,8 +639,6 @@ function pediatric(p, d) {
     result.phases = [ph1, mkPhase('continuation', '持續期', 10, 10, [drugLine('INH', p), drugLine('RMP', p)])];
     result.title = '兒童結核性腦膜炎：12 個月';
     fire(T, 'TB-PEDS-MENINGITIS', { site: d.site }, '2HRZ+(FQ/AG/TBN) / 10HR');
-    fire(T, 'TB-PEDS-STEROID', { site: d.site }, '建議使用類固醇');
-    result.adjuncts.push({ id: 'steroid', name: 'prednisolone（或等效類固醇）', dose: '1–2 mg/kg/day，使用 6–8 週', strength: 'should', reasons: ['結核性腦膜炎：建議使用（須已開始有效抗結核藥物）'], cite: C8('8.4-5') });
   } else if (p.hiv.positive) {
     result.phases = [
       mkPhase('intensive', '加強期', 2, 2, [drugLine('INH', p), drugLine('RMP', p), drugLine('PZA', p), embLine()]),
@@ -592,10 +677,6 @@ function pediatric(p, d) {
     if (d.cavitaryOrExtensive) fire(T, 'TB-CONT-7M-CAVITY', { cavitaryOrExtensive: true, child: true }, '持續期延長為 7 個月');
     if (d.month2CulturePositive) fire(T, 'TB-CONT-7M-CULTURE', { month2CulturePositive: true, child: true }, '持續期延長為 7 個月');
   }
-  if (d.site !== 'cns' && (['pleural', 'pericardial', 'miliary'].includes(d.site))) {
-    fire(T, 'TB-PEDS-STEROID', { site: d.site }, '可考慮使用類固醇');
-    result.adjuncts.push({ id: 'steroid', name: 'prednisolone（或等效類固醇）', dose: '1–2 mg/kg/day，使用 6–8 週', strength: 'consider', reasons: ['肋膜炎、心包膜炎、嚴重粟粒性結核、嚴重氣管內結核：考慮使用'], cite: C8('8.4-5') });
-  }
   if (lt4) result.alerts.push(alert('info', 'PEDS_EMB_LT4', '未滿 4 歲：處方不含 EMB', '表 8-1 註明未滿四歲不建議使用 EMB；滿 4 歲以上病灶嚴重或 INH 抗藥性較高地區可考慮在加強期加上 EMB。', C8('表 8-1、8-3')));
   if (RETREAT.includes(d.history) || ext42) {
     result.expertConsult = true;
@@ -629,18 +710,12 @@ function adult(p, d) {
   if (d.site === 'cns') {
     totalMin = Math.max(totalMin, 12); totalMax = 18;
     fire(T, 'TB-EP-CNS', { site: d.site }, '總療程 12–18 個月');
-    fire(T, 'TB-EP-STEROID-CNS', { site: d.site }, '強烈建議併用類固醇');
-    result.adjuncts.push({ id: 'steroid', name: '類固醇', dose: '指引未列成人劑量，請依專科建議', strength: 'should', reasons: ['中樞神經系統結核：強烈建議併用類固醇，早期使用可降低死亡率'], cite: cite('第七章', '表 7-1、7.9') });
   } else if (d.site === 'bone_joint') {
     totalMin = Math.max(totalMin, 9); totalMax = 12;
     fire(T, 'TB-EP-BONE', { site: d.site }, '總療程 9–12 個月');
   } else if (d.site !== 'pulmonary') {
     totalMax = 9;
     fire(T, 'TB-EP-OTHER', { site: d.site }, '療程同肺結核（有用 2 個月 PZA 可 6 個月；無 PZA 為 9 個月；可視臨床延長）');
-    if (d.site === 'pericardial') {
-      fire(T, 'TB-EP-STEROID-PERICARD', { site: d.site, hiv: p.hiv.positive }, '部分建議使用類固醇');
-      result.adjuncts.push({ id: 'steroid', name: '類固醇', dose: '指引未列建議劑量（文獻：prednisolone 60 mg/day 起逐月減量共 3 個月）', strength: 'consider', reasons: ['結核性心包膜炎：部分建議使用（未合併愛滋病或愛滋病控制良好者）'], cite: cite('第七章', '表 7-1、7.9') });
-    }
   }
   if (p.hiv.positive) {
     if (d.site === 'cns') { totalMin = Math.max(totalMin, 12); fire(T, 'TB-HIV-CNS-12M', { site: d.site }, '神經系統結核療程 12 個月'); }
