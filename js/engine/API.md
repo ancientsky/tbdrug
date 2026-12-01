@@ -545,7 +545,7 @@ if (rec.ok && !rec.referral) {
 依「病人＋所開之 rifamycin（RMP／rifabutin／rifapentine）」之事實產生：
 - `ART_DOSE_ADJUST`（warning）：表 9-1/9-2 需調整 ART 劑量者（RMP＋DTG/RAL；rifabutin＋RPV/DOR；…）。
 - `ART_INTERACTION`（warning）：表列需注意、未列或僅輸入類別者。
-- `COMED_ANTICOAGULANT`、`COMED_TRANSPLANT`、`COMED_INTERACTING`（LTBI `ctx.interactingDrugs`）（warning）；`COMED_OCP`（info，12–50 歲非孕婦）。
+- `COMED_ANTICOAGULANT`、`COMED_TRANSPLANT`、`COMED_INTERACTING`（LTBI `ctx.interactingDrugs`）（warning）；`COMED_OCP`（info，12–50 歲非孕婦；僅提示，**不**加入 `comedicationNotes`／`verdictQualifier`）。
 - 輸出新增 `comedicationNotes: string[]`，並串入 `verdictQualifier`（如「本工具無法得知抗愛滋病毒藥物之實際處方與劑量」）——有交互作用情境時不會出現無註記之「符合指引」。
 
 ### 其他

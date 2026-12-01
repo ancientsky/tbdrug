@@ -75,7 +75,7 @@ function comedicationFindings(F, T, p, rif, ctx) {
   if (p.conditions.anticoagulant) { push('warning', 'COMED_ANTICOAGULANT', `使用口服抗凝血劑併用 ${names}`, 'RMP 會影響 warfarin 及 NOAC 之功能（rifapentine 同為 CYP450 誘導劑）；rifabutin 對抗凝血劑代謝影響較低。請確認已通知開立抗凝血劑之醫師並追蹤凝血功能／血栓與出血風險。', cite('第四章', '4.2-5、4.2-6'), first); notes.push('本工具無法得知抗凝血劑之處方'); }
   if (p.conditions.transplant) { push('warning', 'COMED_TRANSPLANT', `器官移植服用抗排斥藥併用 ${names}`, 'rifamycin 類會降低抗排斥藥濃度：不需刻意避開 RMP/rifabutin，但應依抗排斥藥之血清濃度調整劑量，並與器官移植專家、感染科醫師及結核病專家共同討論。', cite('第四章', '4.2-6'), first); notes.push('本工具無法得知抗排斥藥之處方'); }
   if (ctx && ctx.interactingDrugs) { push('warning', 'COMED_INTERACTING', `併用易與 rifamycin 交互作用之藥物（${names}）`, '如 coumadin、methadone、phenytoin 等：RMP 及 RPT 活化 CYP450 會使併用藥濃度偏低，若併用藥療效不足可能危及生命時要格外謹慎；請確認已評估並調整。', cite('第十章', '10.2.4'), first); notes.push('本工具無法得知併用藥物之處方'); }
-  if (p.sex === 'F' && !p.pregnant && p.ageYears >= 12 && p.ageYears <= 50) { push('info', 'COMED_OCP', '生育年齡婦女使用 rifamycin：口服避孕藥易失敗', '開立 RMP 時提醒：口服避孕藥容易失敗，建議改採其他方法避孕（4.6.1）。', cite('第四章', '4.6.1'), first); notes.push('本工具無法得知避孕方式'); }
+  if (p.sex === 'F' && !p.pregnant && p.ageYears >= 12 && p.ageYears <= 50) { push('info', 'COMED_OCP', '生育年齡婦女使用 rifamycin：口服避孕藥易失敗', '開立 RMP 時提醒：口服避孕藥容易失敗，建議改採其他方法避孕（4.6.1）。年齡範圍 12–50 歲為本工具之提示慣例。', cite('第四章', '4.6.1'), first); } // 僅為提示：不加 verdictQualifier（限定語保留給病人確有使用之交互作用藥物）
   return [...new Set(notes)];
 }
 /** 審核共同收尾：每個發現標上 ruleId，且 source／cite 與該規則一致（規則為本工具慣例者，原指引出處保留於 guidelineCite） */

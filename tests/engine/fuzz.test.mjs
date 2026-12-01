@@ -215,7 +215,7 @@ test('fuzz：活動性結核病處方不變量（6000 例）', () => {
             assert.equal(a.ok, true, tag);
             assert.notEqual(a.verdict, 'fail', `F1 已排程之處方審核為不符合（${q.id}：${items.map((x) => x.code).join('+')}；${JSON.stringify(sel)}）: ${JSON.stringify(a.findings.filter((f) => f.level === 'danger').map((f) => [f.code, f.title]))} ${tag}`);
             // F2：建議端有交互作用提醒且處方含 rifamycin → 審核不得為無任何註記之「符合」
-            if (r.alerts.some((x) => ['HIV_INSTI', 'HIV_ART_AGENT', 'ANTICOAGULANT', 'TRANSPLANT', 'OCP'].includes(x.code)) && items.some((x) => ['RMP', 'RFB'].includes(x.code))) assert.ok(a.verdict !== 'pass' || (a.verdictQualifier && a.comedicationNotes.length > 0), 'F2 交互作用提醒未帶入審核: ' + tag);
+            if (r.alerts.some((x) => ['HIV_INSTI', 'HIV_ART_AGENT', 'ANTICOAGULANT', 'TRANSPLANT'].includes(x.code)) && items.some((x) => ['RMP', 'RFB'].includes(x.code))) assert.ok(a.verdict !== 'pass' || (a.verdictQualifier && a.comedicationNotes.length > 0), 'F2 交互作用提醒未帶入審核: ' + tag);
           });
         }
       }

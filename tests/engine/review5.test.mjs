@@ -66,7 +66,7 @@ test('F2 併用藥物之交互作用提醒帶入 TB 與 LTBI 審核；不得為�
   const ac = aud({ ...A, conditions: { anticoagulant: true } }, {}, { phaseId: 'intensive', plannedTotalMonths: 6, items: HRZE }); assert.equal(ac.verdict, 'caution'); assert.ok(codes(ac).includes('COMED_ANTICOAGULANT'));
   const tx = aud({ ...A, conditions: { transplant: true } }, {}, { phaseId: 'intensive', plannedTotalMonths: 6, items: HRZE }); assert.equal(tx.verdict, 'caution'); assert.ok(codes(tx).includes('COMED_TRANSPLANT'));
   const oc = aud({ ageYears: 28, weightKg: 60, sex: 'F' }, {}, { phaseId: 'intensive', plannedTotalMonths: 6, items: HRZE });
-  assert.equal(oc.verdict, 'pass'); assert.equal(oc.findings.find((x) => x.code === 'COMED_OCP').level, 'info'); assert.ok(oc.verdictQualifier.includes('避孕')); // 提示＋限定語（非無註記之符合）
+  assert.equal(oc.verdict, 'pass'); assert.equal(oc.findings.find((x) => x.code === 'COMED_OCP').level, 'info'); assert.equal(oc.verdictQualifier, null); assert.deepEqual(oc.comedicationNotes, []); // 僅提示，不加限定語
   const li = al(A, '4R', [{ code: 'RMP', doseMg: 600 }], { ...C, interactingDrugs: true }); assert.equal(li.verdict, 'caution'); assert.ok(codes(li).includes('COMED_INTERACTING'));
   const plain = aud({ ...A, sex: 'M' }, {}, { phaseId: 'intensive', plannedTotalMonths: 6, items: HRZE }); assert.equal(plain.verdict, 'pass'); assert.equal(plain.verdictQualifier, null); assert.deepEqual(plain.comedicationNotes, []);
 });
