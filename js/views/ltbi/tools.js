@@ -6,7 +6,7 @@ import {
 import * as E from '../../engine/index.js';
 import {
   FREQ, regimenOptions, todayIso, isIso, facts, verdict, disclaimer, waiting, doseStrip, windowBar, fieldLabel, invalidNumbers,
-  announcer, watch, tabletFallback, lineNeedsIndividual, gateTitleOf, ackPanel, gateBlocked,
+  announcer, watch, tabletFallback, lineNeedsIndividual, gateTitleOf, ackPanel, gateBlocked, reassuringTone, verdictTone, isBlocked,
 } from './common.js';
 
 const RESISTANT_DST = ['inh_r', 'rmp_r', 'mdr', 'mdr_fq_r'];
@@ -131,6 +131,10 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
   const gated = reeval || artFirst || res.schedulable === false || unchecked || res.reviewNeeded === true;
   const late = base === 'completed' && (res.completedLate || res.withinDeadline === false);
   const blocks = [];
+  const baseBlocked = isBlocked(res, gated);
+  const okLines = []; // 綠色勾選行：被拒／阻擋時改為中性
+  const okLine = (text) => { const el = h('p.lt-check.small', { class: baseBlocked ? '' : 'is-ok' }, icon('check'), h('span', text)); okLines.push(el); return el; };
+  const windowHost = h('div.lt-window-host'); let drawWindow = () => {};
   // 1. 前提與阻擋（危險在前）
   if (sw) {
     blocks.push(verdict({ tone: 'danger', kicker: '需轉換處方', headingLevel: 3, label: res.actionLabel,
@@ -167,17 +171,20 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
       sub: '若中斷超過 1 個月，接續或重啟前須先做身體檢查、臨床評估與 1 個月內胸部 X 光以排除活動性結核病。請補上最後服藥日。' }));
   }
   if (res.reevaluation && res.reevaluation.required !== false && res.reevaluation.satisfied) {
-    blocks.push(h('p.lt-check.small', icon('check'), h('span', res.reevaluation.message)));
+    blocks.push(okLine(res.reevaluation.message));
   }
   // 2. 結論（有前提時為條件式；有危險警示時絕不顯示為成功）。排程被拒時（例如所選服藥日），由 onSchedule 降為警示
   const outcomeHost = h('div.lt-outcome-host'); let outcomeArgs = null;
   const alertsHost = h('div.lt-alerts-host');
   const drawAlerts = (refused) => mount(alertsHost, AlertList(refused ? res.alerts.filter((a) => a.level !== 'success') : res.alerts, { empty: '沒有額外提醒。' }));
   const onSchedule = (refused) => {
+    const blocked = baseBlocked || refused;
     drawAlerts(refused);
+    okLines.forEach((el) => el.classList.toggle('is-ok', !blocked));
+    drawWindow(blocked);
     if (!outcomeArgs) return;
     const args = refused && outcomeArgs.tone === 'success'
-      ? { ...outcomeArgs, tone: 'warning', sub: `${outcomeArgs.sub || ''} 但依目前的排程選擇無法排入（原因見下方「接續後的服藥提醒」）。` } : outcomeArgs;
+      ? { ...outcomeArgs, tone: 'warning', sub: `${outcomeArgs.sub || ''} 但依目前的排程選擇無法排入（原因見下方「接續後的服藥提醒」）。` } : { ...outcomeArgs, tone: verdictTone(outcomeArgs.tone, blocked) };
     mount(outcomeHost, verdict(args));
   };
   drawAlerts(false);
@@ -188,6 +195,7 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
     if (gated && tone === 'success') tone = 'info';
     if (gated && tone === 'danger') tone = 'warning';
     if ((hasDanger || res.reviewNeeded) && tone === 'success') tone = 'warning';
+    tone = verdictTone(tone, baseBlocked);
     const outcome = base === 'restart' ? '無法於完治期限內完成：應重啟治療' : base === 'continue' ? '可於完治期限內完成：接續完成原療程' : null;
     outcomeArgs = ({ tone, headingLevel: 3,
       kicker: !known ? '評估結果' : cond && base !== 'completed' ? `${cond}：${base === 'restart' ? '重啟治療' : '可接續'}` : base === 'restart' ? '重啟治療' : late ? '超過完治期限' : base === 'completed' ? (res.reviewNeeded ? '已服滿・需檢視' : '已完成') : '可接續',
@@ -204,7 +212,7 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
     blocks.push(verdict({ tone: 'danger', kicker: '處方不適用', headingLevel: 3, label: `${info.id} 依目前病人條件不適用：不宜直接接續`,
       extra: h('div', h('ul.lt-reasons', rc.reasons.map((x) => h('li', x))), h('p.lt-verdict-sub', rc.eligibleAlternatives.length ? `可改用：${rc.eligibleAlternatives.join('、')}（以「轉換處方」計算剩餘療程）` : '沒有適用的指引處方，請轉介 TMTC 或專家。')) }));
   } else if (rc) {
-    blocks.push(h('p.lt-check.small', icon('check'), h('span', `已依「處方建議」分頁的病人條件確認 ${info.id} 仍適用。`)));
+    blocks.push(okLine(`已依「處方建議」分頁的病人條件確認 ${info.id} 仍適用。`));
   } else if (!unchecked) {
     blocks.push(h('p.lt-check.is-unchecked.small', icon('info'), h('span', '未依病人條件檢核處方是否仍適用（請先在「處方建議」分頁輸入年齡與體重）。')));
   }
@@ -221,11 +229,13 @@ function renderResume(res, { start, resumeDate, info, ctx, shared, interruption 
   ]));
   blocks.push(h('h3.lt-sub', '劑次'), doseStrip({ taken: res.dosesTaken, total: res.totalDoses, label: `${info.id} 劑次進度` }));
   if (base && base !== 'completed') {
-    blocks.push(h('h3.lt-sub', '原療程時間窗'), windowBar({
+    drawWindow = (blocked) => mount(windowHost, windowBar({
       start, deadline: res.deadlineDate, label: `${info.id} 原療程時間窗`,
-      marks: [{ date: resumeDate, label: '接續日', kind: 'b' }, { date: base === 'continue' ? res.projectedEndDate : E.addDays(resumeDate, (res.remainingDoses - 1) * info.intervalDays), label: '接續後預計完成', kind: 'a', badge: base === 'restart' ? Badge('超過期限', 'danger', 'warning') : Badge('在期限內', 'success', 'check') }],
+      marks: [{ date: resumeDate, label: '接續日', kind: 'b' }, { date: base === 'continue' ? res.projectedEndDate : E.addDays(resumeDate, (res.remainingDoses - 1) * info.intervalDays), label: '接續後預計完成', kind: 'a', badge: base === 'restart' ? Badge('超過期限', 'danger', 'warning') : Badge('在期限內', reassuringTone(blocked), 'check') }],
       over: base === 'restart' ? E.addDays(resumeDate, (res.remainingDoses - 1) * info.intervalDays) : null,
     }));
+    drawWindow(baseBlocked);
+    blocks.push(h('h3.lt-sub', '原療程時間窗'), windowHost);
   }
   if (base === 'restart' && res.restart) {
     blocks.push(h('section.lt-restart', h('h3.lt-sub', '重啟後的新療程'),
@@ -419,14 +429,14 @@ function renderSwitch(res, target, dosesTaken, shared, { ctx, gapIn, switchFrom 
     lead.push(verdict({ tone: 'danger', kicker: '轉換前必做：先重新評估', headingLevel: 3, label: '須先排除活動性結核病，才可開始新處方',
       sub: res.reevaluation && res.reevaluation.message, extra: h('ul.lt-checklist', ['身體檢查與臨床評估（症狀詢問）', '1 個月內的胸部 X 光（晚於原處方最後服藥日）', '完成後在左側「中斷後重新評估」勾選並填入胸部 X 光日期'].map((x) => h('li', x))) }));
   } else if (res.reevaluation && res.reevaluation.required !== false && res.reevaluation.satisfied) {
-    lead.push(h('p.lt-check.small', icon('check'), h('span', res.reevaluation.message)));
+    lead.push(h('p.lt-check.small', { class: isBlocked(res) ? '' : 'is-ok' }, icon('check'), h('span', res.reevaluation.message)));
   }
   const blockedNote = res.schedulable === false ? '（通過重新評估後）' : '';
   const blocks = [...lead,
     full ? verdict({ tone: 'warning', kicker: `${res.fromId} → ${res.toId}・完整療程（表 10-3）`, headingLevel: 3,
       label: `改用 ${res.toId} 須服完整 ${res.toTotalDoses} 劑${blockedNote}`,
       sub: `指標個案對原處方 ${res.fromId} 倚賴的藥物抗藥，原處方視為無效：已服劑次不採計，${res.toId} 需從第 1 劑重新完成（${FREQ[res.frequency]}）。` })
-      : verdict({ tone: res.remainingDoses === 0 && res.schedulable !== false ? 'success' : 'info', kicker: `${res.fromId} → ${res.toId}`, headingLevel: 3,
+      : verdict({ tone: verdictTone(res.remainingDoses === 0 ? 'success' : 'info', isBlocked(res)), kicker: `${res.fromId} → ${res.toId}`, headingLevel: 3,
         label: res.remainingDoses === 0 ? '已完成等量療程，無須再服' : `改用 ${res.toId} 後需再服 ${res.remainingDoses} 劑${blockedNote}`,
         sub: `共 ${res.toTotalDoses} 劑之 ${res.remainingDoses} 劑（${FREQ[res.frequency]}）` }),
     facts([

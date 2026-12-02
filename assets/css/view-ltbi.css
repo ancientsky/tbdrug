@@ -176,7 +176,8 @@
 .lt-gated p { margin: 0; }
 .lt-check { margin: 0; display: flex; gap: var(--sp-2); align-items: flex-start; color: var(--ink-2); }
 .lt-check[hidden] { display: none; }
-.lt-check svg { flex: none; width: 18px; height: 18px; margin-top: 3px; color: var(--success); }
+.lt-check svg { flex: none; width: 18px; height: 18px; margin-top: 3px; color: var(--muted); }
+.lt-check.is-ok svg { color: var(--success); }
 .lt-check.is-unchecked svg { color: var(--info); }
 .lt-doses.is-ref { padding: var(--sp-2); border: 1.5px dashed var(--danger); border-radius: var(--r-md); }
 .lt-gated { margin: 0; display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--danger-bg); color: var(--ink); border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); }

@@ -24,7 +24,7 @@ import {
 } from '../ui/index.js';
 import * as E from '../engine/index.js';
 import {
-  gateTitleOf, ackPanel, gateBlocked,
+  gateTitleOf, ackPanel, gateBlocked, reassuringTone,
   FREQ, todayIso, isIso, doseText, fdcText, fdcName, fdcComponents, tabletFallback, tabletShort, lineNeedsIndividual, artTable,
   facts, verdict, disclaimer, waiting, windowBar, fieldLabel, invalidNumbers, announcer, watch,
 } from './ltbi/common.js';
@@ -261,6 +261,7 @@ export default {
     function renderStatus() {
       const idx = rec.indexDst;
       const eligible = rec.regimens.filter((r) => r.eligible);
+      const recBlocked = rec.alerts.some((a) => a.level === 'danger');
       const blocks = [];
       const flagTitles = rec.alerts.filter((a) => (a.level === 'danger' || a.level === 'warning') && a.code !== 'EXCLUDE_ACTIVE_TB').map((a) => a.title);
       // 醒目狀態一律取自引擎旗標 referral / expertConsult / individualize
@@ -279,9 +280,9 @@ export default {
         blocks.push(verdict({ tone: 'danger', kicker: '劑量需個別化', headingLevel: 3, label: `${ids.join('、')} 的劑量需個別化，不可直接開立`, sub: '請由 TMTC／專家確認劑量；本頁對這些處方只顯示參考劑量，不提供排程與行事曆匯出。' }));
       }
       const p = lastInputs.patient;
-      if (p.hiv.positive && p.hiv.art !== 'none') blocks.push(h('section.lt-art', h('h3.lt-sub', 'ART 與 rifamycin 交互作用（表 9-1）'), artTable(p.hiv.art)));
+      if (p.hiv.positive && p.hiv.art !== 'none') blocks.push(h('section.lt-art', h('h3.lt-sub', 'ART 與 rifamycin 交互作用（表 9-1）'), artTable(p.hiv.art, recBlocked)));
       const counts = h('ul.lt-counts', { 'aria-label': '摘要' },
-        h('li', Badge(`適用 ${eligible.length} 種`, 'success', 'check')),
+        h('li', Badge(`適用 ${eligible.length} 種`, reassuringTone(recBlocked), 'check')),
         h('li', Badge(`不適用 ${rec.regimens.length - eligible.length} 種`, 'danger', 'close')),
         rec.recommendedIds.length ? h('li', Badge(`建議：${rec.recommendedIds.join('、')}`, 'primary', 'shield')) : null,
         h('li', Badge(`指標個案：${E.INDEX_DST[idx]}`, 'info', 'people')));
@@ -327,7 +328,7 @@ export default {
             r.needsArtSpecification ? Badge('需指定 ART', 'warning', 'warning') : null,
             r.individualize ? Badge('劑量需個別化', 'danger', 'danger') : null,
             r.comedicationCaution ? Badge('併用藥物需評估', 'warning', 'warning') : null,
-            h('span.lt-chosen', Badge('已選擇', 'success', 'check')))),
+            h('span.lt-chosen', Badge('已選擇', reassuringTone(rec.alerts.some((a) => a.level === 'danger') || !E.phasesFromLtbiRecommendation(rec, r.id, { courseType: 'new' }).ok), 'check')))),
         h('div.lt-card-body', { id: `${id}-d` },
           h('ul.lt-card-doses', { 'aria-label': '每次劑量' },
             r.drugs.map((d) => h('li', { dataset: { drug: d.drug, doseMg: String(d.doseMg) } }, h('strong', `${d.drug} ${fmt.mg(d.doseMg)}`, ' ', flags(d)), h('span.muted', tabletShort(d)))),
@@ -367,6 +368,7 @@ export default {
       acks = new Set();
       const deadline = sched && sched.ok ? (sched.ltbi ? sched.ltbi.deadlineDate : E.addDays(start, r.deadlineDays - 1)) : null;
       const gated = r.individualize || r.needsArtSpecification; // 需專家確認：守門要求逐項確認後才可排程
+      const rxBlocked = rec.alerts.some((a) => a.level === 'danger') || !E.phasesFromLtbiRecommendation(rec, r.id, { courseType: 'new' }).ok;
       const excluded = lastInputs.ctx.activeTbExcluded && lastInputs.ctx.cxrWithinMonth;
       const headId = uid('rx');
       const pill = (d, badge) => h('div.lt-dose', { dataset: { drug: d.drug, doseMg: String(d.doseMg) } }, DosePill({
@@ -430,7 +432,7 @@ export default {
               r.individualize ? Badge('劑量需個別化', 'danger', 'danger') : null,
               r.needsArtSpecification ? Badge('需指定 ART 藥物', 'warning', 'warning') : null,
               r.comedicationCaution ? Badge('併用藥物需評估', 'warning', 'warning') : null,
-              excluded ? Badge('已排除活動性結核病', 'success', 'check') : Badge('尚未確認排除活動性結核病', 'danger', 'danger'))),
+              excluded ? Badge('已排除活動性結核病', reassuringTone(rxBlocked), 'check') : Badge('尚未確認排除活動性結核病', 'danger', 'danger'))),
           h('div.lt-rx-cites', CiteChip(r.cite, r.source || 'TW'))),
         h('div.print-only', KeyValue([
           ['病人條件', patientSummary()],

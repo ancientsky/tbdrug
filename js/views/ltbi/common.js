@@ -4,6 +4,15 @@ import { h, icon, fmt, uid, Badge, CiteChip, DataTable } from '../../ui/index.js
 import * as E from '../../engine/index.js';
 
 export const REGIMEN_IDS = Object.keys(E.LTBI_REGIMENS);
+
+/**
+ * 唯一的「安心」色調判定：結果被拒、被阻擋或帶有危險警示時，任何成功樣式一律改為中性（文字不變）。
+ * reassuringTone(blocked) → 'success' | null（Badge 之中性樣式）；verdict 之中性為 'info'。
+ */
+export const reassuringTone = (blocked, tone = 'success') => (blocked ? null : tone);
+export const verdictTone = (tone, blocked) => (tone === 'success' && blocked ? 'info' : tone);
+/** 結果是否不得呈現成功樣式：被拒／不可排程／任何危險警示 */
+export const isBlocked = (res, extra = false) => !!extra || !res || res.ok === false || res.schedulable === false || (res.alerts || []).some((a) => a && a.level === 'danger');
 export const FREQ = { daily: '每日 1 次', weekly: '每週 1 次', tiw: '每週 3 次' };
 export const DRUG_ZH = { INH: 'isoniazid', RPT: 'rifapentine', RMP: 'rifampicin', LFX: 'levofloxacin', MFX: 'moxifloxacin' };
 
@@ -55,7 +64,7 @@ export const ART_STATUS = {
   unspecified: { text: '需指定藥物', tone: 'danger', icon: 'danger' },
   unknown: { text: '表 9-1 未列', tone: 'info', icon: 'info' },
 };
-export function artTable(art) {
+export function artTable(art, blocked = false) {
   const rows = [
     { reg: '3HP', key: 'hp3', sub: '每週 rifapentine 900 mg' },
     { reg: '1HP', key: 'hp1', sub: '每日 rifapentine 600 mg' },
@@ -66,7 +75,7 @@ export function artTable(art) {
     rowHeader: 'reg',
     columns: [
       { key: 'reg', label: '處方', render: (r) => [r.reg, h('span.lt-td-sub', r.sub)] },
-      { key: 'status', label: '判定', render: (r) => { const s = ART_STATUS[r.status] || ART_STATUS.unknown; return Badge(s.text, s.tone, s.icon); } },
+      { key: 'status', label: '判定', render: (r) => { const s = ART_STATUS[r.status] || ART_STATUS.unknown; return Badge(s.text, s.tone === 'success' ? reassuringTone(blocked) : s.tone, s.icon); } },
       { key: 'note', label: '說明（表 9-1）' },
     ],
     rows,
@@ -81,6 +90,7 @@ export function facts(items) {
 
 /** 醒目的結論區塊（圖示＋文字＋顏色，不只靠顏色）。 */
 export function verdict({ tone = 'info', kicker, label, sub, extra, headingLevel }) {
+  tone = tone || 'info';
   const ico = { danger: 'danger', warning: 'warning', success: 'success', info: 'info' }[tone] || 'info';
   return h('div.lt-verdict', { class: `tone-${tone}` },
     h('span.lt-verdict-icon', { 'aria-hidden': 'true' }, icon(ico)),
