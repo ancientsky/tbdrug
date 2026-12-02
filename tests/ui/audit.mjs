@@ -136,7 +136,8 @@ function compare(L, name, ui, res) {
   ok(JSON.stringify(a) === JSON.stringify(b), `${L} ${name}: findings differ\n    UI:     ${a.join(' | ')}\n    engine: ${b.join(' | ')}`);
   ok(ui.traceCount === res.trace.length, `${L} ${name}: trace steps ${ui.traceCount} ≠ engine ${res.trace.length}`);
   ok(ui.ruleLinks === res.trace.length, `${L} ${name}: every trace step must deep-link to #/rules?id=`);
-  const tbReferral = res.expected.regimenId == null && res.recommendation.referral;
+  const ltbiReg = res.expected.regimenId != null ? (res.recommendation.regimens || []).find((x) => x.id === res.expected.regimenId) : null;
+  const tbReferral = (res.expected.regimenId == null && res.recommendation.referral) || !!(ltbiReg && (ltbiReg.pendingPrecondition?.kind === 'art_agent_specified' || ltbiReg.needsArtSpecification));
   ok(tbReferral ? (ui.noReference && !ui.table) : ui.table, `${L} ${name}: ${tbReferral ? 'referral should say there is no regimen to compare' : 'comparison table with caption missing'}`);
   ok(ui.supplementary === res.findings.filter((f) => f.source && f.source !== 'TW' && f.source !== 'TOOL').length, `${L} ${name}: 補充來源 badges do not match non-TW findings`);
 }
