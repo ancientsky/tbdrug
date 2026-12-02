@@ -428,7 +428,14 @@ export function recommendLtbi(patientInput, ctxInput) {
       dotLabel: info.dot === 'required' ? '必須加入都治（DOPT）' : '鼓勵加入都治',
       cite: C10('10.4.3、表 10-5'),
     };
-    if (d.eligible) {
+    // m-A：僅輸入 ART 類別而處方含 rifamycin → 待指定藥物：不列為可開立之處方（不提供劑量），與 TB 處方建議一致；審核、排程、接續、轉換皆以此旗標判定
+    if (reg.needsArtSpecification) {
+      reg.eligible = false; reg.pending = true; reg.needsArtSpecification = true;
+      reg.pendingPrecondition = { kind: 'art_agent_specified', neededTest: '輸入病人實際使用之抗愛滋病毒藥物（藥名）' };
+      reg.reasons.push(`待指定抗愛滋病毒藥物：僅輸入類別（${ART_LABEL[art] || 'ART'}），同類藥物與 rifampin／rifapentine 之相容性差異很大，指定確切藥物前不提供此處方之劑量`);
+      fire(trace, 'LTBI-HIV-ART', { art, regimen: d.id, pending: true }, '待指定 ART 藥物：不列為可開立之處方');
+    }
+    if (reg.eligible) {
       Object.assign(reg, regimenDoses(d.id, p, trace));
       const lines = [...reg.drugs, ...(reg.altDrug ? [reg.altDrug] : [])];
       for (const l of lines) {
@@ -526,7 +533,7 @@ export function ltbiReevaluation(input) {
   else if (diffDays(i.reevaluationCxrDate, i.resumeDate) > 30) why = `胸部 X 光日期（${i.reevaluationCxrDate}）距接續日已超過 1 個月`;
   const head = required === 'unknown' ? `未提供最後服藥日，無法判定中斷是否超過 1 個月${maxGapDays != null ? `（依已服劑次推算，中斷最長可能達 ${maxGapDays} 天）` : ''}` : `中斷 ${gapDays} 天（超過 1 個月）`;
   return { required, satisfied: !why, gapDays, maxGapDays, errors,
-    message: why ? `${head}：接續、重啟或轉換處方前，須再做身體檢查、臨床評估與 1 個月內的胸部 X 光以排除活動性結核病（10.4.4-1、10.4.4-5）——${why}。治療開始前之排除不可沿用，此前提亦無法以確認略過；完成後請勾選「已完成中斷後之重新評估」（此註記代表身體檢查、臨床評估與胸部 X 光三項皆已完成，且已排除活動性結核病）並填入胸部 X 光日期。` : `${head}：已註記完成中斷後之重新評估（身體檢查、臨床評估與胸部 X 光三項；胸部 X 光 ${i.reevaluationCxrDate}）並排除活動性結核病。` };
+    message: why ? `${head}：接續、重啟或轉換處方前，須再做身體檢查、臨床評估與 1 個月內的胸部 X 光以排除活動性結核病（10.4.4-1、10.4.4-5）——${why}。治療開始前之排除不可沿用，此前提亦無法以確認略過；完成後，請於接續（或重啟、轉換）此療程之處記錄「已完成中斷後之重新評估」（此紀錄代表身體檢查、臨床評估與胸部 X 光三項皆已完成，且已排除活動性結核病）及胸部 X 光日期。` : `${head}：已註記完成中斷後之重新評估（身體檢查、臨床評估與胸部 X 光三項；胸部 X 光 ${i.reevaluationCxrDate}）並排除活動性結核病。` };
 }
 /** 各處方所倚賴之藥物；指標個案對其中任一抗藥則該處方視為無效（表 10-3、10.4.4-4） */
 const RELIES = table({ '3HP': ['INH', 'RIF'], '1HP': ['INH', 'RIF'], '3HR': ['INH', 'RIF'], '4R': ['RIF'], '6H': ['INH'], '9H': ['INH'], '6FQ': ['FQ'], '9FQ': ['FQ'] });
@@ -538,6 +545,7 @@ export const LTBI_LIMITATIONS = Object.freeze([
   '未模擬「治療期間或治療後再次暴露」：表 10-3 再次暴露時，療程起日須自再次暴露結束後起算，請由診治醫師與衛生單位另行判定。',
   '未模擬「有效治療起日」之計算：10.4.4-4 有效治療起日以接觸者與指標個案終止有效暴露日後開始計算；本工具之日期僅依輸入之開始日、劑次與中斷計算。',
   '未模擬「已轉換過處方之療程再次中斷後之接續」：轉換後之完治天數請以疾管署「LTBI 轉換處方試算表」或結核病追蹤管理系統為準。',
+  '新療程之開始日若較處方建議時延後不超過 30 天，本工具不重新檢核治療前之胸部 X 光：第一次服藥時，該次胸部 X 光最久可能已約 60 天；延後超過 30 天者才要求重新確認。請依實際開始服藥日判斷是否需重新檢查（10.4.4-1）。',
 ]);
 /** 共用：指標個案之藥敏是否使某處方無效（ltbiResume、ltbiSwitch） */
 function ineffectiveForIndex(regimenId, indexDst) { const r = lookup(RESISTED, indexDst) || []; return (RELIES[regimenId] || []).some((x) => r.includes(x)); }
@@ -577,10 +585,10 @@ export function ltbiResume(input) {
     if (!rr.ok) return failure(rr.errors);
     const g = rr.regimens.find((x) => x.id === info.id);
     regimenCheck = { eligible: g.eligible, reasons: g.reasons, cautions: g.cautions, eligibleAlternatives: rr.regimens.filter((x) => x.eligible).map((x) => x.id) };
-    regimenCheck.needsArtSpecification = g.eligible && g.needsArtSpecification === true; regimenCheck.comedicationCaution = g.eligible && g.comedicationCaution === true;
+    regimenCheck.needsArtSpecification = g.needsArtSpecification === true; regimenCheck.comedicationCaution = g.eligible && g.comedicationCaution === true;
     regimenCheck.doseTable = Object.fromEntries(rr.regimens.filter((x) => x.eligible).map((x) => [x.id, x.doses]));
-    if (g.eligible && remaining > 0) alerts.push(...regimenAlertsFrom(rr, g));
-    if (!g.eligible && remaining > 0) alerts.push(alert('danger', 'LTBI_REGIMEN_INELIGIBLE', `${info.id} 目前不適用於此病人：不宜直接接續`, `${g.reasons.join('；')}。請改依可用處方（${regimenCheck.eligibleAlternatives.join('、') || '無，請轉介專家'}）並以處方轉換方式計算剩餘療程。`, C10('10.4.3、表 10-3')));
+    if ((g.eligible || g.needsArtSpecification) && remaining > 0) alerts.push(...regimenAlertsFrom(rr, g));
+    if (!g.eligible && !g.needsArtSpecification && remaining > 0) alerts.push(alert('danger', 'LTBI_REGIMEN_INELIGIBLE', `${info.id} 目前不適用於此病人：不宜直接接續`, `${g.reasons.join('；')}。請改依可用處方（${regimenCheck.eligibleAlternatives.join('、') || '無，請轉介專家'}）並以處方轉換方式計算剩餘療程。`, C10('10.4.3、表 10-3')));
   }
   const plausibilityChecked = !!i.lastDoseDate;
   const out = { ok: true, regimenCheck, plausibilityChecked, regimenId: info.id, totalDoses: info.doses, dosesTaken: i.dosesTaken, remainingDoses: remaining, deadlineDays: info.deadlineDays, deadlineDate, gapDays, needCxr: false, alerts, trace, limitations: [...LTBI_LIMITATIONS], cite: C10('10.4.4-5、表 10-5') };
@@ -680,7 +688,7 @@ export function ltbiResume(input) {
     }
   }
   // M2：原處方已不適用於此病人 → 行動為「轉換處方」，不得為接續／重啟，亦不得帶有成功訊息
-  if (regimenCheck && !regimenCheck.eligible) {
+  if (regimenCheck && !regimenCheck.eligible && !regimenCheck.needsArtSpecification) {
     out.actionIfEligible = out.actionAfterEvaluation || out.action;
     out.action = 'switch_regimen';
     out.switchTo = regimenCheck.eligibleAlternatives; out.useFunction = 'ltbiSwitch';
@@ -719,7 +727,7 @@ export function ltbiSwitch(input) {
     if (!r.ok) return failure(r.errors);
     const reg = r.regimens.find((x) => x.id === to.id);
     targetCheck = { eligible: reg.eligible, reasons: reg.reasons, cautions: reg.cautions, drugs: reg.drugs, eligibleAlternatives: r.regimens.filter((x) => x.eligible).map((x) => x.id) };
-    if (!reg.eligible) {
+    if (!reg.eligible && !reg.needsArtSpecification) {
       const tr = [];
       fire(tr, 'LTBI-SWITCH-INELIGIBLE', { toId: to.id, reasons: reg.reasons }, '目標處方不適用於此病人：不可轉換');
       return { ...failure([{ field: 'toId', code: 'INELIGIBLE_TARGET', message: `${to.id} 不適用於此病人：${reg.reasons.join('；')}` }]), targetCheck, trace: tr };
@@ -731,7 +739,7 @@ export function ltbiSwitch(input) {
   const idx = i.ctx && typeof i.ctx === 'object' ? i.ctx.indexDst : null;
   const resisted = lookup(RESISTED, idx) || [];
   let needsArt = false;
-  if (i.patient != null) { const r1 = recommendLtbi(i.patient, i.ctx); const g1 = r1.regimens.find((x) => x.id === to.id); needsArt = g1.eligible && g1.needsArtSpecification === true; }
+  if (i.patient != null) { const r1 = recommendLtbi(i.patient, i.ctx); const g1 = r1.regimens.find((x) => x.id === to.id); needsArt = g1.needsArtSpecification === true; }
   const fromIneffective = RELIES[from.id].some((x) => resisted.includes(x));
   if (resisted.length && RELIES[to.id].some((x) => resisted.includes(x))) {
     fire(trace, 'LTBI-SWITCH-INELIGIBLE', { toId: to.id, indexDst: idx }, '新處方倚賴指標個案抗藥之藥物：不可轉換');

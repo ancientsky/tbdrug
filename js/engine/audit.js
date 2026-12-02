@@ -116,6 +116,8 @@ export function drugAlertFindings(F, T, drugs, p, ctx) {
   for (const [code, v] of patientLevel) F.push({ ...finding('warning', `DRUG_ALERT_${code}`, v.a.title, `${v.a.detail}（適用於本處方之所有依體重計算之藥物：${v.drugs.join('、')}）`, null, null, v.a.cite, v.a.source), alertCodes: [code] });
 }
 const PATIENT_LEVEL_ALERTS = ['WEIGHT_EXTREME_FOR_AGE'];
+/** 令人安心之發現代碼：不得與任何危險等級之發現並存於同一審核 */
+export const REASSURING_FINDING_CODES = Object.freeze(['LTBI_COUNT_REMAINDER']);
 /** 追加(2)：REC_ALERT_／DRUG_ALERT_ 類之轉述發現，於已有專屬發現（相同之警示代碼、其涵蓋之發現、或同一規則）時不重複列出 */
 function dedupeFindings(F) {
   const under = (f) => (typeof f.code === 'string' && /^(REC_ALERT_|DRUG_ALERT_)/.test(f.code) ? f.code.replace(/^(REC_ALERT_|DRUG_ALERT_)/, '') : null);
@@ -144,6 +146,8 @@ function stampFindings(F) {
     else if (!f.cite) f.cite = rule.cite;
   }
   dedupeFindings(F);
+  // m-B（I5）：同一審核有任何「不符合」之發現時，不列令人安心之發現（通則，單一處所）
+  if (F.some((f) => f.level === 'danger')) for (let k = F.length - 1; k >= 0; k--) if (REASSURING_FINDING_CODES.includes(F[k].code)) F.splice(k, 1);
   // m6：複方不適用之發現，其嚴重度不得低於其成分之發現
   for (const f of F) if (f.code === 'FDC_UNSUITABLE' && f.level !== 'danger' && f.product && FDC_PRODUCTS[f.product] && F.some((q) => q.level === 'danger' && q.drug && Object.prototype.hasOwnProperty.call(FDC_PRODUCTS[f.product].components, q.drug))) { f.level = 'danger'; f.detail = `${f.detail} 此複方之成分另有「不符合」之發現（見各成分），故本項同列為不符合。`; }
   return F;
@@ -677,7 +681,7 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
   const rxDrugs = norm.drugs, names = Object.keys(rxDrugs);
   fire(T, 'AUD-NORMALIZE', { items: r.items.map((x) => x.code), drugs: names }, Object.values(rxDrugs).map((x) => `${x.drug} ${x.mg} mg`).join('、'));
   const alternatives = rec.regimens.filter((x) => x.eligible).map((x) => ({ id: x.id, name: x.name, preferred: x.preferred, doses: x.doses, drugs: x.drugs.map((d) => ({ drug: d.drug, doseMg: d.doseMg, frequency: d.frequency })) }));
-  if (!reg.eligible) {
+  if (!reg.eligible && !reg.needsArtSpecification) {
     fire(T, 'AUD-LTBI-INELIGIBLE', { regimenId: info.id, reasons: reg.reasons }, '此處方不適用於此病人');
     F.push(finding('danger', 'LTBI_INELIGIBLE', `${info.id} 不適用於此病人`, reg.reasons.join('；') + `。${alternatives.length ? `依指引此病人可用之處方：${alternatives.map((x) => x.id).join('、')}${rec.recommendedIds.length ? `（優先：${rec.recommendedIds.join('、')}）` : ''}。` : '指引所列處方皆不適用，請轉介專家/TMTC。'}`, alternatives.length ? `可用處方：${alternatives.map((x) => x.id).join('、')}` : '轉介專家/TMTC', info.id, C10));
   }
@@ -812,6 +816,7 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
   } else if (courseType === 'resume' || courseType === 'switch') courseUnknown = true;
   if (r.plannedDoses != null) {
     const st = r.plannedDoses === expectedDoses ? 'ok' : r.plannedDoses < expectedDoses ? 'short' : 'long';
+    if (r.courseType === 'restart') countQualifier = '重啟之療程：中斷後重新評估未檢核'; // m-G
     if (courseNote) countQualifier = reg.eligible ? '接續／轉換之剩餘劑次：完治期限與中斷後重新評估未檢核' : '處方對此病人不適用：已服劑次不採計（表 10-3）'; // m1、m2
     const unknownRemainder = st === 'short' && (courseType == null || courseUnknown); // 未提供療程類型／原療程資料：可能為接續或轉換後之剩餘劑次
     fire(T, 'AUD-LTBI-COUNT', { plannedDoses: r.plannedDoses, required: expectedDoses, total: info.doses, courseType }, { ok: '劑次符合', short: unknownRemainder ? '少於完整療程：可能為剩餘劑次，需原療程資料' : '劑次不足', long: '劑次超過' }[st]);
@@ -844,7 +849,7 @@ export function auditLtbiPrescription(patientInput, ctx, rx) {
     F.push(finding('warning', `REC_ALERT_${a.code}`, `處方建議端之警示：${a.title}`, a.detail, null, null, a.cite, a.source));
   }
   // m7：僅輸入 ART 類別而處方含 rifamycin → 與 TB 審核相同為不符合（指定藥物前無法判定可否併用）
-  if (reg.eligible && reg.needsArtSpecification) { const rifs = names.filter((x) => ['RMP', 'RPT', 'RFB'].includes(x)); surfaced.push('ART'); fire(T, 'AUD-RMP-ART', { art: p.hiv.art, classOnly: true, context: 'ltbi' }, '僅輸入 ART 類別：rifamycin 是否可併用無法判定'); F.push(finding(rifs.length ? 'danger' : 'warning', 'LTBI_ART_UNSPECIFIED', rifs.length ? `未指定抗愛滋病毒藥物卻開立 ${rifs.map((x) => DRUGS[x].name).join('、')}` : '未指定抗愛滋病毒藥物', `僅輸入抗愛滋病毒藥物之類別（${ART_LABEL[p.hiv.art] || 'ART'}）：同類藥物與 rifampin、rifapentine 之相容性差異很大（表 9-1、9.6），指定確切藥物前無法判定是否可併用；請輸入確切之抗愛滋病毒藥物後重新審核。${reg.cautions.join('；')}`, '先指定抗愛滋病毒藥物', rifs.join('+') || null, cite('第九章', '表 9-1、9.6'), 'TW', { drug: rifs[0] })); }
+  if (reg.needsArtSpecification) { const rifs = names.filter((x) => ['RMP', 'RPT', 'RFB'].includes(x)); surfaced.push('ART'); fire(T, 'AUD-RMP-ART', { art: p.hiv.art, classOnly: true, context: 'ltbi' }, '僅輸入 ART 類別：rifamycin 是否可併用無法判定'); F.push(finding(rifs.length ? 'danger' : 'warning', 'LTBI_ART_UNSPECIFIED', rifs.length ? `未指定抗愛滋病毒藥物卻開立 ${rifs.map((x) => DRUGS[x].name).join('、')}` : '未指定抗愛滋病毒藥物', `僅輸入抗愛滋病毒藥物之類別（${ART_LABEL[p.hiv.art] || 'ART'}）：同類藥物與 rifampin、rifapentine 之相容性差異很大（表 9-1、9.6），指定確切藥物前無法判定是否可併用；請輸入確切之抗愛滋病毒藥物後重新審核。${reg.cautions.join('；')}`, '先指定抗愛滋病毒藥物', rifs.join('+') || null, cite('第九章', '表 9-1、9.6'), 'TW', { drug: rifs[0] })); }
   if (reg.eligible && (p.pregnant || p.breastfeeding) && info.tmtcOnly) { surfaced.push('FQ_PREG'); F.push(finding('warning', 'LTBI_FQ_PREG', '懷孕/哺乳婦女使用 6FQ/9FQ：需 TMTC 個別評估', reg.cautions.filter((x) => /懷孕|哺乳/.test(x)).join('；'), null, null, cite('第十章', '10.2.4；第六章 6.2.1 3-3'))); }
   if (fdcBand) F.push(finding('info', 'LTBI_FDC_BAND', '以二合一複方依體重給藥（表 10-5 註**）', `${reg.fdc.label} 每日 ${reg.fdc.tablets} 錠符合複方之體重分級（${reg.fdc.note}）；各成分換算之 mg/kg 可能與表 10-5 單方之數值略有差異，屬指引表間之差異。`, null, null, cite('第十章', '表 10-5 註**；第六章 表 6-2'), 'TW', { product: reg.fdc.product }));
   if (reg.eligible && reg.artUnlisted) { surfaced.push('ART_UNLISTED'); F.push(finding('warning', 'LTBI_ART_UNLISTED', `${ART_LABEL[p.hiv.art] || 'ART'} 與 rifampin 之併用未列於表 9-1`, reg.cautions.join('；') || '表 9-1 未列此藥物與 rifampin 之交互作用，請與愛滋病專科醫師確認。', null, null, cite('第九章', '表 9-1、9.6'))); }

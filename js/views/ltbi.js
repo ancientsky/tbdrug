@@ -261,7 +261,8 @@ export default {
     function renderStatus() {
       const idx = rec.indexDst;
       const eligible = rec.regimens.filter((r) => r.eligible);
-      const recBlocked = rec.alerts.some((a) => a.level === 'danger');
+      // 與處方區相同之阻擋判定：任何危險警示，或目前選定處方之排程守門被拒
+      const recBlocked = rec.alerts.some((a) => a.level === 'danger') || (selected ? !E.phasesFromLtbiRecommendation(rec, selected, { courseType: 'new' }).ok : false);
       const blocks = [];
       const flagTitles = rec.alerts.filter((a) => (a.level === 'danger' || a.level === 'warning') && a.code !== 'EXCLUDE_ACTIVE_TB').map((a) => a.title);
       // 醒目狀態一律取自引擎旗標 referral / expertConsult / individualize
@@ -353,7 +354,7 @@ export default {
 
     function choose(id) {
       if (selected === id) return;
-      selected = id; userPicked = true; persist(); renderRx(true);
+      selected = id; userPicked = true; persist(); renderStatus(); renderRx(true);
       const r = rec.regimens.find((x) => x.id === id);
       say(`已選擇 ${id}：${r.drugs.map((d) => `${d.drug} ${d.doseMg} 毫克`).join('、')}，${FREQ[r.frequency]}，共 ${r.doses} 劑。`);
     }

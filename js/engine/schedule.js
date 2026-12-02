@@ -60,7 +60,7 @@ export function buildSchedule(input) {
   });
   if (i.asOf != null && !isIsoDate(i.asOf)) errors.push({ field: 'asOf', code: 'INVALID_INPUT', message: 'asOf 格式需為 YYYY-MM-DD' });
   const ltbiPhase = Array.isArray(i.phases) ? i.phases.find((ph) => ph && ph.ltbiRegimenId && lookup(LTBI_REGIMENS, ph.ltbiRegimenId)) : null;
-  if (ltbiPhase && ltbiPhase.dosesAlreadyTaken > 0 && !isIsoDate(i.ltbiStartDate) && ltbiPhase.courseType !== 'switch' && i.ltbiCourseType !== 'switch') errors.push({ field: 'ltbiStartDate', code: 'NEEDS_INPUT', message: '已服過部分劑次之 LTBI 接續排程，須提供原始第一次服藥日（ltbiStartDate），才能依表 10-5 計算完治期限' });
+  if (ltbiPhase && ltbiPhase.dosesAlreadyTaken > 0 && !isIsoDate(i.ltbiStartDate) && ltbiPhase.courseType !== 'switch' && i.ltbiCourseType !== 'switch') errors.push({ field: 'ltbiStartDate', code: 'NEEDS_INPUT', message: '已服過部分劑次之 LTBI 接續排程，須提供原始第一次服藥日，才能依表 10-5 計算完治期限' });
   if (ltbiPhase && isIsoDate(i.ltbiStartDate) && isIsoDate(i.startDate) && diffDays(i.ltbiStartDate, i.startDate) < 0) errors.push({ field: 'ltbiStartDate', code: 'INVALID_INPUT', message: '原始第一次服藥日不可晚於本次排程開始日' });
   // M6：LTBI 排程須經 phasesFromLtbiRecommendation() 守門；否則須明示 ltbiManual:true（手動模式：不含藥物／劑量文字並附聲明）
   const ltbiGated = !!ltbiPhase && ltbiPhase.gate === LTBI_GATE;
@@ -70,7 +70,7 @@ export function buildSchedule(input) {
   let ltbiRv = null, ltbiCourse = 'new', ltbiSrc = {}, ltbiPrior = {};
   if (ltbiPhase && !errors.length) {
     const takenL = Number.isInteger(ltbiPhase.dosesAlreadyTaken) && ltbiPhase.dosesAlreadyTaken > 0 ? ltbiPhase.dosesAlreadyTaken : 0;
-    ltbiCourse = ['resume', 'restart', 'switch'].includes(ltbiPhase.courseType) ? ltbiPhase.courseType : ['restart', 'switch'].includes(i.ltbiCourseType) ? i.ltbiCourseType : takenL > 0 ? 'resume' : 'new';
+    ltbiCourse = ['resume', 'restart', 'switch'].includes(ltbiPhase.courseType) ? ltbiPhase.courseType : ['restart', 'switch'].includes(i.ltbiCourseType) ? i.ltbiCourseType : takenL > 0 ? 'resume' : ((ltbiPhase.interruption && typeof ltbiPhase.interruption === 'object') || (i.ltbiInterruption && typeof i.ltbiInterruption === 'object') ? 'restart' : 'new'); // m-C：提供了中斷資訊即非全新療程
     if (ltbiCourse !== 'new') {
       const src = (ltbiPhase.interruption && typeof ltbiPhase.interruption === 'object' ? ltbiPhase.interruption : null) || (i.ltbiInterruption && typeof i.ltbiInterruption === 'object' ? i.ltbiInterruption : {});
       ltbiSrc = src;
@@ -190,7 +190,7 @@ export function buildSchedule(input) {
       const k0 = rvs.findIndex((q) => !q.errors.length && (q.required === false || q.satisfied));
       if (k0 < 0) { const bad = rvs.find((q) => q.errors.length) || rvs[0]; return refuse(bad.errors.length ? bad.errors : [{ field: 'ltbiInterruption', code: 'REEVALUATION_AFTER_GAP_REQUIRED', gapFrom: last0, gapTo: firstDose, gapDays: bad.gapDays ?? bad.maxGapDays, message: `本排程之第一個實際服藥日為 ${firstDose}${firstDose !== i.startDate ? `（晚於排程開始日 ${i.startDate}）` : ''}。${bad.message} 未記錄此次中斷後之重新評估前，本工具不產生服藥排程，亦不可匯出行事曆。` }], { from: last0, to: firstDose, days: bad.gapDays ?? bad.maxGapDays }); }
       ltbiRv = rvs[k0];
-      if (ltbiRv.required !== false) reevaluations.push({ gapFrom: last0, gapTo: firstDose, gapDays: ltbiRv.gapDays ?? ltbiRv.maxGapDays, cxrDate: cands[k0].reevaluationCxrDate, message: ltbiRv.message, preSchedule: true });
+      if (ltbiRv.required !== false) reevaluations.push({ gapFrom: last0, gapTo: firstDose, derived: last0 == null, gapDays: ltbiRv.gapDays ?? ltbiRv.maxGapDays, cxrDate: cands[k0].reevaluationCxrDate, message: ltbiRv.message, preSchedule: true });
     } else if (diffDays(i.startDate, firstDose) > 30) {
       // 新療程：第一個實際服藥日距排程之開始日超過 1 個月 → 治療前之胸部 X 光須為「第一個實際服藥日」前 1 個月內（指引原文為「治療評估時應有最近 1 個月內胸部 X 光」；以實際服藥日為準係本工具之處理）
       const cands = recordsIn(null, firstDose);
@@ -421,7 +421,7 @@ export function phasesFromLtbiRecommendation(recommendation, regimenId, selectio
   // 臨床前提（不可以「確認」解除）：須先排除活動性結核病（含 1 個月內胸部 X 光）
   const active = alerts.find((a) => a.code === 'EXCLUDE_ACTIVE_TB');
   if (active) return block('context', 'ACTIVE_TB_NOT_EXCLUDED', '尚未確認已排除活動性結核病（症狀、身體檢查與 1 個月內胸部 X 光）：不可排入潛伏結核感染治療之用藥提醒；此前提須於評估資料中完成，無法以確認略過');
-  if (!reg.eligible) return block('regimenId', 'LTBI_REGIMEN_INELIGIBLE', `${info.id} 不適用於此病人：${(Array.isArray(reg.reasons) ? reg.reasons : []).filter((x) => typeof x === 'string').join('；') || '不符合適用條件'}`, { eligibleAlternatives: rec.regimens.filter((x) => x && x.eligible).map((x) => x.id) });
+  if (!reg.eligible && reg.needsArtSpecification !== true) return block('regimenId', 'LTBI_REGIMEN_INELIGIBLE', `${info.id} 不適用於此病人：${(Array.isArray(reg.reasons) ? reg.reasons : []).filter((x) => typeof x === 'string').join('；') || '不符合適用條件'}`, { eligibleAlternatives: rec.regimens.filter((x) => x && x.eligible).map((x) => x.id) });
   const sel = selection && typeof selection === 'object' ? selection : {};
   // n1：僅輸入 ART 類別而處方含 rifamycin → 臨床前提（須指定藥物），不可以確認或專家確認略過
   if (reg.needsArtSpecification === true) return block('patient.hiv.art', 'LTBI_ART_UNSPECIFIED', `僅輸入抗愛滋病毒藥物之類別：${info.id} 含 rifamycin，同類藥物與 rifamycin 之相容性差異很大；請輸入確切之抗愛滋病毒藥物後重新產生建議，指定前不可排入行事曆（此前提無法以確認略過）`);
@@ -440,8 +440,9 @@ export function phasesFromLtbiRecommendation(recommendation, regimenId, selectio
   const taken0 = sw0 ? info.doses - switchResult.remainingDoses : Number.isInteger(sel.dosesAlreadyTaken) && sel.dosesAlreadyTaken > 0 ? sel.dosesAlreadyTaken : 0;
   if (info.doses - taken0 <= 0) return block('selection.dosesAlreadyTaken', 'LTBI_ALREADY_COMPLETED', '已服滿此處方之劑次：無剩餘劑次可排程');
   if (sel.courseType != null && !['new', 'resume', 'restart', 'switch'].includes(sel.courseType)) return block('selection.courseType', 'INVALID_INPUT', '療程類型需為新療程、接續、重啟或轉換處方');
-  const courseType = sw0 ? 'switch' : sel.courseType && sel.courseType !== 'new' ? sel.courseType : taken0 > 0 ? 'resume' : 'new';
-  let interruption = null;
+  // m-C：凡提供中斷資訊（先前之最後服藥日等）者，一律不得視為全新療程——未宣告或宣告為新療程而已服 0 劑者，比照重啟
+  const courseType = sw0 ? 'switch' : sel.courseType && sel.courseType !== 'new' ? sel.courseType : taken0 > 0 ? 'resume' : (sel.interruption != null ? 'restart' : 'new');
+  let interruption = null, preScheduleGapPending = false;
   if (courseType !== 'new' || sel.interruption != null) {
     if (sel.interruption == null) return block('selection.interruption', 'REEVALUATION_AFTER_GAP_REQUIRED', `此排程為${courseType === 'restart' ? '重啟' : courseType === 'switch' ? '轉換處方後' : '已服過部分劑次而接續'}之療程：須提供最後服藥日與接續日，以判定中斷是否超過 1 個月；中斷超過 1 個月或無法判定者，須先完成中斷後之重新評估（身體檢查、臨床評估與 1 個月內胸部 X 光）才可排程（10.4.4-1、10.4.4-5）。此前提無法以確認略過`);
     if (typeof sel.interruption !== 'object') return block('selection.interruption', 'INVALID_INPUT', '中斷資訊格式錯誤');
@@ -454,7 +455,14 @@ export function phasesFromLtbiRecommendation(recommendation, regimenId, selectio
     const rv = ltbiReevaluation({ lastDoseDate: src.lastDoseDate ?? undefined, resumeDate: src.resumeDate, reevaluatedAfterGap: src.reevaluatedAfterGap, reevaluationCxrDate: src.reevaluationCxrDate ?? undefined, courseType, ...prior });
     out.reevaluation = rv;
     if (rv.errors.length) return block('selection.interruption', 'INVALID_INPUT', rv.errors.map((e) => e.message).join('；'));
-    if (rv.required !== false && !rv.satisfied) return block('selection.interruption', 'REEVALUATION_AFTER_GAP_REQUIRED', rv.message);
+    if (rv.required !== false && !rv.satisfied) {
+      // m-D：守門於「名義上之接續日」無法判定、而排程之後置條件（以第一個實際服藥日為準）可能通過者，交由 buildSchedule() 判定（唯一之權威）：
+      //  (1) 已記錄重新評估，但胸部 X 光日期晚於名義接續日（第一個實際服藥日因中斷或指定星期而延後）；(2) 接續而未提供最後服藥日與原開始日（排程時可由原始第一次服藥日推算）
+      const recordLater = src.reevaluatedAfterGap === true && isIsoDate(src.reevaluationCxrDate) && isIsoDate(src.resumeDate) && src.reevaluationCxrDate > src.resumeDate;
+      const derivableLater = courseType === 'resume' && src.lastDoseDate == null && !isIsoDate(src.startDate) && isIsoDate(src.resumeDate);
+      if (recordLater || derivableLater) preScheduleGapPending = true;
+      else return block('selection.interruption', 'REEVALUATION_AFTER_GAP_REQUIRED', `${rv.message}${rv.required === 'unknown' ? ' 如無法提供最後服藥日，可輸入原療程之開始日與已服劑次，由本工具推算可能之最長中斷。' : ''}`);
+    }
   }
   const lines0 = Array.isArray(reg.drugs) ? reg.drugs.filter((x) => x && typeof x.drug === 'string' && typeof x.name === 'string' && Number.isFinite(x.doseMg) && x.doseMg > 0) : [];
   const alt = reg.altDrug && typeof reg.altDrug.drug === 'string' && Number.isFinite(reg.altDrug.doseMg) ? reg.altDrug : null;
@@ -485,7 +493,7 @@ export function phasesFromLtbiRecommendation(recommendation, regimenId, selectio
   out.push({
     // 階段名稱由實際排入之藥物產生（不沿用含「LFX 或 MFX」等之通稱）
     id: info.id, label: `${info.id}（${lines.map((x) => x.name).join(' + ')}，${info.frequency === 'weekly' ? '每週 1 次' : '每日 1 次'}，共 ${info.doses} 次）`, doses, frequency: info.frequency === 'weekly' ? 'weekly' : 'daily', ltbiRegimenId: info.id, deadlineDays: info.deadlineDays, totalDoses: info.doses, dosesAlreadyTaken: taken,
-    gate: LTBI_GATE, courseType, interruption, ...(sw0 ? { switchFrom: sw0, switchRemainingDoses: switchResult.remainingDoses } : {}),
+    gate: LTBI_GATE, courseType, interruption, ...(preScheduleGapPending ? { preScheduleGapPending: true } : {}), ...(sw0 ? { switchFrom: sw0, switchRemainingDoses: switchResult.remainingDoses } : {}),
     drugs: lines.map((x) => ({ drug: x.drug, name: x.name, doseMg: x.doseMg, frequency: x.frequency, frequencyLabel: x.frequencyLabel, perDose: x.perDose === true, dailyTotalMg: x.doseMg, role: 'core' })),
   });
   out.ok = true; out.blocked = false; out.acknowledgedAlerts = mustAck;
