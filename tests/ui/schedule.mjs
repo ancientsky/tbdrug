@@ -119,6 +119,8 @@ function engineSchedule(startDate, phases, interruptions = []) {
   return E.buildSchedule({ startDate, phases, interruptions, ...(manual ? { ltbiManual: true } : {}) });
 }
 const allDoses = (s) => s.phases.flatMap((p) => p.doseDates);
+// the view's default 「進度計算日」 is the local today
+const TODAY = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
 
 /** Common verification: hero date, phase table, grid dose days, .ics dose dates, discreet leak check. */
 async function verify(page, label, expected, { followUps = true, extraTiw = null, fuInput = null } = {}) {
@@ -743,7 +745,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     await page.click('label.toggle:has-text("已完成中斷後之重新評估")');
     await page.fill('input[name="int0-cxr"]', '2027-02-10');
     await page.locator('input[name="int0-cxr"]').blur();
-    const sYes = E.buildSchedule({ startDate: '2026-12-01', phases: ph, interruptions: [{ ...long, reevaluation: { reevaluatedAfterGap: true, reevaluationCxrDate: '2027-02-10' } }], asOf: '2026-12-01' });
+    const sYes = E.buildSchedule({ startDate: '2026-12-01', phases: ph, interruptions: [{ ...long, reevaluation: { reevaluatedAfterGap: true, reevaluationCxrDate: '2027-02-10' } }], asOf: TODAY });
     ok(sYes.ok && sYes.ltbi.reevaluations?.length === 1, 'engine: recorded re-evaluation accepted');
     await page.waitForSelector('.sc-hero-date');
     await waitHero(page, sYes.endDate, '9H with re-evaluation', sYes);
@@ -757,7 +759,7 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     ok(true, '9H: re-evaluation record not persisted across reloads');
     // a 20-day interruption needs no record and exports
     await page.fill('input[name="int0-to"]', '2027-01-29'); await page.locator('input[name="int0-to"]').blur();
-    const s20 = E.buildSchedule({ startDate: '2026-12-01', phases: ph, interruptions: [{ from: '2027-01-10', to: '2027-01-29' }], asOf: '2026-12-01' });
+    const s20 = E.buildSchedule({ startDate: '2026-12-01', phases: ph, interruptions: [{ from: '2027-01-10', to: '2027-01-29' }], asOf: TODAY });
     ok(s20.ok, 'engine: 20-day LTBI gap schedulable');
     await page.waitForSelector('.sc-hero-date');
     await waitHero(page, s20.endDate, '9H 20-day interruption', s20);
