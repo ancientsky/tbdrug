@@ -167,7 +167,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     ok(await page.evaluate(() => !!document.activeElement.closest('dialog')), `${label} kit: focus left the modal`);
     await axe(page, `${label} kit modal`);
     await page.keyboard.press('Escape');
-    ok(await page.evaluate(() => document.activeElement.id === 'open-modal' && !document.querySelector('dialog')), `${label} kit: modal did not close/restore focus`);
+    ok(await page.waitForFunction(() => document.activeElement.id === 'open-modal' && !document.querySelector('dialog'), null, { timeout: 3000 }).then(() => true, () => false), `${label} kit: modal did not close/restore focus`);
     // tabs: arrow keys
     await page.focus('[role="tab"][aria-selected="true"]'); await page.keyboard.press('ArrowRight');
     ok(await page.evaluate(() => document.activeElement.getAttribute('aria-selected') === 'true' && document.activeElement.textContent === '監測' && !document.getElementById(document.activeElement.getAttribute('aria-controls')).hidden), `${label} kit: arrow key did not switch tab`);
