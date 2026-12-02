@@ -100,7 +100,16 @@ let lastSetup = null;
 
 /** DOM 與引擎結果逐項比較。 */
 async function compareWithEngine(page, rec, label) {
-  const elig = rec.regimens.filter((r) => r.eligible); const inel = rec.regimens.filter((r) => !r.eligible);
+  const elig = rec.regimens.filter((r) => r.eligible); const inel = rec.regimens.filter((r) => !r.eligible && !r.pending);
+  const pend = rec.regimens.filter((r) => !r.eligible && r.pending);
+  const domPend = await page.locator('.lt-card.is-pending').evaluateAll((els) => els.map((e) => e.dataset.regimen));
+  eq(domPend, pend.map((r) => r.id), `${label}: pending (待指定抗病毒藥物) regimens`);
+  if (pend.length) {
+    const sec = page.locator('.lt-pending');
+    ok((await sec.innerText()).includes('待指定抗病毒藥物') && await sec.getByRole('button', { name: '前往「抗病毒治療（ART）」欄位' }).count() === 1
+      && await sec.locator('input, [data-dose-mg]').count() === 0, `${label}: pending group with ART-field button, no doses, not selectable`);
+    for (const r of pend) ok(r.drugs.length === 0 && r.pendingPrecondition?.kind === 'art_agent_specified' && (await page.locator(`.lt-card.is-pending[data-regimen="${r.id}"]`).innerText()).includes(r.reasons[0].slice(0, 10)), `${label}: ${r.id} pending shows engine reason`);
+  }
   const domElig = await page.locator('.lt-rg .lt-card').evaluateAll((els) => els.map((e) => e.dataset.regimen));
   const domInel = await page.locator('.lt-card.is-inelig').evaluateAll((els) => els.map((e) => e.dataset.regimen));
   eq(domElig, elig.map((r) => r.id), `${label}: eligible regimens`);
@@ -263,7 +272,7 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
         await page.locator(`.lt-rg .lt-card[data-regimen="${sc.select}"] label`).click(); await settled(page);
         await checkRx(page, rec, sc.select, `${label} (selected)`);
       } else if (sc.select) {
-        ok(await page.locator(`.lt-card.is-inelig[data-regimen="${sc.select}"]`).count() === 1 && await page.locator(`.lt-card[data-regimen="${sc.select}"] input`).count() === 0, `${label}: ${sc.select} not selectable (engine marks it ineligible)`);
+        ok(await page.locator(`.lt-card.is-inelig[data-regimen="${sc.select}"], .lt-card.is-pending[data-regimen="${sc.select}"]`).count() === 1 && await page.locator(`.lt-card[data-regimen="${sc.select}"] input`).count() === 0, `${label}: ${sc.select} not selectable (engine marks it ineligible/pending)`);
       }
       const dangerCodes = rec.alerts.filter((a) => a.level === 'danger').map((a) => a.code);
       const shown = await page.locator('.lt-status .alert[data-code]').evaluateAll((els) => els.map((e) => e.dataset.code));
@@ -574,8 +583,10 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
       await page.locator('.lt-rg .lt-card[data-regimen="3HP"] label').click(); await settled(page);
       ok(gA.errors[0].code === 'LTBI_ART_UNSPECIFIED' && await page.locator('.lt-rx .lt-ack input').count() === 0 && await page.locator('.lt-rx button', { hasText: '排入行事曆' }).count() === 0 && await page.locator('.lt-rx button', { hasText: '前往「抗病毒治療（ART）」欄位' }).count() === 1, `${tag}: class-only ART → 3HP not schedulable, no acknowledgement, points to ART field`);
     } else { // 第十二輪：待指定 ART 之 rifamycin 處方列為不適用，不可選、不可排程
-      const card = page.locator('.lt-card.is-inelig[data-regimen="3HP"]');
-      ok(gA.errors[0].code === 'LTBI_ART_UNSPECIFIED' && await card.count() === 1 && await page.locator('.lt-card[data-regimen="3HP"] input').count() === 0 && (await card.innerText()).includes(r3A.reasons[0].slice(0, 10)), `${tag}: class-only ART → 3HP shown ineligible with the engine's reason (not selectable or schedulable)`);
+      const card = page.locator('.lt-card.is-pending[data-regimen="3HP"]');
+      ok(r3A.pending && gA.errors[0].code === 'LTBI_ART_UNSPECIFIED' && await card.count() === 1 && await page.locator('.lt-card.is-inelig[data-regimen="3HP"]').count() === 0 && await page.locator('.lt-card[data-regimen="3HP"] input').count() === 0 && (await card.innerText()).includes(r3A.reasons[0].slice(0, 10)), `${tag}: class-only ART → 3HP in 「待指定抗病毒藥物」 group (not 不適用), not selectable or schedulable`);
+      await page.locator('.lt-pending').getByRole('button', { name: '前往「抗病毒治療（ART）」欄位' }).click();
+      ok(await page.evaluate(() => document.activeElement && document.activeElement.name === 'art'), `${tag}: pending group button focuses the ART field`);
     }
     await noSuccess(page, '.lt-status, .lt-compare-host, .lt-rx', `${tag} class-only ART prescription`);
     await page.getByRole('tab', { name: '轉換處方' }).click();

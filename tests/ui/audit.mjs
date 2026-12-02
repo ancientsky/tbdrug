@@ -108,6 +108,7 @@ async function shown(page) {
     verdict: document.querySelector('.au-verdict')?.dataset.verdict || null,
     label: document.querySelector('.au-verdict-label')?.textContent || null,
     qualifier: document.querySelector('.au-verdict')?.dataset.qualifier || '',
+    qualParts: (() => { const q = document.querySelector('.au-verdict-q'); return q ? `${q.querySelector('.au-verdict-q-lead').textContent}|${[...q.querySelectorAll('li')].map((li) => li.textContent).join('；')}` : ''; })(),
     findings: [...document.querySelectorAll('.au-finding')].map((li) => { const t = li.querySelector('.au-finding-title').cloneNode(true); t.querySelector('.au-finding-level')?.remove(); t.querySelector('.au-flag')?.remove(); return { code: li.dataset.code, level: li.dataset.level, title: t.textContent }; }),
     noReference: !!document.querySelector('[data-state="no-reference"]'),
     drScope: !!document.querySelector('[data-state="dr-scope"]'),
@@ -123,8 +124,8 @@ async function shown(page) {
 function compare(L, name, ui, res) {
   ok(res.ok, `${L} ${name}: engine returned ok:false (${JSON.stringify(res.errors)})`);
   ok(ui.verdict === res.verdict, `${L} ${name}: verdict shown ${ui.verdict} ≠ engine ${res.verdict}`);
-  const vt = `${res.verdictLabel}${res.verdictQualifier ? `（${res.verdictQualifier}）` : ''}`;
-  ok(ui.label === vt, `${L} ${name}: verdict label “${ui.label}” ≠ “${vt}”`);
+  ok(ui.label === res.verdictLabel, `${L} ${name}: verdict label “${ui.label}” ≠ “${res.verdictLabel}”`);
+  ok(ui.qualParts === (res.verdictQualifier ? `另請確認：|${res.verdictQualifier}` : ''), `${L} ${name}: qualifier block “${ui.qualParts}” ≠ engine “${res.verdictQualifier}”`);
   ok(ui.qualifier === (res.verdictQualifier || ''), `${L} ${name}: verdict qualifier not shown`);
   for (const f of res.findings.filter((x) => x.code === 'TABLE_CONFORMANT_NOTE')) ok(!res.findings.some((x) => x.level === 'danger' && x.drug === f.drug), `${L} ${name}: TABLE_CONFORMANT_NOTE beside a danger finding for ${f.drug}`);
   ok(ui.toolBadges === res.findings.filter((f) => f.source === 'TOOL').length, `${L} ${name}: 本工具慣例 badges do not match TOOL findings`);

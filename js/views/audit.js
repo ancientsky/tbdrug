@@ -486,7 +486,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
     show(resultView(res, tb), res);
     const n = GROUPS.map((g) => `${g.short} ${res.findings.filter((f) => f.level === g.level).length} 項`).join('、');
     const key = `${res.verdict}|${res.findings.map((f) => f.code).join(',')}`;
-    if (!quiet && key !== lastKey) sayResult(`審核結果：${verdictText(res)}。${n}。`);
+    if (!quiet && key !== lastKey) sayResult(`審核結果：${res.verdictLabel}。${res.verdictQualifier ? `另請確認：${res.verdictQualifier}。` : ''}${n}。`);
     lastKey = key;
   }
 
@@ -546,13 +546,13 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       drScope(res, tb),
       sec('審核發現', FindingsSection(res.findings, 4, { items, patientInput: patientInput() })),
       sec('醫師處方 vs 指引建議', ExpectedSummary(res, tb ? 'tb' : 'ltbi'),
-        tb && res.recommendation.referral
-          ? h('div.au-noref-wrap', h('p.au-noref', { dataset: { state: 'no-reference' } }, icon('info'), res.recommendation.pendingPrecondition?.kind === 'art_agent_specified'
+        (tb && res.recommendation.referral) || artPending(res, tb)
+          ? h('div.au-noref-wrap', h('p.au-noref', { dataset: { state: 'no-reference' } }, icon('info'), artPending(res, tb)
             ? '必須先輸入具體的抗愛滋病毒藥物（不是只有類別），才能判定應使用 rifampicin 或 rifabutin，因此目前無法決定指引建議處方；上方「審核發現」僅列出基本檢核。'
             : res.recommendation.pendingPrecondition
             ? `指引建議處方尚待檢驗結果：${res.recommendation.pendingPrecondition.message || res.recommendation.pendingPrecondition.neededTest || ''}。在結果出來前沒有可逐項比對的處方劑量；上方「審核發現」僅列出劑量、禁忌與藥物種類等基本檢核。`
             : '此情境指引要求轉介 TMTC 或由專家個別設計處方，沒有可供逐項比對的指引處方；上方「審核發現」僅列出各藥劑量、禁忌與藥物種類等基本檢核。'),
-          res.recommendation.pendingPrecondition?.kind === 'art_agent_specified' ? Button('改選具體的抗愛滋病毒藥物', { small: true, icon: 'arrow', onClick: () => P.art.focus() }) : null)
+          artPending(res, tb) ? Button('改選具體的抗愛滋病毒藥物', { small: true, icon: 'arrow', onClick: () => P.art.focus() }) : null)
           : ComparisonTable(res, tb ? 'tb' : 'ltbi')),
       (() => { const o = OtherAlerts(res); return o ? sec('其他指引提醒', o) : null; })(),
       h('section.au-sec.print-only', h('h3.au-sec-title', '審核輸入摘要'),
@@ -561,6 +561,12 @@ function buildView({ say, sayResult, prefilled, onReset }) {
       h('p.print-only.au-print-disclaimer', DISCLAIMER));
   }
 
+  /** 建議處方待指定抗愛滋病毒藥物（TB：處方建議層級；LTBI：所審處方） */
+  function artPending(res, tb) {
+    if (tb) return res.recommendation.pendingPrecondition?.kind === 'art_agent_specified';
+    const reg = (res.recommendation.regimens || []).find((x) => x.id === res.expected.regimenId);
+    return reg?.pendingPrecondition?.kind === 'art_agent_specified' || !!reg?.needsArtSpecification;
+  }
   /** 判定限定語（未檢核）→ 橫幅內的補填按鈕 */
   function qualifierAction(res, tb) {
     if (!res.verdictQualifier) return null;

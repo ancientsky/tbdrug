@@ -284,7 +284,8 @@ export default {
       if (p.hiv.positive && p.hiv.art !== 'none') blocks.push(h('section.lt-art', h('h3.lt-sub', 'ART 與 rifamycin 交互作用（表 9-1）'), artTable(p.hiv.art, recBlocked)));
       const counts = h('ul.lt-counts', { 'aria-label': '摘要' },
         h('li', Badge(`適用 ${eligible.length} 種`, reassuringTone(recBlocked), 'check')),
-        h('li', Badge(`不適用 ${rec.regimens.length - eligible.length} 種`, 'danger', 'close')),
+        h('li', Badge(`不適用 ${rec.regimens.filter((r) => !r.eligible && !r.pending).length} 種`, 'danger', 'close')),
+        rec.regimens.some((r) => r.pending) ? h('li', Badge(`待指定 ART ${rec.regimens.filter((r) => r.pending).length} 種`, 'warning', 'pause')) : null,
         rec.recommendedIds.length ? h('li', Badge(`建議：${rec.recommendedIds.join('、')}`, 'primary', 'shield')) : null,
         h('li', Badge(`指標個案：${E.INDEX_DST[idx]}`, 'info', 'people')));
       const adj = rec.adjuncts.length ? h('div.lt-adjuncts', rec.adjuncts.map((a) => Alert({ level: 'info', code: 'ADJ', title: `可考慮併用 ${a.name}`, detail: [...a.reasons, `劑量：${a.dose}`], cite: a.cite, source: a.source || 'TW' }))) : null;

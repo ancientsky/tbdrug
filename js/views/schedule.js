@@ -425,7 +425,7 @@ export default {
 
     const ltbiChecked = () => model.kind === 'ltbi' && model.ltbiMode === 'handoff' && !!model.ltbiHandoff;
     /** 接續／重啟／轉換之 LTBI 療程（非全新）：排程前之中斷由「潛伏結核感染 › 中斷與接續／轉換處方」記錄，本頁不收集 */
-    const ltbiNonNew = () => model.kind === 'ltbi' && ((Number(model.ltbiTaken) || 0) > 0 || ['resume', 'restart', 'switch'].includes(model.ltbiHandoff?.selection?.courseType));
+    const ltbiNonNew = () => model.kind === 'ltbi' && ((Number(model.ltbiTaken) || 0) > 0 || !!model.ltbiHandoff?.selection?.interruption || ['resume', 'restart', 'switch'].includes(model.ltbiHandoff?.selection?.courseType));
     let ltbiGate = {};
 
     function enginePhases() {
@@ -689,9 +689,9 @@ export default {
       if (!sched.valid && sched.mode === 'ltbi') {
         const inTx = ints.filter((r) => r.from <= sched.endDate && r.to >= firstDose).sort((x, y) => (x.to < y.to ? -1 : 1));
         const resume = inTx.length ? E.addDays(inTx[inTx.length - 1].to, 1) : (ltbi.cxrBeforeResumeDate || todayIso());
-        invalidPanel = h('section.sc-invalid', { 'aria-labelledby': 'sc-invalid-h' },
-          h('h2#sc-invalid-h', icon('danger'), '此排程無效：須重啟 LTBI 治療'),
-          headAlert ? RuleAlert(headAlert) : null,
+        // 標題取自 engine 之 LTBI_SCHEDULE_INVALID 警示（不另寫標題）
+        invalidPanel = h('section.sc-invalid', { 'aria-label': headAlert?.title || '排程無效' },
+          headAlert ? RuleAlert(headAlert, { headingLevel: 2 }) : null,
           cxrAlert ? RuleAlert(cxrAlert) : null,
           h('div.row',
             Button(`以 ${shortDate(resume)} 重新開始完整療程`, { icon: 'calendar', variant: 'primary', onClick: () => {
@@ -702,9 +702,11 @@ export default {
             h('a.btn.btn-sm', { href: '#/ltbi' }, icon('shield'), '轉換處方或接續評估')),
           h('p.small.muted', '無效的排程不會匯出服藥提醒，以免病人依錯誤日期服藥。'));
       } else if (!sched.valid) {
-        invalidPanel = h('section.sc-invalid', { 'aria-labelledby': 'sc-invalid-h' },
-          h('h2#sc-invalid-h', icon('danger'), '連續中斷 ≥ 2 個月：不可直接順延'),
-          h('p', '屬「失落」，應依再治原則重新評估（驗痰、分子抗藥性檢測、胸部 X 光）後重新排程；以下日期僅供參考，不匯出服藥提醒。'),
+        // 標題取自 engine 拒絕匯出之 TB_SCHEDULE_INVALID 警示（PRECONDITION_NOT_MET）
+        const refusal = (E.scheduleToEvents(sched, {}).alerts || [])[0] || sched.alerts.find((a) => a.level === 'danger');
+        invalidPanel = h('section.sc-invalid', { 'aria-label': refusal?.title || '排程無效' },
+          refusal ? RuleAlert(refusal, { headingLevel: 2 }) : null,
+          h('p', '以下日期僅供參考，不匯出服藥提醒。'),
           h('div.row', h('a.btn.btn-sm.btn-primary', { href: interruptionLink(sched, [...ints].sort((x, y) => E.diffDays(x.from, x.to) - E.diffDays(y.from, y.to)).pop()) }, icon('pause'), '進行中斷評估')));
       }
       // 後續階段未定：regimen 路徑由 engine 標示（endUndefined＋SCHEDULE_END_UNDEFINED）；手動帶入之待定階段由本頁說明
@@ -850,16 +852,18 @@ export default {
         f.on((v) => { if (v) { model.choices = { ...(model.choices || {}), [e.choiceId]: v }; focusAfter = 'summary'; recompute.now(); ctx.announce(`已選定 ${v}，排程已更新`); } });
         return f;
       });
-      const pp = kind === 'tb' ? reg?.pendingPrecondition : null;
+      const pp = kind === 'tb' ? reg?.pendingPrecondition
+        : kind === 'ltbi' ? (ltbiGate.rec?.regimens || []).find((x) => x.id === model.ltbiId)?.pendingPrecondition || null : null;
+      const ppHref = kind === 'ltbi' ? '#/ltbi' : '#/treatment'; const ppName = kind === 'ltbi' ? '潛伏結核感染' : '結核病處方';
       const ppTitle = pp?.kind === 'art_agent_specified' ? '指定抗病毒藥物後才能決定 rifamycin' : `等待檢驗結果：${pp?.neededTest || pp?.kind}`;
       const adj = kind === 'tb' && (reg?.referral || pp) ? (reg.adjuncts || []) : [];
       const ppBox = pp ? h('section.sc-await', { 'aria-labelledby': 'sc-await-h' },
         h('h3#sc-await-h', icon('lock'), ppTitle),
         h('p', pp.message), pp.reason && pp.reason !== pp.message ? h('p.small', pp.reason) : null,
-        reg.referenceCode ? h('p.small', h('strong', '指引原列處方（僅供參考，不含劑量）：'), reg.referenceCode) : null,
-        reg.referencePhases?.length ? h('ul.sc-refphases', reg.referencePhases.map((ph) => h('li', h('strong', `${ph.label}：`),
+        reg?.referenceCode ? h('p.small', h('strong', '指引原列處方（僅供參考，不含劑量）：'), reg.referenceCode) : null,
+        reg?.referencePhases?.length ? h('ul.sc-refphases', reg.referencePhases.map((ph) => h('li', h('strong', `${ph.label}：`),
           ph.drugs.map((d, k) => [k ? '、' : '', d.pendingPrecondition ? h('span.sc-await-drug', `${d.name}（${pp.kind === 'art_agent_specified' ? '待指定抗病毒藥物' : '待檢驗'}）`) : d.name])))) : null,
-        h('p', pp.kind === 'art_agent_specified' ? '請在「' : '結果出來後，請在「', h('a', { href: '#/treatment' }, '結核病處方'), pp.kind === 'art_agent_specified' ? '」指定病人實際使用之抗愛滋病毒藥物，重新產生處方並帶入。' : '」更新藥敏／分子檢測資料，重新產生處方並帶入。')) : null;
+        h('p', pp.kind === 'art_agent_specified' ? '請在「' : '結果出來後，請在「', h('a', { href: ppHref }, ppName), pp.kind === 'art_agent_specified' ? '」指定病人實際使用之抗愛滋病毒藥物，重新產生處方並帶入。' : '」更新藥敏／分子檢測資料，重新產生處方並帶入。')) : null;
       const adjBox = adj.length ? h('section.sc-adjuncts', { 'aria-labelledby': 'sc-adj-b-h' }, h('h3#sc-adj-b-h.sc-sub', icon('pill'), '輔助治療（處方建議所列）'),
         h('ul', adj.map((a) => h('li', h('strong', a.name), a.dose ? ` ${a.dose}` : '', a.reasons?.length ? h('span.muted', `（${a.reasons.join('；')}）`) : null)))) : null;
       // 排程內之中斷（錯誤帶 gapFrom）：在該中斷列下方記錄重新評估；帶入之接續／重啟療程：到「中斷與接續」工具
@@ -877,7 +881,7 @@ export default {
       mount(resultHost, h('section.sc-blocked.card', { 'aria-labelledby': 'sc-blk-h' },
         h('h2#sc-blk-h', icon('danger'), gapErrs.some((e) => e.code === 'PRETREATMENT_CXR_REQUIRED') ? '延後開始超過 1 個月：須先記錄開始服藥前之胸部 X 光' : gapErrs.length ? '中斷超過 1 個月：須先記錄重新評估，才能產生排程' : pp ? (pp.kind === 'art_agent_specified' ? '需先指定抗病毒藥物，目前無法排程' : '等待檢驗結果，目前無法排程') : needResume ? '接續或重啟療程須先完成中斷後之重新評估' : codes.length && !other.length ? '請先確認危險警示，才能排程' : choiceErrs.length && !other.length ? '請先選定必要藥物，才能排程' : '此處方目前無法排程'),
         ppBox,
-        RuleAlertList(pp ? [...(reg.alerts || []).filter((a) => a.code === 'REGIMEN_PENDING_PRECONDITION'), ...sched.alerts] : sched.alerts),
+        RuleAlertList(pp ? [...(reg?.alerts || []).filter((a) => a.code === 'REGIMEN_PENDING_PRECONDITION'), ...(sched.alerts || [])] : (sched.alerts || [])),
         ackPanel,
         // engine 錯誤訊息若與上方警示內容相同則不重複列出
         other.filter((e) => !sched.alerts?.some((a) => typeof a.detail === 'string' && a.detail.replace(/[。．]$/, '').includes(e.message.replace(/[。．]$/, '')))).length

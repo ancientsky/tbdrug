@@ -16,17 +16,17 @@ const FU_ALARMS = [{ value: 'none', label: '不另設提醒' }, { value: 360, la
 
 /** 依匯出選項把排程轉成 IcsEvent[]（全部交給 engine）。 */
 export function buildExportEvents({ sched, fuEvents, opts, seriesId }) {
-  const events = []; const trace = []; const errors = [];
+  const events = []; const trace = []; const errors = []; const refusals = [];
   const alarm = opts.alarm === 'none' ? null : Number(opts.alarm);
   if (opts.meds) {
     const r = scheduleToEvents(sched, { time: opts.time, alarmMinutesBefore: alarm, discreet: opts.discreet, seriesId });
-    if (r.ok) { events.push(...r.events); trace.push(...r.trace); } else errors.push(...r.errors);
+    if (r.ok) { events.push(...r.events); trace.push(...r.trace); } else { errors.push(...r.errors); refusals.push(...(r.alerts || [])); }
   }
   if (opts.fu && fuEvents?.length) {
     const r = followUpsToEvents(fuEvents, { discreet: opts.discreet, alarmMinutesBefore: opts.fuAlarm === 'none' ? null : Number(opts.fuAlarm), seriesId });
     if (r.ok) { events.push(...r.events); trace.push(...r.trace); } else errors.push(...r.errors);
   }
-  return { events, trace, errors };
+  return { events, trace, errors, refusals };
 }
 
 function recurrenceText(ev) {
@@ -87,15 +87,15 @@ export function createExporter({ store, announce }) {
   function draw() {
     if (!ctx) return;
     const okTime = time.validate();
-    const { events, trace, errors } = current();
+    const { events, trace, errors, refusals } = current();
     dlBtn.disabled = !events.length || !okTime;
     if (!okTime) { mount(preview, RuleAlert({ level: 'warning', title: '提醒時間格式不正確', detail: '請輸入 HH:MM（例如 08:00）。' })); countLine.textContent = ''; mount(traceHost); return; }
     if (errors.length) {
-      // engine 對無效排程（LTBI 超過完治期限／TB 連續中斷 ≥60 天）拒絕匯出；此處補上給使用者的說明
-      const TITLE = { LTBI_SCHEDULE_INVALID: '此 LTBI 排程無法於完治期限內完成，不匯出服藥提醒', TB_SCHEDULE_INVALID: '連續中斷 ≥ 2 個月（失落），不匯出服藥提醒' };
+      // engine 拒絕匯出（LTBI 超過完治期限／TB 連續中斷 ≥60 天）：以 engine 之警示（標題與原因）呈現，另補一句下一步
       const HOW = { LTBI_SCHEDULE_INVALID: '請按上方「重新開始完整療程」或改用新的開始日重新排程，再匯出。', TB_SCHEDULE_INVALID: '請先在「中斷與例外」完成評估，依再治原則重新排程後再匯出。' };
       dlBtn.disabled = true; countLine.textContent = '不匯出';
-      mount(preview, h('div.sc-export-block', errors.map((e) => RuleAlert({ level: 'danger', code: e.code, title: TITLE[e.code] || '無法產生事件', detail: [e.message, HOW[e.code]].filter(Boolean) }))));
+      mount(preview, h('div.sc-export-block', refusals.length ? refusals.map((a) => RuleAlert(a)) : errors.map((e) => RuleAlert({ level: 'danger', code: e.code, title: '無法產生事件', detail: e.message })),
+        errors.map((e) => HOW[e.code]).filter(Boolean).map((t) => h('p.small', t))));
       mount(traceHost); return;
     }
     if (!events.length) { mount(preview, h('p.muted', '請至少勾選一項要匯出的內容。')); countLine.textContent = '沒有可匯出的事件'; mount(traceHost); return; }

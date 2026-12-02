@@ -34,12 +34,13 @@ export function VerdictBanner(res, { action } = {}) {
   const n = GROUPS.map((g) => `${g.short} ${count(res.findings, g.level)} 項`).join('・');
   const unchecked = res.findings.filter((f) => UNCHECKED_CODES.includes(f.code)).length;
   const q = res.verdictQualifier;
-  const lead = q && res.verdict === 'pass' ? `依已輸入的資料未發現與指引不一致之處，但${q}，此結果並不完整。` : v.lead;
+  const lead = q && res.verdict === 'pass' ? '依已輸入的資料未發現與指引不一致之處；下列項目本工具未能完整檢核，請另行確認。' : v.lead;
   return h('div.au-verdict', { class: `tone-${v.tone}${q ? ' is-qualified' : ''}`, dataset: { verdict: res.verdict, qualifier: q || '' } },
     h('span.au-verdict-icon', { 'aria-hidden': 'true' }, icon(v.icon)),
     h('div.au-verdict-body',
       h('p.au-verdict-kicker', '審核判定'),
-      h('p.au-verdict-label', res.verdictLabel, q ? h('span.au-verdict-qual', `（${q}）`) : null),
+      h('p.au-verdict-label', res.verdictLabel),
+      q ? h('div.au-verdict-q', h('span.au-verdict-q-lead', '另請確認：'), h('ul', q.split('；').filter(Boolean).map((x) => h('li', x)))) : null,
       h('p.au-verdict-lead', lead),
       h('p.au-verdict-counts', n, unchecked ? h('span.au-verdict-unchecked', icon('warning'), `未能檢核 ${unchecked} 項`) : null),
       action ? h('div.au-verdict-action.no-print', action) : null));
@@ -206,7 +207,7 @@ export function ExpectedSummary(res, mode) {
   }
   return KeyValue([
     ['審核處方', e.name],
-    ['是否適用', e.eligible ? '適用於此病人' : h('span', '不適用於此病人', e.ineligibleReasons?.length ? h('ul.au-reasons', e.ineligibleReasons.map((x) => h('li', x))) : null)],
+    ['是否適用', e.eligible ? '適用於此病人' : h('span', (res.recommendation.regimens || []).find((x) => x.id === e.regimenId)?.pendingPrecondition?.kind === 'art_agent_specified' ? '待指定抗愛滋病毒藥物：必須先輸入具體的抗愛滋病毒藥物（不是只有類別），才能判定此處方是否適用及其劑量' : '不適用於此病人', e.ineligibleReasons?.length ? h('ul.au-reasons', e.ineligibleReasons.map((x) => h('li', x))) : null)],
     !e.eligible && e.eligibleAlternatives?.length ? ['可考慮的適用處方', h('ul.au-alts', e.eligibleAlternatives.map((a) => h('li',
       h('strong', a.id), a.preferred ? Badge('優先', 'success', 'success') : null, ' ', a.name,
       a.drugs?.length ? h('span.au-src', a.drugs.map((d) => `${d.drug} ${fmt.num(d.doseMg, 1)} mg ${freqLabel(d.frequency)}`).join('＋')) : null)))] : null,
@@ -262,7 +263,7 @@ export function summaryText({ res, mode, date, inputLines, rxLines }) {
     L.push(`指引建議：${e.name}${e.eligible ? '' : `（不適用於此病人${e.ineligibleReasons?.length ? `：${e.ineligibleReasons.join('；')}` : ''}）`}`);
     if (!e.eligible && e.eligibleAlternatives?.length) L.push(`可考慮的適用處方：${e.eligibleAlternatives.map((x) => `${x.id}${x.preferred ? '（優先）' : ''}`).join('、')}`);
   }
-  if (res.verdictQualifier) L.push(`未檢核：${res.verdictQualifier}${res.findings.some((f) => f.code === 'DR_AUDIT_SCOPE') ? '；抗藥性結核病處方之設計屬 TMTC 團隊權責，本工具僅做基本檢核' : ''}`);
+  if (res.verdictQualifier) L.push(`另請確認：${res.verdictQualifier}${res.findings.some((f) => f.code === 'DR_AUDIT_SCOPE') ? '；抗藥性結核病處方之設計屬 TMTC 團隊權責，本工具僅做基本檢核' : ''}`);
   if (res.findings.length) {
     L.push('審核發現：');
     res.findings.forEach((f, i) => {

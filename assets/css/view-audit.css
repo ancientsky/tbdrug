@@ -266,3 +266,8 @@
 .au-art-note svg { width: 16px; height: 16px; margin-top: 3px; flex: none; }
 .au-noref-wrap { display: grid; gap: var(--sp-2); justify-items: start; }
 .au-course { padding: var(--sp-3); border-radius: var(--r-sm); border: 1px dashed var(--line-strong); display: grid; gap: var(--sp-3); }
+.au-verdict-label { word-break: keep-all; overflow-wrap: anywhere; }
+.au-verdict-q { margin: var(--sp-1) 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--surface); border: 1px dashed var(--line-strong); font-size: var(--fs-sm); color: var(--ink); }
+.au-verdict-q-lead { font-weight: 800; display: block; }
+.au-verdict-q ul { margin: 2px 0 0; padding-inline-start: 1.2em; }
+.au-verdict-q li { margin: 0; }
