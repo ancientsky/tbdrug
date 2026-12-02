@@ -1,0 +1,71 @@
+/* 中斷與例外（#/interruption）— 只使用 tokens.css 的變數 */
+
+.ir-examples { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.ir-ex-title { margin: 0; font-size: var(--fs-md); display: flex; align-items: center; gap: var(--sp-2); color: var(--ink-2); }
+.ir-ex-title svg { color: var(--accent); }
+.ir-ex-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.ir-ex-list .btn { white-space: normal; text-align: start; }
+
+.ir-form .form-section { padding-bottom: var(--sp-4); border-bottom: 1px solid var(--line); }
+.ir-form .form-section:last-child { border-bottom: 0; padding-bottom: 0; }
+.ir-form .form-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+
+.ir-verdict {
+  --tone: var(--info); --tone-bg: var(--info-bg);
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); align-items: start;
+  padding: var(--sp-4); margin-bottom: var(--sp-4); border-radius: var(--r-md);
+  background: var(--tone-bg); border: 1.5px solid var(--tone); border-inline-start-width: 6px;
+}
+.ir-verdict.tone-success { --tone: var(--success); --tone-bg: var(--success-bg); }
+.ir-verdict.tone-warning { --tone: var(--warning); --tone-bg: var(--warning-bg); }
+.ir-verdict.tone-danger { --tone: var(--danger); --tone-bg: var(--danger-bg); }
+.ir-verdict-ico { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--surface); color: var(--tone); border: 1px solid var(--tone); }
+.ir-verdict-ico svg { width: 26px; height: 26px; }
+.ir-kicker { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
+.ir-verdict-label { font-size: var(--fs-xl); margin: 0 0 var(--sp-2); color: var(--ink); }
+.ir-verdict-detail { margin: 0 0 var(--sp-2); color: var(--ink-2); }
+.ir-cites { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+
+.ir-card .kv { margin-bottom: var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
+.ir-card .kv dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.ir-sub { font-size: var(--fs-md); margin: var(--sp-4) 0 var(--sp-2); }
+.ir-proj { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-3); border-radius: var(--r-sm); background: var(--primary-soft); color: var(--primary-soft-ink); margin: 0; }
+.ir-proj svg { width: 20px; height: 20px; margin-top: 3px; flex: none; }
+.ir-tests { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); }
+.ir-tests li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-2); align-items: start; }
+.ir-tests svg { width: 18px; height: 18px; margin-top: 4px; color: var(--primary); }
+.ir-apply { margin: var(--sp-4) 0; padding: var(--sp-3) var(--sp-4); border: 1px dashed var(--line-strong); border-radius: var(--r-md); display: grid; gap: var(--sp-2); justify-items: start; }
+.ir-apply .ir-sub { margin: 0; }
+.ir-apply p { margin: 0; }
+
+/* 補充參考：刻意與主要建議分開、降低視覺權重 */
+.ir-supp {
+  padding: var(--sp-4); border-radius: var(--r-md); background: var(--surface-2);
+  border: 1.5px dashed var(--accent); display: grid; gap: var(--sp-3);
+}
+.ir-supp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.ir-supp-head h2 { margin: 0; font-size: var(--fs-lg); color: var(--ink-2); }
+.ir-supp-note { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; font-size: var(--fs-sm); color: var(--ink-2); }
+.ir-supp-note svg { width: 18px; height: 18px; margin-top: 3px; color: var(--accent); flex: none; }
+.ir-supp-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0; }
+.ir-supp-k { color: var(--muted); font-size: var(--fs-sm); }
+.ir-supp p:last-child { margin: 0; }
+.ir-ltbi p { margin: 0; }
+.ir-waiting { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-5) var(--sp-4); border: 1.5px dashed var(--line-strong); border-radius: var(--r-md); color: var(--ink-2); }
+.ir-waiting svg { width: 24px; height: 24px; color: var(--info); }
+.ir-waiting p { margin: 0 0 var(--sp-1); }
+@media (max-width: 479px) {
+  .ir-verdict { grid-template-columns: minmax(0, 1fr); padding: var(--sp-3); }
+  .ir-verdict-ico { width: 36px; height: 36px; }
+  .ir-verdict-label { font-size: var(--fs-lg); }
+}
+.ir-supp-verify { display: grid; gap: var(--sp-1); padding: var(--sp-3); border-radius: var(--r-sm); background: var(--warning-bg); border: 1.5px solid var(--warning); color: var(--ink); font-size: var(--fs-sm); }
+.ir-supp-verify p { margin: 0; }
+.ir-supp-vtitle { display: flex; gap: var(--sp-2); align-items: flex-start; font-weight: 800; color: var(--warning); font-size: var(--fs-md); }
+.ir-supp-vtitle svg { width: 20px; height: 20px; margin-top: 3px; flex: none; }
+.ir-supp-ref { overflow-wrap: anywhere; color: var(--ink-2); }
+.ir-supp .ir-sub { margin: 0; }
+.ir .alert-meta { align-items: center; row-gap: var(--sp-2); }
+.ir .alert-meta .rule-link { min-height: 28px; min-width: 28px; padding: 2px 4px; overflow-wrap: anywhere; }
+/* 範例載入後捲到結果卡片：保留足夠上緣空間，表單最後的控制項不會卡在固定頂欄邊緣 */
+.ir-card { scroll-margin-top: calc(var(--topbar-h) + 72px); }

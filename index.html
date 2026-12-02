@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0b6266">
+  <meta name="description" content="依據台灣結核病診治指引第七版的臨床決策輔助工具：結核病與潛伏結核感染之診斷、處方劑量、療程排程、中斷處理與處方審核。">
+  <title>結核病診治輔助｜台灣結核病診治指引第七版</title>
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/tokens.css">
+  <link rel="stylesheet" href="assets/css/app.css">
+  <link rel="stylesheet" href="assets/css/view-learn.css">
+  <link rel="stylesheet" href="assets/css/view-diagnosis.css">
+  <link rel="stylesheet" href="assets/css/view-treatment.css">
+  <link rel="stylesheet" href="assets/css/view-ltbi.css">
+  <link rel="stylesheet" href="assets/css/view-schedule.css">
+  <link rel="stylesheet" href="assets/css/view-interruption.css">
+  <link rel="stylesheet" href="assets/css/view-adverse.css">
+  <link rel="stylesheet" href="assets/css/view-audit.css">
+  <link rel="stylesheet" href="assets/css/print.css" media="print">
+  <script src="js/ui/theme-init.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要內容</a>
+
+  <div class="app" id="app">
+    <header class="topbar" id="topbar">
+      <a class="guide-brick" href="#topbar" accesskey="U" title="上方功能區塊（快速鍵 Alt+U）">:::</a>
+      <a class="brand" href="#/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">
+          <span class="brand-name">結核病診治輔助</span>
+          <span class="brand-sub">台灣結核病診治指引 第七版</span>
+        </span>
+      </a>
+      <div class="topbar-actions" id="topbar-actions"></div>
+    </header>
+
+    <nav class="sidenav" id="sidenav" aria-label="主要功能"></nav>
+
+    <main class="main" id="main" tabindex="-1">
+      <a class="guide-brick" href="#main" accesskey="C" title="中央內容區塊（快速鍵 Alt+C）">:::</a>
+      <div id="view" class="view"></div>
+      <noscript>
+        <div class="noscript">
+          <h1>結核病診治輔助</h1>
+          <p>本工具需要啟用 JavaScript 才能進行劑量與療程計算。請啟用 JavaScript 後重新整理頁面，或直接查閱疾病管制署公布之《結核病診治指引》第七版。</p>
+        </div>
+      </noscript>
+    </main>
+
+    <footer class="footer" id="footer">
+      <a class="guide-brick" href="#footer" accesskey="Z" title="下方功能區塊（快速鍵 Alt+Z）">:::</a>
+      <p>本工具為臨床決策輔助，內容依據衛生福利部疾病管制署《結核病診治指引》第七版整理，<strong>不能取代臨床判斷與專家諮詢</strong>。所有資料僅儲存於您的瀏覽器，不會上傳。</p>
+      <p class="footer-links"><a href="#/about">關於與免責聲明</a><span aria-hidden="true"> · </span><a href="#/rules">決策邏輯總覽</a></p>
+    </footer>
+
+    <nav class="tabbar" id="tabbar" aria-label="常用功能"></nav>
+  </div>
+
+  <div id="announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div id="announcer-assertive" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
+  <div id="toasts" class="toasts" aria-live="polite" aria-relevant="additions"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
