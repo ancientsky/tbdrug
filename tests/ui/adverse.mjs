@@ -140,7 +140,8 @@ for (const vp of [{ name: 'mobile', width: 360, height: 760 }, { name: 'desktop'
     const parsed = E.parseIcs(ics);
     const evs = parsed.events || parsed;
     ok(dl.suggestedFilename().endsWith('.ics') && Array.isArray(evs) && evs.length === rs.steps.filter((s) => s.drug).length, `${L} 5-2: ics events ${evs?.length} ≠ ${rs.steps.length}`);
-    ok(ics.includes('20261201'), `${L} 5-2: ics start date missing`);
+    const firstDate = rs.steps.find((x) => x.drug).dateFrom.replace(/-/g, '');
+    ok(ics.includes(firstDate), `${L} 5-2: ics first dose date ${firstDate} missing`);
     // privacy mode is ON by default: neutral file name and no disease/drug words anywhere in the file
     ok(await page.locator('input[name="discreet"]').isChecked(), `${L}: privacy toggle not ON by default`);
     ok(!/tb|結核|drug/i.test(dl.suggestedFilename()), `${L}: discreet file name not neutral (${dl.suggestedFilename()})`);
