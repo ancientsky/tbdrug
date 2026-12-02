@@ -6,7 +6,7 @@ export const contradictions = {}; // I5（通則）：同一結果物件中，�
 export const leaks = {}; // 使用者可見文字不得含程式識別字
 export const REASSURING_CODES = ['LTBI_SCHEDULE_OK', 'LTBI_CONTINUE', 'LTBI_COMPLETED', 'LTBI_COUNT_REMAINDER']; // 令人安心之警示代碼（不論等級）：不得與危險警示並存
 const REASSURE_ACTION = /^(continue|may_stop)$/, REASSURE_LABEL = /^可於完治期限內完成|^已服滿療程劑次$|不必停藥|可繼續原處方|^可接續/;
-const LEAK = /\b(ltbi[A-Z]\w+|phasesFrom\w+|calcDose|buildSchedule|recommend(Tb|Ltbi)\w*|audit(Tb|Ltbi)\w+|reevaluatedAfterGap|reevaluationCxrDate|weightConfirmed|dosesAlreadyTaken|pendingPrecondition|expertConsult|confirmedByExpert|acknowledgedAlerts|courseType|lastDoseDate|resumeDate|indexDst|[a-z]{3,}[A-Z][a-z]+[A-Z][A-Za-z]*)\b|\b[A-Z]{3,}_[A-Z_]{3,}\b/;
+const LEAK = /\b(ltbi[A-Z]\w+|phasesFrom\w+|calcDose|buildSchedule|recommend(Tb|Ltbi)\w*|audit(Tb|Ltbi)\w+|reevaluatedAfterGap|reevaluationCxrDate|weightConfirmed|dosesAlreadyTaken|pendingPrecondition|expertConsult|confirmedByExpert|acknowledgedAlerts|courseType|lastDoseDate|resumeDate|indexDst|[a-z]{3,}[A-Z][a-z]+[A-Z][A-Za-z]*)\b|\b[A-Z]{3,}_[A-Z_]{3,}\b|[（(](?!rpoB[)）]|inhA[)）]|katG[)）]|eGFR[)）])[a-z]+[A-Z][A-Za-z]*[)）]/; // 括號內之 camelCase 識別字（基因名 rpoB、inhA、katG 與 eGFR 除外）
 const TEXT_KEYS = ['title', 'detail', 'message', 'actionLabel', 'summary', 'prescriptionText', 'label', 'description', 'situation', 'background', 'roleNote', 'note'];
 const LIST_KEYS = ['notes', 'steps', 'reasons', 'cautions', 'alternatives'];
 function walk(o, fn, seen = new Set(), depth = 0) { if (!o || typeof o !== 'object' || seen.has(o) || depth > 12) return; seen.add(o);

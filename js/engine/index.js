@@ -10,7 +10,7 @@ export {
 export { phasesFromRegimen, requiredAcknowledgements, phasesFromLtbi, phasesFromLtbiRecommendation, LTBI_GATE, filterByWeekdays, drugsDueOn } from './schedule.js';
 export { ATS_NOTICE, ATS_REFERENCE, SHORT_GAP_DAYS } from './interruption.js';
 export { } from './adverse.js';
-export { normalizeRxItems, rxItemFromDose, FINDING_RULE } from './audit.js';
+export { normalizeRxItems, rxItemFromDose, FINDING_RULE, REASSURING_FINDING_CODES } from './audit.js';
 export { buildIcs, googleCalendarUrl, parseIcs, expandEventDates, escapeIcsText, foldIcsLine } from './ics.js';
 
 // 所有回傳結果之函式：alerts 一律依 danger → warning → info → success 排序（含巢狀之 alerts；共用 sortAlertsDeep）

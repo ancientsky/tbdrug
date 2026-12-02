@@ -314,6 +314,9 @@ export const PRECONDITION_TITLES = Object.freeze({
   NEEDS_CONFIRMATION: '請先確認體重與年齡無誤',
   INELIGIBLE_TARGET: '所選之處方不適用於此病人或指標個案之藥敏',
   NEEDS_INPUT: '尚缺必要之臨床資料',
+  TB_SCHEDULE_INVALID: '連續中斷 2 個月以上（失落）：須先完成中斷評估並依再治原則處理',
+  LTBI_SCHEDULE_INVALID: '無法於完治期限內完成：應重啟治療',
+  LTBI_GATE_REQUIRED: '潛伏結核感染治療之排程須由處方建議產生（或明示手動模式）',
 });
 export function failure(errors, extra = {}) {
   const list = Array.isArray(errors) ? errors : [];

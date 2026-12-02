@@ -71,7 +71,8 @@ test('B1 fuzz：以匯出之服藥日獨立重算——任兩個相鄰實際服�
     for (let k = 1; k < doses.length; k++) if (E.diffDays(doses[k - 1], doses[k]) > 30) { withGap++; assert.ok(valid(doses[k - 1], doses[k]), `排程內未涵蓋之中斷 ${doses[k - 1]}→${doses[k]}: ${tag}`); }
     if (ct !== 'new') {
       const knownLast = giveLast ? last : null;
-      const earliest = !knownLast && sel.interruption.startDate && ct === 'resume' ? E.addDays(sel.interruption.startDate, (taken - 1) * info.intervalDays) : null;
+      const os = sel.interruption.startDate || origStart; // 第十二輪 m-D：接續而未提供原開始日時，排程由原始第一次服藥日推算
+      const earliest = !knownLast && os && ct === 'resume' ? E.addDays(os, (taken - 1) * info.intervalDays) : null;
       const gap = knownLast ? E.diffDays(knownLast, doses[0]) : earliest ? E.diffDays(earliest, doses[0]) : Infinity;
       if (gap > 30) { withGap++; assert.ok(valid(knownLast || earliest, doses[0]), `排程前未涵蓋之中斷（最後一劑 ${knownLast || earliest || '不明'} → 第一劑 ${doses[0]}，${gap} 天）: ${tag}`); }
     } else if (E.diffDays(st, doses[0]) > 30) { withGap++; assert.ok(valid(E.addDays(st, -1), doses[0]), `新療程第一劑延後逾 1 個月而無紀錄: ${tag}`); }

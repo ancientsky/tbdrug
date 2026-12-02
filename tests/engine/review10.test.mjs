@@ -155,6 +155,6 @@ test('m6 建議處方待定時之審核限定語與 rifamycin；複方不適用�
 
 test('limitations：未模擬之情境明示於結果', () => {
   for (const r of [E.recommendLtbi(A, C), E.ltbiResume({ regimenId: '9H', startDate: '2026-01-05', dosesTaken: 20, lastDoseDate: '2026-03-01', resumeDate: '2026-03-10', patient: A, ctx: C }), E.ltbiSwitch({ fromId: '9H', toId: '4R', dosesTaken: 30, lastDoseDate: '2026-02-03', resumeDate: '2026-02-05', patient: A, ctx: C })]) {
-    assert.deepEqual(r.limitations, [...E.LTBI_LIMITATIONS]); assert.equal(r.limitations.length, 3); assert.ok(r.limitations[0].includes('再次暴露') && r.limitations[1].includes('終止有效暴露日') && r.limitations[2].includes('已轉換過處方'));
+    assert.deepEqual(r.limitations, [...E.LTBI_LIMITATIONS]); assert.ok(r.limitations.length >= 3); assert.ok(r.limitations[0].includes('再次暴露') && r.limitations[1].includes('終止有效暴露日') && r.limitations[2].includes('已轉換過處方'));
   }
 });

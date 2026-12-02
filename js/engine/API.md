@@ -759,3 +759,16 @@ if (rec.ok && !rec.referral) {
 - **m7**：LTBI 審核於僅輸入 ART 類別而處方含 rifamycin 時，`LTBI_ART_UNSPECIFIED` 為 danger（與 TB 審核之 `RIFAMYCIN_ART_UNSPECIFIED` 同一規則 `AUD-RMP-ART`）。
 - **pyridoxine 未註明**：`verdictQualifier` 僅於最強之適應症加註（孕婦使用 INH——4.6.2-1；使用 cycloserine——6.2.5 2-6）；其餘「建議／可考慮」之適應症僅列 `B6_CHECK`（info）。
 - **m9**：`buildSchedule({ asOf })` 之 `progress` 計入 **as-of 當日（含）及之前**之應服劑次。
+
+## 第十二輪審查後新增／變更（發行候選版之次要項目）
+
+- **m-A**：`recommendLtbi()` 於僅輸入 ART 類別時，含 rifamycin 之處方回傳 `eligible:false`、`pending:true`、`needsArtSpecification:true`、`pendingPrecondition{kind:'art_agent_specified', neededTest}`、`drugs:[]`（不提供劑量），與 TB 處方建議一致；`reasons` 說明待指定藥物。排程守門（`LTBI_ART_UNSPECIFIED`）、`ltbiResume()`（`specify_art_first`）、`ltbiSwitch()`（`schedulable:false`）與審核（`LTBI_ART_UNSPECIFIED` danger，不另列 `LTBI_INELIGIBLE`）皆以 `needsArtSpecification` 判定。不變量：凡 `eligible:true` 之處方，其建議劑量（單方、複方；新療程／重啟／接續）自我審核不為不符合。
+- **m-B**：`REASSURING_FINDING_CODES`（`audit.js`，目前為 `LTBI_COUNT_REMAINDER`）——同一審核有任何 danger 發現時，一律不列此類發現（於 `stampFindings()` 單一處所處理）。
+- **m-C**：提供了中斷資訊（`selection.interruption`／`ltbiInterruption`）即非全新療程：宣告為 `'new'` 或未宣告而已服 0 劑者，比照 `'restart'`，一律進入排程之後置條件。
+- **m-D**：守門於名義接續日無法判定、而後置條件可能通過者，改為通過並於階段標示 `preScheduleGapPending:true`，由 `buildSchedule()` 以第一個實際服藥日判定（唯一之權威）：（1）已記錄重新評估而胸部 X 光日期晚於名義接續日；（2）接續而未提供最後服藥日與原開始日（排程時由 `ltbiStartDate` 推算）。無從推算者（如重啟／轉換而無原療程資料）仍於守門擋下，訊息說明可輸入之資料。
+- **m-E**：`PRECONDITION_TITLES` 新增 `TB_SCHEDULE_INVALID`、`LTBI_SCHEDULE_INVALID`、`LTBI_GATE_REQUIRED`。
+- **m-F**：使用者文字不含 `ltbiStartDate` 等識別字；外洩掃描加入括號內之 camelCase 字樣（基因名 rpoB、inhA、katG 與 eGFR 除外）。
+- **m-G**：`auditLtbiPrescription` 之 `courseType:'restart'` 而劑次為完整療程 → `verdictQualifier`「重啟之療程：中斷後重新評估未檢核」。
+- **m-H**：`ltbi.reevaluations[].derived:true`（未提供最後服藥日、中斷長度為推算之最大值）；行事曆事件之文字為「最長可能 N 天」。
+- **訊息用語**：中斷後重新評估之訊息改為「請於接續（或重啟、轉換）此療程之處記錄…」，不指名介面元件。
+- **`LTBI_LIMITATIONS` 第 4 項（揭露，無行為變更）**：新療程之開始日較處方建議時延後不超過 30 天者，不重新檢核治療前之胸部 X 光，第一次服藥時該次檢查最久可能已約 60 天。
