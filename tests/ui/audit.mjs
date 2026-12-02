@@ -616,6 +616,18 @@ const SCENARIOS = [
     },
     engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 60, renal: 'normal', hiv: { positive: true, art: 'nnrti' } }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '4R', items: [{ code: 'RMP', doseMg: 600, frequency: 'daily' }], plannedDoses: 120, courseType: 'new' }),
     expect: 'fail', code: 'LTBI_ART_UNSPECIFIED',
+    extra: async (page, L) => { const t = await page.locator('[data-state="no-reference"]').textContent().catch(() => ''); ok(t.includes('具體的抗愛滋病毒藥物') && await page.locator('.au-compare').count() === 0, `${L}: LTBI class-only ART should show the pending wording instead of a comparison → ${t}`); },
+  },
+  {
+    name: 'ltbi-4r-restart-120-qualifier', shot: true,
+    ui: async (page) => {
+      await seg(page, '審核類型', '潛伏結核感染處方'); await patient(page, { age: 45, weight: 60 });
+      await sw(page, '已評估並排除活動性結核病'); await sw(page, '最近 1 個月內已照胸部 X 光');
+      await selectByLabel(page, /^醫師開立的 LTBI 處方/, '4R'); await selectByLabel(page, /^療程類型/, 'restart');
+      await addRow(page, { code: 'RMP', strength: 300, qty: 2, freq: 'daily' }); await fill(page, /^預計總劑次/, 120);
+    },
+    engine: () => E.auditLtbiPrescription({ ageYears: 45, weightKg: 60, renal: 'normal' }, { indexDst: 'unknown', activeTbExcluded: true, cxrWithinMonth: true }, { regimenId: '4R', items: [{ code: 'RMP', doseMg: 600, frequency: 'daily' }], plannedDoses: 120, courseType: 'restart' }),
+    expect: 'pass',
   },
   {
     name: 'pediatric-conforming',

@@ -34,7 +34,7 @@ export function VerdictBanner(res, { action } = {}) {
   const n = GROUPS.map((g) => `${g.short} ${count(res.findings, g.level)} 項`).join('・');
   const unchecked = res.findings.filter((f) => UNCHECKED_CODES.includes(f.code)).length;
   const q = res.verdictQualifier;
-  const lead = q && res.verdict === 'pass' ? '依已輸入的資料未發現與指引不一致之處；下列項目本工具未能完整檢核，請另行確認。' : v.lead;
+  const lead = q && res.verdict === 'pass' ? '依已輸入的資料未發現與指引不一致之處；上方「另請確認」所列項目本工具未能完整檢核。' : v.lead;
   return h('div.au-verdict', { class: `tone-${v.tone}${q ? ' is-qualified' : ''}`, dataset: { verdict: res.verdict, qualifier: q || '' } },
     h('span.au-verdict-icon', { 'aria-hidden': 'true' }, icon(v.icon)),
     h('div.au-verdict-body',

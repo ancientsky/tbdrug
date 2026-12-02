@@ -863,6 +863,49 @@ if (shotsDir) await mkdir(shotsDir, { recursive: true });
     await reevalEvent('9H delayed start with record', '2027-01-05');
   }
 
+  // 9y. round 12: a passing gate (preScheduleGapPending) never enables calendar/export by itself — buildSchedule decides;
+  //     a hand-off declared 'new' but carrying a prior last dose is non-new; class-only ART for LTBI → pending panel
+  {
+    const patient = { ageYears: 40, weightKg: 62 }; const lctx = { indexDst: 'susceptible', activeTbExcluded: true, cxrWithinMonth: true };
+    const rec = E.recommendLtbi(patient, lctx);
+    const put = async (sched) => {
+      await fresh(page);
+      await page.evaluate((x) => { const st = JSON.parse(localStorage.getItem('tbdrug:state:v1') || '{}'); st.schedule = { source: 'ltbi', kind: 'ltbi', ...x }; localStorage.setItem('tbdrug:state:v1', JSON.stringify(st)); }, sched);
+      await page.reload(); await page.waitForSelector('.sc-result > *');
+    };
+    // (a) resume without last dose date: gate passes (pending), post-condition refuses (original start 2026-10-01)
+    const selA = { dosesAlreadyTaken: 4, courseType: 'resume', interruption: { resumeDate: '2027-02-02' } };
+    const gA = E.phasesFromLtbiRecommendation(rec, '3HP', selA);
+    ok(gA.ok && gA[0].preScheduleGapPending, 'engine: gate passes with preScheduleGapPending');
+    const sA = E.buildSchedule({ startDate: '2027-02-02', phases: gA, ltbiStartDate: '2026-10-01' });
+    ok(!sA.ok, 'engine: post-condition refuses the derived gap');
+    await put({ regimenId: '3HP', startDate: '2027-02-02', ltbiStartDate: '2026-10-01', dosesAlreadyTaken: 4, patient, ctx: lctx, selection: selA });
+    await page.waitForSelector('.sc-blocked');
+    ok(await page.locator('.sc-calcard').isHidden() && await page.locator('.sc-export').isHidden(), 'gate pending: calendar/export must stay hidden when buildSchedule refuses');
+    await toneCheck(page, 'gate pending refused', sA);
+    ok((await page.textContent('.sc-blocked')).includes('最長可能') || (await page.textContent('.sc-blocked')).includes(sA.errors[0].message.slice(0, 20)), 'gate pending: engine reason (derived gap) not shown');
+    ok(await page.locator('.sc-blocked button:has-text("中斷與接續")').count() === 1, 'gate pending: resume-tool button expected');
+    // (b) declared 'new' but with a prior last dose → treated as restart; its pre-schedule gap goes through the resume tool
+    const selB = { courseType: 'new', interruption: { lastDoseDate: '2026-11-01', resumeDate: '2027-01-04' } };
+    const gB = E.phasesFromLtbiRecommendation(rec, '3HP', selB);
+    const sB = gB.ok ? E.buildSchedule({ startDate: '2027-01-04', phases: gB }) : gB;
+    ok(!sB.ok, 'engine: "new" with a prior last dose 2 months earlier must be refused');
+    await put({ regimenId: '3HP', startDate: '2027-01-04', dosesAlreadyTaken: 0, patient, ctx: lctx, selection: selB });
+    await page.waitForSelector('.sc-blocked');
+    ok(await page.locator('.sc-calcard').isHidden() && await page.locator('.sc-export').isHidden(), '"new" + prior dose: nothing exported');
+    ok(await page.locator('.sc-reeval:not([hidden])').count() === 0, '"new" + prior dose: this page must not collect the record');
+    // (c) class-only ART → LTBI pending panel linking to #/ltbi
+    const artP = { ...patient, hiv: { positive: true, art: 'nnrti' } };
+    const recC = E.recommendLtbi(artP, lctx);
+    ok(recC.regimens.find((r) => r.id === '3HP')?.pendingPrecondition?.kind === 'art_agent_specified', 'engine: class-only ART LTBI regimen pending');
+    await put({ regimenId: '3HP', startDate: '2027-01-04', dosesAlreadyTaken: 0, patient: artP, ctx: lctx, selection: {} });
+    await page.waitForSelector('.sc-blocked');
+    ok((await page.textContent('.sc-await h3')).includes('指定抗病毒藥物後才能決定 rifamycin'), 'LTBI class-only ART: pending panel wording');
+    ok(await page.locator('.sc-await a[href="#/ltbi"]').count() === 1 && await page.locator('.sc-blocked input[type="checkbox"]').count() === 0, 'LTBI class-only ART: link to #/ltbi, no checkbox');
+    ok(await page.locator('.sc-calcard').isHidden(), 'LTBI class-only ART: nothing scheduled');
+    await axe(page, 'LTBI class-only ART');
+  }
+
   // 10. end-to-end: #/ltbi 「排入行事曆」 → #/schedule (shape written by js/views/ltbi.js)
   {
     await fresh(page);
