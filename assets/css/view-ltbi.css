@@ -119,7 +119,11 @@
 .lt-cautions { padding: var(--sp-3); border-radius: var(--r-sm); background: var(--warning-bg); color: var(--ink); }
 .lt-cautions svg { color: var(--warning); }
 
-.lt-inelig { display: grid; gap: var(--sp-3); }
+.lt-inelig, .lt-pending { display: grid; gap: var(--sp-3); }
+.lt-pending p { margin: 0; }
+.lt-card.is-pending { cursor: default; background: var(--warning-bg); border-style: dashed; border-color: var(--warning); }
+.lt-card.is-pending:hover { box-shadow: none; }
+.lt-x.is-pending { color: var(--warning); }
 .lt-card.is-inelig { cursor: default; background: var(--surface-2); border-style: dashed; border-color: var(--line-strong); }
 .lt-card.is-inelig:hover { box-shadow: none; }
 .lt-card.is-inelig .lt-card-id { color: var(--ink-2); text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: var(--danger); }

@@ -295,7 +295,8 @@ export default {
     let radios = [];
     function renderCompare() {
       const eligible = rec.regimens.filter((r) => r.eligible);
-      const ineligible = rec.regimens.filter((r) => !r.eligible);
+      const pending = rec.regimens.filter((r) => !r.eligible && r.pending); // 待指定抗病毒藥物（第十二輪 m-A）：非「不適用」
+      const ineligible = rec.regimens.filter((r) => !r.eligible && !r.pending);
       const start = isIso(startField.value) ? startField.value : null;
       const name = uid('rg');
       radios = [];
@@ -306,7 +307,12 @@ export default {
       const ineligibleList = ineligible.length ? h('section.lt-inelig', { 'aria-labelledby': `${name}-x` },
         h('h3.lt-sub', { id: `${name}-x` }, `不適用的處方（${ineligible.length}）`, h('span.small.muted', ' 不可開立，僅列出原因供參考')),
         h('ul.lt-cards.lt-cards-x', ineligible.map((r) => h('li', inelCard(r))))) : null;
-      mount(compareHost, h('div.stack', eligibleList, ineligibleList));
+      const pendingList = pending.length ? h('section.lt-pending', { 'aria-labelledby': `${name}-p` },
+        h('h3.lt-sub', { id: `${name}-p` }, `待指定抗病毒藥物（${pending.length}）`, h('span.small.muted', ' 指定確切的 ART 藥物後才能判定與計算劑量')),
+        h('p.small', pending[0].pendingPrecondition && pending[0].pendingPrecondition.neededTest ? `尚待：${pending[0].pendingPrecondition.neededTest}` : '尚待：確切的抗愛滋病毒藥物'),
+        h('div.row', Button('前往「抗病毒治療（ART）」欄位', { small: true, icon: 'arrow', onClick: () => fields.art.focus() })),
+        h('ul.lt-cards.lt-cards-x', pending.map((r) => h('li', pendingCard(r))))) : null;
+      mount(compareHost, h('div.stack', eligibleList, pendingList, ineligibleList));
     }
 
     function regimenCard(r, name, start) {
@@ -350,6 +356,15 @@ export default {
           h('span.lt-card-badges', Badge('不適用', 'danger', 'danger'))),
         h('ul.lt-reasons', r.reasons.map((x) => h('li', x))),
         r.tmtcOnly ? h('p.small.muted', '限 TMTC 團隊（含聯盟醫院）或約定院所提供') : null);
+    }
+
+    function pendingCard(r) {
+      return h('article.lt-card.is-pending', { dataset: { regimen: r.id }, 'aria-label': `${r.id}（待指定抗病毒藥物）` },
+        h('div.lt-card-head',
+          h('span.lt-x.is-pending', { 'aria-hidden': 'true' }, icon('pause')),
+          h('p.lt-card-label', h('span.lt-card-id', r.id), h('span.lt-card-name', `${FREQ[r.frequency]}・共 ${r.doses} 劑・${r.months} 個月`)),
+          h('span.lt-card-badges', Badge('待指定 ART', 'warning', 'warning'))),
+        h('ul.lt-reasons', r.reasons.map((x) => h('li', x))));
     }
 
     function choose(id) {
@@ -504,6 +519,13 @@ export default {
             : e0.code === 'LTBI_ART_UNSPECIFIED' ? Button('前往「抗病毒治療（ART）」欄位', { small: true, icon: 'arrow', onClick: () => { tabs.select('rx'); fields.art.focus(); } }) : null));
           return gate;
         }
+        // 守門通過不足以匯出：後置條件（實際服藥日；preScheduleGapPending）只由 buildSchedule 判定
+        const post = start ? E.buildSchedule({ startDate: start, phases: [...gate] }) : null;
+        if (post && !post.ok) {
+          const e1 = (post.errors || [])[0] || {};
+          mount(exportHost, h('div.lt-gated', { dataset: { code: e1.code || '' } }, icon('lock'), h('div', h('p', h('strong', '無法排程或匯出')), (post.errors || []).map((x) => h('p.small', x.message)))));
+          return { ...gate, ok: false, errors: post.errors };
+        }
         mount(exportHost,
           h('div.row', Button('排入行事曆', { icon: 'calendar', variant: 'primary', onClick: () => toSchedule(r, start) })),
           h('div.lt-ics',
@@ -541,6 +563,8 @@ export default {
       if (!start) { startField.validate(); startField.focus(); toast('請先輸入預計開始治療日', { tone: 'danger' }); return; }
       const gate = evalGate(r);
       if (!gate.ok) { toast(gate.errors?.[0]?.message || '無法排程', { tone: 'danger' }); return; }
+      const post = E.buildSchedule({ startDate: start, phases: [...gate] });
+      if (!post.ok) { toast(post.errors?.[0]?.message || '無法排程', { tone: 'danger' }); return; }
       const selection = { courseType: 'new', acknowledgedAlerts: [...(gate.acknowledgedAlerts || [])], dosesAlreadyTaken: 0 };
       appState.set({
         ltbi: { ...(appState.get('ltbi') || {}), regimenId: r.id, startDate: start },

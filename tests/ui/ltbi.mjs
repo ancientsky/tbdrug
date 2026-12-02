@@ -259,9 +259,11 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
       if (def) await checkRx(page, rec, def, label);
       await checkFlags(page, rec, sc.s, label);
       if ((rec.limitations || []).length) ok((await page.locator('.lt-rx .lt-limits').innerText()).includes(rec.limitations[0].slice(0, 10)), `${label}: recommendation limitations shown`);
-      if (sc.select) {
+      if (sc.select && rec.regimens.find((r) => r.id === sc.select)?.eligible) {
         await page.locator(`.lt-rg .lt-card[data-regimen="${sc.select}"] label`).click(); await settled(page);
         await checkRx(page, rec, sc.select, `${label} (selected)`);
+      } else if (sc.select) {
+        ok(await page.locator(`.lt-card.is-inelig[data-regimen="${sc.select}"]`).count() === 1 && await page.locator(`.lt-card[data-regimen="${sc.select}"] input`).count() === 0, `${label}: ${sc.select} not selectable (engine marks it ineligible)`);
       }
       const dangerCodes = rec.alerts.filter((a) => a.level === 'danger').map((a) => a.code);
       const shown = await page.locator('.lt-status .alert[data-code]').evaluateAll((els) => els.map((e) => e.dataset.code));
@@ -566,9 +568,16 @@ for (const vp of [{ name: 'mobile', width: 360, height: 780 }, { name: 'desktop'
     await fresh(page);
     const recA = await setup(page, { ageYears: 35, weightKg: 60, hiv: true, art: 'insti', excluded: true });
     const aP = lastSetup;
-    await page.locator('.lt-rg .lt-card[data-regimen="3HP"] label').click(); await settled(page);
     const gA = E.phasesFromLtbiRecommendation(recA, '3HP', { courseType: 'new' });
-    ok(gA.errors[0].code === 'LTBI_ART_UNSPECIFIED' && await page.locator('.lt-rx .lt-ack input').count() === 0 && await page.locator('.lt-rx button', { hasText: '排入行事曆' }).count() === 0 && await page.locator('.lt-rx button', { hasText: '前往「抗病毒治療（ART）」欄位' }).count() === 1, `${tag}: class-only ART → 3HP not schedulable, no acknowledgement, points to ART field`);
+    const r3A = recA.regimens.find((r) => r.id === '3HP');
+    if (r3A.eligible) { // 舊引擎：可選但守門拒絕
+      await page.locator('.lt-rg .lt-card[data-regimen="3HP"] label').click(); await settled(page);
+      ok(gA.errors[0].code === 'LTBI_ART_UNSPECIFIED' && await page.locator('.lt-rx .lt-ack input').count() === 0 && await page.locator('.lt-rx button', { hasText: '排入行事曆' }).count() === 0 && await page.locator('.lt-rx button', { hasText: '前往「抗病毒治療（ART）」欄位' }).count() === 1, `${tag}: class-only ART → 3HP not schedulable, no acknowledgement, points to ART field`);
+    } else { // 第十二輪：待指定 ART 之 rifamycin 處方列為不適用，不可選、不可排程
+      const card = page.locator('.lt-card.is-inelig[data-regimen="3HP"]');
+      ok(gA.errors[0].code === 'LTBI_ART_UNSPECIFIED' && await card.count() === 1 && await page.locator('.lt-card[data-regimen="3HP"] input').count() === 0 && (await card.innerText()).includes(r3A.reasons[0].slice(0, 10)), `${tag}: class-only ART → 3HP shown ineligible with the engine's reason (not selectable or schedulable)`);
+    }
+    await noSuccess(page, '.lt-status, .lt-compare-host, .lt-rx', `${tag} class-only ART prescription`);
     await page.getByRole('tab', { name: '轉換處方' }).click();
     await select(page, '原處方', '9H'); await fill(page, '原處方已服劑次', 30); await select(page, '新處方', '3HP'); await fill(page, '原處方最後服藥日', '2026-11-25'); await fill(page, '新處方開始日', '2026-12-01'); await settled(page);
     const swA = E.ltbiSwitch({ fromId: '9H', dosesTaken: 30, toId: '3HP', lastDoseDate: '2026-11-25', resumeDate: '2026-12-01', patient: aP.patient, ctx: aP.ctx });
