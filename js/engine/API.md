@@ -38,6 +38,11 @@ import * as E from './js/engine/index.js';
 
 ```js
 E.RULES            // { [id]: {id, domain, domainLabel, title, condition, action, cite:{chapter,ref,quote?}, source} }
+                   //   每條另有 review：{edition, editionLabel, revision, status, statusLabel, checkedOn, human, needsReview}
+E.ruleReview(id, chapter?)  // 同上，亦可查診斷規則（js/diagnosis/rules.js）的代碼
+E.reviewSummary()  // {edition, editionLabel, note, checkedOn, total, counts:{quote,partial,anchor,…}, needsReview:[id]}
+E.searchRules(q, { review: 'needsReview' | 'quote' | 'partial' | 'anchor' | 'confirmed' })
+E.EDITIONS / E.CURRENT_EDITION / E.RULE_CHANGELOG / E.RETIRED_RULES / E.HUMAN_REVIEWS   // 見 rule-changelog.js 與 README「指引改版流程」
 E.RULE_LIST        // 同上之陣列（依目錄順序）
 E.RULE_DOMAINS     // {dose:'單方劑量', fdc:'複方製劑', tb:'活動性結核病處方', ltbi:'潛伏結核感染', schedule:'時程與追蹤', interruption:'服藥中斷', adr:'不良反應', audit:'處方審核', ics:'行事曆匯出'}
 E.searchRules(query = '', {domain?, source?})   // 關鍵字比對 id/標題/條件/結論/出處 → RULE_LIST 子集

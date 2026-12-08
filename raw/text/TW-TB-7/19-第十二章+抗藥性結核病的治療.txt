@@ -1,0 +1,1048 @@
+第十二章 抗藥性結核病的治療
+2024/10/18 修訂
+12.1 前言
+
+長久以來，全球抗藥性結核病的治療成功率一直難以突破 60%，一部分原因是抗藥
+性結核病的診斷不夠及時，導致結核病人往往在歷經反覆復發或直到治療失敗後才被診
+斷出抗藥性結核病；另一部分原因則是診斷出來的抗藥性結核病難以順利完成治療，因
+為有效藥物種類少、治療時間長且副作用多。近幾年來，隨著結核菌分子抗藥性檢測工
+具的普及、新藥的發現及新處方的發展，抗藥性結核病的治療開始有了新的面貌，往全
+口服處方及短程治療的方向前進。
+
+12.2 抗藥性結核病之分類
+抗藥性結核病的分類定義有兩種，第一種以產生抗藥的藥物數目來區分，另一種則以
+產生抗藥的藥物種類來定義。
+以抗藥的藥物數目區分者，有以下兩種：
+(1)單一抗藥(mono-resistance)：只對一種結核藥物抗藥。
+(2)多種抗藥(poly-resistance)：對一種以上的抗結核藥物抗藥，但不包括同時對
+isoniazid (INH)及 rifampicin (RIF)抗藥。
+以抗藥的藥物種類定義者，有以下幾種(通常被用來定義的都是對治療成效有重大影
+響的藥物)：
+(1)對 INH 抗藥，但對 RIF 敏感之結核病(RIF-susceptible, INH-resistant TB, 又稱
+Hr-TB)。
+(2)對 RIF 抗藥之結核病(RIF-resistant TB, RR-TB)：病患可能對其他一線藥物也同時
+抗藥(例如病人可能先由快速分子抗藥性檢測得知 RIF 抗藥，之後才透過傳統培養
+藥敏得知 INH 也抗藥，使診斷改變成多重抗藥性結核病)，由於 INH 抗藥與否通常
+較晚得知，且 RR-TB 的病人單純以第一線藥物治療時失敗率高，故 WHO 目前建
+議此類結核病臨床上採與多重抗藥性結核病(詳見下一段)相同處理方式。
+(3)多重抗藥性結核病(Multidrug-resistant TB, MDR-TB)：至少對 INH 及 RIF 抗藥。
+1
+
+(4)前驅廣泛抗藥性結核病(pre-extensively drug-resistant TB, pre-XDR-TB)：符合
+RR-TB 或 MDR-TB，且對任一種 fluoroquinolone (FQ)抗藥(levofloxacin (LFX)或
+moxifloxacin (MFX)抗藥)。
+(5)廣泛抗藥性結核病(Extensively drug-resistant TB, XDR-TB)：符合 pre-XDRTB，且對 linezolid (LZD)或 bedaquiline (BDQ)抗藥。
+12.3 抗藥性結核病之治療
+
+在得到抗藥結果並準備調整處方之前，須先考慮下列幾個問題：
+(1)抗藥性檢測結果能否反應現在的抗藥狀況？
+若抗藥性檢測結果並非來自快速分子抗藥性檢測，而是以培養為主的傳統藥物感
+受性試驗(藥敏試驗)，則需考慮經過數月的治療是否已有可能產生新的抗藥。
+(2)是否有其他新增抗藥的危險因子？
+常見危險因子例如治療初始時細菌量多、服藥不規則、因副作用導致中斷或減少
+抗結核藥物、治療反應不佳等。
+(3)若有新增抗藥的疑慮或風險，該如何處理？
+建議可透過區域內的專家會議或諮詢抗藥性結核病醫療照護體系，來協助決定藥
+敏試驗的需求及方法，並討論合適的經驗性處方。
+以下就針對前述提及的幾類抗藥性結核病，參考 WHO 2022 年的治療準則提出建
+議。
+12.3.1 對 INH 抗藥，但 RIF 敏感(Hr-TB)
+WHO 根據 2018 年 5,418 位 Hr-TB 病人的資料去比較幾種不同的治療方式：單純使
+用第一線抗結核藥物(6 個月或以上)、第一線抗結核藥物再加上 FQ 或第一線抗結核藥物
+再加上 streptomycin (SM)。基於治療成果的分析，發現加上 FQ 的治療效果比單用第一
+線藥物 6 個月為佳；反之，若加上 SM 的治療效果反而較差。因此，WHO 建議針對 HrTB 病人的治療處方為 6 個月的 RIF, EMB, PZA, LFX ± INH(這樣的分析主要來自觀察性研
+究，資料本身歧異性高，臨床證據等級低，使用上須小心)。
+2
+
+在使用這個處方前，最重要的是要排除 RIF 抗藥；因為病人若已產生 RIF 抗藥(也就
+是 MDR-TB)，此時單獨加上 LFX 很可能產生續發性 LFX 抗藥，進一步製造 pre-XDRTB。若是病人在開始治療前就已有以培養為主的第一線藥敏結果，即使 RIF 敏感仍須留
+意邊緣性 RIF 抗藥(borderline RIF resistance)無法被培養為主的藥敏試驗檢測出來。反
+之，若病人是在治療 1-2 個月後才有藥敏結果進而得知 INH 抗藥，則除了邊緣性 RIF 抗
+藥外，還須考慮在治療期間是否已產生續發性 RIF 抗藥的可能性(詳見下一段治療建議)。
+另外，要加上 LFX 治療可以考慮送驗二線藥物分子抗藥性檢測，以排除 LFX 及 PZA
+抗藥(補充說明：目前針對 LFX 的分子抗藥性檢測有兩種方式：一種可用痰液檢體直接做
+快速分子抗藥性檢測，如 GenoType MTBDRsl 或 Xpert MTB/XDR； 另一種則是用陽性
+培養菌株做基因定序檢測。至於 PZA 的抗藥性檢測目前仍以陽性培養菌株做基因定序檢
+測為主，但在疾管署合約實驗室可以使用 MGIT 呈色法來提供 PZA 的藥敏試驗結果供臨
+床參考)。關於藥物分子抗藥性檢測的相關服務，可以參考疾病管制署分枝桿菌實驗室送
+驗原則(疾管署全球資訊網首頁/應用專區/檢驗/疾病管制署分枝桿菌實驗室送驗原則)。
+關於這類病人是否繼續使用 INH 治療，目前並無定論。若病人使用 INH 沒有副作
+用，和目前使用一線抗結核藥物的複方錠劑考量下，為了病人服藥便利性，可以考慮繼
+續使用含有 INH 的複方藥物。若考慮治療效果，針對 inhA mutation (INH 最低抑菌濃
+度通常低度增加)，使用高劑量的 INH (10-15 mg/kg)可能仍有不錯的效果；但若是 katG
+mutation(INH 最低抑菌濃度通常高度增加)，則效果就比較有限，但是調高 INH 劑量仍
+需注意肝毒性的監測。
+至於新一代 FQ (LFX, MFX)的選擇，WHO 建議使用 LFX，LFX 引起 QT prolong 的
+風險可能較 MFX 小，且 MFX 和 RIF 合併使用時 MFX 血中濃度會下降。但使用 LFX 須
+注意在腎功能不全的病患要調整劑量。
+綜上所述，針對 Hr-TB 的治療建議如下：
+(1) 若開始治療前就得知 Hr-TB，可考慮使用 6 個月的(H)REZ+LFX，使用 LFX 前可將
+初查痰菌株送驗分子抗藥性檢測以排除 borderline RIF 抗藥。
+(2) 若治療一段時間後才得知 Hr-TB，則需評估產生 RIF 抗藥的風險來決定處方的調
+整。
+
+
+續發 RIF 抗藥風險低：若是輕度肺結核，病人痰液陰轉、影像改善、臨床進
+步、無明顯副作用，可以維持原來第一線藥物治療(RIF, EMB, PZA ± INH)至少
+3
+
+六個月。如果考慮加上 LFX，可送最新的痰檢體進行快速分子抗藥性檢測以排
+除續發 RIF 抗藥，治療時間從加上 LFX 開始起算要滿六個月。
+
+
+續發 RIF 抗藥風險高：若 EMB 抗藥，或有肺部廣泛性病灶、痰液陰轉慢、或
+因副作用等原因導致藥物種類不足，建議加上 LFX，以降低續發 RIF 抗藥的風
+險。除了如前述可以考慮將初始陽性培養菌株送驗二線藥分子抗藥性檢測，以
+得知治療起始時的 LFX 抗藥情況之外，更應該採集最新的痰檢體，進行快速分
+子抗藥性檢測，以排除續發 RIF 抗藥。治療上建議除了加上 LFX 外，可考慮同
+時加上另一種二線藥，直到痰液陰轉，之後維持 RIF, EMB, PZA, FQ ± INH，
+治療時間從加上 LFX 開始起滿六個月。痰陰轉前加上另一種二線藥的目的，是
+希望降低產生 LFX 抗藥的風險。如果 EMB 或 PZA 抗藥，方案可能需要再調
+整。建議同時照會專家，評估是否需要個人化的處方調整，以維持四種有效用
+藥，務必將續發性 LFX 抗藥的可能性降到最低。
+
+12.3.2 多重抗藥性結核病或 RIF 單一抗藥之結核病(MDR/RR-TB)
+
+WHO 在 2016 年建議對 RR-TB 採用和 MDR-TB 一樣的治療處方，一方面因為目前
+單獨針對 RIF mono-resistant TB 的臨床治療證據仍不夠充分，二方面也因為在透過快速
+分子抗藥性檢測出的 RR-TB 患者中有相當高的比例是 MDR-TB 患者，因此在本指引中也
+會將兩者合併討論，不再建議對 RR-TB 給予 18 個月的一線藥物治療。多年以來，MDRTB 的治療主要採個人化的處方：以針劑和 FQ 為主，再搭配其他二線用藥，組合中至少
+要包含 4-5 種有效用藥，以達成痰液培養陰轉 18 個月為治療目標。然而，二線藥物的副
+作用甚多且長期使用針劑十分不便，導致病人失落率高，也使得 MDR-TB 的完治率一直
+偏低(WHO 全球抗藥性結核病治療成功率：2012 年 50%；2022 年 60%)。近來，隨著
+新藥的發現及經驗的累績，WHO 根據 2018 年 12,030 位 MDR-TB 病人的治療成果與所
+用處方之資料分析，將二線抗結核用藥依其與治療成功的關聯性高低重新分為三大類，
+來作為個人化長程處方的用藥參考(如表 12-1)。此外，標準化的短程處方也是目前的新
+趨勢。WHO 在 2016 年曾正式推薦 9-12 個月的短程針劑 MDR-TB 標準化處方，並於最
+近將其修改為全口服處方。同時，近兩年陸續有臨床研究發表不同的短程標準化口服處
+
+4
+
+方，將會在下面一一簡介，由於某些新處方的臨床試驗人數較少，臨床使用上需注意病
+人的篩選及治療後的追蹤，至於各種處方的藥物劑量請詳見附表。
+
+1. 個人化長程處方(Individualized longer regimens)
+1.1 處方說明：
+ 使用 Group A 的 3 種藥物(FQ, BDQ, LZD)，並加上至少 1 種 Group B 的藥
+物(clofazimine (CFZ)或 cycloserine (CS))。若 Group A 藥物無法全部使
+用，則需從 Group B 和 Group C 補足，以達到治療初始至少有 4 種有效用
+藥。
+ 治療時間：全程 18-20 個月或痰液培養陰轉後 15-17 個月(可視治療反應調
+整療程長度)。
+ 若有使用針劑(amikacin (AM), SM)，則建議加強期為 6-7 個月(此為 WHO
+建議，但台灣的病人通常年紀較大且共病多，使用上更需定期監測副作用的
+產生。此外，一旦發生副作用可能導致針劑提前停用，因此需注意在治療起
+始就搭配有效處方，以減少產生新增抗藥的風險)。至於針劑藥物的選擇，
+在 2018 年針對 MDR-TB 病人治療結果及後續 2021 年針對這些病人針劑
+使 用 結 果 的 研 究 分 析 中 顯 示 ： 使 用 AM 和 SM 的 治 療 成 果 優 於 使 用
+kanamycin (KM)和 capreomycin (CM)。過去 KM 因為價格便宜且便於肌
+肉注射，一直廣泛地被用於治療 MDR-TB，尤其在高負擔地區。目前針對
+MDR-TB 的標準化處方中，STREAM stage 2 trial 的 6 個月短程處方使用
+KM(請見下列第 5 點其他短程處方)。
+1.2 注意事項：
+ 此處方的用藥建議是基於不同藥物個別對治療結果影響的研究分析，而非比
+較不同處方(多種藥物組合)對治療結果的影響，因此有其侷限性。
+ BDQ 的使用時間通常為 6 個月，若需超過 6 個月，目前 WHO 仍視為 offlabel use。然而，陸續有臨床資料支持使用超過 6 個月以上的安全性(例如
+STREAM stage 2 trial 中的 oral regimen 全程使用 BDQ 共 9 個月)，故在
+規則追蹤以評估治療成效與安全性的情況下，延長使用 BDQ 超過 6 個月是
+可以被考慮的。
+5
+
+ BDQ 和 delamanid (DLM)的使用已不再有年齡下限，兒童也可使用。
+
+2. 9 個月標準化全口服處方(9-month all-oral regimen)
+2.1 處方說明：4–6 BDQ (6 m)-FQ-CFZ-PZA-EMB-Hh-ETO / 5 FQ- CFZ-PZAEMB
+ 加強期(4 個月，若第 4 個月仍痰塗陽性，可延長至 6 個月)：包含 7 種藥物
+high-dose INH (Hh), Ethionamide (ETO), BDQ(6 個月), CFZ, FQ (LFX 或
+MFX), EMB, PZA。
+ 持續期(5 個月)：FQ (LFX 或 MFX) , EMB, PZA, CFZ。
+ 替換處方：可將加強期 4 個月的 ETO 以 2 個月的 LZD (600mg/day)取代，
+其餘不變。
+ 由於國內並沒有藥物 ETO，當需使用該藥物請以 Prothionamide (PTO)取
+代。
+2.2 排除對象：
+ 已知或懷疑對 FQ 抗藥
+ 嚴重肺結核(雙側空洞病灶)
+ 嚴重肺外結核(粟粒性結核、中樞神經結核、骨關節結核、心包膜結核)
+2.3 注意事項：
+ 此處方的原型來自 Van Deun 在 2010 年所發表的『孟加拉處方』(請見 5.
+其他短程處方)，兩者之間的不同處在於孟加拉處方在加強期使用了針劑及
+高劑量的 gatifloxacin (GFX)，而 9 個月全口服處方則是把針劑換成 BDQ
+且以 LFX 或 MFX 取代高劑量 GFX。WHO 之所以建議以 BDQ 取代針劑，
+是因為針劑為主的短程處方雖然臨床治療成效良好，但針劑的長期使用對病
+人來說不只增加就醫負擔，更可能因監測不易而導致永久聽力受損。然而，
+BDQ 在使用初期殺菌效果不佳，可考慮在全口服處方的治療初始加上針劑
+使用 1-2 週來強化處方的早期殺菌效果。
+ 此處方的臨床證據來自南非的 MDR/RR-TB 病人治療資料，目前的臨床結
+果：成功率 66%，失敗 1%，死亡率 21%，失落 12%。相較於針劑為主的
+短程處方在孟加拉或非洲多國的治療結果，這樣的治療成果不盡理想，且較
+6
+
+高的死亡率和失落率也可能反應出個案管理和副作用處理的挑戰。此外，由
+於其研究設計在初始即排除嚴重的肺內或肺外結核，故無法提供關於此類病
+人使用此處方的治療建議。反之，『孟加拉處方』的排除條件並不包括嚴重
+的肺結核，若欲治療此類病人，可考慮針劑的使用，並謹慎監測臨床反應。
+ 若病人為懷孕的婦女，為了避免二線藥物對胎兒的傷害，除了避免針劑使用
+外，可將加強期的 ETO 替換成 2 個月的 LZD。
+ BDQ 原則上使用 6 個月，但必要時可以延長至 9 個月。BDQ 在前兩週需以
+高劑量 loading，接著採一週 3 次方式服用。若在高劑量 loading 後因故需
+要暫停使用，則視暫停時間長短決定如何補回 BDQ：暫停小於 2 週，直接
+加回一週 3 次的劑量；若暫停超過 2 週但小於 8 週，則需補 loading 高劑
+量 1 週；若暫停超過 8 週，則需考慮不再適合此處方，應轉換成長程處
+方。
+
+3. BPaLM regimen
+3.1 處方說明：6 BDQ-Pa-LZD-MFX
+ 治療時間固定為 6 個月
+ 藥物劑量(請見表 12-2)：BDQ: 400mg/day x2 週，接著 200mg/day 一週
+3
+
+次 ,
+
+pretomanid
+
+(Pa):
+
+200mg/day,
+
+LZD:
+
+600mg/day,
+
+MFX:
+
+400mg/day。
+3.2 排除對象：
+ 14 歲以下兒童
+ 懷孕及哺乳婦女
+ 嚴重肺外結核(粟粒性結核、中樞神經結核、骨關節結核)
+3.3 注意事項：
+ 此處方的臨床證據來自發表於 2022 年的 TB-PRACTECAL study，研究對象
+約 300 人，分別接受 4 種不同處方，其中使用 BPaLM 處方者共 72 人，治
+療成功率約 89%，追蹤時間約一年半。但由於目前仍欠缺長期大規模使用
+BPaLM 的結果，再加上對於 Pa 的了解也有限，因此使用此標準化處方時需
+
+7
+
+加強副作用的監測與處理，以減少不必要的藥物中斷，並避免續發性抗藥的
+產生。
+ 病患在開始治療後若無法使用 MFX 或得知 FQ 抗藥，可以停掉 MFX，轉換
+成 BPaL 處方(請見下面敘述)。
+
+4. BPaL Regimen
+4.1 處方說明：6-9 BDQ-Pa-LZD
+ 此處方可用於 pre-XDR-TB 的病人。
+ 一般療程為 6 個月；若臨床反應不佳(在治療第 4-6 個月仍有陽性痰培養)，
+可以延長療程至 9 個月。
+ 藥物劑量(請見表 12-2)：BDQ: 400mg/day x2 週，接著 200mg/day 一週
+3 次, Pa: 200mg/day, LZD: 600mg/day。
+4.2 排除條件：
+ 14 歲以下兒童
+ 懷孕及哺乳婦女
+ 嚴重肺外結核(粟粒性結核、中樞神經結核、骨關節結核)
+4.3 注意事項：
+ 此處方的臨床證據來自發表於 2020 年的 Nix-TB trial，研究對象共 109
+人，大部分為 FQ-resistant MDR-TB 病人，治療成功率高達 90%，但由於
+LZD 在 Nix-TB 研究中的劑量為每日 1200mg，副作用的比率相當高，導致
+臨床上常常必須暫停使用 LZD 或減少 LZD 的劑量。為此，原研究團隊接著
+進行 ZeNix trial，來探討 LZD 的劑量及使用期間長短對治療成果的影響，
+研究結果發現每日 LZD 600mg 全程使用可以兼顧維持良好治療成效(成功
+率 91%)並降低副作用的發生，故 WHO 目前建議 BPaL 處方的 LZD 劑量和
+BPaLM 處方一樣，都是每日 600mg。
+ 在前述 BPaLM 處方的 TB-PRACTECAL study 中，也比較了 BPaL 處方，其
+治療成功率為 77%，明顯劣於 Nix-TB 或 ZeNix trials 中的成果，故使用上
+需注意副作用處理和定期追蹤，以避免失落並儘早偵測治療失敗或復發。
+
+8
+
+5. 其他短程處方
+除了上述 4 種 WHO 建議的 MDR/RR-TB 處方之外，目前國際上許多研究團隊也
+紛紛發表各種新型短程處方的研究。以下列舉數個目前已發表的臨床研究處方。
+ STREAM stage 2 trial：共檢視 3 種短程處方，排除小於 14 歲兒童、嚴重
+肺外結核及懷孕和哺乳婦女。3 種處方皆有加強期及持續期，若加強期痰液
+抹片陰轉延遲，可視情況延長加強期治療最多 8 週，持續期治療時間不
+變。
+• Control regimen ： 4–6 KM-FQ-CFZ-PZA-EMB-Hh-ETO/5FQCFZ-PZA-EMB (FQ: MFX or LFX)
+此處方就是前面所述的孟加拉處方，是以針劑為主的 9 個月標準短程
+處方，加強期為 4 個月，持續期為 5 個月。治療成功率為 71%。
+處方劑量如下表(根據體重調整)。
+• 由於國內並沒有藥物 ETO，當需使用該藥物請以 PTO 取代。
+Body weight
+
+Drugs
+
+< 33Kg
+
+33 - 50 Kg
+
+> 50 Kg
+
+Moxifloxacin
+
+400mg
+
+600mg
+
+800mg
+
+Levofloxacin
+
+750mg
+
+750mg
+
+1000mg
+
+Clofazimine
+
+50mg
+
+100mg
+
+100mg
+
+Pyrazinamide
+
+1000mg
+
+1500mg
+
+2000mg
+
+Ethambutol
+
+800mg
+
+800mg
+
+1200mg
+
+Isoniazid(加強期)
+
+300mg
+
+400mg
+
+600mg
+
+Prothionamide(加強期)
+
+250mg
+
+500mg
+
+750mg
+
+Kanamycin(加強期)
+
+15mg/Kg/day (maximum 1g)
+
+• Oral regimen：4–6 PTO-Hh-BDQ-LFX-CFZ-PZA-EMB / 5 BDQLFX-CFZ-PZA-EMB
+此處方和前述 WHO 推薦的 9 個月標準化全口服處方幾乎相同，唯
+二不同之處在於此處方固定使用 LFX，且 BDQ 為全程使用。加強期
+亦為 4 個月，持續期為 5 個月，治療成功率為 83%。
+9
+
+處方劑量如下表(根據體重調整)
+Body weight
+
+Drugs
+
+< 33Kg
+
+33 - 50 Kg
+
+> 50 Kg
+
+400 mg once daily for first 14 days, then
+
+Bedaquiline
+
+200 mg thrice weekly
+
+Levofloxacin
+
+750mg
+
+750mg
+
+1000mg
+
+Clofazimine
+
+50mg
+
+100mg
+
+100mg
+
+Pyrazinamide
+
+1000mg
+
+1500mg
+
+2000mg
+
+Ethambutol
+
+800mg
+
+800mg
+
+1200mg
+
+Isoniazid(加強期)
+
+300mg
+
+400mg
+
+600mg
+
+Prothionamide(加強期)
+
+250mg
+
+500mg
+
+750mg
+
+• 6m regimen：2 Hh-KM-LFX-BDQ-CFZ-PZA / 4 LFX-BDQ-CFZPZA
+此處方的設計是加強期 2 個月(6 種藥物)，維持期 4 個月(4 種藥
+物)。其中加強期所使用的針劑和高劑量 INH 是為了避免產生 BDQ
+及 LFX 的續發性抗藥。因針劑只使用 2 個月，因此可減少聽力受
+損，同時處方中未使用 LZD，可減少副作用的產生。治療成功率為
+91%。
+處方劑量如下表(根據體重調整)
+Body weight
+Drugs
+
+< 33Kg
+
+33-
+
+40-
+
+50-
+
+40Kg
+
+50Kg
+
+60Kg
+
+>60Kg
+
+400 mg once daily for first 14 days,
+
+Bedaquiline
+
+then 200 mg thrice weekly
+
+Levofloxacin
+
+750mg
+
+750mg
+
+1000mg
+
+Clofazimine
+
+50mg
+
+100mg
+
+100mg
+
+Pyrazinamide 1000mg
+
+1500mg
+
+2000mg
+
+Isoniazid
+
+400mg
+10
+
+500mg
+
+600mg
+
+800mg
+
+900mg
+
+(加強期)
+
+Daily for first 14 days, then thrice weekly
+
+Kanamycin(加
+
+15mg/Kg/day (maximum 1g)
+
+強期)
+
+整體研究結果發現，含有 BDQ 的 oral regimen 及 6m regimen，治療成
+效皆優於針劑為主的 control regimen，也減少了針劑導致的聽力受損。
+
+ NeXT TB study：6-BDQ-LFX-LZD-PZA-Hh(or ETO or TZD)
+此處方為全口服處方，共使用 5 種藥物，治療時間為 6 個月：3 種 Group
+A 藥物，加上 PZA，再依 INH 的分子抗藥性檢測結果決定第五種藥物：若
+
+inhA mutation(+)則使用 high-dose INH；若 katG mutation(+)則使用
+ETO；若同時有 inhA + katG mutation 則使用 terizidone (TRD)。此處方
+治療成功率約 75%。
+
+12.3.3 前驅廣泛抗藥性結核病(Pre-XDR-TB)
+針對 pre-XDR-TB (MDR/RR-TB+FQ 抗藥)，WHO 建議可使用 BPaL 處方(請見
+12.3.2)。若病患無法使用 BPaL 處方，也可以使用個人化的長程處方。
+附註：印度於近期發表了針對 pre-XDR-TB 的短程全口服處方，使用 4 種藥物 BDQ,
+LZD, DLM 和 CFZ 療程共 6 個月，若第 4 個月痰培養陽性，則延長治療至 9 個月。在
+153 位病人中，治療成功率達到 91%。
+12.3.4 廣泛抗藥性結核病(XDR-TB)
+原則上採用個人化處方，但由於此類病人藥物選擇少，除了可能仍敏感的 Group A
+藥物外，處方組成大多是 Group B 和 C 的藥物，導致治療效果較差，且一旦病人治療失
+敗，對公共衛生及社區傳播的影響也更大。因此，強烈建議在此類病人的處方中盡可能
+用上有效或可能有效的藥物，包括針劑、其他新藥或針對低濃度抗藥的藥物用高劑量治
+療，並慎重評估輔以手術治療的可能性。
+
+11
+
+12.3.5 特殊族群在抗藥性結核病處方選擇上的考慮(表 12-3)
+ 兒童：
+14 歲以下的兒童因為欠缺使用 Pa 的相關安全性報告，所以不建議 BPaLM/BPaL
+處方。在排除嚴重結核病(雙側肺浸潤或有開洞性病灶)及嚴重肺外結核(淋巴結核以
+外的肺外結核)的情況下可以使用 9 個月全口服處方，其餘狀況則建議使用個人化
+長程處方。
+ 懷孕及哺乳婦女：
+Pa 在懷孕及哺乳婦女的相關安全性報告不足，故不建議使用 BPaLM/BPaL 處方。
+若選擇使用 9 個月全口服處方或個人化長程處方，宜避免使用 ETO 和針劑，因為
+動物研究上有可能致畸胎的風險。
+ HIV 個案：
+針對此類病患並沒有處方上的限制，與一般病人相同。但需注意抗病毒藥物與抗結
+核藥物的交互作用，例如 efavirenz 會降低 BDQ 的濃度。此外，所有 HIV 個案不
+論 CD4 數目高低皆建議儘早使用抗病毒藥物治療，WHO 建議使用抗結核藥物 2
+週內開始抗 HIV 病毒藥物治療為原則。
+ 嚴重肺結核：
+目前 WHO 所建議的抗藥性結核病處方中，唯有 9 個月全口服處方在實驗設計一
+開始就排除此類病人，因無法有足夠臨床證據以評估治療成效，故不建議使用 9
+個月全口服處方，可使用 BPaLM/BPaL 處方或個人化長程處方，但需考慮以下狀
+況：(a) BPaLM 為固定 6 個月處方，當痰液陰轉或臨床改善不如預期時，會面臨是
+否調整處方或停藥追蹤復發的困境。(b) BPaL 雖在痰液陰轉延遲的情況下可延長治
+療時間，但因藥物種類少，且病患常因副作用導致 LZD 使用時間或劑量不足，在
+延長治療時需注意處方完整性及續發性抗藥的風險。(c) 個人化長程處方需考慮
+LZD 因副作用往往無法全程使用，導致療程後期有效藥物不足而需延長 BDQ 的使
+用時間。因此，在治療此類病人的處方設計上更需注意治療初期的殺菌力，以加快
+痰液陰轉並減少續發性抗藥的產生。
+此外，STREAM stage 2 trial 的處方也可考慮用於嚴重肺結核，包含 control
+regimen, oral regimen 及 6m regimen。這 3 種處方皆可視痰液陰轉情況而延長
+加強期的治療，惟需注意 control regimen 使用針劑時間最長，當加強期被延長
+時，需特別小心腎功能及聽力的影響。
+ 嚴重肺外結核：
+
+12
+
+一般是指粟粒性結核及中樞神經結核病，而骨關節結核也常被包括在內。抗結核用
+藥通常在這些結核病的病灶中濃度偏低，因此較易有治療失敗或復發的風險，臨床
+上建議以個人化長程治療為佳。
+12.4 抗藥性結核病之臨床照護重點
+隨著新藥及新處方逐漸被廣泛使用，在抗藥性結核病的臨床照護上，需更加熟悉新藥
+的副作用監測及新處方的成效評估，以維護病人安全，並避免抗藥性的產生。
+12.4.1 新型抗結核藥物簡介
+1.Bedaquiline (BDQ)
+ 使用劑量：參考 ZeNix trial 及 BDQ 的藥物動力學研究，目前 WHO 推薦兩
+種 BDQ 的用法，一種是每天 400mg 服用 2 週 loading，接著 1 週 3 次
+200mg 服用 22 週到完治；另一種則是每天 200mg 服用 8 週，接著每日
+100mg 服用直到完治。
+ 藥物交互作用：BDQ 和 CYP3A4 inducers(例如 RIF, efavirenz, phenytoin,
+carbamazepine, phenobarbital)一起使用會降低 BDQ 的濃度；反之，若和
+CYP3A4 inhibitors(例如 azole 類抗黴菌藥物，ritonavir)則會增加 BDQ 的
+濃度，導致 QT prolong 的機率上升。
+ 抗藥性檢測：根據目前資料有限的流病研究，未使用過 BDQ 的病人，少數
+人有原發性 BDQ 抗藥，而使用 BDQ 治療後產生續發性抗藥的也不少，同時
+BDQ 與 CFZ 有交叉抗藥的情況。目前 BDQ 的分子抗藥性檢測可由疾管署提
+供基因定序檢測，但仍仰賴傳統培養的藥敏試驗，時效上較分子抗藥性檢測
+為久，因此使用 BDQ 時需特別注意處方是否足以克服 BDQ 抗藥的產生，尤
+其在治療初始期，若菌量高、藥敏尚未有結果且有效藥物較少時，可以考慮
+加上針劑來預防續發性抗藥的產生或避免治療失敗。
+ 副作用監測：BDQ 一般來說耐受性良好，除了少部分引起肝功能異常外，最
+需要注意的就是 QT prolong。尤其在抗藥性結核病處方中常常會併用其他有
+延長 QT 可能性的藥物，例如 CFZ, MFX，因此需定期追蹤心電圖。
+
+13
+
+2. Linezolid (LZD)
+ 使用劑量：LZD 的副作用和劑量有關，目前 WHO 建議每日 600mg，若產
+生 嚴 重 副 作 用 ， 可 考 慮 暫 停 用 藥 或 減 量 至 300mg 。 然 而 ， 針 對 短 程
+BPaLM/BPaL 處方，LZD 若因副作用而太早停藥恐怕會影響處方療效，所以
+WHO 建 議 若 LZD 在 前 9 週 若 因 故 必 需 永 久 停 用 ， 則 無 法 繼 續 使 用
+BPaLM/BPaL 處方。
+ 抗藥性檢測：目前 LZD 的分子抗藥性檢測也是由疾管署提供基因定序檢測，
+但仍需仰賴傳統培養的藥敏試驗。
+ 藥 物 交 互 作 用 ： LZD 和 選 擇 性 血 清 素 回 收 抑 制 劑 (selective serotonin
+reuptake inhibitors, SSRIs) 或 單 胺 氧 化 酶 抑 制 劑 (monoamine oxidase
+inhibitors, MAOIs) 這 類 身 心 科 用 藥 併 用 時 ， 可 能 產 生 血 清 素 症 候 群
+(serotonin syndrome)，嚴重時甚至有生命危險，需特別注意。
+ 副作用監測：LZD 大概是目前抗結核藥物中毒性最強的藥物，常因副作用的
+產生而導致停藥，例如周邊神經病變和骨髓抑制。因此，病人若有以下幾種
+情 況 ， 建 議 避 免 使 用 含 有 LZD 的 處 方 ： (1) Hb<8g/dL, (2)
+PLT<75,000/mm3, (3) BMI<17 Kg/m2, (4) 治療前就有 Grade 3-4 周邊神經
+病變。此外，LZD 也可能導致視神經炎及乳酸中毒，一旦產生視神經炎，需
+永久停用 LZD；而乳酸中毒則因初始狀況不明顯，需定期監測。目前臨床上
+可實行血中濃度監測(therapeutic drug monitoring, TDM)來協助調整劑量
+以降低毒性。
+3.Pretomanid (Pa)
+ 使用劑量：每日 200mg，目前不建議使用在孕婦及 14 歲以下兒童，建議與
+食物一起服用。目前的臨床資料皆為 Pa 與 BDQ, LZD 併用的結果，尚無 Pa
+用在其他處方的研究結果；在腎功能受損時的劑量是否需要調整亦無足夠資
+訊，故臨床使用上需謹慎。
+ 抗藥性檢測：目前無分子抗藥性檢測，至於傳統藥敏試驗仍在標準化中。
+ 副作用監測：耐受性大致良好。常見副作用為頭痛、噁心、皮膚炎、貧血
+等，少部分引起肝功能異常。
+12.4.2 治療過程追蹤評估
+ 痰液檢查：短程處方建議完治前至少每個月驗痰；長程處方則建議痰液培養陰
+轉前每個月驗痰，陰轉後視情況追蹤，以便及早偵測治療失敗。
+14
+
+ 主動藥物安全監測(active drug safety monitoring, aDSM)：包括定期抽血、副
+作用症狀評估、心電圖、聽力檢測及藥物血中濃度。
+ 短程處方治療失敗：因短程處方為標準化處方，若有下列幾種情況導致原處方
+無法繼續使用，需考慮短程處方治療失敗，轉換成個人化長程處方：
+(1) 細 菌 學 或 臨 床 反 應 不 良 ： 當 臨 床 反 應 不 佳 、 痰 液 未 陰 轉 或 陽 轉 時
+(BPaLM/BPaL 處方：第 4 個月痰液培養仍未陰轉，或第 4 個月以後的痰培
+養陽轉；9 個月全口服處方：第 6 個月以後的痰液培養陽性)，治療失敗的
+機率大大增加，需積極評估是否已有新增抗藥或治療失敗的可能性。
+(2) 對處方中的藥物產生新增抗藥：短程處方中的藥物目前並無法以痰液檢體進
+行快速分子抗藥性檢測來偵測抗藥性，雖然有些藥物仍可送驗菌株進行基因
+定序檢測來縮短時效(例如 BDQ, DLM, LZD, CFZ)，但仍無法完全取代傳統
+培養的藥敏試驗，因此臨床上宜保持警覺，務必對臨床反應不佳的病人儘早
+取得檢體以進行分子抗藥性檢測。
+(3) 因副作用導致處方中的藥物需要永久停用，尤其是核心藥物。
+ 若採用短程處方，因長期使用及追蹤的經驗較少，建議在病人完治後持續追蹤
+至少一年，以評估是否有復發或續發性抗藥的風險。
+12.4.3 其他
+ 類固醇使用時機：中樞神經結核及心包膜結核可使用類固醇以降低死亡率。
+ 外科手術：外科手術在抗藥性結核病的治療通常扮演輔助性的角色，目的是為
+了減少細菌量以增加藥物治療的勝算，或是處理嚴重併發症(如大咳血或支氣管
+胸膜廔管)。在某些觀察型研究發現肺部部分切除比全肺切除更能增加治療成功
+率，但能夠接受手術的病人通常都經過挑選，無法代表所有病人。臨床上應常
+規在開始治療時即評估是否未來有手術的需要，並隨著臨床治療反應而調整評
+估結果，必要時照會外科團隊。同時，為避免肺部持續破壞或產生新增抗藥
+性，須慎選病人，也必須要在有經驗的外科團隊協助下進行。
+12.5 結語
+抗藥性結核病的治療在近幾年來有了長足的進步，不只有新藥，也多了許多新的短
+程處方的選擇，大大減少病人在身體、心理與經濟上的負擔。然而，短程處方目前仍欠
+缺長期且大規模使用的臨床資料；在與世界趨勢接軌時，需謹慎評估新型處方證據力的
+15
+
+強弱，更加注意病患的用藥安全性，並監測短程處方的長期治療成效，盡全力避免續發
+性抗藥的產生。不論使用何種處方，最重要的，始終是以病人為中心的個案管理。
+
+16
+
+表 12-1 個人化長程 MDR-TB 處方藥物
+類別及
+處方建議
+
+建議劑量 a
+
+藥物名稱(縮寫)
+
+LFX: 750-1000mg/day, max:
+Group A：
+
+Levofloxacin (LFX)or
+
+1500mg/day
+
+Moxifloxacin (MFX)
+
+MFX: 400mg/day, high dose (600800mg/day)
+
+3 種全部使用
+
+Group B：
+使用 1-2 種
+
+Group C：
+用以強化處方完
+
+Bedaquiline (BDQ)
+
+400mg/day x 2 weeks, then 200mg tiw
+
+Linezolid (LZD)
+
+600mg/day, max: 1200mg/day
+
+Clofazimine (CFZ)
+
+100mg/day
+
+Cycloserine (CS)or
+
+10-15 mg/kg/day, max: 1000 mg/day
+
+Terizidone (TRD)
+Ethambutol (EMB)
+
+15-25 mg/day, max: 1200 mg/day
+
+Delamanid (DLM)
+
+200mg daily
+
+Pyrazinamide (PZA)
+
+20-30 mg/Kg/day, max: 2000 mg /day
+
+Imipenem-cilastatin (IPM-
+
+IPM-CLN: 1000 mg q12h
+
+CLN)or Meropenem (MPM)
+
+MPM: 1000 mg q8h or 2000mg q12h,
+每個 dose 前給 125mg clavulanateb
+
+整性，尤其當前
+兩類藥物無法使
+
+Amikacin (AM)or
+
+用時
+
+Streptomycin (SM)
+
+15mg/Kg/day, max: 1g/dayc
+
+Ethionamide (ETO)or
+
+15-20 mg/kg/day, max: 1 g/day
+
+Prothionamide (PTO)
+p-aminosalicylic acid (PAS)
+a
+
+8-12 g/day in 2-3 doses, max: 12g/day
+
+腎功能不全時需調整的藥物及建議劑量：
+- LFX: 750 - 1000mg tiw
+- CS / TRD: 250 mg /day or 500mg tiw
+- EMB: 15 - 25mg tiw
+- PZA: 25mg/kg tiw
+- IPM-CLN / MPM: 500 - 750mg q12h
+- AM / SM:避免使用
+
+b
+
+MPM 為 beta-lactam 類抗生素，需合併使用 clavulanate 來抑制結核菌的β-lactamase 活性。臨床上可用 Augmentin 1g
+錠劑(其中包含 amoxicillin 875mg 及 clavulanate 125mg)。
+
+c
+
+AM 的使用除了每日注射外，也可考慮高劑量間歇給藥(25mg/Kg/day, 一週三次)，同時合併血中濃度的監測，可降低副作用
+的產生。
+
+17
+
+表 12-2 BPaL/BPaLM 處方劑量
+藥物
+
+劑量
+400 mg once daily x 2 weeks, then 200mg three times per week
+
+Bedaquiline
+
+or
+200 mg daily x 8 weeks, then 100mg dailya
+
+a
+
+Pretomanid
+
+200mg once daily
+
+Linezolid
+
+600mg once dailyb
+
+Moxifloxacin
+
+400mg once dailyc
+
+此種每日使用 BDQ 的處方設計是出自於 ZeNix trial，目的是為了增加病人服藥及管理
+上的一致性及方便性，雖然藥物動力學上和原本的處方(高劑量使用兩週然後間歇性給藥)
+差異不大，臨床上仍需更多證據來檢驗其效果。
+
+b
+
+LZD 是 BPaL/BPaLM 處方中主要產生副作用的藥物，時常有必須停藥或減量的情況，
+建議搭配血中濃度監測來調整。
+
+c
+
+只用於 BPaLM 處方。
+
+18
+
+表 12-3 各種 MDR/RR-TB 處方的比較
+
+Long
+
+BPaLM
+
+regimen
+
+/BPaL
+
+NeXT TB
+
+STREAM stage 2 trial
+
+BDQ (+)
+
+trial
+
+all-oral
+
+Control
+
+Oral
+
+6m
+
+6m all-
+
+regimen
+
+regimen
+
+regimen
+
+regimen
+
+oral
+regimen
+
+Duration (m)
+
+18 - 20*
+
+6/6 - 9
+
+9-11
+
+9 - 11
+
+9 - 11
+
+6-8
+
+6
+
+LZD (+)
+
+o
+
+o
+
+x
+
+x
+
+x
+
+x
+
+o
+
+Injectable (+)
+
+o
+
+x
+
+x
+
+o (4m)
+
+x
+
+o (2m)
+
+x
+
+< 14y/o 兒童
+
+o
+
+x
+
+o
+
+x
+
+x
+
+x
+
+x
+
+嚴重肺結核
+
+o
+
+o
+
+x
+
+o
+
+o
+
+o
+
+o
+
+嚴重肺外結核
+
+o
+
+x
+
+x
+
+x
+
+x
+
+x
+
+x
+
+懷孕/哺乳婦女
+
+o
+
+x
+
+o¶
+
+x
+
+x
+
+x
+
+x
+
+o
+
+x/o
+
+Key drug with
+ADR†
+
+Indication‡
+
+適用 pre-XDR
+
+x
+
+& XDR
+*
+
+或培養陰轉後 15-17 個月。
+
+†
+
+針對最常導致副作用的針劑和 LZD 在各種固定短程處方使用與否的比較。
+
+‡
+
+各種處方在不同特殊群體的適應症的整理。由於臨床試驗的條件較為嚴謹，除了特殊群體
+外，往往也排除許多慢性疾病的病患，例如肝腎功能受損者，因此目前欠缺足夠臨床證據來
+檢驗新型短程處方使用在這些特殊族群的成效。臨床上若欲使用這些新型短程處方在特殊族
+群時，需審慎評估治療成效並監測副作用。
+
+¶
+
+由於 ETO 有致畸胎的風險，針對懷孕婦女可用 2 個月的 LZD 來取代 ETO。
+
+19
+
+參考文獻
+1. Fregonese F, Ahuja SD, Akkerman OW, Arakaki-Sanchez D, Ayakaka I, Baghaei P, et al.
+Comparison of different treatments for isoniazid-resistant tuberculosis: an individual patient
+data meta-analysis. Lancet Respir Med. 2018;6:265–75.
+2.
+
+Chien JY, Chen YT, Wu SG, Lee JJ, Wang JY, Yu CJ. Treatment outcomes of patients with
+isoniazid mono-resistant tuberculosis. Clin Microbiol Infect. 2015:21(1):59-68.
+
+3. WHO consolidated guidelines on tuberculosis. Module 4: treatment – drug-resistant
+tuberculosis treatment, 2022 update. Geneva: World Health Organization; 2022
+(https://apps.who.int/iris/bitstream/ handle/10665/365309/9789240065352-eng.pdf)
+
+4. Ahmad N, Ahuja SD, Akkerman OW, Alffenaar J-WC, Anderson LF, Baghaei P, et al.
+
+Treatment correlates of successful outcomes in pulmonary multidrug-resistant tuberculosis:
+an individual patient data meta- analysis. Lancet. 2018;392:821–34
+5.
+
+Nyang'wa BT, Berry C, Kazounis E, et al. A 24-Week, All-Oral Regimen for Rifampin-Resistant
+Tuberculosis. N Engl J Med. 2022;387(25):2331-2343.
+
+6. Van Deun A, Maug AKJ, Salim MAH, Das PK, Sarker MR, Daru P, et al. Short, highly effective,
+and inexpensive standardized treatment of multidrug-resistant tuberculosis. Am J Respir Crit
+Care Med. 2010;182:684–92.
+7.
+
+Aung KJ, Van Deun A, Declercq E, Sarker MR, Das PK, Hossain MA, et. Successful ‘9-month
+Bangladesh regimen’ for multidrug-resistant tuberculosis among over 500 consecutive
+patients. Int JTuberc Lung Dis. 2014;18(10):1180-1187.
+
+8. Nunn AJ, Phillips PP, Meredith SK, Chiang C-Y, Conradie F, Dalai D et al. A trial of a shorter
+regimen for rifampin-resistant tuberculosis. N Engl J Med. 2019;380:1201–13.
+
+9.
+
+Goodall RL, Meredith SK, Nunn AJ, Bayissa A, Bhatnagar AK, Bronson G, et al. Evaluation of
+two short standardised regimens for the treatment of rifampicin-resistant tuberculosis
+(STREAM stage 2): an open-label, multicentre, randomised, non-inferiority trial Lancet.
+2022;400:1858-1868.
+
+10. Conradie F, Diacon AH, Ngubane N, Howell P, Everitt D, Crook AM, et al. Treatment of highly
+drug-resistant pulmonary tuberculosis. N Engl J Med. 2020;382:893–902.
+
+11. Conradie F, Bagdasaryan TR, Borisov S, Howell P, Mikiashvili L, Ngubane N et al. Bedaquilinepretomanid- linezolid regimens for drug-resistant tuberculosis. N Engl J Med.
+2022;387:81023.
+
+12. Ndjeka N, Campbell JR, Meintjes G, Maartens G, Schaaf HS, Hughes J et al. Treatment
+outcomes 24 months after initiating short, all-oral bedaquiline-containing or injectablecontaining rifampicin-resistant tuberculosis treatment regimens in South Africa: a
+retrospective cohort study. Lancet Infect Dis. 2022;22:1042–51.
+
+13. Esmail A, Oelofse S, Lombard C, Perumal R, Mbuthini L, Goolam Mahomed A et al. An all-oral
+6-month regimen for multidrug-resistant tuberculosis: a multicenter, randomized controlled
+clinical trial (the NExT Study). Am J Respir Crit Care Med. 2022;205:1214–27
+
+20
+
+14. Padmapriyadarsini C, Vohra V, Bhatnagar A, et al. Bedaquiline, Delamanid, Linezolid and
+Clofazimine for Treatment of Pre-extensively Drug-Resistant Tuberculosis. Clin Infect Dis.
+2022;76(3):e938-e946.
+15. Mallick JS, Nair P, Abbew ET, Van Deun A, Decroo T. Acquired bedaquiline resistance during
+the treatment of drug-resistant tuberculosis: a systematic review. JAC Antimicrob Resist.
+2022;4(2):dlac02
+16. Cegielski JP, Chan PC, Lan Z, et al. Aminoglycosides and Capreomycin in the Treatment of
+Multidrug-resistant Tuberculosis: Individual Patient Data Meta-analysis of 12 030 Patients
+From 25 Countries, 2009-2016. Clin Infect Dis. 2021;73(11):e3929-e3936.
+doi:10.1093/cid/ciaa621
+
+21
+
+

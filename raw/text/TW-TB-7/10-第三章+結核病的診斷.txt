@@ -1,0 +1,457 @@
+第三章
+
+結核病的診斷
+2026/9/21 修訂
+
+結核病的臨床表現千變萬化，初發病時往往沒有明顯或特異性的症狀，且症狀進程緩慢，甚至
+於所侵犯的器官不限於肺部，使得診斷更加困難。所以，要確診結核病必須綜合臨床表徵，加上放
+射線學變化，最後再以實驗室檢驗加以佐證，才算完整。
+
+3.1 臨床表現
+3.1.1 呼吸道症狀：
+咳嗽是最常見之呼吸道症狀，特別是3星期以上的慢性咳嗽。初期通常並未伴隨咳痰，
+但隨著病程的發展，逐漸開始有痰。以咳血為肺結核的初始表現並不常見，而且，咳血也
+並不表示一定是活動性肺結核；前次的肺結核所導致支氣管擴張、殘存的空洞內細菌或黴
+菌 感 染 ( 特 別 是 麴 菌 Aspergillus 所 形 成 的 黴 菌 球 mycetoma) 及 鈣 化 的 支 氣 管 結 石
+(broncholithiasis)磨損侵入支氣管也會導致咳血。此外，當病灶接近肋膜時，可引起胸痛。
+呼吸困難雖不常見，但可見於廣泛性的肺結核；嚴重時，甚至可引致呼吸衰竭。然而，這
+些症狀皆非特異性，於其他肺部疾病及腫瘤亦可見；並且，罹患輕度肺結核的病人(特別因
+健檢或接觸者檢查發現者)，常常是不自覺有呼吸道症狀。
+身體診察通常幫助不大，早期時可完全正常；晚期時，則偶可聽到囉音及支氣管音。
+3.1.2 全身性症狀：
+最常見之全身性症狀為發燒，早期文獻報告發生率達37%至80%不等，且發燒之病人開
+始接受抗結核藥物治療後，34%之病人於1星期內退燒，64%於2星期內退燒，其發燒時間
+的中位值為10天(最短1天，最長109天)。其他的全身性症狀還包括：食慾不振、體重減輕、
+倦怠及夜間盜汗等。然而，罹患輕度肺結核的病人，也常是沒有任何全身性症狀。
+最常見的血像變化為末梢血液的白血球數增加及貧血，發生率約10%。通常白血球增加
+為輕度，但偶見類白血病反應（leukemoid reaction）或白血球減少，亦可見末梢血液單核
+球及嗜伊紅白血球增加。貧血常見於散播性(disseminated)結核病，但某些病人由於結核病
+直接侵犯骨髓，也可引起貧血及全血球減少。血鈉過低亦可見於結核病，比率可達11%，通
+常是因肺部產生類似抗利尿激素物質（anti- diuretic hormone-like substance）所引起。
+由於許多結核病人常合併有其他疾病，例如：糖尿病、慢性阻塞性肺病、慢性腎衰竭、
+愛滋病、酗酒、癌症及藥物依賴 (包括類固醇及成份不明的中藥)等。因此，結核病的診斷必
+須與這些疾病的徵象及其合併症作鑑別診斷，否則很容易造成診斷錯誤與延誤治療。
+3.1.3 肺外症狀（詳見本指引第七章）
+
+3.2 放射線影像變化 (小兒科及合併愛滋病請分別詳見本指引第八、九章)
+3.2.1 胸部 X 光檢查
+13
+
+1. 重要性
+除了支氣管內結核外，大部分肺結核，皆有不正常的胸部X光影像。因此，胸部X光檢
+查在肺結核的診斷上有極重要的角色；故每位肺結核病人均須接受正面胸部X光檢查。當孕
+婦被懷疑有活動性肺結核時，即使是在妊娠前期，也應接受胸部X光檢查(胎兒部位應予適
+當保護)。根據臺灣近年的資料顯示：不是肋膜積水的肺外結核病人中，約50%的病人同時
+罹患肺結核。因此，肺外結核的病人，也應於初診斷時進行胸部X光檢查以排除是否同時罹
+患肺結核。
+2. 影像變化
+進行性初發結核病的胸部X光通常於肺部中葉或下葉產生浸潤性病灶，且常合併同側
+肺 門 淋 巴 病 變 。 由於淋 巴 結 的 變 大 ， 常會壓 迫 鄰 近 的 支 氣 管而導 致 肺 葉 的 膨 脹 不 全
+(atelectasis)。當疾病持續進展時，肺部的浸潤性病灶即易產生空洞。
+當潛伏結核感染再復發時，容易在病人的胸部X光產生濃淡不均且邊緣不清楚的肺實
+質病變，常為多發性病灶，且容易產生空洞。通常好發於單側或雙側的上肺野，特別是肺
+上葉(upper lobe)的頂段及後段(apical and posterior segments)及肺下葉(lower lobe)的
+上段( superior segment)。
+當肺結核繼續惡化時，結核分枝桿菌可經由支氣管散佈至其他部分之肺部，而在胸部
+X光呈現支氣管性肺炎；當結核分枝桿菌入侵血管或淋巴管時，則可將結核分枝桿菌散播至
+其他器官，並在胸部X光形成粟粒狀病變。若隨著肺結核病灶逐漸癒合，肺部的病變會因為
+結疤，而在胸部X光表現出纖維化病灶，且合併肺體積縮小及鈣化點。然而，肺結核的胸部
+X光影像也常會表現出較不常見的變化，如侵犯部位在肺下葉、支氣管或氣管侵犯而造成肺
+葉膨脹不全、合併肋膜積水及形成需與肺癌進行鑑別診斷的結核瘤(tuberculoma)等。
+3. 活動性判定
+胸部X光影像可用來幫助判斷肺結核是否屬於活動性肺結核，但仍存有相當的不確定
+性。一般而言，活動性肺結核可見濃淡不均且邊緣不清楚的肺實質病變、壁較厚的空洞性
+病灶、支氣管性肺炎、粟粒狀病變、肋膜積水及與舊片比對有肺實質病灶之新變化。但若
+屬肺結核痊癒後所遺留的陳舊性非活動性肺結核，則胸部X光影像，常見密集的硬結伴隨鈣
+化點，這些小硬結也常伴隨不同程度之纖維化結疤病灶，分佈於肺上葉；同時亦可見肋膜
+變厚。
+4. 限制
+雖然胸部X光檢查在肺結核的診斷上有極重要的角色，但由於肺結核影像變化的多樣性。
+因此，在肺結核的診斷上仍有其限制。特別是老年結核病人(臺灣大於65歲結核病個案占所
+有確診個案約60%)，當伴隨多種慢性疾病時，常導致較不典型的胸部X光影像表現，例如：
+中、下肺葉的浸潤病灶、肺炎般的病灶，而需與肺炎進行鑑別診斷；或如腫瘤般的影像而需
+與肺癌進行鑑別診斷等。因此，臨床醫師必須隨時提高警覺，對於任一胸部X光影像，皆應
+考慮肺結核存在的可能性，並進行適當的診治。
+3.2.2 胸部電腦斷層掃描檢查
+14
+
+胸部電腦斷層掃描檢查，比傳統胸部X光敏感。因此，對於肺結核的診斷，特別是偵測
+空洞、胸腔內淋巴病變、粟粒狀病變、支氣管擴張、支氣管堵塞及肋膜疾病等有其重要價值。
+電腦斷層掃描對於偵測是否有胸部X光不易發現的tree-in-bud及micronodules等病變，更
+能提供有用的診斷資訊，幫助判定是否為活動性肺結核。
+雖然，胸部電腦斷層掃描檢查是很有價值的診斷工具；然而，並非所有肺結核病人皆需
+進行胸部電腦斷層掃描檢查。目前，僅建議對於胸部X光變化不明顯或診斷不明確且會影響
+處置時，例如：懷疑為活動性肺結核，但胸部X光變化不明顯；或多重抗藥性結核病是否存
+在空洞，而必須考慮開刀等，則電腦斷層掃描檢查有其不可或缺的診斷價值。
+3.2.3 胸部核磁共振掃描
+至目前為止，在診斷肺結核方面，仍無明確的特殊角色。
+
+3.3 實驗室檢查
+所有檢驗必須由經授權的醫檢師或特殊專業技術人員，在有品質保證及安全保障的實驗室
+內進行。
+3.3.1 檢體之採集及運送
+請參考疾病管制署全球資訊網，檢驗資訊內容：
+路徑：首頁(www.cdc.gov.tw)/應用專區/檢驗/傳染病檢體採檢手冊
+3.3.2 塗片耐酸性染色鏡檢
+塗片耐酸性染色鏡檢(簡稱塗片)發現耐酸性細菌，方法簡單又快速，並可提供第一線醫
+師診斷與治療之有力依據。建議：所有懷疑罹患肺結核的病人必須送痰檢體檢驗至少2次，
+最佳為3次，並且至少有1次為清晨之痰檢體。
+塗片每mL痰檢體內含約5,000至10,000隻細菌方能檢測出。因此，塗片陰性並不能排除
+可能之結核病。但是並非所有的塗片陽性，即代表罹患結核病：部分病人的痰塗片為陽性但
+結核分枝桿菌培養呈陰性，此可能是肺結核病人已接受抗結核藥物治療或其他原因，如：判
+讀錯誤、檢體過度去汙染、雜菌造成培養時間不足及非結核分枝桿菌（nontuberculous
+mycobacteria, NTM）等。
+3.3.3 分枝桿菌培養與鑑定
+1. 菌株培養
+所有懷疑結核病人之檢體除塗片檢驗外，也必須同時進行分枝桿菌培養，其理由為：(1)
+培養比塗片更敏感，每 mL 標本 10 至 100 隻細菌即可偵測到；(2) 分離之分枝桿菌可作菌
+種鑑定；(3) 培養分離之結核分枝桿菌可供傳統表現型或快速分子藥物感受性試驗；(4) 培養
+之結核分枝桿菌可提供基因體分析，以作為群聚調查、實驗室汙染分析及流行病學監測等。
+檢體培養方面，傳統採用 Lowenstein-Jensen 培養基或 Middlebrook 7H10 或 7H11
+等固體培養基，需時約 3 至 8 星期才能培養出結核分枝桿菌；若培養陰性，則必須等待 8 星
+期才能發出陰性報告。自動化液體培養基系統，陽性通常需時約 2 至 4 星期得知；若培養陰
+15
+
+性，則必須等待 6 星期。因此，疾病管制署要求檢體必須全面同步使用固體及液體培養基進
+行培養。
+2. 菌株鑑定
+由於臺灣臨床結核病實驗室所分離之分枝桿菌中，非結核分枝桿菌所占的比率日益增
+多，甚至高於結核分枝桿菌。故每套分離之分枝桿菌皆應進行菌種鑑定，以確認是否為結核
+分枝桿菌。
+菌株鑑定的方式可以分子生物、抗原免疫檢測及MALDI-TOF質譜儀等方法進行。臨床實
+驗室已廣為應用側向流量免疫層析檢測法（lateral flow immunochromatographic test, ICT）
+偵測是否含有結核分枝桿菌分泌的特定MPB64抗原，可在15分鐘內完成試驗及判讀（菌量
+太少時可能會有偽陰性，須以其他方法輔助判定）。但必須注意有些結核分枝桿菌群，例如：
+牛型結核分枝桿菌 (Mycobacterium bovis )等，並不具有MPB64抗原；特定結核分枝桿菌
+如果在MPB64 基因發生變異，也有可能產生偽陰性。所以，針對檢測陰性檢體，仍必須後
+續觀測固體培養基上的培養結果及菌落型態，必要時並以其他方法進行最後鑑定。
+3.3.4 藥物感受性試驗
+結核分枝桿菌藥物感受性試驗至少有以下目的：引導臨床正確用藥；病人治療反應不
+佳時，確認是否產生抗藥性及監測抗藥性變化情形。傳統培養法包含：(1) 固態培養法：使
+用比例法（proportion method）測試抗藥性，以含藥物培養基和不含藥物培養基所生長
+的菌落數目加以比較，若含藥物培養基上的菌株生長數目大於不含藥物對照組菌株生長數
+目的1%，則判定該菌株對該藥物具抗藥性。現為臨床實驗室主要使用方法，對isoniazid及
+rifampin的抗藥檢測準確性較佳，ethambutol則須注意觀察小菌落，且pyrazinamide抗藥
+檢測，也已經標準化；(2) 液態培養法：利用螢光偵測細菌生長之耗氧情形，判定陽性培養
+與抗藥性結果。液態培養系統對於一線藥物 rifampin的抗藥檢測準確性不及固態培養法，
+二線藥物雖已可檢測fluoroquinolone及二線針劑(kanamycin、amikacin及capreomycin)
+抗藥性，但是需增購新軟體及無法如一線藥物檢測由機器自動判讀。所需設備與培養基相
+對昂貴。此外，疾病管制署參考實驗室會針對特殊治療需求，提供液態最低抑菌濃度
+(minimum inhibitory concentration, MIC)定量抗藥測試方法之結果。
+由於技術上的限制，現行的傳統藥物感受性試驗結果，並無法100%正確的預測抗結核
+藥物是否有效。因此，臨床醫師在判讀時，除必須考慮實驗室的檢驗品質外，也必須考慮個
+別藥物檢驗的正確性。依照世界衛生組織提供的藥物能力試驗結果發現：第一線抗結核藥物
+中的isoniazid及rifampin有很高的準確性，但Streptomycin、ethambutol及pyrazinamide
+的 準 確 性 則 略 低 。 第 二 線 抗 結 核 藥 物 中 的 針 劑 注 射 藥 物 ( 如 amikacin 、 kanamycin 及
+capreomycin)和fluoroquinolones類藥物也有較高的準確性，但其他藥物的資訊則仍較為
+不足。
+為了要確認結核病人接受有效之抗結核藥物治療，所有病人第一次培養陽性的結核分
+枝桿菌必須進行第一線抗結核藥物(如：isoniazid、rifampin及ethambutol等)的感受性試驗。
+另外，為瞭解抗藥性變化情形，病人接受治療滿二個月及以後之檢體若培養仍呈陽性，或陰
+轉後之檢體再度培養陽性的結核病人，其菌株也必須進行藥物感受性試驗。
+16
+
+藥物感受性試驗之結果必須儘快報告，其內容包括：方法、藥物、濃度及敏感
+(susceptible) 或抗藥 (resistant)。最好直接通知其主治醫師，並且，一旦報告有抗藥性結
+核分枝桿菌，無診治此類病人經驗之醫師應儘快將病人轉介至結核病專家或通報至衛生主管
+機關進行轉介。
+3.3.5 分子檢測
+1. 結核分枝桿菌核酸增幅試驗(nucleic acid amplification test, NAAT)
+分子生物技術運用於結核分枝桿菌之快速偵測、抗藥性檢測及基因分型，是不可阻擋
+的趨勢。但是現階段仍無法完全取代傳統的塗片、培養及藥物感受性試驗。
+結核分枝桿菌NAAT，應選擇符合體外檢測試劑規範的試劑組，並在適當的品管與生物
+安全規範操作條件下執行。利用聚合酶鏈鎖反應（polymerase chain reaction, PCR）可偵
+測臨床檢體之結核分枝桿菌約10-130隻細菌，且可於幾小時內完成。若檢體為塗片陽性，
+其敏感度約達92%至100%，特異度大於95%；若檢體為塗片陰性但培養陽性時，其敏感度
+下降至40%至93%，但特異度仍維持在大於95%。此外，世界衛生組織建議的即時分子檢
+驗技術(Xpert MTB/RIF Ultra)，可在一般二級實驗室環境使用，約在2-3小時即得到檢驗結
+果；在塗片陽性檢體，其敏感度達98%、特異度達96%；若檢體為塗片陰性，其敏感度下
+降至63%但特異度仍維持為96%；但是不同流行區域NAAT的使用表現(performance)會有
+差異。
+一般而言，目前已通過核准上市的商品化NAAT對於塗片陽性，都有很好的檢驗效果；
+但對於塗片陰性的檢體，則其檢驗結果差異性較大。因此，醫師及實驗室人員對塗片陰性
+的檢體，進行結核分枝桿菌NAAT時，務必充分明白該試驗方式的敏感度、特異度及臨床價
+值。
+NAAT 的優點為：(1)非結核分枝桿菌所佔的比率日益增多，NAAT 可協助排除非結核
+分枝桿菌；且 NAAT 比塗片有較高的陽性預測值(若使用 WHO 推薦之 NAAT，痰塗片呈陽
+性者陽性預測值達 9 成以上)；(2)約 50%至 80%的塗片陰性而培養陽性的檢體，可提早數
+星期快速偵測到結核分枝桿菌。因此，對於任一位臨床懷疑肺結核但尚未被確認，或檢驗
+結果可能會改變處置的疑似病人，進行 NAAT 應是標準步驟。但若臨床表現或影像變化皆
+不像肺結核，則並不建議進行常規的 NAAT (參考圖 3-1)。
+2. 結核分枝桿菌核酸增幅試驗的判讀
+由於分子生物技術的檢測敏感度高，因此，申請此項檢測者，必須依據充分的臨床資
+料，再配合實驗室細菌學檢查的結果，才能作最後的綜合判斷。一般會收集2-3個不同採集
+日期檢體，並分別做塗片及培養。原則於初查痰其中1套設定同時執行NAAT，如果有臨床
+必要性(如NAAT為陰性，但又在另一檢體驗出塗片陽性且尚未被診斷為非結核分枝桿菌
+等)，則可再次進行NAAT確認以增加敏感度。如果檢體的塗片及NAAT皆呈陽性，則可推斷
+為罹患結核病。若塗片呈現陽性，但是NAAT呈陰性，則必須檢查是否因PCR反應中含有核
+酸複製的抑制物所致。若無抑制物的影響，則可推測病人之痰中存在有非結核分枝桿菌而
+17
+
+無結核分枝桿菌。若塗片呈陰性，但NAAT呈陽性，可高度懷疑罹患結核病或考慮依臨床診
+斷再進行另一套檢體的NAAT；最後，如果兩者皆為陰性，則表示痰液中應無結核分枝桿菌
+或存在菌量極低。接受過抗結核藥物治療的病人，NAAT陽性須謹慎評估是否是偽陽性。因
+此，診斷仍需要綜合臨床資料及實驗室培養的結果，才能作最終的判斷而非僅靠NAAT結
+果。
+3. 分子抗藥性檢測
+分子檢測方法係利用與抗藥性相關之基因(例如：rpoB基因與rifampin抗藥性，katG及
+
+inhA等基因與isoniazid抗藥性)直接定序方法或商用試劑，快速確認抗藥性，縮短傳統藥物
+感受性試驗所需之冗長時間。世界衛生組織推薦半自動化、半定量(semi-quantitative)的分
+子檢測，例如Xpert MTB/ RIF Ultra (Xpert Ultra)，可快速同時完成結核分枝桿菌鑑定與
+rifampin抗藥性檢測。Xpert Ultra的偵測標的除單一(single copy)的rpoB外，另增加多重
+(multi-copy)的IS6110及IS1081；偵測極限為每毫升11.8 colony forming unit (CFU)優於
+Xpert的131 CFU，且檢測體積增加為50µL是Xpert的2倍。因為Xpert Ultra增加微量(trace)
+結核分枝桿菌的報告，使得檢測敏感度增加，特異度稍降低。Xpert (含Xpert Ultra) 可應用
+於塗片陰性及陽性痰液檢測，但當NAAT陽性檢出菌量非常低(如MTB DETECTED VERY
+LOW)，有較高比率的 rifampin 抗藥檢驗結果是偽陽性，與定序或傳統檢驗結果不一致。
+此外，檢查對象的rifampin抗藥性低於2%時(如新結核病人)，rifampin 抗藥結果的陽性預
+測值會降至70%以下，故仍需傳統藥物感受性試驗或其他分子檢測法再確認是否為rifampin
+抗藥。
+此外，其他世界衛生組織也推薦分子檢測工具(WHO-recommended rapid diagnostic
+test, WRD)，具有快速、靈敏且操作相對簡便的優勢，特別適用於高結核病負擔地區的抗藥
+性結核病 (MDR-TB 和 XDR-TB) 早期檢測。包括以下工具：
+(1)BD MAX™ MDR-TB 是一種中等複雜度的自動化NAAT，能夠快速檢測結核分枝桿菌並
+檢測其對isoniazid和rifampin的抗藥性。該系統自動化程度高，能縮短檢測時間，適合日
+常使用需求，提升測試效率。
+(2)cobas® MTB-RIF/INH 是另一種自動化檢測系統，適用於檢測結核分枝桿菌及同時檢測
+對rifampin和isoniazid的抗藥性。該系統具備高靈敏度和特異性，並設計為高通量處理，
+適合需要大量檢測的公共衛生實驗室及醫院。
+(3)Truenat®MTB, MTB plus and MTB-RIF Dx是一款自動化NAAT系統，用於快速診斷結核
+分枝桿菌並檢測rifampin的抗藥性。該系統的設計簡便，適合在基礎設施受限的環境中操
+作，尤其適用於資源有限或偏遠地區的高負擔地區。Truenat 系統包含 Trueprep 自動
+樣本準備設備及 Truelab PCR 分析儀，具有快速診斷的優勢，並可靈活應用於各類場所
+中，幫助加速結核病的診斷與抗藥性檢測。
+(4)Xpert MTB/XDR 是 Xpert 系列的進階版本，除檢測結核分枝桿菌外，還能檢測多種抗
+結 核 藥 物 的 抗 藥 性 ， 包 括 isoniazid 、 fluoroquinolones ( 如
+
+levofloxacin 和
+
+moxifloxacin) 及注射用藥 (如 kanamycin、amikacin、capreomycin)。此系統具有快
+18
+
+速診斷優勢，通常在兩小時內即可完成檢測，可提供抗藥性高風險族群進行早期診斷和治
+療參考。
+另外，臺灣自2022年導入目標次世代定序(targeted next generation sequencing,
+tNGS) ， 供 RR-/MDR-TB 或 特 殊 治 療 需 求 等 個 案 之 菌 株 ， 對 13 種 藥 物 ( 含 rifampin 、
+isoniazid 、 ethambutol 、 pyrazinamide 、 fluoroquinolones 、 bedaquiline 、 linezolid 、
+clofazimine 、 amikacin/kanamycin 、capreomycin 、streptomycin 、 delamanid) 之抗藥 性 預
+
+測。
+因此，為加速確診多重抗藥性及rifampin抗藥結核病個案，以提早進行相關防治措施，
+凡發現的結核病個案為：(1)結核病再治個案(包含治療失落、失敗及復發)；(2)多重抗藥性結
+核個案及rifampin抗藥結核病的接觸者轉為個案者；(3)疾病管制署每年因疫情分析而公告
+的國內高風險地區之新發生個案；(4)曾停留在世界衛生組織公布之結核病或多重抗藥結核
+病高負擔國家，一年內累積時間達1個月以上之個案；(5)臨床經快速分子檢測為rifampin抗
+藥之結核病個案；(6)治療2個月之痰培養仍為陽性者；(7)isoniazid抗藥，擬申請二線藥者，
+(8)因藥物副作用，擬申請二線藥物者；(9)通報結核病之畜牧/屠檢相關人員或具動物接觸史
+者；(10)M. bovis牛結核病個案之接觸者轉為個案者；或(11)潛伏結核感染(LTBI)治療個案
+結核病發病者，應進行快速分子抗藥性檢測。
+4. 結核分枝桿菌抗藥性核酸增幅試驗的判讀
+由於結核分枝桿菌的分子檢測與傳統的藥物感受性試驗結果仍未能100%相同，因此，
+臨床醫師在判讀時，仍要參考過去的治療史及是否有抗藥性結核病的危險因子來綜合判斷。
+由於藉由rpoB基因突變快速診斷rifampin抗藥的敏感度為95%，並考量到臺灣每位新診斷結
+核病人都會進行結核藥物感受性試驗，且新病人中單一rifampin抗藥及多重抗藥性結核個案
+機率皆低於1%，因此，除非情況特殊，否則病人抗藥性的判定建議如下：
+(1) 當分子檢測呈 rifampin 敏感時，即視同 rifampin 可能有效，並等待傳統藥物的感受性試
+驗結果；但若傳統培養 rifampin 抗藥，建議依傳統培養結果視為 rifampin 抗藥個案。
+(2) 當分子檢測呈 rifampin 抗藥時，建議後續處置如下：
+2-1 若病人屬於多重抗藥性或 rifampin 抗藥性高危險群時，應即可先診斷為 rifampin 抗
+藥。
+2-2 若病人屬多重抗藥性或 rifampin 抗藥性低危險群時，宜使用分子檢測再次確認是否為
+rifampin 抗藥。若第二次檢測 rifampin 仍為抗藥性，則可診斷為抗藥；但若第二次分
+子檢測結果 rifampin 為敏感，則先視為 rifampin 敏感。
+2-3 上述分子檢測 rifampin 抗藥時，應再將痰液檢體送本署指定實驗室進行其他一線(如
+isoniazid)及二線藥物之快速分子抗藥性檢測。後續菌株皆應送疾病管制署參考實驗室
+執行抗藥基因序列分析等來確認抗藥性基因位點定序(判讀可參照世界衛生組織的建議)，
+並由疾病管制署參考實驗室 進行菌株 pyrazinamide、針劑注射藥物(amikacin、
+kanamycin 及 capreomycin)及 fluoroquinolone 類藥物等 13 種藥物的分子檢測。
+19
+
+2-4 若分子檢測檢出 rifampin 抗藥時，但傳統藥物感受性試驗呈現敏感，請務必將菌株送
+至疾病管制署的參考實驗室協助確認抗藥性基因位點定序，以辨識分子與傳統藥敏結
+果不一致之原因。此類病人之診斷及治療相當困難，因此建議轉｢抗藥性結核病醫療照
+護體系」就醫照護。
+3.3.6 結核菌素皮膚測驗及丙型干擾素釋放試驗
+由於結核菌素皮膚測驗及丙型干擾素釋放試驗的敏感度與特異度皆非100%，且無法用
+來區分潛伏結核感染或活動性肺結核；再加上臺灣早年結核病盛行率高，許多人曾被結核
+分枝桿菌感染但並未發病；因此目前並未將此兩項檢驗列為結核病的診斷依據。(關於結核
+菌素皮膚測驗或丙型干擾素釋放試驗，請詳見本指引第十章)
+3.3.7 血清學檢驗
+依世界衛生組織的評估報告，此項檢測目前尚不建議用於常規之結核病診斷。
+
+3.4 肺結核的診斷重點及流程
+3.4.1 診斷重點
+要診斷肺結核病，必須綜合臨床表現，加上放射線學變化，再以實驗室檢驗加以證實；
+必要時，甚至必須佐以病理的變化及組織的培養才算完整。因此，必須特別強調：
+1. 對任何疑似肺結核病人，臨床醫師必須儘可能取得細菌學檢查陽性的證據。
+2. 對於細菌學檢查陰性的疑似肺結核病人，並不能完全排除肺結核的可能性。如近幾年臺灣確
+診的肺結核病人中，痰塗片陽性者僅約為 40%，而痰培養檢查陽性者也僅約為 80%。因此，
+若病人有典型的肺結核臨床表現及胸部 X 光變化，經完整的檢查與評估後，再投予抗結核藥
+物治療；即使是痰塗片、NAAT 及細菌培養均為陰性，觀察其治療後之臨床及胸部 X 光反
+應，仍應足夠作為診斷之依據。
+3. 為加速肺結核的正確診斷，對於疑似結核病人皆應進行 NAAT。同時，由於非結核分枝桿菌
+所佔的比率日益增多，因此對於胸部 X 光檢查顯示並不符合肺結核典型變化但是塗片陽性
+者，更是務必進行 NAAT，儘速鑑別診斷是否為非結核分枝桿菌，而非貿然下診斷為肺結核。
+3.4.2 診斷流程
+建議肺結核的診斷流程（圖3-1）如下：
+對疑似肺結核的病人，如咳嗽2~3星期等，或健康檢查進行胸部X光檢查時：
+1. 如果胸部 X 光檢查正常，則可能為其他診斷而非肺結核；但必要時，如支氣管內結核無法排
+除時，仍可進一步進行痰塗片、NAAT 及細菌培養檢驗等。
+2. 如果胸部 X 光檢查發現異常時，應儘可能與過去的胸部 X 光進行比較。如果：
+2-1 胸部X光檢查高度懷疑結核病：應立即給予進行痰塗片、NAAT及細菌培養檢驗。若(1)
+塗片陽性，雖然臨床醫師可直接下診斷為肺結核，但仍應進行NAAT；(2)塗片陰性、
+NAAT陽性，則高度懷疑為肺結核或可依臨床診斷再進行第二次NAAT；(3)塗片陰性及
+NAAT陰性，則可給予抗生素(fluoroquinolones及aminoglycoside類除外)治療1星期，
+20
+
+再進行胸部X光檢查並比較。如果胸部X光檢查有明顯改善，可能為肺炎等其他診斷而非
+肺結核；如果胸部X光檢查未有明顯改善，則臨床醫師應審慎評估是否為肺結核的可
+能性；(4)重開且初查塗片陰性、NAAT陽性、培養陰性之個案，診療醫師可評估是否排
+除診斷。
+2-2 胸部X光檢查認為肺結核可能性不高，但卻無法完全排除者：臨床醫師仍應進行痰塗片、
+NAAT (若可能性相當低，則不建議此檢驗)及細菌培養檢驗。若(1)塗片陽性，則依NAAT
+
+結果確認是否為結核分枝桿菌或非結核分枝桿菌；(2)若塗片陰性、NAAT陽性，則高
+度懷疑為肺結核或可依臨床判斷再進行第二次NAAT；(3)塗片陰性且NAAT陰性，雖然
+肺結核仍無法完全排除，但應優先考慮其他疾病而非肺結核。
+2-3 胸部X光檢查認為肺結核可能性相當低：依病情進行胸部電腦斷層掃描檢查或支氣管
+鏡等檢查。若未能得到正確的診斷或仍有必要時，臨床醫師可視狀況進行痰塗片、
+NAAT(若可能性相當低，則不建議此檢驗)及細菌培養檢驗。
+另外，建議對於肺結核是否有抗藥性的診斷原則如下：
+1. 所有病人第一次培養陽性的結核分枝桿菌菌株必須進行第一線抗結核藥物的感受性試驗。
+病人接受治療滿二個月及後續的檢體細菌培養仍呈陽性，或陰轉後的檢體再度細菌培養陽
+性的結核病人，其菌株也必須進行藥物感受性試驗。
+2. 以下族群，除傳統的抗藥性檢驗外，建議使用快速分子抗藥性檢測：(1)結核病再治個案(包
+含治療失落、失敗及復發)；(2)多重抗藥性結核個案及 rifampin 抗藥結核病的接觸者轉為
+個案者；(3)疾病管制署每年因疫情分析而公告的國內高風險地區之新發生個案；(4)曾停留
+在世界衛生組織公布之結核病或多重抗藥結核病高負擔國家，一年內累積時間達 1 個月以
+上之個案；(5)臨床經分子快速檢測為 rifampin 抗藥之結核病個案；(6)治療 2 個月之痰培
+養仍為陽性者；(7)isoniazid 抗藥，擬使用二線藥者，(8)因藥物副作用，擬使用二線藥物
+者；(9)通報結核病之畜牧/屠檢相關人員或具動接觸史者；(10)M. bovis 牛結核病個案之接
+觸者轉為個案者；或(11)潛伏結核感染治療(LTBI)個案結核病發病者。不論病人的痰塗片是
+否為陽性，應進行快速分子抗藥性檢測。
+3. 若分子檢測的結果與傳統的抗藥性檢驗結果不一致時，可依 3.3.5.4 結核分枝桿菌抗藥性核
+酸增幅試驗的判讀的原則判讀；若仍有疑義時，可與疾病管制署轄區區管中心聯絡，並請
+安排專家提供協詢。
+
+參考文獻
+1. American Thoracic Society and the Centers for Disease Control and Prevention. Diagnostic
+standards and classification of tuberculosis in adults and children. Am J Respir Crit Care
+Med 2000; 161: 1376-95.
+2. Andreu J, Cáceres J, Pallisa E, et al. Radiological manifestations of pulmonary tuberculosis.
+Eur J Radiology 2004; 51: 139–49.
+3. Centers for Disease Control and Prevention. Controlling tuberculosis in the United States.
+Recommendations from the American Thoracic Society, CDC, and the Infectious Diseases
+21
+
+Society of America. MMWR Morb Mortal Wkly Rep 2005; 54: No. RR-12.
+4. Burrill J. Williams CJ. Bain G, et al. Tuberculosis: a radiologic review. RadioGraphics 2007;
+27: 1255–73.
+5. Jeong YJ, Lee KS. Pulmonary tuberculosis: up-to-date imaging and management. AJR
+2008; 191: 834–44.
+6. Lee JJ, Chong PY, Lin CB, et al. High resolution chest CT in patients with pulmonary
+tuberculosis: characteristic findings before and after antituberculous therapy. Eur J
+Radiology 2008; 67: 100–4.
+7. Huang WL, Chi TL, Wu MH, Jou R. Performance assessment of the GenoType MTBDRsl test
+and DNA sequencing for detection of second-line and ethambutol drug resistance among
+patients infected with multidrug-resistant Mycobacterium tuberculosis. J Clin Microbiol
+2011;49:2502-8.
+8. Tuberculosis Coalition for Technical Assistance. International standards for tuberculosis
+care. 3rd ed, 2014.
+http://www.who.int/tb/publications/ISTC_3rdEd.pdf.
+9. Xpert MTB/rifampicin implementation manual: technical and operational‘how-to’: practical
+considerations Geneva, World Health Organization, 2014 (WHO/HTM/TB/ 2014.1)
+http://www.who.int/iris/bitstream/10665/112469/1/9789241506700_eng.pdf?ua=1.
+10. Lewinsohn DM, Leonard MK, LoBue PA, et al. Official American Thoracic Society/ Infectious
+Diseases Society of America/Centers for Disease Control and Prevention Clinical Practice
+Guidelines: Diagnosis of Tuberculosis in Adults and Children. Clin Infect Dis 2017;64:e1e33.
+11. Chiang TY, Fan SY, Jou R, Performance of an Xpert-based diagnostic algorithm for rapid
+detecting drug-resistant tuberculosis among high-risk populations in a low incident
+setting. , PLoS One 2018;13:e0200755
+12. Line probe assays for drug resistant tuberculosis detection: Interpretation and reporting
+guide for laboratory staff and clinicians, Global Laboratory Initiative, 2018.
+http://www.stoptb.org/wg/gli/assets/documents/LPA_test_web_ready.pdf
+13. Technical report on critical concentrations for drug susceptibility testing of medicines
+used in the treatment of drug-resistant tuberculosis, Geneva, World Health organization,
+2018.
+https://www.who.int/publications/i/item/WHO-CDS-TB-2018.5
+14. Technical manual for drug susceptibility testing of medicines used in the treatment of
+tuberculosis, Geneva, World Health organization, 2018.
+https://www.who.int/publications/i/item/9789241514842
+15. Catalogue of mutations in Mycobacterium tuberculosis complex and their association
+with
+
+drug
+
+resistance,
+
+Geneva,
+22
+
+World
+
+Health
+
+organization,
+
+2021.
+
+https://www.who.int/publications/i/item/9789240028173
+16. WHO Consolidated Guidelines on Tuberculosis, Module 4: Treatment - Drug- Resistant
+Tuberculosis Treatment, 2022 update. Geneva, World Health organization, 2022.
+https://www.who.int/publications/i/item/9789240063129
+17. WHO consolidated guidelines on tuberculosis. Module 3: Diagnosis - Rapid diagnostics
+for tuberculosis detection, 3rd ed. Geneva, World Health organization, 2024.
+https://www.who.int/publications/i/item/9789240089488
+18. Huang WC, et al. Performance of nucleic acid amplification tests in patients with presumptive
+pulmonary tuberculosis in Taiwan. Infect Dis Ther. 2022;11:871-85
+19. Susan E Dorman, et al. Xpert MTB/RIF Ultra for detection of Mycobacterium tuberculosis
+
+and rifampicin resistance: a prospective multicentre diagnostic accuracy study. Lancet
+Infect Dis 2018;18(1):76-84.
+
+23
+
+表 3-1 核酸增幅試驗(nucleic acid amplification test)
+1.重要性
+肺結核的標準診斷步驟
+2.檢驗時機
+(1) 臨床表現或影像變化懷疑為肺結核 1
+(2) 塗片耐酸性染色鏡檢陽性，但無法區分為結核分枝桿菌或非結核分枝桿菌
+3.判讀原則 2
+(1) AFB (＋)且 NAAT(＋)：結核分枝桿菌
+(2) AFB (＋)但 NAAT (－)：審慎評估是否為非結核分枝桿菌
+(3) AFB (－)但 NAAT (＋)：高度懷疑為結核分枝桿菌
+(4) AFB (－)且 NAAT (－)：審慎評估是否無結核分枝桿菌
+註 1.：對於罹患肺結核可能性低的病人則不建議進行 NAAT。
+註 2.：判讀原則詳見文中「核酸增幅試驗的判讀」描述。
+註 3.：AFB: acid-fast bacilli；NAAT: nucleic acid amplification
+註 4.：若臨床醫師有疑義時，可與疾病管制署的轄區區管中心聯絡，並請安排專家提供協
+詢。
+
+24
+
+圖 3-1 疑似肺結核病人之診斷步驟
+25
+
+圖 3-1 註：
+註 1：必要時，包括胸部電腦斷層掃描檢查。
+註 2：醫師得視病情，決定是否進行痰塗片、NAAT 及培養。但若肺結核的可能性相當低，則
+不建議 NAAT 。
+註 3：痰塗片及培養，必須同時進行 2~3 次。
+註 4：培養陽性檢體經鑑定為結核分枝桿菌，即可確診為肺結核。
+註 5：若肺結核的可能性相當低，不建議 NAAT 。
+註 6：塗片陽性，臨床醫師可先直接下診斷為肺結核，但仍應進行 NAAT 並依文中「核酸增幅
+試驗的判讀」建議進行。
+註 7：抗生素(不含 fluoroquinolones 及 aminoglycoside 類)治療可在得知痰塗片陰性或痰檢
+驗的同時投予。
+註 8：依文中「核酸增幅試驗的判讀」建議進行，並綜合病人臨床表現及培養結果，來確定是
+否為肺結核或其他診斷。
+註 9：依文中「核酸增幅試驗的判讀」建議進行，並綜合病人臨床表現及培養結果，來確定是
+否為非結核分枝桿菌或其他診斷。
+註 10：若臨床醫師有疑義時，可與疾病管制署的轄區區管中心聯絡，並請安排專家提供協詢。
+
+26
+
+

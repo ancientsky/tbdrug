@@ -494,7 +494,7 @@ table.table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
 
 /* ───────── rules catalogue ───────── */
 .rules-toolbar { display: grid; gap: var(--sp-3); grid-template-columns: minmax(0, 1fr); align-items: end; }
-@media (min-width: 720px) { .rules-toolbar { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); } }
+@media (min-width: 720px) { .rules-toolbar { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); } .rules-toolbar > :first-child:nth-last-child(4) { grid-column: 1 / -1; } }
 .rule { scroll-margin-top: calc(var(--topbar-h) + 16px); }
 .rule.is-target { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-1); }
 .rule-id { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--muted); }
@@ -512,3 +512,7 @@ mark { background: var(--accent-soft); color: var(--ink); border-radius: 3px; pa
 /* hero: keep copy clear of the decorative art */
 .hero > :not(.hero-art) { position: relative; }
 @media (min-width: 900px) { .hero h1, .hero .lead { max-width: calc(100% - 250px); } }
+
+/* 指引改版後的待複核提醒（僅在有待複核規則時顯示） */
+.review-notice { margin-bottom: var(--sp-4); }
+.review-notice[hidden] { display: none; }

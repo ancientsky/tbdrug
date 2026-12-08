@@ -1,6 +1,6 @@
 // TB 規則引擎公開 API（詳見 js/engine/API.md）
 export { GUIDELINE, normalizePatient, addDays, diffDays, weekday, isIsoDate, DAYS_PER_MONTH, ADULT_MIN_WEIGHT_KG, ART_VALUES, ART_LABEL, ART_RIFAMYCIN, artRifamycin, BOOSTED_ART, isBoostedArt, addMonths } from './util.js';
-export { RULES, RULE_LIST, RULE_DOMAINS, SOURCE_LABEL, searchRules, ALERT_RULE } from './rules.js';
+export { RULES, RULE_LIST, RULE_DOMAINS, SOURCE_LABEL, searchRules, ALERT_RULE, ruleReview, reviewSummary, REVIEW_STATUS_LABEL, EDITIONS, CURRENT_EDITION, HUMAN_REVIEWS, RETIRED_RULES, RULE_CHANGELOG, RULE_STATUS } from './rules.js';
 export { DRUGS, FDC_PRODUCTS, ADULT_BANDS, FREQ_LABEL, LETTER_TO_DRUG, drugInfo, fdcInfo } from './drugs.js';
 export { checkDoseAgainstRange, pickDose, tabletsFor, OVERDOSE_MARGIN, UNDERDOSE_MARGIN, RENAL_ADJUSTED, PEDS_TABLE_DIFF } from './dosing.js';
 export { } from './fdc.js';
