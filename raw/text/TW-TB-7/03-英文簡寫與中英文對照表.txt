@@ -1,0 +1,340 @@
+英文簡寫與中英文對照表
+英文簡寫
+
+英文
+
+中文
+
+adherence
+
+服藥順從性
+
+ADR
+
+adverse drug reaction
+
+藥物不良反應
+
+AFB
+
+acid-fast bacilli
+
+耐酸性桿菌
+
+ALT
+
+alanine aminotransferase
+
+麩丙酮酸轉胺酶
+
+AST
+
+aspartate aminotransferase
+
+麩草醋酸轉胺酶
+
+BCG
+
+Bacille Calmette–Guérin
+
+卡介苗
+
+case
+
+個案
+
+CBC/DC
+
+complete blood count/differential count
+
+全套血球計數/白血球分類
+
+Ccr
+
+creatinine clearance rate
+
+肌酸酐廓清率
+
+continuation phase
+
+持續期
+
+CD4
+
+Cluster of Differentiation 4
+
+CDC
+
+Centers for Disease Control and Prevention
+
+美國疾病管制與預防中心
+
+CNS
+
+central nervous system
+
+中央神經系統
+
+CXR
+
+chest X-ray (radiography)
+
+胸部 X 光
+
+DC
+
+differential count
+
+白血球分類
+i
+
+英文簡寫
+
+英文
+
+中文
+
+DOPT
+
+directly observed preventive therapy
+
+直接觀察預防治療
+
+DOTS/DOT
+
+directly observed treatment short- course/directly
+observed therapy
+
+都治
+
+DOTS-Plus
+
+directly observed treatment short-course-plus
+
+進階都治
+
+DR-TB
+
+drug-resistant tuberculosis
+
+抗藥結核
+
+DST
+
+drug susceptibility test
+
+藥物感受性試驗
+
+EBA
+
+early bactericidal activity
+
+早期殺菌力
+
+EKG/ECG
+
+Electrocardiogram
+
+心電圖
+
+GDF
+
+Global Drug Facility
+
+全球藥物購置機構
+
+HIV
+
+human immunodeficiency virus
+
+人類免疫缺乏病毒
+
+IGRA
+
+interferon-gamma release assay
+
+丙型干擾素釋放試驗
+
+Intensive phase
+
+加強期
+
+LTBI
+
+latent tuberculosis infection
+
+潛伏結核感染
+
+LPA
+
+line probe assay
+
+線性探針檢測法
+
+MDR-TB
+
+multidrug-resistant tuberculosis
+
+多重抗藥性結核病
+
+MIC
+
+minimum inhibitory concentration
+
+最低抑菌濃度
+
+ii
+
+英文簡寫
+
+英文
+
+中文
+
+MTB
+
+mycobacterium tuberculosis
+
+結核菌
+
+NAA
+
+nucleic acid amplification
+
+核酸增幅
+
+NAT
+
+N-acetyltransferase
+
+乙醯轉移酶
+
+NTM
+
+nontuberculous mycobacteria
+
+非結核分枝桿菌
+
+PCR
+
+polymerase chain reaction
+
+聚合酶鏈鎖反應
+
+PT
+
+prothrombin time
+
+凝血酵素原時間
+
+pre-XDR-TB
+
+pre-extensively drug-resistant TB
+
+前驅廣泛抗藥結核病
+
+QTc
+
+corrected QT interval
+
+校正 QT 間期
+
+re-challenge
+
+重新試藥
+
+smear
+
+塗片
+
+sensitivity
+
+敏感度
+
+specificity
+
+特異度
+
+TB
+
+tuberculosis
+
+結核病
+
+TDM
+
+therapeutic drug monitoring
+
+治療藥物監測
+
+TMTC
+
+The Taiwan MDR-TB Consortium
+
+抗藥性結核病醫療照護體系
+
+TST
+
+tuberculin skin test
+
+結核菌素皮膚試驗
+iii
+
+英文簡寫
+
+英文
+
+中文
+
+WHO
+
+World Health Organization
+
+世界衛生組織
+
+XDR-TB
+
+extensively drug-resistant tuberculosis
+
+廣泛性抗藥結核病
+
+Xpert
+
+GeneXpert
+
+“賽沛”結核基因檢測
+
+1HP
+
+1 month Isoniazid + Rifapentine (daily)
+
+3HP
+
+3 months Isoniazid + Rifapentine (once weekly)
+
+3HR
+
+3 months Isoniazid + Rifampin (daily)
+
+4R
+
+4 months Rifampin (daily)
+
+4 個月 Rifampin
+
+9H
+
+9 months Isoniazid (daily)
+
+9 個月 isoniazid
+
+iv
+
+1 個月 Isoniazid + Rifapentine
+(LTBI 處方)
+3 個月速克伏
+(LTBI 處方)
+3 個月 Isoniazid +Rifampin
+(LTBI 處方)
+
+

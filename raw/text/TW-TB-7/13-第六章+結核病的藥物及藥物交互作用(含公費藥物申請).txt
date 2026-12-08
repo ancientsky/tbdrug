@@ -1,0 +1,2887 @@
+第六章
+
+結核病的藥物及藥物交互作用(含公費藥物申請)
+
+抗結核病藥能抑制或殺死結核分枝桿菌，以 isoniazid 和 rifampicin 為主的藥物組合
+處方，幾乎能治癒所有的新發肺結核病人，臨床上根據病人的治療史特徵，常用藥品如下：
+(1)一線藥：isoniazid (INH)、rifampicin (RMP)、ethambutol (EMB)、pyrazinamide
+(PZA)；(2)第二線藥：Streptomycin (SM)、cycloserine (CS)、prothionamide (TBN)、
+para-aminosalicylate (PAS)、ethionamide (ETH)、針劑：kanamycin (KM)、amikacin
+(AMK)、capreomycin (CM)。
+
+第
+六
+章
+
+6.1.1 Isoniazid (INH)
+1. 藥理作用： INH 屬前體藥物 (prodrug)，經結核分枝桿菌過氧化氫酶 (catalase
+peroxidase)活化後，其代謝物會干擾結核分枝桿菌 mycolic acid 合成，抑制細胞
+壁的合成，口服後吸收快速完全，可以達到血中最高濃度(Cmax)約 4μg/mL，血
+中最低抑菌濃度(MIC)約 0.02-0.05µg/mL(broth media)，0.1-0.2 µg/mL(solid
+media)，並可在血中維持 3-5 小時之久。對快速增殖的結核分枝桿菌特別有效，
+早期殺菌力強（early bactericidal activity），但滅菌能力(sterilizing activity)次於
+RMP 和 PZA，對血腦屏障的穿透力良好，具有安全、便宜、易於投藥等優點，是
+目前使用最廣泛的抗結核藥物。
+2. INH 抗藥性主要與結核分枝桿菌的 katG, inhA 基因突變有關，出現突變種(mutant)
+機率約 3.5x10-6。
+
+含
+公
+費
+藥
+物
+申
+請
+
+(
+
+3. 治療劑量：
+
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+
+)
+
+6.1 第一線抗結核藥物 (表 6-1)
+
+3-1 標準劑量：成人每日劑量為 5（4-6）mg/kg，最多 300 mg，一次口服。
+3-2 兒童劑量請參閱本指引第八章。
+3-3 潛伏結核感染治療劑量：包含短程處方(3HP)與傳統處方(9H)，建議劑量請參
+考第十章。短程處方採用 INH 劑型為 300 mg/顆，僅限潛伏結核感染使用。
+3-4 孕婦可以使用。
+3-5 腎功能不全者，不需調整劑量。
+4. 不良反應：（處理方式請參考本書第五章）
+4-1 肝炎：約 10-20%的病人血中轉胺酶(transaminase)值會暫時輕微升高，多發
+生於用藥後十週內，但也可能在治療中任何期間出現，通常不需停藥即會恢復
+正常。嚴重肝炎(定義請參閱 1-1)發生率約 0.1-0.15%，多出現在投藥後三個月
+內，發生率和年齡有關：35 歲以下約為 0.3%、35-49 歲 1.2%、50-64 歲 2.3%，
+通常停藥後即可恢復正常。
+
+49
+
+4-2 周邊神經炎：最常見的症狀為對稱性肢端麻木或刺痛感，發生率與劑量有關，
+在每日 5 mg/kg 的劑量時並不常見。因 INH 會與 pyridoxal phosphate 競爭
+apotryptophanase，高劑量使用可能引起 pyridoxine 缺乏，故孕婦或合併糖
+尿病、尿毒症、癲癇，酗酒或營養不良之病人最好同時投予 pyridoxine(vitamin
+B6)，一般不建議常規使用 pyridoxine。
+5. 罕見不良反應：
+5-1 神經毒性包括痙攣、毒性腦病變、視神經炎及萎縮、記憶障礙與毒性精神病症。
+5-2 類狼瘡症候群 (Lupus-like syndrome)；發生率小於 1%。
+5-3 過敏性反應如發熱、皮疹、Stevens-Johnson syndrome、溶血性貧血、血管
+炎、白血球偏低，及消化道反應等。
+6. 藥物交互作用：(表 6-4)
+6-1 INH 會抑制併用藥品之代謝，而增加併用藥品之血中濃度。當 INH 同時和
+phenytoin 或 carbamazepine 時，後兩者的血中濃度都會增高，應監測
+phenytoin 或 carbamazepine 的血中濃度以調整其劑量。
+6-2 INH 與 Para-aminosalicylate (PAS)併用有協同效應(synergistic effect)，合
+併使用會增加 INH 血中濃度，減緩 INH 乙醯化(acetylation)時間，對快速乙
+醯化病人(Rapid acetylator)可增強 INH 的作用，MIC50 在 INH 降低 16 倍，
+PAS 降低 8 倍，此現象在 XDR-TB、MDR-TB、及 non MDR-TB 皆可發現。
+合併 INH/PAS(pasiniazid)可用於治療低濃度 INH 抗藥結核病人。
+6-3 INH 宜避免與食物併用，或服用後 2 小時才投予抗酸劑(antacids)。
+6.1.2 Rifampicin (RMP)
+1. 藥理作用：RMP 屬於 rifamycin 類藥物，可抑制結核分枝桿菌 RNA-polymerase
+的活性，具胞內胞外殺菌性，且對吞噬細胞具良好的穿透力，早期殺菌力（early
+bactericidal activity）次於 INH，但有極好的滅菌力(sterilizing activity)。RMP 能
+穿透許多組織且達到相當高濃度，腦膜炎時腦脊髓液中濃度會增加至血中濃度的
+12-25%。RMP 經由肝臟代謝，一次給予 600 mg 劑量可以達到血中最高濃度
+(Cmax)約 6-14μg/mL，血中最低抑菌濃度(MIC)約 0.25 µg/mL (broth media)-0.5
+µg/mL(agar media)，並可在血中維持 2-4 小時之久，為短程治療中最重要的藥物。
+2. RMP 抗藥與結核分枝桿菌 rpoB 基因突變有關，出現突變種 (mutant)機率約
+1.2x10-8。
+3. 治療劑量：
+3-1 成人每日劑量 10（8-12）mg/kg，最多 600 mg，一次口服。
+3-2 兒童劑量請參閱本指引第八章。
+3-3 孕婦可以使用。
+50
+
+3-4 腎功能不全者，不需調整劑量。
+4. 不良反應：
+4-1 RMP 及其代謝產物呈橘紅色，服用 RMP 時排尿、眼淚、咳痰均會變成橘紅色，
+需先告知病人。
+4-2 食慾不振、噁心、嘔吐、胃痛、下痢、皮疹、肝炎。
+4-3 RMP 和 INH 合併使用時，較單獨使用時更易造成病人血中轉胺酶
+(transaminase)值會暫時輕微升高，處理方式請見參閱本指引第五章。
+
+5-2 類似感冒的症狀。
+5-3 溶血性貧血。
+5-4 急性腎衰竭。
+6. 藥物交互作用：(表 6-4)
+6-1 RMP 會加速肝臟對藥物的代謝，同時服用其他經肝代謝的藥物時，如口服避
+孕藥，RMP 會降低避孕藥的效果，故服用 RMP 期間應改用其他避孕方法，或
+提高 estrogen 劑量（50μg）。
+6-2 同時服用 coumadin 類抗凝血劑、口服糖尿病藥、副腎皮質賀爾蒙、抗瘧疾/
+預防藥物、抗黴菌藥物、毛地黃製劑、抗癲癇藥物、降血脂藥物…等，RMP 亦
+會減弱其作用，必要時須增加合併藥物之劑量。
+6-3 同時服用 RMP 與抗反轉錄病毒藥物可能導致抗病毒藥物濃度降低，影響治療
+效果，須特別小心。（詳細內容請見本書第九章）。
+6-4 RMP 與許多藥物併用常出現交互作用，併用藥物劑量需做調整。（詳細內容請
+見本章表 6-4）
+6-5 免疫重建症候群 (immune reconstitution inflammatory syndrome IRIS)或
+逆向反應 (paradoxical reaction) 則與病人的免疫反應有關，與 RMP 之交互
+作用無關聯性。
+6-6 宜避免與食物併服
+6.1.3 Pyrazinamide (PZA)
+1. 藥理作用：PZA 為 nicotinamide 類似物(analogs)，雖其早期殺菌力不若 INH 或
+RMP，但對巨噬細胞內酸性(pH5.5)環境中生長緩慢的結核分枝桿菌最具殺菌力，
+組織穿透力佳，具滅菌功能 (sterilizing activity)，在治療的前兩個月使用時效果最
+佳，並能減少日後結核病的復發率，為現代短程治療中早期使用的主要藥物之一。
+但在 MDR-TB 的治療中，PZA 是全程使用的。但對 Mycobacterium bovis 及部份
+非結核分枝桿菌則沒有作用。PZA 大部份不經由腎臟清除，約 30%經由肝臟代謝，
+51
+
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+
+)
+
+5-1 間歇治療及曾服用過 RMP 的病人，若劑量大於 10 mg/kg，偶有血小板減少。
+
+第
+六
+章
+
+含
+公
+費
+藥
+物
+申
+請
+
+(
+
+5. 罕見不良反應：
+
+以 pyrazinoic acid 由尿液排出，會影響尿素(renal urate)的排除，造成高尿酸血
+症。餵食不影響腸道的吸收。一次使用高劑量(1500 mg，20-30 mg/kg) 可維持血
+中最高濃度 (Cmax) 25-30µg/mL 達 1-2 小時之久，血中最低抑菌濃度(MIC)受到
+酸鹼值影響，約 20µg/mL(7H10 agar media)，但在液態培養基約 50 µg/mL (pH
+5.5)-400µg/mL (pH 5.95)，因此 PZA 的藥物感受性試驗結果不易確定，在臨床實
+驗室非常規檢查。
+2. PZA 抗藥性與結核分枝桿菌 pncA 基因突變有關。出現突變種(mutant)機率約
+1.0x10-5。
+3. 治療劑量：
+3-1 成人口服每日劑量 25（15-30）mg/kg，每日最大劑量 2000 mg；一般情況
+下為 1000 mg (體重 40-55 kg)，1500 mg (體重 56-75 kg)，2000 mg (體重
+≧76 kg)，一次口服。
+3-2 兒童劑量請參閱本指引第八章。
+3-3 孕婦可以使用。
+3-4 腎功能不全者，需調整給藥頻率為一週 3 次，每次劑量則維持不變。
+4. 不良反應：
+4-1 肝毒性：發生率約為 2-20%，在高劑量(3 gm/day)較常發生，使用劑量小於
+25 mg/kg，發生率低於 5%，與 INH 及 RMP 同時使用會增加肝毒性的機會。
+4-2 高尿酸血症：PZA 會干擾尿酸代謝而導致高尿酸血症，一般人血清尿酸濃度小
+於 13 mg/dL 時，無症狀時通常不需要藥物治療，也不需停止 PZA 使用。痛
+風病人需注意痛風發作情形，或暫時停用 PZA。與 Allopurinol 併用會增加血
+中 pyrazinoic acid 濃度，故 PZA 造成尿酸增加不可使用 Allopurinol 來治療。
+若 需 長 期使 用 PZA， 可 考 慮採 用 降尿 酸藥 Benzbromarone 類 藥 物 （如
+Urinorm）治療高尿酸血症。
+5. 罕見不良反應：
+5-1 多關節痛：偶而發生，以水楊酸劑(salicylates)或 NSAIDs 即可緩解。
+5-2 血糖升高：糖尿病人須監測血糖值。
+5-3 皮疹及胃腸不適亦曾發生。
+6. 藥物交互作用：PZA 與其他藥物無明顯交互作用。
+6.1.4 Ethambutol (EMB)
+1. 藥理作用：
+EMB 主要可抑制結核分枝桿菌細胞壁的合成，因而阻斷細菌的增殖。主要經腎
+臟排泄。CNS 穿透力差。服用 50mg/Kg，血中最高濃度 10µg/mL，服用 25mg/Kg，
+血中最高濃度 5µg/mL，可達 2-4 小時，血中最低抑菌濃度(MIC)約 0.5-2.0µg/mL，
+52
+
+空腹服藥吸收較好。EMB 一般劑量雖僅有抑菌能力，較高劑量時 early bactericidal
+activity 不亞於 rifampicin。合併其他藥物使用時，可避免結核分枝桿菌產生抗藥
+性，尤其當有原發性 INH 抗藥存在時，合併使用 EMB 可能可以減少產生 RMP 抗
+藥菌株。為目前抗結核藥物中最常用的抑菌劑。
+2. EMB 抗藥與結核分枝桿菌 embA, embB 基因有關。出現突變種(mutant)機率約
+3.1x10-5。
+3. 治療劑量：
+kg)，1200 mg (體重 56~75 kg)，1600 mg (體重 76~90 kg)，每日最大劑量
+1600 mg，一次口服。
+3-2 兒童劑量請參閱本指引第八章。
+3-3 孕婦可以使用。
+3-4 EMB 約 80%由腎臟排除，腎功能不全者，需調整給藥頻率為一週 3 次，每次
+劑量則維持不變。
+4. 不良反應：
+4-1 視神經病變 (Optic neuropathy)：EMB 最常見的副作用，腎衰竭的病人較易
+發生，與劑量有關。症狀包括視力模糊、視野缺損及色彩辨識異常，可能先發
+生於一側，但大多發生於雙側。一旦發現視力減退，若立即停藥，有機會恢復
+視力，但若未及時停藥，則可能發生不可逆損傷，甚至繼續發生視神經萎縮或
+導致障礙。使用 EMB 除注意劑量外，必須定期為病人檢查視力，用簡易的辨
+色及視力評量表評估，並預囑病人一旦發現視力有任何改變，須立即告知其主
+
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+含
+公
+費
+藥
+物
+申
+請
+
+(
+
+治醫師，必要時轉介眼科評估。臺灣男性有 5-8%有色弱情形，不易由辨色力
+
+第
+六
+章
+
+)
+
+3-1 成人口服每日劑量 15（15-20）mg/kg；一般情況下為 800 mg (體重 40~55
+
+來評估病變影響程度，可能需要眼科醫師的會診。同時請臨床醫師鼓勵病人加
+入都治計畫，關懷員亦會協助病人，每週進行視力評估並記錄在個案管理系統
+中，一旦有視力上的變化，公衛護理人員及醫院個管師，亦將協助安排回診評
+估。大部分的病人，使用 EMB 發生相關的視神經病變，雖然難以預測，但與
+使用藥物的劑量和時間有關，通常都發生於使用 EMB 超過 4-5 個月以上。值
+得注意的是，在臺灣每萬人中約有一人，天生帶著 LHON（Leber hereditary
+optic neuropathy)或 DOA (Dominant optic atrophy) 的罕見基因遺傳，
+這類病人會因為使用 EMB，誘發視力缺損的時間特別快速 (可能在 2 個月內
+發生)。如依照本指引使用正確藥物劑量，且有定期評估視力並且記錄在病歷
+中，卻仍然發生嚴重不良反應且持續無法改善造成殘障，可申請藥害救濟。經分
+析 107-109 年間，臺灣的結核病追蹤管理系統中，依照本指引建議使用 1520mg/kg，病人仍發生視覺障礙比率皆小於 1% (輕度、中度、重度分別為
+0.07%、0.09%、0.12%)，非屬藥害救濟中「常見可預期」的藥物不良反應。
+53
+
+4-2 過敏性反應、皮膚炎、皮膚搔癢、關節痛、食慾不振、噁心、嘔吐、胃腸不適、
+腹痛、發熱、全身倦怠、頭痛、頭暈，精神混亂定向力障礙及可能有幻覺。
+5. 罕見不良反應：高尿酸血症偶亦發生。
+6. 藥物交互作用：EMB 不宜與制酸劑(antacids)一起使用。
+6.1.5 Streptomycin (SM)
+1. 藥理作用：SM 的作用機轉為干擾 ribosomes 作用，影響結核分枝桿菌蛋白質合
+成，對細胞外的鹼性病灶中之結核分枝桿菌具殺菌性，特別是空洞病灶，可使用於
+間歇性治療。血中最高濃度(Cmax) 30.5 µg/mL (14.2 mg/kg)可達 1-2 小時，血
+中最低抑菌濃度(MIC)約 0.5-2.0 µg/mL(Bactec460)，主要經腎臟排泄，在老人、
+新生兒或腎功能不全者，其半衰期會延長。SM 不易通過血腦屏障，對結核性腦膜
+炎較差，但對浸潤型肺結核、粟粒性結核等活動性肺結核療效較好。SM 抗藥性與
+結核分枝桿菌 rrs, rpsL 基因突變有關，出現突變種(mutant)機率約 3.8 x 10-6。
+2. 治療劑量：
+2-1 成人每日劑量 15（15-20）mg/kg，最大劑量 1000 mg，可採肌肉注射或靜
+脈注射給予，累積總劑量建議應小於 120 gm。但多重抗藥結核(MDR-TB)個案
+因療程較長，請轉至抗藥性結核病醫療照護體系團隊醫院，由結核病專家依個
+別需要調整使用劑量。
+2-2 大於 60 歲以上之老人、或體重小於 50kg 者，可考慮給予每日依體重 10mg/kg
+或每日劑量 500-750 mg。
+2-3 兒童劑量請參閱本指引第八章。
+2-4 孕婦、聽神經障礙者、重症肌無力病人為禁忌症。
+2-5 腎功能不全者，需調整給藥頻率為一週 2-3 次，每次劑量則可維持 15（12-18）
+mg/kg 不變；血液透析病人，於透析後使用。
+3. 不良反應：
+3-1 常見的副作用為注射處疼痛、肌肉僵硬。
+3-2 耳毒性（ototoxity）、暈眩、聽力或平衡障礙可能發生。
+3-3 腎毒性偶亦發生，對腎功能障礙或同時使用其他腎毒性藥物之病人，會增加其腎
+毒性的機會。
+3-4 耳毒性或腎毒性較易發生在高齡病人，且與累積劑量及最高血中藥物濃度有關。
+因此，用藥前最好先檢查一下聽力與平衡功能，除非不得已，累積劑量最好不超
+過 120 gm。
+4. 罕見不良反應：
+4-1 阻斷神經肌肉傳導，重症肌無力或使用肌肉鬆弛劑如箭毒類藥物（curare-like
+medications）病人要特別小心。
+54
+
+4-2 偶亦發生注射後頭暈或嘴周圍感覺異常(circumoral paresthesias)，通常對身
+體無害。
+5. 藥物交互作用：
+5-1 與 loop diuretics 利尿劑合併使用時，可能增加其耳毒性。
+5-2 與 non-depolarizing muscle relaxants 併用時可能造成呼吸抑制，需謹慎小
+心。
+5-3 與 amphotericin B、foscarnet、cidofovir 等合併使用時，需密切監測腎功
+第
+六
+章
+
+1. 藥理作用：RFB 是 rifamycin 的一種衍生物，但 RFB 在不影響核糖核酸(RNA) 或
+蛋白質合成的情形下能抑制胸腺嘧啶攝入至細菌的去氧核糖核酸(DNA)內，其作用
+機轉與 RMP 不完全相同。在體外及實驗動物中，對 M. tuberculosis、M. kansasii、
+
+M. marinum、M. xenopi、M. haemophilum、及 M. avium complex 比 RMP
+更有活性，也能作用於一些抗 RMP 的菌株。口服 RFB 胃腸道吸收良好，Rifabutin
+不太受食物影響，但高脂肪食物可能會降低 RFB 腸道吸收，服藥後 6 小時，肺中的
+濃度比血漿中的濃度高 5~10 倍，血中最低抑菌濃度(MIC)約 0.06 µg/mL(agar and
+broth media)。雖然它在肝內發生代謝作用，但對肝功能異常的病人仍能應用，不
+會加重 INH 對肝的毒性。兩種主要的代謝產物，31-OH RFB 與 25-deacetyl RFB，
+皆對結核分枝桿菌具有活性。半衰期約 12 至 18 小時，適合間歇式給藥。
+2. 治療劑量：
+2-1 每日 5 mg/kg 劑量(最高劑量 300 mg)的 RFB，其療效和每天 10 mg/kg 劑量
+(最高劑量 600 mg)的 RMP 相當。
+2-2 兒童劑量請參閱本指引第八章，兒童及孕婦在劑量及安全性資料相對缺乏。
+2-3 輕中度腎功能不全者，不需調整劑量。嚴重腎功能不全（肌酸酐廓清率 Ccr<30
+ml/min，劑量須減半。）
+2-4 使用抗病毒劑之 HIV 感染者，若使用 RFB 取代 RMP 時，其劑量請參考本書第
+九章。
+2-5 與 RMP 交叉抗藥雖高，在臺灣約 13%RMP 抗藥者，RFB 可能有效。
+3. 不良反應：
+3-1 服用 RFB 時排尿、眼淚、咳痰均會變成橘紅色，需先告知病人。
+3-2 常見的副作用和 RMP 類似，有皮疹/搔癢、腸胃不適、關節痛、肝毒性，RFB
+可能較容易引起白血球減少(5.9%，臺灣資料)等，須監測 CBC。
+3-3 高劑量 RFB 或與 clarithromycin、fluconazole 或 protease inhibitors 併用
+時，易造成單側或雙側眼葡萄膜炎(uveitis, 8%)，若立即停藥，可緩解。
+55
+
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+
+)
+
+6.1.6 Rifabutin (RFB)
+
+含
+公
+費
+藥
+物
+申
+請
+
+(
+
+能。
+
+4. 罕見不良反應：
+4-1 過敏反應：嗜伊紅血球增多、支氣管痙攣、休克。
+4-2 眼角膜沈積物，不會損害視力。
+5. 藥物交互作用：
+5-1 較 RMP 少，但仍需謹慎小心監測。
+5-2 不太受食物影響，但高脂肪食物可能會降低 RFB 腸道吸收。
+6.1.7 固定成分複方製劑 (表 6-2)
+治療結核病應儘可能採用固定成分複方製劑，此劑型使病人便於記憶，可杜絕
+病人選擇性服藥的情形，加強病人規律服藥的機會；且由尿液顏色監測病人服藥的
+順服性，減少發生任何抗藥性結核菌的機會。
+【四合一劑型】
+1. AKuriT-4 (AKT-4)/ Trac 4 tablets (Trac 4):
+1-1 每一錠中含 INH 75 mg、RMP 150 mg、PZA 400 mg、EMB 275 mg。
+1-2 成人依體重分級，30-37Kg 者每日口服 2 錠，38-54Kg 者每日 3 錠，5570Kg 者每日 4 錠，≧71Kg 者可考慮投與每日 5 錠。
+1-3 依體重每日劑量超過 5 錠或體重小於 30 公斤的病人不建議使用，須單方開
+立並依體重調整劑量。
+1-4 腎功能不全者，不應開立，以避免 PZA 過量。
+【三合一劑型】
+1. Rifater ( RFT )︰
+1-1 每一錠中含 INH 80 mg、RMP 120 mg、PZA 250 mg。
+1-2 成人依體重每十公斤服用一錠，每日最多五錠。
+1-3 依體重每日劑量超過 5 錠 RFT 或體重小於 40 公斤的病人不建議使用 RFT，
+須單方開並依體重調整劑量。
+1-4 腎功能不全者，不應開立 RFT，以避免 PZA 過量。
+2. AKuriT-3 (AKT-3)/ Trac 3 tablets (Trac 3) :
+2-1 每一錠中含 INH 75 mg、RMP 150 mg、EMB 275 mg。
+2-2 成人依體重分級，30-37Kg 者每日口服 2 錠，38-54Kg 者每日 3 錠，5570Kg 者每日 4 錠，≧71Kg 者可考慮投與每日 5 錠。
+2-3 體重每日劑超過 5 錠或體重小於 30 公斤的病人不建議使用，須單方開立並
+依體重調整劑量。
+【二合一劑型】
+1. Rifinah (RFN)/RINA/Macox Plus︰
+56
+
+1-1 每一錠[RFN300]中含 INH 150 mg、RMP 300 mg。
+1-2 每一錠[RFN150]中含 INH 100 mg、RMP 150 mg。
+1-3 體重 50 公斤以上者，每日服[RFN300] /RINA/Macox Plus 二錠；未滿 50
+公斤者每日服[RFN150]三錠。
+1-4 腎功能不全者，劑量相同。
+
+6.2 第二線抗結核藥物 (表 6-3)
+
+性、出現副作用、或治療無效之結核病人。目前需向疾病管制署申請使用。
+6.2.1 Levofloxacin(LFX)/Moxifloxacin(MFX)
+1. 藥理作用：屬於新一代 fluoroquinolone 類，能在巨噬細胞內聚集，抑制結核分
+枝桿菌的 DNA gyrase(gyrA, gyrB)，與 RMP 及 INH 有協同作用，具殺菌與滅菌
+力。血中最高濃度(Cmax) 15.6 µg/mL (LFX 1000 mg)、6.1 µg/mL (MFX 400 mg)
+可 達 1-2 小 時 ， 血 中 最 低 抑 菌 濃 度 (MIC) 約 0.5-0.125 µg/mL(7H11 solid
+media)，與其他抗結核的主要藥物無交叉抗藥性。必須搭配多種其他抗結核藥才能
+奏效，若單獨使用於治療結核病，很快就會引發抗藥性。應避免單獨使用於治療復
+發或疑似失敗之病人。
+2. Quinolones 抗藥與結核分枝桿菌 gyrA, gyrB 基因突變有關。基因突變機率約
+2×10-6 - 1×10-8。
+3. 治療劑量：
+3-1 LFX 為 500~1000 mg/day，通常給予 750 mg/day；MFX 為 400 mg/day
+3-2 兒童劑量請參閱本指引第八章。
+3-3 哺乳婦女因考慮幼兒可能會有關節病變，除非必要否則不建議使用。
+3-4 當 Ccr<30mL/minute 時，LFX 應改為每週 3 次，劑量為 750~1000 mg/day，
+但 MFX 則不需因腎功能而調整給藥頻率及劑量。
+4. 不良反應：腸胃不適、全身倦怠、頭痛、頭暈，失眠、過敏性反應、皮膚炎、皮膚
+搔癢、光照敏感(phototoxicity)等。
+5. 罕見不良反應：
+5-1 肌腱斷裂 (Tendon rupture)
+5-2 關節痛 (Arthralgias)，通常症狀治療即可緩解。
+5-3 心律不整 (QT interval prolongation)
+5-4 低血糖症 (hypoglycemia)
+5-5 主動脈剝離 (Aortic dissection)
+5-6 主動脈瘤 (Aortic aneurysm)
+57
+
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+
+)
+
+用法比第一線用藥不方便，價格比第一線用藥高。所以只用在對第一線藥物具抗藥
+
+第
+六
+章
+
+含
+公
+費
+藥
+物
+申
+請
+
+(
+
+基本上治療結核病之第二線用藥，藥效比第一線用藥差，毒性比第一線用藥大，
+
+6. 藥物交互作用：
+6-1 避免與抗心律不整藥物 class Ia （quinidine、procainamide 等）或 class III
+（amiodarone、sotalol 等）類藥物合併使用。
+6-2 不可與制酸劑(antacids)、sucralfate 類藥物併用。
+6-3 Fluoroquinolones 會阻斷神經肌肉傳遞，已有報告會誘發重症肌無力，雖然
+病例不多，使用時需謹慎監測。
+6.2.2 Kanamycin (KM)/Amikacin (AMK)
+1. 藥理作用：其作用同 SM，抗結核的效力較弱，僅作為二線藥使用，用於再治療或
+抗藥菌之病人。KM 與 AMK 的交互抗藥性高，但對 SM 抗藥的病人可能仍有效。
+2. 治療劑量：
+2-1 成人每日劑量 15mg/kg，最大劑量 1000 mg，可採肌肉注射或靜脈注射給予，
+通常累積總劑量建議應小於 120 g，但治療 MDR/XDR-TB，可能會超過。
+2-2 大於 60 歲以上之老人、或體重小於 50 kg 者，可考慮給予每日劑量 500-750
+mg 或依體重 10 mg/kg。
+2-3 兒童劑量請參閱本指引第八章。
+2-4 孕婦、聽神經障礙者、重症肌無力病人為禁忌症。
+2-5 腎功能不全者，需調整給藥頻率為一週 2-3 次，每次劑量則可維持 15 （1215）mg/kg 不變；血液透析病人，於透析後使用。
+3. 不良反應：
+3-1 常見的副作用為注射處疼痛、肌肉僵硬。
+3-2 耳毒性（ototoxity）：第八對腦神經損傷，暈眩或聽力及平衡障礙可能發生。
+3-3 腎毒性偶亦發生，對腎功能障礙或同時使用其他腎毒性藥物之病人，會增加其
+腎毒性的機會。
+3-4 耳毒性或腎毒性較易發生在高齡病人，且與累積劑量及最高血中藥物濃度有
+關。因此，用藥前最好先檢查一下聽力與平衡功能。
+4. 罕見不良反應：
+4-1 過敏反應 (anaphylaxis)，交叉過敏反應 (cross-allergenicity) 可出現在不同
+aminoglycosides。
+4-2 暫時性顆粒性白血球缺乏症 (agranulocytosis)。
+4-3 噁心、嘔吐、貧血、白血球減少、血小板減少、心悸、關節痛、肝壞死(hepatic
+necrosis)、心肌炎、暫時性肝功能異常。
+5. 藥物交互作用：
+5-1 與 loop diuretics 利尿劑合併使用時，可能增加其耳毒性。
+5-2 與 non-depolarizing muscle relaxants 併用時可能造成呼吸抑制，需謹慎小心。
+5-3 與 amphotericin B、foscarnet、cidofovir 等合併使用時，需密切監測腎功能。
+58
+
+6.2.3 Prothionamide (TBN)
+1. 藥理作用：對結核分枝桿菌和其他非結核分枝桿菌之抑菌、殺菌作用，取決於藥物
+的濃度和菌株的種類。胃腸道吸收快、分佈廣，可透過血腦屏障，半衰期比 INH 短。
+當第一線抗結核藥無效時，與其他抗結核藥物合用，可治療抗藥性結核病和肺外結
+核。
+2. 治療劑量：
+2-1 成人口服每日 500~750 mg (15-20 mg/kg/day)，最多 1 gm/day，一次服用
+2-2 兒童劑量請參閱本指引第八章。
+2-3 此藥會經過胎盤並有致畸胎性，不建議孕婦使用。
+2-4 腎臟病人無須調整劑量。
+2-5 雖然目前僅有一點數據顯示，但仍建議服用 TBN 時，同時補充 vitamin B6；
+成人為 100mg/day，兒童為 1~2mg/kg/day(通常為 10~50mg/day)。
+2-6 規律服藥，千萬別為了補上錯過的劑量而使用雙倍劑量。
+3. 不良反應：
+3-1 胃腸道不良反應最常發生，如不能忍受，可酌情給予減量或暫時停止使用，待
+症狀消失後繼續使用，若合用制酸劑可減輕症狀。
+3-2 約有 1-3%的病人可能出現肝功能障礙，引起氨基轉氨酶升高，並可發生黃疸，
+故用藥期間應定期檢查肝功能。
+3-3 唾液金屬味(metallic taste)
+3-4 皮膚過敏。
+
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+含
+公
+費
+藥
+物
+申
+請
+
+(
+
+4. 罕見不良反應：
+
+第
+六
+章
+
+)
+
+或分次服用，必要時也可從小劑量開始。
+
+4-1 內分泌系統：男性女乳症、禿髮、陽萎、甲狀腺功能低下等。
+4-2 低血糖，糖尿病人者須監測血糖
+4-3 神經及精神系統：中樞抑制、精神紊亂、精神抑鬱、幻覺、眩暈、驚厥、感覺
+異常、視神經炎和嗅覺障礙。
+5. 藥物交互作用：
+5-1 與 CS 合併使用時，可能增加神經毒性。
+5-2 與 PAS 合用時可能增加肝毒性，亦有可能併發甲狀腺腫(goitre)、或甲狀腺功
+能低下症(hypothyroidism)，用藥期間應定期檢查甲狀腺功能。
+6.2.4 Para-aminosalicylate (PAS)
+1. 藥理作用：具有抑制結核分枝桿菌作用。口服吸收快而完全，腦膜炎病人可在腦脊
+液中達到治療濃度。單獨使用療效差、效果慢，必須與其他抗結核藥物併用，以加
+強療效並延緩抗藥性的發生。目前用於治療抗藥性結核病。
+
+59
+
+2. 治療劑量：
+2-1 成人口服每日 150 mg/kg，最多 12 gm，每日 2~3 次，飯後服用。
+2-2 兒童劑量請參閱本指引第八章。
+2-3 曾有致畸胎性之報告，不建議孕婦使用。
+2-4 腎功能不全者，劑量不變，但不建議使用在嚴重腎功能不全者。
+2-5 G6PD 缺乏者，需小心使用。
+3. 不良反應：
+PAS 對胃腸道反應較大，可加服少量制酸劑，腸溶片也可減輕胃腸道不適。
+4. 罕見不良反應：
+4-1 肝毒性 (0.3-0.5%)
+4-2 偶有過敏性皮膚炎、藥物熱、關節痛等副作用。
+4-3 鉀離子減少 (hypokalemia)
+4-4 大劑量可抑制凝血酶原的合成，導致凝血時間延長。溶血性貧血 (Hemolytic
+anemia)。
+4-5 與 prothionamide (TBN)合用時，可能併發甲狀腺腫 (goitre)或甲狀腺功能低
+下症 (hypothyroidism)，有時會出現粘液性水腫 (myxedma)。
+4-6 急性腎衰竭。
+5. 藥物交互作用：
+5-1 使用 digoxin 者，須監測 digoxin 血中濃度是否足夠。
+5-2 與 TBN 合用時可能增加肝毒性，亦有可能併發甲狀腺腫(goitre)、或甲狀腺功
+能低下症(hypothyroidism)，用藥期間應定期檢查甲狀腺功能。
+5-3 會減低 RMP 血清濃度，除非不得已，兩藥不宜併用。
+5-4 PAS 與 INH 具有協同效應(synergistic effect)，合併使用會增加 INH 血中濃
+度，減緩 INH 乙醯化(acetylation)時間，對快速乙醯化病人(Rapid acetylator)
+可增強 INH 的作用，MIC50 在 INH 降低 16 倍，PAS 降低 8 倍，此現象在
+XDR-TB、MDR-TB、及 non MDR-TB 皆可發現。合併 INH/PAS(pasiniazid)
+可用於治療低濃度 INH 抗藥結核病人。
+6.2.5 Cycloserine (CS) / Terizidone (TRD)
+1. 藥理作用：TRD 為 CS 的衍生物，皆為 D-ALANINE 的類似物(analog)。可抑制結
+核分枝桿菌細胞壁的合成。抑制結核分枝桿菌生長。與其他抗結核藥物沒有交互抗
+藥作用，用於治療抗藥性結核菌，或暫時與其他非肝毒性藥物合用，以治療併發急
+性肝炎之結核病人。
+2. 治療劑量：
+60
+
+2-1 成人劑量 10~15 mg/kg/day，最多 1000 mg/day；通常每日口服 500-750
+mg，分 2 次使用，若病人耐受性良好，可一次使用。
+2-2 兒童劑量請參閱本指引第八章。
+2-3 孕婦之安全性仍不確定，但目前沒有致畸記錄，僅在必要時使用；哺乳婦女可
+用，但嬰兒須同時補充 Vitamin B6。
+2-4 精神疾病、癲癇症及酗酒為禁忌症。
+2-5 當 Ccr<30 mL/minute 時，CS 可改為每週 3 次，每次劑量為 500mg/day，
+或調整每日劑量為 250 mg/day。
+2-6 治療期間必須補充 Vitamin B6 (50mg B6/250 mg CS, TRD)。
+3. 不良反應：每日服用大於 500 mg 時容易出現副作用。
+3-1 主要為中樞神經系統毒性(頭昏、嗜睡、記憶力減退、陣發性驚厥、反射亢進、
+誘發癲癇、意識模糊、精神失常、甚至有自殺意念)，精神病及癲癇病人忌用。
+3-2 胃腸道不適。
+4. 罕見不良反應：
+4-1 精神病 (psychosis)、周邊神經病變、癲癇。
+4-2 皮疹、發熱、白血球減少等。
+
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+
+)
+
+5. 藥物交互作用：
+
+第
+六
+章
+
+5-2 會增加 phenytoin 之血中濃度。
+6.2.6 Linezolid (LZD)
+1. 藥理作用：新一類人工合成的抗生素，屬於 oxazolidinone 類，會與細菌 50S 核糖
+小體(subunit)上的 23S 核糖 RNA 結合和阻止功能性的 70S 起始復合體的形成，
+抑制細菌蛋白質的合成。它的臨床用途主要適用於治療嗜氧性之結核分枝桿菌與革
+蘭氏陽性菌所造成的感染。
+2. 治療劑量：600mg/天，靜脈注射，口服（含脂肪食物會影響吸收）。（請參閱第
+12 章 12.7）
+3. 不良反應：腹瀉、頭痛、噁心、嘔吐、失眠、便秘、皮疹、頭昏、發燒、貧血、白
+血球偏低、血小板減少、周邊神經病變、視神經病變、肝功能異常、橫紋肌溶解症。
+4. 罕見不良反應：念珠菌病、高血壓、消化不良、局部腹痛、搔癢和舌頭變色。
+5. 藥物交互作用：血清素作用劑(serotonergic agents)/抗抑鬱劑：如：單胺氧化脢
+抑 制 劑 (monoamine oxidase inhibitors, MAOIs) 、 選 擇 性 血 清 回 收 抑 制 劑
+(selective serotonin reuptake inhibitors，如：fluoxetine 及 paroxetine)、血清
+鋰鹽(lithium)、三環抗鬱劑(tricyclic antidepressants)等，可能會導致嚴重中樞神
+經系統反應，避免併用。
+61
+
+含
+公
+費
+藥
+物
+申
+請
+
+(
+
+5-1 與 INH 或 TBN 合併使用時，易造成神經系統副作用。
+
+6.3 藥物與藥物交互作用（表 6-4）
+目前常用的抗結核病藥物中以 INH、RMP、quinolones 三類與其他藥物併用時
+較易出現藥物交互作用(表 6-4)。少數二線藥如 CS 與 TBN 併用時易造成神經性毒性
+如癲癇發作，PAS 會影響 INH 的代謝及降低維他命 B12 的吸收，合併使用 PAS 與
+TBN 可能引發低甲狀腺血症(hypothyroidism)，RMP 會降低抗 HIV 藥物如 nonnucleoside reverse transcription inhibitors (NNRTI)及 protease inhibitors (PI)之
+血中濃度。至於 PZA、EMB、SM 及 capreomycin 則尚無明顯藥物交互作用的報告。
+
+6.4 藥物與食物交互作用
+臨床上若發現病人的藥物療效不佳或發生副作用時，也要審慎考慮是否為病人飲
+食與藥物產生交互作用所造成的影響。食物對藥物的影響主要在干擾吸收、分佈、代
+謝、排除或藥理加成、拮抗作用。其中以影響吸收及代謝最為常見。INH 與 RMP 在
+酸性環境下，吸收效果較佳，與食物一起服用時，因胃液酸鹼值增高而減少其吸收，
+因此在服用時需間隔 1-2 小時，最好在空腹時服用效果較好。反之，rifapentine、
+clarithromycin、clofazimine 及 PAS 則最好與食物一起服用較佳。其他藥品如 PZA、
+EMB、RFB(但高脂肪食物降低腸道吸收)及 fluoroquinolone 則不受食物影響。二線
+藥與食物的交互作用的相關資料不多，建議最好在空腹服用為宜。若無法適應，再考
+慮與輕食一起服用。
+
+62
+
+參考文獻
+1.
+
+Toman K. Tuberculosis Case-Finding and Chemotherapy. Question and Answers.
+2nd ed. World Health Organization, Geneva, 2004: 152-8.
+
+2.
+
+Singh J, Garg PK, Tandon RK. Hepatotoxicity due to antituberculosis therapy.
+Clinical profile and reintroduction of therapy. J Clin Gastroenterol 1996; 22: 211-4.
+
+3.
+
+Thompson NP, Caplin ME, Hamilton MI, et al. Anti-tuberculosis medication and
+the liver: dangers and recommendations in management. Eur Respir J 1995; 8:
+
+4.
+
+Blumberg HM, Burman WJ, Chaisson RE, et al. American Thoracic Society/Centers
+for Disease Control and Prevention/Infectious Diseases Society of America.
+Treatment of tuberculosis. Am J Respir Crit Care Med 2003; 167: 603–62.
+
+5.
+
+Ormerod LP, Skinner C, Wales J. Hepatotoxicity of antituberculosis drugs. Thorax
+1996; 51: 111-3.
+
+6.
+
+Joint Tuberculosis Committee of the British Thoracic Society. Chemotherapy and
+management of tuberculosis in the United Kingdom: recommendations 1998.
+Thorax 1998; 53: 536-48.
+
+7.
+
+Ellard GA, Haslam RM. Observations on the reduction of the renal elimination of
+urate in man caused by the administration of pyrazinamide. Tubercle 1976; 57: 97103.
+
+8.
+
+Pozniak AL, Miller RF, Lipman MCI, et al. BHIVA Treatment Guidelines for TB/HIV
+Infection. HIV Med 2005; 6: 62-83.
+Companion handbook to the WHO guidelines for the programmatic management
+
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+含
+公
+費
+藥
+物
+申
+請
+
+(
+
+9.
+
+第
+六
+章
+
+)
+
+1384-8.
+
+of drug-resistant tuberculosis. Geneva: World Health Organization; 2014.
+http://apps.who.int/iris/bitstream/10665/130918/1/9789241548809_eng.pdf,
+online version accessed on 2017-07-19.
+10. WHO treatment guidelines for drug-resistant tuberculosis, 2016 update. Geneva:
+World Health Organization; 2016.
+http://apps.who.int/iris/bitstream/10665/250125/1/9789241549639-eng.pdf,
+online version accessed on 2017-07-19.
+11. Lienhardt C, Vernon A, Raviglione MC. New drugs and new regimens for the
+treatment of tuberculosis: Review of the drug development pipeline and
+implications for national programmes. Curr Opin Pulm Med 2010; 16: 186-93
+12. Tuberculosis Drug Information Guide. Francis J. Curry National Tuberculosis Center
+and California Department of Public Health, 2009.
+13. A Tuberculosis guide for specialist physicians, IUATLD, 2003: 1-368.
+63
+
+14. Jindani A, Aber VR, Edwards EA, Mitchison DA. The early bactericidal activity of
+drugs in patients with pulmonary tuberculosiss. Am Rev Respir Dis 1980; 121:
+939-49.
+15. Chiang CY, Van Deun A, Rieder HL. Gatifloxacin for short, effective treatment
+
+of
+
+multidrug-resistant tuberculosiss. Int Tuberc Lung Dis 2016; 20: 1143-7.
+16. Zhang T, Jiang G, Wen S, et al. Infection and Drug Resistance Para-aminosalicylic
+acid increases the susceptibility to isoniazid in clinical isolates of Mycobacterium
+tuberculosis 2019:12 825–829
+17. Lin MY, Lin SJ, Chan LC, Lu YC. Impact of food and antacids on the
+pharmacokinetics of anti-tuberculosis drugs: systematic review and metaanalysis. Int J Tuberc Lung Dis. 2010; 14: 806-818.
+18. Lia G, Zhanga J, Jianga Y, Zhaoa LL, et. al. Cross-resistance of isoniazid, paraaminosalicylic acid and pasiniazid against isoniazid-resistant Mycobacterium
+tuberculosis isolates in China. Journal of Global Antimicrobial Resistance 20 (2020)
+275–281.
+19. Narang PK, Lewis RC, Bianchine JR. Rifabutin absorption in humans: relative
+bioavailability and food effect. Clin Pharmacol Ther 1992; 52: 335-341.
+20. Wenning GK, O'Connell MT, Patsalos PN et al: A clinical and pharmacokinetic case
+study of an interaction of levodopa and antituberculous therapy in parkinson's
+disease. Move Disorder 1995; 10(5):664-667。
+21. Otsuka Novel Products GmbH (per EMA), Munchen, Germany, May, 2014.)。
+22. Lee M, Lee J, Carroll MW, et al. Linezolid for Treatment of Chronic Extensively DrugResistant Tuberculosis. N Engl J Med 2012; 367:1508-1518.
+23. Sotgiu G, Centis R, D'Ambrosio L, AlffenaarJWC, et.al. Efficacy, safety and
+tolerability of linezolid containing regimens in treating MDR-TB and XDR-TB:
+systematic review and meta-analysis. European Respiratory Journal 2012 40: 14301442.
+24. Mehta J, Gandhi IS, Sane SB, Wamburkar MN. Effect of clofazimine and dapsone
+on rifampicin (Lositril) pharmacokinetics in multibacillary and paucibacillary
+leprosy cases. Indian J Lepr. 1985;57(2):297-310.
+25. 25. Venkatesan K. Pharmacokinetic drug interactions with rifampicin. Clin
+Pharmacokinet 1992;22:47-65.
+
+64
+
+表 6-1 第一線抗結核藥物-單方藥物
+
+藥物
+(縮寫)
+
+isoniazid
+（INH）
+
+毒性/
+副作用
+
+給藥方式
+
+每日建議劑量依
+體重
+（mg/Kg）
+(容許範圍)
+Max(最大劑量)
+
+肝、神經、 口服或肌肉 5（4-6）
+皮膚敏感 /靜脈注射 Max: 300 mg
+
+一般用法劑量
+50Kg 以下
+
+50Kg(含)以上
+
+100mg/tab
+2-3 顆
+
+100 mg/tab
+3 顆
+第
+六
+章
+
+rifampin
+（RMP）
+
+體液/尿液
+變橘、肝、
+口服或靜脈
+血液、胃腸
+注射
+不適、皮膚
+敏感
+
+10（8-12）
+Max: 600 mg
+
+150 mg/tab
+3 顆
+
+rifabutin
+（RFB）
+
+肝、白血
+球低下、
+皮膚敏
+感、眼葡
+萄膜炎
+(uveitis)
+
+5
+Max: 300mg
+
+≤30 kg: 150 mg 1 顆
+31~45 kg: 150 mg 1.5 顆
+≥46 kg: 150 mg 2 顆
+
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+
+)
+
+口服
+
+300 mg/tab
+2 顆
+
+40~55 kg: 500 mg/tab 2 顆
+25（15-30）
+56~75 kg: 500 mg/tab 3 顆
+Max: 2000 mg
+≥76 kg: 500 mg/tab 4 顆
+
+ethambutol
+（EMB）
+
+40~55 kg: 400 mg/tab 2 顆
+15（15-20）
+56~75 kg: 400 mg/tab 3 顆
+Max: 1600 mg
+≥76 kg: 400 mg/tab 4 顆
+
+視神經炎
+
+口服
+
+* 累積總劑量不超過 120 gm
+
+65
+
+含
+公
+費
+藥
+物
+申
+請
+
+(
+
+pyrazinamide 肝、高尿酸
+口服
+血症
+（PZA）
+
+66
+
+表 6-2 第一線抗結核藥物-複方藥物
+給藥
+方式
+
+一般用法劑量
+50Kg以下
+
+Rifinah150 (RFN)
+(RMP 150 mg + INH 100 mg)
+Rifinah300/RINA/ Macox Plus
+(RMP 300 mg + INH 150 mg)
+
+50Kg(含)以上
+
+肝、血液、
+【Rifinah150】
+--胃腸不適、 口服
+3 錠
+皮膚敏感
+【Rifinah300】
+--2 錠
+1. 成人依體重每增加10kg，加
+
+肝、血液、
+服1 錠，每日最多5錠。
+Rifater (RFT)
+胃腸不適、
+口服 2. 每日使用劑量超過五錠的病
+(RMP 120 mg + INH 80 mg+PZA 250 mg) 皮膚敏感、
+人，不建議使用RFT，需單方
+高尿酸
+開立並依體重調整劑量。
+1. 依體重分級，30-37Kg者每
+日口服2錠，38-54Kg者每日
+3 錠（50Kg以上，可考慮依
+AKuriT-4 (AKT-4)/ Trac 4 tablets (Trac 4)
+(RMP 150 mg + INH 75 mg + PZA 400
+mg + EMB 275 mg)
+
+病人肝腎功能調整至每日4
+肝、血液、
+胃腸不適、
+錠），55-70Kg 者每日 4
+皮膚敏感、 口服
+錠， ≥71Kg者可考慮投與每
+高尿酸、
+日 5 錠。
+視神經炎
+2. 依體重每日劑量超過5錠或
+體重小於30公斤的病人不建
+議使用 AKT，須單方開立並
+依體重調整劑量。
+1. 依體重分級，30-37Kg者每
+日口服2錠，38-54Kg者每日
+
+肝、血液、
+胃腸不適、
+AKuriT-3 (AKT-3)/ Trac 3 tablets (Trac 3) 皮膚敏感、
+口服
+(RMP 150 mg + INH 75 mg + EMB 275 mg) 高尿酸、
+視神經炎
+
+67
+
+3錠（50Kg以上，可考慮依病
+人肝腎功能調整至每日4
+錠），55-70Kg者每日 4錠，
+
+71Kg者可考慮投與每日 5
+錠。
+2. 依體重每日劑量超過5錠或
+體重小於 30公斤的病人不
+建議使用AKT，須單方開立
+並依體重調整劑量。
+
+第
+六
+章
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+
+)
+
+毒性/
+副作用
+
+含
+公
+費
+藥
+物
+申
+請
+
+(
+
+藥物 (縮寫)
+
+表 6-3 第二線抗結核藥物
+藥物(縮寫)
+streptomycin (SM)*
+kanamycin (KM)*
+amikacin (AMK)*
+
+給藥方式
+
+每日建議
+劑量(範圍)
+
+每日
+最大劑量
+
+毒性/副作用
+
+肌肉/
+
+15(15-20)
+
+750 mg (<50Kg) 耳毒性、腎毒性、
+
+靜脈注射
+
+Max:1000 mg
+
+1000 mg (≥50kg) 暈眩或聽力障礙
+
+肌肉/
+
+15 mg/kg (15-
+
+1000 mg
+
+靜脈注射
+
+20)
+
+肌肉/
+
+15 mg/kg (15-
+
+靜脈注射
+
+20)
+
+prothionamide (TBN) 口服
+
+耳毒性、腎毒性、
+暈眩或聽力障礙
+
+1000 mg
+
+耳毒性、腎毒性、
+暈眩或聽力障礙
+
+15 ~ 20 mg/kg
+
+1000 mg
+
+胃腸不適、肝毒性
+、低甲狀腺血症、
+神經/精神系統障
+礙
+
+para-aminosalicylate 口服
+
+150 mg/kg
+
+12 gm
+
+胃腸不適、肝毒性
+、低甲狀腺血症、
+
+(PAS)
+
+皮疹
+cycloserine (CS)
+
+口服
+
+10 ~ 15 mg/kg
+
+1000 mg
+
+胃腸不適、神經/精
+神系統障礙、皮疹
+
+levofloxacin (LFX)
+
+口服
+
+7.5~10 mg/kg
+
+1000 mg
+
+頭痛、心律不整
+
+(500 ~ 1000 mg)
+moxifloxacin (MFX)＃ 口服
+
+400 mg
+
+胃腸不適、頭暈、
+
+400 mg
+
+胃腸不適、頭暈、
+頭痛、心律不整
+
+* 累積總劑量不超過 120 gm
+＃ 800mg is recommended by WHO in 9-month MDR-TB regimen
+
+68
+
+表 6-4 藥物交互作用
+交互作用結果
+
+注意視神經病變之發
+生
+
+ethambutol
+
+增加併用藥之毒性
+
+para-aminosalicylic
+acid (PAS)
+
+有 協 同 效 應 注意 INH 與 PAS 血中
+(synergistic effect) ， 濃度，避免副作用的發
+增加 INH、PAS 血中濃 生。
+度。
+
+Clofazimine
+
+增加 Clofazimine 血中 注意病人有無不良反
+濃度
+應產生，必要時調整
+劑量
+
+Levodopa
+
+降低 Levodopa 血中濃 必 要 時 調
+度
+Levodopa 劑量
+
+口服抗凝血劑(如:
+
+抗凝血作用可能增強
+
+整
+
+注意病人有無不良反
+應產生，必要時調整劑
+某些 benzodiazepines 量
+
+warfarin)
+benzodiazepines(如
+diazepam，triazolam)
+
+的代謝可能受抑制而使
+藥效增強。
+
+phenytoin
+carbamazepine
+
+INH 會 抑 制 併 用 藥 品
+之代謝，而增加併用藥
+品之血中濃度
+
+antacid
+
+降低 INH 藥效( 仍高於 服用 INH 一小時後才
+有效血中濃度)
+使用制酸劑，避免與食
+物併服
+
+food
+food
+
+降低 RMP 之吸收(仍高 餐前一小時或餐後二
+於有效血中濃度)
+小時給藥
+
+methadone
+
+增加 RMP 之血中濃度， 必要時調整
+會提高併用藥物在肝臟 methadone 劑量
+代謝的速率，而降低併 必要時調整合併藥物
+用藥物效能。
+之劑量，以避免抗微生
+
+Mefloquine atovaquone
+
+Rifampicin (RMP)
+
+處理方法
+
+azole antifungal agents
+clarithrimycin
+erythromycin doxycyclin
+chloraphenicol
+
+物劑/瘧疾治療/預防
+失敗
+
+Calcium channel blockers
+(Nifedipine，
+Amlodipine，Verapamil)
+
+監測血中濃度，提高劑
+量或改用其他藥物。
+
+cyclosporin
+Digitoxin、digoxin
+
+監測血中濃度，必要
+時調整 digitoxin、
+digoxin 劑量
+
+69
+
+第
+六
+章
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+
+)
+
+Isoniazid (INH)
+
+併用藥物種類
+
+含
+公
+費
+藥
+物
+申
+請
+
+(
+
+抗結核藥物
+
+抗結核藥物
+
+併用藥物種類
+
+交互作用結果
+
+diazepam glucocorticoid
+haloperidol midazole
+imidazole
+
+必要時調高併用藥物
+之劑量
+
+cotrimoxazole
+
+注意監測肝功能。
+
+protease inhibitors (PI)
+
+改用 RFB，劑量請參考
+第九章
+
+non-nucleoside reverse
+transcription inhibitors
+(NNRTI)
+
+監測 PI/NNRTI 血中濃
+度，必要時調整劑量。
+
+oral contraceptives
+
+提高併用藥品在肝臟代 改用其他避孕方法，或
+謝的速率，降低避孕效 提 高 estrogen 劑 量
+果。
+（50μg）
+
+anticonvulsants(如：
+phenytoin)
+
+提高併用藥物之肝臟清 監測 phenytoin 血中
+除率，降低併用藥品之 濃度必要時調整其劑
+血中濃度。
+量。
+
+quinidine theophylline
+口服抗凝血劑
+(如:warfarin)
+
+監測 quinidine、
+theophylline、
+warfarin 血中濃度，
+必要時調整其劑量
+
+Statin 類之降血脂藥物
+
+監測血脂，必要時調整
+其劑量
+
+制酸劑(antacids)
+
+制酸劑會降低 EMB 血
+中 C(max)，但不影響
+AUC
+。
+
+EMB 不 可 與 制 酸 劑
+(antacids)一起使用。
+
+Delamanid
+
+增加 EMB 濃度
+
+監測 EMB 副作用，必
+要時調整劑量。
+
+theophylline
+
+增加併用藥物之血中濃 注意病人有無毒性反
+度
+應產生，必要時調整
+theophylline 劑量。
+
+ethambutol(EMB)
+
+quinolones
+
+處理方法
+
+antacid sulcralfate
+iron preparation
+
+quinolone 至少應與
+antacid 或 sulcralfate
+相隔二小時以上。儘可
+能將二者隔開服用。
+
+PAS
+
+可能增加肝毒性甲狀腺 監測肝功能及血中甲
+功能低下症
+狀腺素濃度，必要時調
+整劑量，或改用其他藥
+物。
+
+CS
+
+可能增加神經毒性
+
+prothionamide
+(TBN)
+
+70
+
+密切注意
+
+抗結核藥物
+TBN
+
+可能增加肝毒性甲狀腺 監測肝功能及血中甲
+功能低下症
+狀腺素濃度，必要時調
+整劑量，或改用其他藥
+物。
+
+digoxin
+
+可能減少digoxin 吸收 監 測 digoxin 血 中 濃
+率
+度 ， 必 要 時 增 加
+digoxin劑量
+
+loop diuretics 利尿劑
+
+增加其耳毒性
+
+密切注意，補充水分，
+必要時調整劑量，或改
+用其他藥物
+
+第
+六
+章
+
+non-depolarizing
+
+可能造成呼吸抑制。
+
+需謹慎小心
+
+增加其腎毒性
+
+需密切監測腎功能
+
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+
+muscle relaxants
+amphotericinB、
+foscarnet、cidofovir
+
+capreomycin
+(CM)
+
+cycloserine (CS)
+/terzidone (TRD)
+
+clofazimine (CFZ)
+
+處理方法
+
+腎毒性(Nephrotoxic)、耳 會增加腎毒性與耳毒性 密切注意，必要時調整
+毒性(Ototoxic)抗生素如： 副作用
+劑量，或改用其他藥
+aminoglycosides,
+物。
+amphotericin B, colistin,
+cidofovir, polymyxin B,
+vancomycin
+類傷風苗(live typhoid
+vaccine)
+
+降低類傷風疫苗
+密切注意，必要時調整
+(live typhoid vaccine) 劑量，或改用其他藥
+的效果
+物。
+
+肌肉鬆弛劑( 如
+pancuronium)
+
+增強肌肉鬆弛劑(如
+pancuronium)作用
+
+INH 或 TBN
+
+易造成神經系統副作用 密切注意，補充維他命
+B6，必要時調整劑量
+
+RMP
+
+會影響 RMP 的吸收，降 密切注意，必要時調整
+低血中濃度。
+劑量
+
+INH
+
+會增加兩者在血中及尿
+液中的濃度。
+
+71
+
+密切注意，必要時調整
+劑量
+
+)
+
+kanamycin (KM)/
+amikacin (AMK)
+
+交互作用結果
+
+含
+公
+費
+藥
+物
+申
+請
+(
+
+paraaminosalicylate
+(PAS)
+
+併用藥物種類
+
+抗結核藥物
+
+併用藥物種類
+
+交互作用結果
+
+處理方法
+
+可能會導致嚴重中樞神 建議不要同時使用
+經系統反應
+
+血清素作用劑
+(serotonergic agents)/抗
+抑鬱劑：
+如：單胺氧化脢抑制劑
+(monoamine oxidase
+linezolid
+(LZD)
+
+inhibitors， MAOIs)、
+選擇性血清回收抑制劑
+(selective serotonin
+reuptake inhibitors，如：
+fluoxetine 及 paroxetine)
+、血清鋰鹽(lithium)、三
+環抗鬱劑(tricyclic
+antidepressants)等
+
+Meropenem(MPM 抗驚厥或抗癲癇藥物
+)
+Sodium valproate
+
+會使 valproic acid 血中 建議不要同時使用，開
+濃度降低，會引起癲癇 處方時應考慮其他的
+病人再發作
+抗菌藥劑組合
+
+/imipenem(IPM)
+
+72
+
+表 6-5 疾病管制署抗結核公費藥申請須知
+一、可提供一般/TMTC團隊醫院申請的藥物（*為專案進口藥品）
+(一) Levofloxacin 750/500/100mg、moxifloxacin 400mg、Streptomycin 1gm、cycloserine 250mg、amikacin 500mg、kanamycin
+1gm*、prothionamide 250mg* (備註1)
+個案是否納入
+受理申請單位
+TMTC計畫
+申請原因
+診治醫院
+都治種類
+備註
+疾病管制署
+是
+否
+TMTC團隊
+各區管中心
+1. 抗藥性結核病個案
+2. 一 線 藥 治 療 效 果
+不 良 或 副 作 用等
+非抗藥性結核病個
+案
+3. 其他
+BCG 不良反應者
+
+V
+
+V
+
+V
+(DOTS-plus)
+
+V
+
+V
+(備註2)
+
+TMTC團隊醫院
+V
+一般醫院
+一般/TMTC團隊醫院
+
+不需納入
+
+1. prothionamide 250mg一般
+醫院限18歲以下兒童結核病
+申請使用。
+2. 無論是否納入TMTC計畫之
+MDR/RR-TB等抗藥個案，務
+必執行DOTS-plus，其餘一般
+結核病個案使用本公費藥者，
+皆需加入都治計畫。
+
+V
+
+V
+(備註2)
+
+V
+
+不需執行
+
+應每月回診，最多每次開立1個月
+藥量，以維護用藥安全。
+
+受理申請單位
+
+都治種類
+
+備註
+
+V
+(備註1、2)
+
+1. 結核病個案使用本公費藥者
+皆需加入都治計畫。
+2. BCG不良反應使用本藥物者，
+應每月回診，最多每次開立1
+個月藥量，以維護用藥安全。
+
+(二) RHZ 75/50/150mg/tab*、RH 75/50mg/tab*
+申請原因
+
+診治醫院
+
+1. 體重未滿 25kg 之
+1. 兒童結核病個案
+一般/TMTC團隊
+2. BCG不良反應者
+醫院
+2. 無 法 整 粒 吞 服 藥 物
+之結核病個案
+
+個案是否納入TMTC計畫
+
+疾病管制署
+各區管中心
+
+不需納入
+
+73
+
+二、限TMTC團隊醫院申請的藥物（*為專案進口藥品）
+(一) PAS 4g*、terizidone 250mg*、clofazimine 100mg*、bedaquiline 100mg(備註1)
+
+申請原因
+
+1. 抗藥性結核病個案
+2. 一線藥治療效果不
+良或副作用等非抗
+藥性結核病個案
+3. 其他
+
+診治醫院
+
+個案是否納入
+TMTC計畫
+是
+
+否
+
+受理申請單位
+
+都治種類
+V
+(DOTS-plus)
+
+V
+TMTC
+團隊醫院
+
+TMTC團隊
+V
+
+V
+(備註2)
+
+備註
+1. bedaquiline 100mg，限納入TMTC
+計畫之個案申請。
+2. 無 論 是 否 納 入 TMTC 計 畫 之
+MDR/RR-TB等抗藥個案，務必執
+行DOTS-plus，其餘一般結核病個
+案使用本公費藥者，皆需加入都治
+計畫。
+
+(二) Bedaquiline 20mg、delamanid 50mg*、pretomanid 200mg *、BPaL處方
+
+申請原因
+1. MDR-TB 、 RR-TB 、
+preXDR-TB 、 XDRTB
+2. 其 他 ( 如 嚴 重 副 作 用
+等)
+
+診治醫院
+
+TMTC
+團隊醫院
+
+個案是否納入
+TMTC計畫
+是
+
+V
+
+否
+
+受理申請單位
+
+疾病管制署
+慢性傳染病組
+
+74
+
+都治種類
+
+V
+(DOTS-plus)
+
+備註
+1. 本項公費藥，限納入TMTC計畫之個
+案申請。
+2. 申請方式：醫院事先填具疾病管制署
+抗結核公費藥申請單，以書面申請(免
+備文)。
+
+三、TMTC 團隊醫院自購藥品
+Linezolid 600mg、meropenem 1000mg
+申請原因
+
+1. 抗藥性結核病個案
+2. 其他(如：嚴重副作用)
+
+診治醫院
+
+TMTC
+團隊醫院
+
+個案是否納入
+TMTC計畫
+是
+否
+
+V
+
+受理申請單位
+
+TMTC團隊
+
+都治種類
+
+備註
+
+V
+(DOTS-plus)
+
+1. 本 項 公 費 藥 ， 限 納 入
+TMTC 計畫之個案申請。
+2. 申請方式：依團隊處方審查
+機制通過後使用，於每年年
+底正式函文請款(如附件63經費申請表)。
+
+補充說明：
+1. Fluoroquinolone、clofazimine、bedaquiline 及使用 BPaL 處方組合，用藥期間可能發生 QTc 間期延長、心律不整等嚴重不良
+反應，針對持續使用前揭藥品之個案，請 TMTC 團隊至少每個月追蹤一次心電圖直到停藥為止。
+2. Aminoglycoside 類藥物可能造成耳毒性，用藥期間若未進行聽力評估，容易低估聽力損傷情形，甚至可能造成永久性聽力損傷。
+若個案持續使用該藥物，請至少每個月追蹤一次聽力檢查直到停藥為止。
+3. 為保障抗藥性結核病個案用藥之有效性及安全性，TMTC 團隊應掌握結核病個案之抗結核藥物血中濃度，目前檢測藥品有
+kanamycin、levofloxacin、moxifloxacin、cycloserine、linezolid 等品項。
+4. 為落實藥物安全主動監測，請務必依用藥種類量測用藥前基礎值及定期執行用藥期間之血液生化檢驗、每月心電圖或聽力檢查等，
+以及抗結核藥物血中濃度檢測，並將資料登打至結核病追蹤管理系統，如未執行者，依契約書規定每案補助經費核減 1 萬元或不予
+專案補助經費。
+
+75
+
+附件 6-1
+
+衛生福利部疾病管制署申請公費抗結核藥物流程
+
+醫院於結核病追蹤管理
+系統「結核用藥申請管
+理」項下填寫申請單，並
+檢附相關資料之掃描檔
+上傳系統（如符合快速分
+統（如符合快速分子檢測
+子檢測對象者，請同時檢
+對象者，請同時檢附快速
+附快速分子檢測結果）
+分子檢測結果）
+
+建議送快速分子檢測
+
+e-mail：pharmacy@mail.tainantb.gov.tw
+
+76
+
+備註：
+一、申請時，請依下列順序擺放：公費藥申請單→個案病歷摘要→個案治療紀錄卡，所有附件轉成一份 PDF 檔，以電子郵件或
+傳真至醫院所屬各區管制中心。
+二、醫院所屬各區管制中心受理申請案件後，如非該管個案，受理區管中心須將申請審核結果副知個案所屬區管中心。
+三、歷次 CXR 請貼在個案病歷摘要後，依檢查時間舊到新擺放，並請加註檢查日期。
+四、HIV(+)個案，檢附 CD4 及 CBC/DC(complete blood count/differential count)於個案治療紀錄卡。
+五、提出申請至收到藥物之作業時間約一週，若再次申請，請預留作業時間，以免個案停藥。
+六、疾病管制署抗結核公費藥僅供應 TMTC 團隊醫院及加入都治計畫之結核病病人使用。
+七、各區管制中心聯繫窗口名單如下：
+各區管制中心
+
+姓名
+
+電話
+
+傳真
+
+臺北區管制中心
+
+郭雯芳
+
+(02)85905000#2028
+
+(02)2550-6137
+
+wenfang@cdc.gov.tw
+
+北區管制中心
+
+侯玉婷
+
+(03)3982789#206
+
+(03)3982913
+
+tin@cdc.gov.tw
+
+中區管制中心
+
+陳雅貞
+
+(04)24739940#224
+
+(04)24753683
+
+chen@cdc.gov.tw
+
+南區管制中心
+
+鄭宜珮
+
+(06)2696211#308
+
+(06)2906714
+
+sammi4869@cdc.gov.tw
+
+高屏區管制中心
+
+羅愈婷
+
+(07)5570025#517
+
+(07)5571472
+
+yuting@cdc.gov.tw
+
+東區管制中心
+
+陳子琦
+
+(03)8223106#213
+
+(03)8224732
+
+wendy80215@cdc.gov.tw
+
+77
+
+電子郵件
+
+大宗醫院申請抗結核公費藥流程
+
+附件 6-2
+
+大宗醫院填寫抗結核公費藥申請單，向所屬區管中心提出申請。
+
+區管中心將申請單與相關資料送交委員審查，並將結果傳回各大宗醫院及
+胸腔病院；大宗醫院以此次申請結果自藥庫中核發藥品予患者。
+
+各大宗醫院隔月檢送上一個月份之下列表單 e-mail 予胸腔病院
+1. 「抗結核公費藥申請單」
+2. 「抗結核公費藥使用紀錄表」
+3. 「抗結核公費藥月報表」
+3.
+胸腔病院依據各大宗醫院「抗結核公費藥月報表」之次月需求量寄發
+抗結核公費藥予各大宗醫院(隨藥附上簽收單)。
+
+醫院收到藥品後核對數量點收，並於「抗結核公費藥簽收單」簽收後 e-mail
+至 pharmacy@mail.tainantb.gov.tw，藥品部分則存放至院方藥庫中保
+存。
+
+注意事項：
+一、附加檔案有 5 種報表須提供予胸腔病院
+由各區管制中心填列或檢附：
+1. 「附件 6-1-1 申請公費藥複審符合申請案件總表」
+2. 「附件 6-1-2 抗結核公費藥申請單」
+由大宗醫院填列：
+1. 「附件 6-1-2 抗結核公費藥申請單」
+2. 「附件 6-2-1 抗結核公費藥使用紀錄表」
+3. 「附件 6-2-2 抗結核公費藥月報表」
+4. 「附件 6-2-3 抗結核公費藥簽收單」(隨藥寄送)
+二、若審查醫師有建議修改劑量且處方醫師同意後，請於原總量之後備註修改
+之總量。
+三、 個案資料、申請公費藥理由，請務必填寫清楚。次劑量、用法、天數、總
+
+量請依據參考劑量作初步審核，以減少錯誤及後續作業的延遲。
+四、請遵照流程及規定時間內 e-mail，以利作業順暢。
+
+78
+
+附件 6-1-1
+編號
+
+個案姓名
+
+區管制中心申請公費藥品複審符合申請案件總表
+申請醫院
+
+收件住址
+
+收件人
+
+收件人聯絡電話
+
+備註
+
+1
+2
+第
+六
+章
+
+3
+4
+
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+
+5
+6
+7
+
+)
+
+8
+9
+
+含
+公
+費
+藥
+物
+申
+請
+
+10
+
+(
+
+11
+12
+13
+14
+15
+
+一、備註：符合申請案件如附件之公費藥品申請單
+二、區管中心承辦人：
+三、聯絡電話：
+傳真日期：
+寄送日期：
+
+（胸腔病院寫）
+79
+
+附件6-1-2
+
+衛生福利部疾病管制署抗結核公費用藥申請單 請印雙面(正面)
+
+申請醫院：
+聯絡電話：
+申請日期：
+個案姓名：
+體重：
+
+申請醫師簽章：
+傳真：
+開始使用公費藥日期：
+出生年月日：
+kg （健保 □有□無）
+藥品名稱
+
+單位
+
+Prothionamide 250mg
+Levofloxacin 750mg/500mg/100mg
+(請圈選)
+Moxifloxacin 400mg
+
+錠
+
+Cycloserine 250mg
+
+膠囊
+
+Kanamycin 1gm（KM）
+
+瓶
+
+Streptomycin 1gm（SM）
+
+瓶
+
+Amikacin 500mg
+
+瓶
+錠
+
+RHZ 75/50/150 mg (愛兒肺平-3)
+
+醫院聯絡人：
+醫院地址：
+（加入DOTS □有□無）
+身分證字號：
+個案管理單位：
+
+單次服用劑量
+(單位數)
+
+用法
+
+天數
+
+總量
+
+錠
+錠
+
+錠
+RH 75/50 mg (兒立服-2)
+申請公費藥理由：
+□多重抗藥性（Isoniazid+Rifampin）□非多重抗藥性但有其他抗藥
+□藥物副作用/□1皮膚過敏 □2肝功能不佳 □3其他
+□施打卡介苗產生不良反應
+□復發、失落個案
+□預期治療效果不佳
+□藥物交互作用
+□其他
+※RHZ及 RH為一線用藥，免病歷審查，請檢附本申請單及病人同意書(監護人代)即可一次申請足
+量，故無須填寫此欄；但若病人中斷使用藥品，請將剩餘之 RHZ/RH 退還衛生福利部胸腔病
+院，BCG不良反應使用本藥物者，雖非疾管署列管個案，仍應每月回診，每次最多給1個月藥
+量，以維護用藥安全。
+1. 本次申請公費藥為
+□初次申請公費藥（以 30 天為上限）
+□再次申請公費藥（第 次申請）
+□情況已穩定，欲申請藥量共 天（以 60 天為上限）
+，請至少每個月為病人看診一次。
+□經審查醫師建議後再次提出申請：□是 □否
+2. 自主檢核是否依照申請方式檢附所需申請文件(請確實勾選並核對)：
+□初次申請：□詳附醫院病歷摘要(內容須註明□個案用藥史□驗痰結果□藥物感受性試驗結
+果(註明檢查醫院□有無其他病史□生化檢驗□CXR)
+□再次申請(由同一醫師審核)：□詳述個案服藥情形□生化檢驗□治療後驗痰結果
+□每月檢附治療卡
+審核建議：
+□同意，依原申請資料給藥。
+□同意申請，但建議修改藥物種類、劑量或治療時間如下：
+□不同意給藥，詳細說明：
+
+區管制中心傳真：
+
+聯絡電話：
+80
+
+公費藥建議劑量及用法
+每日劑量 (最大劑量)
+
+劑量
+(50公斤以下)
+
+劑量
+(50公斤以上)
+
+每月用量
+
+包裝
+
+Prothionamide
+15-20 mg/kg
+1#(bid)
+1#(tid)
+60-90# 1000#/瓶
+250mg
+(1 gm)
+Levofloxacin
+7.5-10mg/Kg
+1.5#(qd)500
+1#(qd)
+30-45# 100#/盒
+500mg
+(500~1000 mg)
+-1000
+Moxifloxacin
+400mg
+1#(qd)
+1#(qd)
+30#
+5#/盒
+400mg
+Streptomycin
+15-20 mg/kg (1 gm)
+10瓶/盒
+1gm(im)
+Kanamycin
+15-20 mg/kg (1 gm)
+10瓶/盒
+1gm(im)
+Cycloserine
+1#(bid)或
+10-15 mg/kg (1 gm)
+1#(bid)或1#(tid) 60-90# 500#/瓶
+250mg
+1#(tid)
+Amikacin
+15-20 mg/kg (1 gm)
+25瓶/盒
+250gm
+註：本公費藥僅供應 TMTC 團隊醫院或加入都治計畫病人使用。
+
+藥品
+RHZ 75/50/150mg
+RH 75/50mg
+
+4-7 kg
+1#(tab)
+
+8-11 kg
+2#(tab)
+
+劑量
+12-15 kg 16-24 kg
+3#(tab)
+4#(tab)
+
+25+ kg
+請參考成人劑量
+開立處方
+
+使用注意事項：
+1. 部分藥品尚未取得我國藥證，故不符合申請藥害救濟的範圍，請各醫療院所在使用時，加強
+病人不良反應監測及通報；若經發現，請立即通知全國藥物不良反應通報中心，以保障病人
+權益。
+2. 為確保病人(法定代理人)知情同意之權利，藥品在使用前應先向其清楚說明與告知，並取得病
+人同意書；惟若情況緊急，亦應註於病歷，以供查考。
+日期(天)
+
+藥物
+
+劑量
+
+0
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+
+INH
+INH
+INH
++RMP
++RMP
++RMP
++EMB
++EMB
++EMB
++PZA
++PZA
+
+50mg/day
+100mg/day
+full dose
+150mg/day
+300mg/day
+full dose
+200mg/day
+400mg/day
+full dose
+250mg/day
+500mg/day
+
+12
+
++PZA
+
+full dose
+
+日期(天)
+
+藥物
+
+劑量
+
+肝功能檢測a
+
+0
++
+1
+INH
+100mg/day
+2
+INH
+200mg/day
+3~5
+INH
+full dose
++
+6
++RMP
+150mg/day
+7
++RMP
+300mg/day
+8~10
++RMP
+full dose
++
+11
++PZA
+250mg/day
+12
++PZA
+500mg/day
+13
++PZA
+full dose
++
+a:包含 ALT、AST以及 total bilirubin。逐一加藥的過程
+中，可以同時使用足夠劑量的 EMB。
+若病人之藥物性肝炎嚴重或合併有黃疸，在成功地重新
+使用上 INH 及 RMP 之後，不建議嘗試加入PZA。
+81
+
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+)
+
+兒童複方可溶錠 RHZ 及 RH 建議劑量及用法
+
+第
+六
+章
+
+含
+公
+費
+藥
+物
+申
+請
+(
+
+藥品
+
+病 歷 摘 要 (範本)
+一、基本資料
+個案姓名：
+
+總編號：
+
+通報院所：
+
+通報日期：
+
+診斷醫師：
+二、疾病史
+糖尿病
+
+心臟病
+
+塵肺症
+
+其 他
+
+ HIV 陽性
+
+肝功能異常
+
+腎功能異常
+
+三、結核病用藥史(一線藥)
+四、二線抗結核藥品使用情形
+(一) 二線抗結核藥品使用原因及日期
+藥物副作用  診斷日期
+多重抗藥性  診斷日期
+
+ 開始使用二線藥日期
+ 開始使用二線藥日期
+
+(二) 二線抗結核藥品使用種類、劑量及次數
+藥
+
+物
+
+日 期
+
+劑量
+
+次數
+
+藥
+
+物
+
+日 期
+
+劑量
+
+Prothionamide
+
+250mg
+
+Kanamycin
+
+1gm
+
+Levofloxacin
+
+100mg
+
+Streptomycim
+
+1gm
+
+Levofloxacin
+
+500mg
+
+Amikacin
+
+500mg
+
+Levofloxacin
+
+750mg
+
+Moxifloxacin
+
+400mg
+
+Cycloserine
+
+250mg
+
+五、藥物敏感試驗
+日
+
+期
+
+檢驗單位
+INH : S/R
+EMB : S/R
+藥物敏感試驗
+
+RMP : S/R
+PZA : S/R
+SM : S/R
+
+82
+
+次數
+
+六、痰塗片檢查結果(至少每三個月檢查一次)
+檢查日期
+痰塗片檢查
+
+陰性/陽性
+
+陰性/陽性
+
+陰性/陽性
+
+陰性/陽性
+
+陰性/陽性
+
+陰性/陽性
+
+陰性/陽性
+
+陰性/陽性
+
+七、痰培養追蹤檢查結果(至少每三個月檢查一次)
+檢查日期
+陰性/陽性
+
+陰性/陽性
+
+八、生化檢查結果 (至少每三個月檢查一次)
+檢查日期
+AST
+ALT
+BUN
+Creatinine
+Uric acid
+九、CXR的治療結果 (至少每三個月檢查一次)
+
+第
+六
+章
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+
+)
+
+痰培養檢查
+
+含
+公
+費
+藥
+物
+申
+請
+
+(
+
+日期:
+
+十、病程摘要
+
+83
+
+十一、歷次CXR
+
+84
+
+十二、結核病個案治療紀錄卡
+姓名：
+
+病歷號碼：
+
+身分證字號：
+
+出生日期：
+
+年
+
+月
+
+日
+
+日期
+藥物種類劑量/用藥天數
+INH
+EMB 400mg
+RMP
+
+第
+六
+章
+
+PZA 500mg
+複方:
+
+結
+核
+病
+的
+藥
+物
+及
+藥
+物
+交
+互
+作
+用
+
+TBN 250mg
+CS 250mg
+LEVO
+
+mg/MOXI 400mg
+
+KM 1gm/SM 1gm/AM500mg
+日期
+體重
+
+)
+
+Ｘ光
+塗片
+
+含
+公
+費
+藥
+物
+申
+請
+
+培養
+ID/DST
+日期
+
+(
+
+V/A
+AC sugar
+PC sugar
+AST
+ALT
+T-bil
+BUN
+Cr
+UA
+WBC（×103）
+RBC（×106）
+Hb
+Plat（×103）
+備註：
+
+85
+
+抗結核公費藥診療醫師回復單
+
+附件 6-1-3
+個案姓名：
+於
+
+年
+
+身分證號：
+月
+
+申請醫院：
+
+日經結核病診療諮詢小組委員審查相關申請檢附資料後，提供貴院診療
+
+建議如下，敬請參酌，並填寫貴院之回復意見，傳真至
+
+區管制中心（FAX：0
+
+）
+
+審查結果：
+1. □同意申請。
+2. □同意申請，但請再增加或修正藥物種類、劑量或治療時間如附件。
+3. □不同意給藥，詳如附件。
+4. □建議送分子快篩。
+
+聯絡人：
+
+電話：
+
+原診療醫師回復意見：
+□同意上開諮詢委員意見，並據以診治病人。
+□不同意上開諮詢委員意見，不同意之理由請詳述：
+
+原診治醫師簽名：
+
+年
+
+聯絡電話：
+
+86
+
+月
+
+日
+
+--
+
+醫院
+
+附件 6-2-1
+
+月日
+
+共
+
+次
+
+有無 申請
+姓名
+健保 醫院
+
+名個案
+
+年
+
+月份抗結核公費藥使用紀錄表
+
+身分 TBN LEVO LEVO LEVO MOXI CS
+KM
+證號 250mg 100mg 500mg 750mg 400mg 250mg 1gm
+
+總計
+
+87
+
+診斷
+RHZ
+RH 分區
+SM AMK Water
+(MDR:1
+75/50/ 75/50 管制
+1gm 500mg 10ml
+副作用:2
+150mg mg 中心
+其他:3)
+
+醫院
+
+附件 6-2-2
+藥品
+
+上月結存量
+
+年
+
+月抗結核公費藥月報表
+
+本月申請量
+
+本月消耗量
+
+本月結存量
+
+Prothionamide(TBN) 250mg
+Levofloxacin(LEVO) 100mg
+Levofloxacin(LEVO) 500mg
+Levofloxacin(LEVO) 750mg
+Moxifloxacin(MOXI) 400mg
+Cycloserine(CS) 250mg
+Kanamycin(KM) 1gm
+StrePTOmycim(SM) 1gm
+Amikacin(AM) 500mg
+Water for Inj 10ml 注射用水
+RHZ 75/50/150mg
+RH 75/50mg
+填表人：
+
+電話：
+
+主管：
+
+收件住址：
+
+收件人：
+
+收件人聯絡電話：
+
+88
+
+次月需求量
+
+附件 6-2-3
+
+衛生福利部疾病管制署申請公費抗結核藥品簽收單
+
+醫院名稱：
+
+日期：
+藥
+
+名
+
+申請數量
+
+核發數量
+
+Prothionamide(TBN) 250mg
+Levofloxacin(LEVO) 100mg
+Levofloxacin(LEVO) 500mg
+Levofloxacin(LEVO) 750mg
+Moxifloxacin(MOXI) 400mg
+Cycloserine(CS) 250mg
+Kanamycin(KM) 1gm
+Streptomycim(SM) 1gm
+Amikacin(AM) 500mg
+Water for Inj 10ml 注射用水
+RHZ 75/50/150mg
+RH 75/50mg
+簽收人員：
+
+簽收日期：
+
+備註：收到藥品，請將此表簽收後，e-mail 至 pharmacy@mail.tainantb.gov.tw，俾利核銷。
+
+89
+
+批
+
+號
+
+特殊抗結核藥品專案補助經費申請表
+
+附件 6-3
+
+藥品名稱
+Linezolid
+(範例)
+
+姓名
+
+楊 OO
+
+身分證字號
+
+N12345678
+
+單顆
+劑量
+
+每日使用
+劑量
+
+600mg
+
+600mg
+
+使用時間
+起日
+
+迄日
+
+111/1/1 111/6/30
+
+90
+
+總日數
+180
+
+醫院採購
+單價
+
+申請
+金額
+
+550
+
+99,000
+
+是否進行例行檢查
+並於 TB 系統登打
+血液生化 藥物血中濃度
+
+是
+
+是
+
+備註
+
+

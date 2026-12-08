@@ -18,8 +18,8 @@ const R = [
   ['DOSE-EXTREME-WEIGHT', 'dose', '成人體重 <30 kg 警示', '成人且體重 <30 kg', '指引分級未涵蓋；依 mg/kg 計算並提示需個別化確認', '第六章', '表 6-1、6.1.7', 'TOOL'],
   ['DOSE-MAX-CAP', 'dose', '每日最大劑量上限', '依體重計算之劑量超過該藥每日最大劑量', '採用最大劑量', '第六章', '表 6-1、表 6-3'],
   ['DOSE-OUT-OF-RANGE', 'dose', '現有劑型無法落於容許範圍', '以現有劑型之級距無法湊出落在 mg/kg 容許範圍的劑量', '輸出最接近劑量並警示需調劑或個別化', '第六章', '表 6-1；第八章 表 8-2', 'TOOL'],
-  ['DOSE-RENAL-TIW', 'dose', '腎功能不全：EMB、PZA 改每週 3 次', 'CCr <30 mL/min 或血液透析，藥物為 EMB 或 PZA', '每次劑量不變，頻率改為每週 3 次', '第四章', '4.7；第六章 6.1.3 3-4、6.1.4 3-4', 'TW', 'EMB 及 PZA 不須改變劑量，但頻率改每週 3 次。'],
-  ['DOSE-RENAL-NOCHANGE', 'dose', '腎功能不全：不需調整之藥物', 'CCr <30 mL/min 或透析，藥物為 INH、RMP、MFX 或 prothionamide', '劑量與頻率不變（INH 應加開 pyridoxine）', '第四章', '4.7；第六章 6.2.1 3-4、6.2.3 2-4', 'TW', 'INH 及 RMP 不須改變劑量和頻率，但吃 INH 的病人應加開 pyridoxine。'],
+  ['DOSE-RENAL-TIW', 'dose', '腎功能不全：EMB、PZA 改每週 3 次', 'CCr <30 mL/min 或血液透析，藥物為 EMB 或 PZA', '每次劑量不變，頻率改為每週 3 次', '第四章', '4.7；第六章 6.1.3 3-4、6.1.4 3-4', 'TW', 'EMB 及 PZA 不須改變劑量，但頻率改每週 3 次'],
+  ['DOSE-RENAL-NOCHANGE', 'dose', '腎功能不全：不需調整之藥物', 'CCr <30 mL/min 或透析，藥物為 INH、RMP、MFX 或 prothionamide', '劑量與頻率不變（INH 應加開 pyridoxine）', '第四章', '4.7；第六章 6.2.1 3-4、6.2.3 2-4', 'TW', 'INH 及 RMP 不須改變劑量和頻率，但吃 INH 的病人應加開 pyridoxine'],
   ['DOSE-PEDS-RENAL', 'dose', '兒童腎功能不全之共同處理', '未滿 18 歲且 CCr <30 mL/min 或血液透析，使用成人需因腎功能調整之藥物（EMB、PZA、SM、KM、AMK、LFX、CS、rifabutin、PAS）', 'EMB、PZA 依 4.7 改每週 3 次、rifabutin 減半（已依原則調整：警示等級）；LFX、cycloserine、針劑、PAS 指引未提供兒童之調整方式：輸出腎功能正常之劑量並標示需個別化＋危險警示（未確認前不可排程），針劑改每週 2–3 次、不輸出每日給藥；審核時此類藥物之任何劑量／頻率皆列為需注意（需專家個別化），間歇給藥不稱頻率不符', '第六章', '各藥物腎功能調整；第四章 4.7', 'TOOL'],
   ['GEN-INVALID-INPUT', 'general', '輸入驗證', '任一函式之輸入缺漏、格式錯誤或數值不合理', '不輸出任何劑量、處方或判定；回傳 ok:false 與逐欄錯誤訊息', '本工具慣例', '—', 'TOOL'],
   ['DOSE-PAS-RENAL', 'dose', 'PAS 與嚴重腎功能不全', '使用 PAS 且 CCr <30 mL/min 或血液透析（任何年齡）', '劑量不變，但不建議使用：處方端列為危險警示，審核列為不符合', '第六章', '6.2.4 2-4', 'TW', '腎功能不全者，劑量不變，但不建議使用在嚴重腎功能不全者。'],
@@ -224,7 +224,7 @@ const R = [
 
   /* ---------------- 中斷 ---------------- */
   ['INT-TW-LTFU', 'interruption', '失落再治', '連續中斷治療 ≥2 個月（且先前治療 ≥4 週或不明）', '歸類失落再治：送驗抗藥基因，依 4.3 再治處方重新治療', '第二章', '2.3-2-2、2.6；第四章 4.3', 'TW', '失落 (Loss to follow-up)：連續中斷治療兩個月以上。'],
-  ['INT-TW-NEW-LT4W', 'interruption', '失落但治療未滿 4 週', '連續中斷 ≥2 個月且先前治療 <4 週', '仍屬新病人：重新評估後重新開始完整療程', '第二章', '2.3-1', 'TW', '新病人：不曾接受抗結核藥治療、或曾接受少於四週抗結核藥治療之病人。'],
+  ['INT-TW-NEW-LT4W', 'interruption', '失落但治療未滿 4 週', '連續中斷 ≥2 個月且先前治療 <4 週', '仍屬新病人：重新評估後重新開始完整療程', '第二章', '2.3-1', 'TW', '新病人 (New patient)：不曾接受抗結核藥治療、或曾接受少於四週抗結核藥治療之病人。'],
   ['INT-TW-CONTINUE', 'interruption', '中斷 <2 個月且 RMP 敏感', '中斷治療少於 2 個月且 RMP 基因檢測為敏感', '可以繼續原處方，待 DST 結果後依 4.5 調整', '第四章', '4.3-4', 'TW', '中斷治療少於二個月的病人，若 RMP 的基因檢測為敏感，可以繼續原處方，待取得 DST 結果後，參考 4.5 調整治療處方。'],
   ['INT-TW-SHORT-GAP', 'interruption', '短暫中斷', '連續中斷 <14 天，尚無 RMP 基因檢測結果，且非再治、無治療反應不佳、未懷疑抗藥', '接續原處方並補足劑次；依 5.1.2-1 處理服藥順從性。不要求先驗 rpoB（4.3-4 之條件係針對再治病人）——14 天之分界為本工具慣例，指引未訂短暫漏服之門檻', '第五章', '5.1.2-1；第四章 4.3-4', 'TOOL'],
   ['INT-TW-RPOB-NEEDED', 'interruption', '中斷 <2 個月但未驗 rpoB', '中斷少於 2 個月且尚無 RMP 基因檢測，且連續中斷 ≥14 天（本工具之分界）或為再治、治療反應不佳、懷疑抗藥', '先送驗；敏感才可繼續原處方', '第四章', '4.3-4'],
@@ -339,6 +339,57 @@ const R = [
   ['ICS-DISCREET', 'ics', '隱私模式', '使用者選擇隱私標題', '事件標題與內容不含疾病及藥物名稱', '—', '本工具設計（降低汙名化風險，參考第四章 4.1）', 'TOOL'],
 ];
 
+import { RULE_STATUS } from './rule-status.js';
+import { EDITIONS, CURRENT_EDITION, HUMAN_REVIEWS, RETIRED_RULES, RULE_CHANGELOG } from './rule-changelog.js';
+
+export { EDITIONS, CURRENT_EDITION, HUMAN_REVIEWS, RETIRED_RULES, RULE_CHANGELOG, RULE_STATUS };
+
+/** 核對狀態的顯示文字（狀態由 tools/verify-rules.mjs 逐條比對指引文字產生） */
+export const REVIEW_STATUS_LABEL = Object.freeze({
+  quote: '原句與指引逐字相符',
+  partial: '原句與指引大部分相符（節錄或表格）',
+  anchor: '引用的章節仍在；內容尚未逐句比對',
+  manual: '無法自動比對，需人工核對',
+  confirmed: '已人工核對',
+  pending: '待複核',
+  tool: '本工具慣例（不依指引條文）',
+  external: '外部來源（未與原文比對）',
+  unchecked: '尚未核對',
+});
+
+/**
+ * 規則的版次與核對資訊（處方引擎與診斷規則皆可查）。
+ * @returns {{edition, editionLabel, revision, status, statusLabel, checkedOn, human, needsReview}}
+ *   needsReview：待複核、尚未核對，或最後核對的版次不是現行版次。
+ */
+export function ruleReview(id, chapter) {
+  const st = RULE_STATUS.rules[id];
+  const status = st ? st.s : 'unchecked';
+  const edition = st ? st.e : null;
+  const ed = edition ? EDITIONS[edition] : null;
+  const guidelineBound = status !== 'tool' && status !== 'external';
+  return Object.freeze({
+    edition: guidelineBound ? edition : null,
+    editionLabel: guidelineBound && ed ? ed.label : null,
+    revision: guidelineBound && ed && chapter && ed.chapterRevisions[chapter] ? ed.chapterRevisions[chapter] : null,
+    status,
+    statusLabel: REVIEW_STATUS_LABEL[status] || status,
+    checkedOn: RULE_STATUS.checkedOn,
+    human: HUMAN_REVIEWS[id] || null,
+    needsReview: status === 'pending' || status === 'unchecked' || (guidelineBound && edition !== CURRENT_EDITION),
+  });
+}
+
+/** 整份目錄（含診斷規則）的核對摘要：各狀態條數與待複核清單 */
+export function reviewSummary() {
+  const counts = {}; const needsReview = [];
+  for (const [id, st] of Object.entries(RULE_STATUS.rules)) {
+    counts[st.s] = (counts[st.s] || 0) + 1;
+    if (ruleReview(id).needsReview) needsReview.push(id);
+  }
+  return { edition: CURRENT_EDITION, editionLabel: EDITIONS[CURRENT_EDITION].label, note: EDITIONS[CURRENT_EDITION].note, checkedOn: RULE_STATUS.checkedOn, total: Object.keys(RULE_STATUS.rules).length, counts, needsReview };
+}
+
 const map = Object.create(null);
 for (const [id, domain, title, condition, action, chapter, ref, source = 'TW', quote] of R) {
   if (map[id]) throw new Error(`規則重複：${id}`);
@@ -346,14 +397,14 @@ for (const [id, domain, title, condition, action, chapter, ref, source = 'TW', q
   if (quote) cite.quote = quote;
   if (source === 'TOOL') { cite.tool = true; cite.label = '本工具慣例'; }
   else if (source !== 'TW') { cite.external = true; cite.label = `${chapter}（非臺灣指引）`; if (source === 'ATS') cite.verification = 'unverified_against_source'; }
-  map[id] = Object.freeze({ id, domain, domainLabel: RULE_DOMAINS[domain], title, condition, action, cite: Object.freeze(cite), source });
+  map[id] = Object.freeze({ id, domain, domainLabel: RULE_DOMAINS[domain], title, condition, action, cite: Object.freeze(cite), source, review: ruleReview(id, chapter) });
 }
 /** 警示代碼 → 產生該警示之規則（alert() 預設以此帶入 ruleId；同一代碼出自多處時於呼叫端明確指定） */
 export const ALERT_RULE = Object.freeze({"PRECONDITION_NOT_MET": "GEN-PRECONDITION", "LTBI_NOT_STARTED": "LTBI-RESUME-NOT-STARTED", "LTBI_CONTINUE_CONDITIONAL": "LTBI-RESUME-CONTINUE", "LTBI_SWITCH_DEADLINE": "SCHED-LTBI-DEADLINE", "SWITCH_DEADLINE": "LTBI-SWITCH-PROP", "SWITCH_GAP_UNKNOWN": "LTBI-RESUME-CXR", "LTBI_RETREAT_INDEX_RESISTANT": "LTBI-RESUME-RETREAT", "LTBI_COMPLETED_REVIEW": "LTBI-RESUME-COMPLETED", "RESUME_UNCHECKED": "LTBI-RESUME-CONTINUE", "FQ_PREGNANCY": "DOSE-FQ-PREG", "WEIGHT_EXTREME_FOR_AGE": "GEN-WEIGHT-FOR-AGE", "INH_ANTIEPILEPTIC": "AUD-INH-ANTIEPILEPTIC", "LTBI_INH_ANTIEPILEPTIC": "AUD-INH-ANTIEPILEPTIC", "LTBI_REEVALUATED": "LTBI-RESUME-CXR", "REGIMEN_PENDING_PRECONDITION": "TB-PENDING-PRECONDITION", "FQ_MYASTHENIA": "DOSE-FQ-MG", "FQ_QT_MONITOR": "TB-FQ-ECG", "FDC_NO_CLEAN_COUNT": "FDC-AKT-HEAVY", "RECH_ART_NO_RIFAMYCIN": "RECH-RFB", "RECH_RFB": "RECH-RFB", "COMEDICATION": "TB-COMEDICATION", "LTBI_COMEDICATION": "LTBI-INTERACTION", "URIC_AKI": "ADR-URIC-AKI", "URIC_RECHECK": "ADR-URIC-RECHECK", "NEUROPATHY_SEVERE": "ADR-SEVERE-OTHER", "FLU_SEVERE": "ADR-SEVERE-OTHER", "INT_CUMULATIVE": "INT-TW-CUMULATIVE", "LTBI_SCHEDULE_UNGATED": "SCHED-LTBI-GATE", "EXPERT_CONSULT_REQUIRED": "TB-EXPERT-CONSULT", "PEDS_HR_EXTEND": "TB-PEDS-HR", "HR_LFX_CLOCK": "TB-HR-LATE", "HR_RECENT_MOLECULAR": "TB-HR-LATE", "SCHEDULE_DRUG_PENDING": "SCHED-PENDING", "HIV_ART_NO_RIFAMYCIN": "TB-HIV-ART-NO-RIFAMYCIN", "HIV_ART_UNSPECIFIED": "TB-HIV-ART-OTHER", "FDC_UNSUIT_WEIGHT": "FDC-UNSUIT-WEIGHT", "FDC_PEDS_DT_OUT": "FDC-PEDS-DT-OUT", "FDC_UNSUIT_CHILD": "FDC-UNSUIT-CHILD", "RFB_PI_CHILD": "DOSE-RFB-PI", "RFB_PI_LOWWT": "DOSE-RFB-PI", "HEP_BILI_ABN_BASE": "ADR-HEP-BILI-EVAL", "LTBI_AST_ELEVATED": "ADR-LTBI-AST", "LTBI_HEPATITIS": "ADR-LTBI-HEP", "HEPATITIS": "ADR-HEP-STOP-ALL", "URIC_STOP": "ADR-URIC-STOP", "RENAL_STOP": "ADR-RENAL-STOP", "VISION": "ADR-VISION-STOP", "RASH_SEVERE": "ADR-RASH-SEVERE", "CYTOPENIA": "ADR-CYTOPENIA", "RECH_LOWWT": "RECH-HEP-51", "DOSE_NOT_PRACTICAL": "DOSE-OUT-OF-RANGE", "RFB_DRVC": "DOSE-RFB-PI", "RFB_PI_RENAL": "DOSE-RFB-RENAL", "AG_CONTRAINDICATED": "DOSE-AG-CONTRA", "PEDS_AG_RENAL": "DOSE-AG-RENAL", "AG_RENAL": "DOSE-AG-RENAL", "LFX_DOSE_NOTE": "DOSE-LFX", "LTBI_FQ_RENAL": "LTBI-FQ-RENAL", "PEDS_RENAL": "DOSE-PEDS-RENAL", "PAS_PREG": "DOSE-PAS", "PAS_RENAL": "DOSE-PAS-RENAL", "TBN_PREG": "DOSE-TBN-PREG", "CS_CONTRA": "DOSE-CS-CONTRA", "EMB_LT4": "DOSE-PEDS-EMB-LT4", "LOW_WEIGHT_ADULT": "DOSE-EXTREME-WEIGHT", "FDC_WHO_25KG": "FDC-WHO-25KG", "FDC_BAND_GAP": "FDC-PEDS-DT", "FDC_UNSUIT_RENAL": "FDC-UNSUIT-RENAL", "FDC_BAND_OUTRANGE": "FDC-BAND-OUTRANGE", "INT_LTFU_EARLY": "INT-TW-LTFU-EARLY-ALERT", "INT_LTFU": "INT-TW-LTFU", "INT_RR": "INT-TW-RPOB-R", "INT_RPOB": "INT-TW-RPOB-NEEDED", "INT_ATS": "INT-ATS-CONT-LT80-GE3M", "INT_RESISTANCE": "INT-TW-RESISTANCE-NOTE", "WINDOW_PROPHYLAXIS": "LTBI-WINDOW-LT5", "TEST_TIMING": "LTBI-TEST-IGRA", "IGRA_NEG_NEEDS_INPUT": "LTBI-IGRA-NEG-INPUT", "EXCLUDE_ACTIVE_TB": "LTBI-EXCLUDE-ACTIVE", "INDEX_UNKNOWN": "LTBI-INDEX-SUSC", "MDR_CONTACT": "LTBI-INDEX-MDR", "LTBI_FQ_PREG": "LTBI-FQ-PREG", "LTBI_INTERACTION": "LTBI-INTERACTION", "LTBI_HIV_PI": "LTBI-HIV-PI", "LTBI_ART_UNSPECIFIED": "LTBI-HIV-ART", "LTBI_HIV": "LTBI-HIV-ART", "LTBI_PREG": "LTBI-PREG", "LTBI_LFT": "LTBI-HEPATITIS-CAUTION", "TNF": "LTBI-TNF-4WK", "RENAL_UNKNOWN": "TB-RENAL-UNKNOWN", "FQ_9_PREFERRED": "LTBI-INDEX-MDR", "LTBI_NO_REGIMEN": "LTBI-NO-REGIMEN", "LTBI_REGIMEN_INELIGIBLE": "LTBI-SWITCH-INELIGIBLE", "LTBI_COMPLETED_LATE": "LTBI-RESUME-LATE", "LTBI_COMPLETED": "LTBI-RESUME-COMPLETED", "LTBI_COMPLETED_UNVERIFIED": "LTBI-RESUME-COMPLETED", "LTBI_CONTINUE": "LTBI-RESUME-CONTINUE", "LTBI_RESTART": "LTBI-RESUME-RESTART", "LTBI_CXR": "LTBI-RESUME-CXR", "LTBI_GAP_UNKNOWN": "LTBI-RESUME-CONTINUE", "SWITCH_RESIST": "LTBI-SWITCH-RESIST", "SWITCH_PROP": "LTBI-SWITCH-PROP", "SWITCH_UNCHECKED": "LTBI-SWITCH-PROP", "BREASTFEEDING_FQ": "TB-BREASTFEED-FQ", "PREGNANCY": "TB-PREG", "BREASTFEEDING": "TB-BREASTFEED", "OCP": "TB-OCP", "RENAL": "TB-RENAL", "ANTICOAGULANT": "TB-ANTICOAG", "TRANSPLANT": "TB-TRANSPLANT", "EMB_RISK": "TB-EMB-VISION-RISK", "GOUT": "TB-GOUT", "LIVER": "TB-LIVER", "HIV_ART_AGENT": "TB-HIV-ART-AGENT", "HIV_INSTI": "TB-HIV-INSTI-DOUBLE", "HIV_ART_OTHER": "TB-HIV-ART-OTHER", "HIV_PI_RMP": "TB-HIV-ART-PI-RFB", "HIV_ART_TIMING": "TB-HIV-ART-TIMING", "RMP_DISCORDANT": "TB-RR-REFERRAL", "DR_REFERRAL": "TB-RR-REFERRAL", "DR_HIV": "TB-RR-REFERRAL", "DR_PREG": "TB-RR-REFERRAL", "REGIMEN_INCOMPLETE": "TB-REGIMEN-INCOMPLETE", "DURATION_FLOOR": "TB-DURATION-FLOOR", "AG_CUMULATIVE": "TB-AG-CUMULATIVE", "HIV_PI": "TB-HIV-ART-PI-RFB", "REGIMEN_NOT_APPLICABLE": "TB-REGIMEN-INSUFFICIENT", "INTOLERANCE_NOT_IN_REGIMEN": "TB-INTOL-TABLE53", "HR_EXCLUDE_RR": "TB-HR-6REZL", "HR_RMP_UNKNOWN": "TB-HR-RMP-UNKNOWN", "HR_NO_MOLECULAR": "TB-HR-RMP-UNKNOWN", "HR_LATE": "TB-HR-LATE", "HR_EXTRA": "TB-HR-EXTRA-RES", "HR_CHILD": "TB-PEDS-HR", "INTOL_UNLISTED": "TB-INTOL-UNLISTED", "FIRST_LINE_RESISTANCE": "TB-DST-TABLE53", "HR_TABLE53": "TB-HR-TABLE53", "INTOL_EXPERT": "TB-INTOL-TABLE53", "INTOL_SPECIAL": "TB-INTOL-TABLE53", "PEDS_NO_EMB": "TB-PEDS-EMB-LT4", "PEDS_NOPZA_NO_REGIMEN": "TB-PEDS-NOPZA-REFER", "RETREAT_MOLECULAR": "TB-RETREAT-MOLECULAR", "PEDS_SEVERE": "TB-PEDS-SEVERE-EP", "PEDS_EMB_LT4": "TB-PEDS-EMB-LT4", "PEDS_CONSULT": "TB-PEDS-RETREAT", "RETREAT_EP_DURATION": "TB-DURATION-FLOOR", "FAILURE": "TB-RETREAT-FAILURE", "PZA_R": "TB-DST-TABLE53", "EMB_R": "TB-DST-TABLE53", "HISTORY_UNKNOWN": "TB-RETREAT-MOLECULAR", "AWAIT_DST": "TB-CONT-STOP-EMB", "EP_DURATION": "TB-EP-OTHER", "NOT_SCHEDULABLE": "SCHED-GATE", "LTBI_SCHEDULE_INVALID": "SCHED-LTBI-DEADLINE", "LTBI_SCHEDULE_OK": "SCHED-LTBI-DEADLINE", "SCHED_INTERRUPTION": "SCHED-INTERRUPTION", "SCHEDULE_END_UNDEFINED": "SCHED-PENDING", "FOLLOWUP_END_UNDEFINED": "SCHED-PENDING", "INVALID_INPUT": "GEN-INVALID-INPUT", "DIALYSIS_TIMING": "DOSE-HD-TIMING", "PEDS_RENAL_GATE": "DOSE-PEDS-RENAL", "HIV_ART_RFB": "TB-HIV-ART-AGENT"});
-/** id → {id, domain, domainLabel, title, condition, action, cite:{chapter, ref, quote?}, source} */
+/** id → {id, domain, domainLabel, title, condition, action, cite:{chapter, ref, quote?}, source, review}（review 見 ruleReview） */
 export const RULES = Object.freeze(map);
 export const RULE_LIST = Object.freeze(Object.values(map));
-export const SOURCE_LABEL = Object.freeze({ TW: '台灣結核病診治指引第七版', ATS: 'ATS/CDC/IDSA 2016（補充參考）', WHO: 'WHO（補充參考）', TOOL: '本工具慣例' });
+export const SOURCE_LABEL = Object.freeze({ TW: EDITIONS[CURRENT_EDITION].label, ATS: 'ATS/CDC/IDSA 2016（補充參考）', WHO: 'WHO（補充參考）', TOOL: '本工具慣例' });
 
 /** 規則查詢：關鍵字（比對 id、標題、條件、結論、出處）與 domain / source 篩選 */
 export function searchRules(query = '', filter = {}) {
@@ -363,6 +414,8 @@ export function searchRules(query = '', filter = {}) {
   return RULE_LIST.filter((r) => {
     if (filter.domain && r.domain !== filter.domain) return false;
     if (filter.source && r.source !== filter.source) return false;
+    if (filter.review === 'needsReview' && !r.review.needsReview) return false;
+    if (filter.review && filter.review !== 'needsReview' && r.review.status !== filter.review) return false;
     if (!q) return true;
     return [r.id, r.title, r.condition, r.action, r.cite.chapter, r.cite.ref, r.cite.quote || ''].join(' ').toLowerCase().includes(q);
   });

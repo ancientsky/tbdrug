@@ -1,0 +1,594 @@
+第八章
+
+兒童結核病之診療
+
+8.1 兒童結核病概說
+1. 兒童感染結核分枝桿菌之後，發病率較高，而且較容易出現肺外結核病(extrapulmonary
+tuberculosis)與散播性感染(disseminated infection)。
+2. 感染結核病兒童體內的菌量通常較少，且較無續發性抗藥性的現象。空洞病變很罕
+見，傳染性一般較成人為低。
+3. 本指引所謂兒童意指未滿 18 歲者。
+
+8.2 卡介苗 (Bacille Calmette–Guérin, BCG)
+8.2.1 兒童接種卡介苗的主要效益，為降低兒童結核性腦膜炎與散播性結核分枝桿菌感染
+的發生率。
+8.2.2 接種對象：
+1. 出生滿 5 個月沒有卡介苗接種禁忌之嬰兒均建議接種一劑卡介苗，建議接種時間
+為出生後 5-8 個月。
+2. 居住於或經常前往結核病高盛行地區或國家者，可考慮提早於新生兒時期接種一劑
+卡介苗。此時，需於出生後已滿 24 小時且體重達 2,500 公克以上。
+3. 學齡前兒童若未曾接種卡介苗，可直接補接種一劑卡介苗。
+4. 國小一年級學童：入學時應檢查卡介苗接種紀錄。
+4-1 無卡介苗接種紀錄者，發給家長衛教單可依兒童最大利益選擇是否補接種卡介
+苗，並告知補接種卡介苗處所。
+4-2 已有卡介苗接種紀錄者不再接種。
+8.2.3 不良反應：
+1. 卡介苗接種部位的局部發炎反應於 4 個月內大多會結痂癒合，留下一個淡紅色小疤
+痕，經過一段時間後變成膚色。
+2. 注射部位潰瘍：大多可自然痊癒，不需要抗生素治療，也不需要通報結核病。少部分
+嬰幼兒在接種 4 個月後，接種部位腫脹及膿瘍直徑大於 2 公分，建議處理方式如下：
+2-1 若膿瘍及紅腫未繼續擴大，可持續觀察待其自動縮小或排膿癒合，建議每 1-2
+個月回診 1 次。
+2-2 再觀察 1-3 個月後膿瘍及紅腫未消退或持續變大，可考慮依病灶情形採用針頭
+抽吸（needle aspiration）排膿，不宜採用手術切除。
+2-3 若傷口持續有滲出液等情形，可考慮使用口服或局部抗結核藥物，宜轉診兒童
+感染科，可考慮使用的藥物為 isoniazid 或 isoniazid 及 rifampicin 治療到痊
+癒為止。若決定使用藥物治療，必須通報疑似結核病，但確定為卡介苗不良反
+95
+
+第
+八
+章
+兒
+童
+結
+核
+病
+之
+診
+療
+
+應者，不需要施行胸部 X 光與痰液培養等細菌學檢驗。待排除結核病之後，
+再行銷案。
+2-4 不宜使用外用類固醇藥膏。
+3. 腋下淋巴腺炎：
+3-1 大多可自然痊癒，不需要抗生素治療，也不需要通報結核病。
+3-2 淋巴腺炎超過 1 公分且經過 3 個月後未消退或持續變大，可考慮使用 isoniazid
+或 isoniazid 及 rifampicin 治療到痊癒為止。若決定使用藥物治療，必須通報
+疑似結核病，但確定為卡介苗不良反應者，不需要施行胸部 X 光與痰液培養等
+細菌學檢驗。待排除結核病之後，再行銷案。
+4. 散播性感染：
+4-1 發生率極低，大多發生於細胞性免疫功能低下病人，可考慮檢驗免疫功能。
+4-2 免疫功能正常者也可能發生卡介苗肺外感染，尤以骨關節炎較常見。
+4-3 未滿 5 歲通報結核病之病理檢體應施行耐酸性染色及結核分枝桿菌培養，培
+養陽性菌株或無法培養出菌株之病理檢體、病理報告，送至疾病管制署檢驗及
+疫苗研製中心分枝桿菌實驗室進行卡介苗鑑定。
+4-4 確定為卡介苗肺外感染病人，可用 isoniazid 與 rifampicin 治療 9-12 個
+月。若治療 4-6 個月反應不佳，可考慮申請其他公費藥物進行治療(請參考指
+引第六章)，須注意卡介苗菌株對 pyrazinamide 有抗藥性。
+4-5 疑似卡介苗骨髓炎建議以切片取得檢體確定診斷，宜避免大規模移除病灶造成
+後遺症，尤其脊椎病灶。
+8.2.4 禁忌：
+1. 接種本疫苗或對本疫苗任何成分曾發生嚴重過敏反應者。
+2. 嚴重濕疹與有明顯皮膚缺損的皮膚病。
+3. 免疫功能不全。
+4. 人類免疫不全病毒感染者，無論是否有症狀。
+5. 孕婦。
+8.2.5 注意事項：
+1. 疑似結核病人及疑似被結核分枝桿菌感染者，勿直接接種卡介苗。
+2. 發燒或正患有急性中重度疾病者，待病情穩定後再接種。
+3. 麻疹及水痘感染，宜待復原期（6 週）後再接種。
+4. 請父母確認父母雙方家人沒有疑似先天性免疫不全疾病之家族史，例如幼年因嚴重
+感染死亡。
+5. 母親為愛滋病毒感染者，其嬰幼兒應待追蹤滿 4 個月確定未受感染後再接種。
+6. 提早接種之嬰兒體重應達 2,500 公克以上。
+96
+
+8.3 結核菌素皮膚測驗 (Tuberculin skin test)
+1. 一般在結核分枝桿菌自然感染或接種卡介苗之後 2-10 週結核菌素測驗出現反應，臺
+灣採用 PPD (purified protein derivative) RT23，接種劑量為 2 tuberculin units。
+2. 需要接受免疫抑制治療之兒童，應於治療開始前做結核菌素測驗，包括長期接受類固
+醇治療在內。
+3. 判讀時間：注射後 48 - 72 小時。
+4. 判讀方法：
+4-1 與前臂長徑垂直之方向測量反應硬結之橫徑。
+4-2 結核菌素測驗陽性之定義：
+(1) ≥ 5 mm：人類免疫不全病毒感染、癌症、器官移植與其他免疫功能不全病人
+(包括類固醇治療劑量相當於 15 mg/day prednisolone 以上超過一個月)、
+或未曾接種卡介苗。
+(2) ≥ 10 mm：> 6 歲兒童且與最近卡介苗注射時間間隔 > 6 年、或具有如下述
+罹患結核病之危險因素者。
+A. 免疫功能正常而有結核病家族接觸史或經其他接觸者調查由衛生單位認
+定有感染之虞者。
+B. 糖尿病、慢性腎衰竭、胃部切除、小腸繞道手術等結核感染高危險因素。
+C. 生長遲滯、營養不良。
+D. 胸部 X 光有疑似肺結核感染之變化。
+E. 注射藥癮。
+(3) ≥ 15 mm：曾經接種卡介苗，並且 ≤ 6 歲或與最近卡介苗注射時間間隔 ≤ 6
+年，並且不具有罹患結核病之危險因素 (如前項所述)。
+
+8.4 兒童結核病之診斷
+1. 接觸史：
+1-1 所有疑似病例均應詢問密切接觸者是否有肺結核之診斷或疑似肺結核之症狀。
+1-2 密切接觸者確診為結核病時，可作為兒童個案本身診斷有結核感染之佐證，也可
+由密切接觸者菌株之藥物感受性試驗推測兒童個案之情形。
+2. 結核菌素皮膚測驗：
+2-1 結核菌素皮膚測驗陽性，表示曾經得到結核分枝桿菌感染，但無法分辨潛伏結核
+感染（latent tuberculosis infection）與活動性結核病（active tuberculosis）。
+2-2 罹患培養陽性結核病之免疫功能正常兒童，約 10%至 40%於發病時之結核菌素
+皮膚測驗為陰性反應，可能的干擾因素包括年齡太小、營養不良、免疫抑制、病
+毒感染（尤其麻疹、水痘、流感）、散播性結核感染等。
+97
+
+第
+八
+章
+兒
+童
+結
+核
+病
+之
+診
+療
+
+3. 丙型干擾素釋放試驗（interferon-gamma release assay, IGRA）：
+3-1 丙型干擾素釋放試驗陽性，表示曾經得到結核分枝桿菌感染，但無法分辨潛伏結
+核感染（latent tuberculosis infection）與活動性結核病（active tuberculosis）。
+3-2 於體外檢驗 T 淋巴球接觸結核分枝桿菌特異抗原之後的丙型干擾素釋放，卡介苗
+與多數非結核分枝桿菌（nontuberculous mycobacteria）不含有此試驗所用抗
+原，故可增加結核病診斷的特異性，目前適用於 ≥ 2 歲者。
+4. 實驗室追蹤檢查：一般不需要常規檢驗麩草醋酸轉胺酶（aspartate aminotransferase,
+AST）、麩丙酮酸轉胺酶（alanine aminotransferase, ALT）等肝功能相關檢驗，但
+於治療初期數月內若有下列情形，則可考慮檢驗：
+4-1 嚴重結核感染，尤其腦膜炎與散播性感染。
+4-2 本人已有或最近罹患肝臟膽道疾病。
+4-3 懷孕或生產後 6 週內。
+4-4 有肝毒性臨床表徵。
+4-5 同時合併使用其他肝毒性藥物（尤其抗痙攣藥物）。
+5. 類固醇：可考慮用於特殊情形且已開始使用有效之抗結核藥物後。
+5-1 建議使用：腦膜炎。
+5-2 考慮使用：肋膜炎、心包膜炎、嚴重粟粒性結核、嚴重氣管內結核。
+5-3 建議劑量：1-2 mg/kg/day prednisolone 或藥效相當之類固醇，使用 6-8 週。
+6. 類固醇：可考慮用於特殊情形且已開始使用有效之抗結核藥物後。
+6-1 建議使用：腦膜炎。
+6-2 考慮使用：肋膜炎、心包膜炎、嚴重粟粒性結核、嚴重氣管內結核。
+6-3 建議劑量：1-2 mg/kg/day prednisolone 或藥效相當之類固醇，使用 6-8 週。
+
+8.5 兒童與具傳染性結核病人者密切接觸且無結核發病徵候之處理
+1. 具傳染性結核病人之新生兒接觸者：剛出生之新生兒（包括出生一個月內就被暴露的
+新生兒），由於免疫力較差，易於短期內發病，無需接受結核菌素測驗，皆應即時開
+始並完成預防性治療，以避免發生嚴重結核病。建議完成治療時做一次結核菌素測
+驗，若為陰性，則完成治療後接受一劑卡介苗；若結核菌素測驗為陽性，則不必接種
+卡介苗。
+2. 小於一歲的嬰兒，若有結核病暴露史，應先進行接觸者檢查及潛伏結核感染評估，請
+參見表 8-4。
+
+8.6 母親或家中接觸者疑似結核病感染，新生兒之隔離建議：
+1. 母親或家中接觸者被診斷為潛伏結核感染，胸部 X 光片正常：母親和家中接觸者，可
+考慮接受潛伏結核感染治療，保護新生兒，新生兒本身不需要接受特殊評估或治療。
+98
+
+2. 母親或家中接觸者被診斷為潛伏結核感染，胸部 X 光片異常但無結核病之證據：無
+需隔離。
+3. 母親於懷孕期間或產後診斷為結核病人，不論母親是否具傳染性，考慮該嬰兒在週產
+期可能已經透過胎盤感染，建議於排除先天性結核病 (congenital tuberculosis)後，
+依 8.7.1「具傳染性結核病人之新生兒接觸者」進行完整之預防性投藥。
+4. 母親或家中接觸者胸部 X 光片呈肺結核典型變化：必須隔離新生兒，直至母親或家
+中接觸者經過評估且接受適當抗結核治療至少 2 週。有開洞現象之肺結核病人，需
+連續三次不同天收集之痰液分枝桿菌抹片檢驗均呈陰性才解除隔離。
+
+致謝：
+1. 2006 年 5 月 13 日臺灣兒科醫學會之兒童感染症相關醫師詳細討論後制訂本原則，參
+與討論人員包括李秉穎、李慶雲、林奏延、張鑾英、湯仁彬、黃玉成、黃高彬、黃富源、
+詹珮君 (依筆劃順序)。
+2. 2012 年 4 月 18 日修訂會議，與會人員包括李品慧、李秉穎、黃立民、陳伯彥、彭信
+逢、詹珮君 (依筆劃順序)。
+3. 2016 年 11 月 15 日書面審查修訂版本，參與兒童感染科專家包括何愉懷、吳克恭、呂
+俊毅、李秉穎、林曉娟、邱南昌、邱政洵、紀鑫、陳中明、陳伯彥、陳志榮、張鑾英、
+湯仁彬、黃永豐、黃玉成、黃高彬、黃富源、詹珮君、劉清泉 (依筆劃順序)。
+
+99
+
+第
+八
+章
+兒
+童
+結
+核
+病
+之
+診
+療
+
+參考文獻
+1.
+
+Voss LM. Management of tuberculosis in children. J Paediatr Child Health 2000;
+36:530-6.
+
+2.
+
+Isaacs D, Mellis CM. Tuberculosis in children in Australia: strategies for control.
+Med J Aust 1998; 168: 121-4.
+
+3.
+
+Anonymous. BCG vaccine. WHO position paper. Wkly Epidemiol Rec 2004; 79:
+27-38.
+
+4.
+
+Pickering LK, Baker CJ, Kimberlin DW, Long SS, eds. Red Book: 2015 Report of
+the Committee on Infectious Diseases. 30th ed. Elk Grove Village, IL: American
+Academy of Pediatrics; 2015.
+
+5.
+
+Anonymous. Targeted tuberculin testing and treatment of latent tuberculosis
+infection. Am J Respir Care Med 2000; 161 (Suppl.): S221-47.
+
+6.
+
+World Health Organization. Guidance for national tuberculosis programmes on
+the
+
+management
+
+of
+
+tuberculosis
+
+in
+
+children.
+
+(http://www.who.int/tb/publications/childtb_guidelines/en/;
+
+2nd
+
+Ed.,
+
+access:
+
+2014.
+Oct.
+
+3,
+
+2016).
+
+7.
+
+Ena1 J, Valls V. Short-course therapy with rifampicin plus isoniazid, compared
+with standard therapy with isoniazid, for latent tuberculosis infection: a
+meta-analysis. Clin Infect Dis 2005; 40: 670–6.
+
+8.
+
+Anonymous. Guidelines for preventing opportunistic infections among
+hematopoietic stem cell transplant recipients. Recommendations of CDC, the
+Infectious Disease Society of America, and the American Society of Blood and
+Marrow Transplantation. MMWR 2000; 49(RR10): 1-128.
+
+9.
+
+World Health Organization. Rapid advice: treatment of tuberculosis in children,
+2010.
+
+(http://apps.who.int/iris/handle/10665/44444?locale=en&null;
+
+access:
+
+Oct. 3, 2016).
+
+10. World Health Organization. New fixed-dose combinations for the treatment of
+TB in children. (http://www.who.int/tb/areas-of-work/children/en/; access: Oct.
+3, 2016).
+
+11. Opota O, Mazza-Stalder J, Greub G, Jaton K. The rapid molecular test Xpert
+MTB/RMP ultra: towards improved tuberculosis diagnosis and rifampicin
+resistance detection. Clin Microbiol Infect. 2019;25(11):1370-1376. Epub 2019
+Mar 28.
+
+12. Walters E, van der Zalm MM, Palmer M, Bosch C, Demers AM, Draper H,
+Goussard P, Schaaf HS, Friedrich SO, Whitelaw A, Warren R, Gie RP, Hesseling
+100
+
+AC. Xpert MTB/RMP on Stool Is Useful for the Rapid Diagnosis of Tuberculosis
+in Young Children With Severe Pulmonary Disease. Pediatr Infect Dis J. 2017;
+36(9):837-843.
+https://www.kncvtbc.org/en/2018/10/25/simple-kncv-stool-test-break-throug
+h-for-childhood-tb/
+
+13. Giulia Lombardi et al. QuantiFERON-TB Performs Better in Children, Including
+Infants, than in Adults with Active Tuberculosis: a Multicenter Study. Journal of
+Clinical Microbiology 2019 Volume 57 Issue 10 e01048-19
+
+14. WHO operational handbook on tuberculosis. Module 1: prevention tuberculosis preventive treatment. Geneva: World Health Organization; 2020.
+Licence: CC BY-NC-SA 3.0 IGO.
+
+15. Chakravorty S, Simmons AM, Rowneki M, et al. The new Xpert MTB/ RMP Ultra:
+improving detection of Mycobacterium tuberculosis and resistance to rifampin
+in an assay suitable for point-of care testing. mBio 2017;8:e00812-17. DOI:
+10.1128/mBio.00812-17
+
+16. Peng SS*, Chan PC, Chang YC, Shih TT. Computed tomography of children with
+pulmonary Mycobacterium tuberculosis infection. J Formos Med Assoc. 2011;
+110(12):744-9.
+
+17. WHO consolidated guidelines on tuberculosis. Module 3: diagnosis – rapid
+diagnostics for tuberculosis detection. 2020
+
+101
+
+第
+八
+章
+兒
+童
+結
+核
+病
+之
+診
+療
+
+表 8-1 兒童抗結核藥物建議療程
+疾病
+
+治療時間(月)
+
+加強期
+
+持續期
+
+肺結核、頸部淋巴
+腺結核等輕度肺外
+結核
+
+6*
+
+INH + RMP + PZA + EMB
+每日服用，2 個月**
+
+INH + RMP 每日服用，
+
+9†
+
+INH + RMP，每日服用
+
+INH + RMP，每日服用
+
+嚴重肺外結核††
+
+9-12
+
+INH + RMP + PZA + EMB
+
+INH + RMP 每日服用，
+7-10 個月
+
+腦膜炎
+
+12
+
+**
+
+每日服用，2 個月
+
+INH + RMP + PZA
++levofloxacin 或
+moxifloxacin 或
+
+4 個月
+
+INH + RMP，10 個月
+
+aminoglycoside 或
+prothionamide，2 個月
+4-6 種有效藥物(必須包含
+多重抗藥性結核病
+
+12-24
+
+人類免疫缺乏病毒
+感染
+
+9-12
+
+levofloxacin 或
+moxifloxacin)，每日服用#
+INH + RMP + PZA + EMB INH + RMP + EMB
+2 個月**
+7-10 個月**
+
+縮寫：INH，isoniazid；RMP，rifampicin；PZA，pyrazinamide；EMB，ethambutol。
+* 肺部感染之首選治療。若懷疑抗藥性結核菌感染，請照會兒童感染科醫師。
+**未滿四歲不建議使用 EMB。
+† 無法耐受 PZA 之副作用時，使用此療程。
+††包括粟粒性結核（miliary TB）、先天性感染、骨關節結核、腎結核，不包括腦膜
+炎；危及生命之感染可加上第四種藥物。
+# 請參考「兒童抗藥性結核病之診療」章節。
+
+102
+
+表 8-2 兒童抗結核藥物建議劑量
+建議劑量(mg/kg/dose) *
+(最高劑量)
+
+藥物
+
+主要不良反應
+
+isoniazid
+
+< 30 kg: 10 (7-15) mg/kg (300 mg) qd 肝炎、周邊神經病變、皮疹
+≥ 30 kg: 4-6 mg/kg (300 mg) qd
+
+rifampicin
+
+15 (10-20) mg/kg (600 mg) qd
+
+肝炎、尿等身體分泌物變橘
+色、皮疹
+
+pyrazinamide
+
+35 (30-40) mg/kg (2 gm) qd
+
+肝炎、腸胃不適、高尿酸血
+症
+
+ethambutol
+
+20 (15-25) mg/kg (1.6 gm) qd 如
+
+劑量相關之視神經炎、腸胃
+
+果使用時間超過2 個月建議使用15mg/kg 不適
+streptomycin
+
+20-40 mg/kg (1 gm) qd IM
+
+腎毒性、耳毒性、皮疹
+
+amikacin
+
+15-30 mg/kg (1 gm) qd IM
+
+腎毒性、耳毒性
+
+kanamycin
+
+15-30 mg/kg (1 gm) qd IM
+
+腎毒性、耳毒性
+
+capreomycin
+
+15-30 mg/kg (1gm) qd IM
+
+腎毒性、耳毒性
+
+prothionamide
+
+15-20 mg/kg/day (1 gm) bid-tid
+
+腸胃不適、肝毒性、過敏
+
+cycloserine
+
+10-20 mg/kg/day (1 gm) bid
+
+精神異常、性格變化、抽搐、
+皮疹
+
+para-aminosalicylate 200-300mg/kg/day (12gm) bid-qid
+(PAS)
+
+腸胃不適、過敏、肝毒性
+
+levofloxacin
+
+關節炎、關節病變
+
+未滿 5 歲：7.5-10 mg/kg bid
+5 歲（含）
+以上：15-20 mg/kg (750 mg)qd
+
+moxifloxacin
+
+10-15 mg/kg (400 mg) qd
+
+rifabutin
+
+未滿 1 歲：10-20 mg/kg qd
+
+關節炎、關節病變
+
+1 歲以上：5-10 mg/kg qd (300mg)
+clofazimine
+
+2-3 mg/kg qd (100 mg)
+
+meropenem
+
+20-40 mg/kg (2g) q8h
+
+linezolid
+
+< 12 歲：10 mg/kg (600 mg) bid
+
+建議補充維生素 B6(劑量：
+
+≥ 12 歲：10 mg/kg (600 mg) qd
+
+15-30 mg/kg/day (最大
+劑量：500 mg/day)
+
+*除非特別註明為 mg/kg/day
+
+103
+
+第
+八
+章
+兒
+童
+結
+核
+病
+之
+診
+療
+
+表 8-3 兒童複方可溶錠
+每日服用顆粒數
+體重
+
+加強期*
+RHZ 75/50/150
+
+**
+
+持續期 RH 75/50†
+
+4-7 kg
+
+1
+
+1
+
+8-11 kg
+
+2
+
+2
+
+12-15 kg
+
+3
+
+3
+
+16-24 kg
+
+4
+
+4
+
+*若滿 4 歲以上病童的病灶相當嚴重，或住在愛滋病高盛行地區、isoniazid 抗
+藥性較高的地方，可考慮在加強期加上 ethambutol。
+** RHZ 75/50/150 包含 rifampicin75 mg + isoniazid 50 mg + pyrazinamide
+150 mg。
+† RH 75/50 包含 rifampicin 75 mg + isoniazid 50 mg。
+
+104
+
+表 8-4 嬰幼兒接觸者之處置建議
+
+105
+
+

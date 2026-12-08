@@ -32,6 +32,16 @@ const TABBAR = ['home', 'treatment', 'ltbi', 'audit'];
 
 const $ = (id) => document.getElementById(id);
 const viewEl = $('view'); const mainEl = $('main'); const sidenav = $('sidenav');
+
+// 指引改版後尚有規則未依新版核對時，每一頁上方都顯示提醒（平時不顯示）。
+import('./engine/rules.js').then((m) => {
+  const s = m.reviewSummary(); const box = $('review-notice');
+  if (!box || !s.needsReview.length) return;
+  mount(box, h('div.alert.level-warning', { role: 'note' },
+    h('p.alert-title', `有 ${s.needsReview.length} 條規則尚未依${s.editionLabel}核對`),
+    h('p.alert-detail', '本工具的部分建議可能仍是先前版次的內容，使用前請對照現行指引。', ' ', h('a', { href: '#/rules?review=needsReview' }, '查看待複核的規則'))));
+  box.hidden = false;
+}).catch(() => {});
 const desktop = window.matchMedia('(min-width: 1024px)');
 let cleanup = null; let renderToken = 0; let hasRendered = false; let backdrop = null; let menuBtn = null;
 
