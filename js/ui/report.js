@@ -3,6 +3,7 @@
 import { h, icon, announce } from './dom.js';
 import { Button, Modal, copyText, toast } from './components.js';
 import { RULE_STATUS } from '../engine/rule-status.js';
+import { storage } from './store.js';
 
 export const REPORT_REPO = 'ancientsky/tbdrug';
 /** GitHub 對過長的網址會回應錯誤；中文每字編碼後約 9 個字元，故以編碼後長度為準。 */
@@ -86,4 +87,27 @@ export function ReportButton(getData, { label = '回報問題', small = true } =
   const btn = Button(label, { icon: 'warning', small, onClick: () => openReport(getData()) });
   btn.classList.add('report-btn');
   return btn;
+}
+
+const MAX_SCREEN_TEXT = 6000;
+/**
+ * pageReportData({ page, path, routeId, root }) — 沒有專屬回報內容的頁面用：
+ * 輸入取自該頁保存在本機的表單狀態（<routeId>:v1、<routeId>-view:v1）與跨頁共用的病人／處方條件（state:v1）；
+ * 結果取自畫面上的文字（不含按鈕與表單）；規則代碼取自畫面上的規則連結。
+ */
+export function pageReportData({ page, path, routeId, root }) {
+  const inputs = {};
+  for (const key of [`${routeId}:v1`, `${routeId}-view:v1`, 'state:v1']) { const v = storage.get(key); if (v != null) inputs[key] = v; }
+  const c = root.cloneNode(true);
+  c.querySelectorAll('button, form, script, style, .page-report, [hidden]').forEach((n) => n.remove());
+  const seen = new Set(); const lines = [];
+  c.querySelectorAll('h1, h2, h3, h4, p, li, dt, dd, th, td, summary, legend, caption').forEach((n) => {
+    if ([...n.children].some((k) => /^(P|LI|DT|DD|UL|OL|TABLE|DL)$/.test(k.tagName))) return; // 只取最內層，避免重複
+    const t = n.textContent.replace(/\s+/g, ' ').trim();
+    if (t && !seen.has(t)) { seen.add(t); lines.push(t); }
+  });
+  let summary = lines.join('\n');
+  if (summary.length > MAX_SCREEN_TEXT) summary = `${summary.slice(0, MAX_SCREEN_TEXT)}\n…（畫面文字過長，已截斷）`;
+  const ruleIds = [...root.querySelectorAll('a[href*="#/rules?id="]')].map((a) => decodeURIComponent(a.getAttribute('href').split('id=')[1] || '').split('&')[0]).filter(Boolean);
+  return { page, path, inputs, summary, ruleIds };
 }

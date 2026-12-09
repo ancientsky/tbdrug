@@ -94,6 +94,23 @@ for (const [w, scheme] of [[1280, 'light'], [360, 'dark']]) {
   await page.waitForFunction(() => window.__opened.length === 2);
   url = await page.evaluate(() => window.__opened[1]);
   ok(url.length <= 7000 && JSON.stringify(inputsOf(new URL(url).searchParams.get('body')).rx) === JSON.stringify(inp.rx), `${tag} audit: issue URL invalid (${url.length})`);
+
+  /* ── 其他頁面：頁尾的通用回報 ── */
+  ok(await page.locator('.page-report').count() === 0, `${tag} audit: generic report row should not duplicate the page's own button`);
+  for (const r of ['/', '/diagnosis', '/ltbi', '/adverse', '/schedule', '/interruption', '/learn', '/rules', '/about']) {
+    await page.goto(`${origin}/index.html#${r}`); await page.waitForSelector('.page-report .report-btn');
+    ok(await page.locator('.report-btn').count() === 1, `${tag} ${r}: expected exactly one report button`);
+    await page.locator('.page-report .report-btn').click(); await page.waitForSelector('dialog.modal[open]');
+    body = await page.locator('.report-preview').textContent();
+    ok(body.includes(`（#${r}）`) && body.includes('### 當時顯示的結果') && !body.includes('回報問題\n'), `${tag} ${r}: generic report incomplete`);
+    if (r === '/schedule') ok('state:v1' in inputsOf(body), `${tag} ${r}: saved inputs missing`);
+    const n = await page.evaluate(() => window.__opened.length);
+    await page.locator('dialog.modal .modal-foot button', { hasText: '前往 GitHub 提報' }).click();
+    await page.waitForFunction((k) => window.__opened.length === k + 1, n);
+    url = await page.evaluate(() => window.__opened.at(-1));
+    ok(url.length <= 7000 && new URL(url).searchParams.get('body').includes(`（#${r}）`), `${tag} ${r}: issue URL invalid (${url.length})`);
+    await page.waitForSelector('dialog.modal', { state: 'detached' });
+  }
   ok((await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, `${tag}: horizontal overflow`);
   ok(errors.length === 0, `${tag}: console errors: ${errors.join(' | ')}`);
   await ctx.close();

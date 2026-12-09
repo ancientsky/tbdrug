@@ -12,6 +12,10 @@
 import { h, icon, announce, mount } from './ui/dom.js';
 import { appState, clearAllData } from './ui/store.js';
 import { Button, EmptyState, Loading, confirmDialog, toast } from './ui/components.js';
+import { ReportButton, pageReportData } from './ui/report.js';
+
+/** 這些頁面在結果旁已有專屬的「回報問題」按鈕（含可重現的引擎輸入），不再於頁尾重複。 */
+const OWN_REPORT = new Set(['treatment', 'audit']);
 
 const APP_NAME = '結核病診治輔助';
 
@@ -186,6 +190,11 @@ async function route() {
     const ret = await view.render(container, ctx);
     if (token !== renderToken) { if (typeof ret === 'function') ret(); return; }
     cleanup = ret;
+    if (!OWN_REPORT.has(def.id)) {
+      viewEl.append(h('div.page-report.no-print',
+        h('p.small', '使用上發現問題或內容有誤？'),
+        ReportButton(() => pageReportData({ page: title, path: def.path, routeId: def.id, root: container }))));
+    }
   } catch (err) {
     console.error(err);
     mount(container, EmptyState({ title: '顯示此頁時發生錯誤', text: String(err && err.message ? err.message : err), icon: 'danger' }));
