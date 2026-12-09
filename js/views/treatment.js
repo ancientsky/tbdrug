@@ -1,7 +1,7 @@
 // 結核病處方（#/treatment）：依病人與疾病條件即時產生活動性結核病處方建議。
 // 所有劑量、療程與判定皆來自 js/engine 的 recommendTbRegimen()；本檔只負責輸入、驗證、呈現與動作。
 import {
-  h, icon, mount, Card, Alert, Button, CopyButton, PrintButton, segmented, toggle, createStore, toast,
+  h, icon, mount, Card, Alert, Button, CopyButton, PrintButton, ReportButton, segmented, toggle, createStore, toast,
 } from '../ui/index.js';
 import * as ENG from '../engine/index.js';
 
@@ -63,7 +63,8 @@ export default {
             PrintButton({ label: '列印處方摘要' }),
             CopyButton(() => textSummary(last.rec, { ...last, mode: prefs.get('mode'), acked: sel.acknowledgedAlerts }), { label: '複製文字' }),
             can ? schedBtn : null,
-            rec.ok ? Button('送去處方審核', { icon: 'audit', small: true, onClick: toAudit }) : null));
+            rec.ok ? Button('送去處方審核', { icon: 'audit', small: true, onClick: toAudit }) : null,
+            reportBtn()));
         if (focusName) (wrap.querySelector(`[name="${focusName}"]:checked`) || wrap.querySelector(`[name="${focusName}"]`))?.focus();
       };
       paint();
@@ -117,6 +118,27 @@ export default {
       ctx.navigate('/audit');
     }
 
+    /** 問題回報：當下的輸入（可重現）、畫面結果與觸發的規則。 */
+    function reportData() {
+      const r = form.read();
+      const bad = form.invalid(); // 格式有誤的欄位不會進入引擎輸入，另列原始填寫值
+      const rec = last?.rec;
+      const patient = last?.patient || r.patient; const disease = last?.disease || r.disease;
+      return {
+        page: '結核病處方', path: '/treatment',
+        headline: !rec ? '未輸出處方（輸入未完成或有誤）' : !rec.ok ? '未輸出處方' : rec.referral ? `轉介（${rec.title}）` : rec.regimenCode,
+        inputs: { patient: rec && weightConfirmed ? { ...patient, weightConfirmed: true } : patient, disease, display: prefs.get('mode'), selection: rec?.ok ? engineSelection(sel) : undefined, invalidFields: bad.length ? Object.fromEntries(bad.map((f) => [form.label(f), f.el.querySelector('input,select')?.value ?? ''])) : undefined },
+        summary: rec ? textSummary(rec, { patient, disease, mode: prefs.get('mode'), acked: sel.acknowledgedAlerts }) : screenText(),
+        ruleIds: (rec?.trace || []).map((t) => t.ruleId),
+      };
+    }
+    /** 沒有引擎結果時（輸入未完成或格式有誤），以畫面上的訊息作為「當時顯示的結果」（不含按鈕文字）。 */
+    function screenText() {
+      const c = out.cloneNode(true); c.querySelectorAll('button').forEach((b) => b.remove());
+      return [...c.querySelectorAll('p, li')].map((n) => n.textContent.trim()).filter(Boolean).join('\n') || '尚無結果';
+    }
+    const reportBtn = () => ReportButton(reportData);
+
     function say(msg, assertive) { if (!first) ctx.announce(msg, { assertive }); }
 
     function draw() {
@@ -137,6 +159,7 @@ export default {
           h('div.stack',
             h('ul.alert-list', engineAlerts.map((a) => h('li', { dataset: { alert: a.code } }, Alert(a), a.ruleId ? h('p.tx-alert-rule', ruleLink(a.ruleId)) : null))),
             confirmEl,
+            h('div.tx-actions.no-print', reportBtn()),
             disclaimer()));
         return;
       }
@@ -156,6 +179,7 @@ export default {
         mount(out, h('div.stack',
           Alert({ level: 'warning', title: '輸入有誤，結果暫停更新（不顯示任何劑量）', detail: bad.map((f) => `${form.label(f)}：${f.el.querySelector('.field-error')?.textContent || '格式不正確'}`) }),
           h('div.row', bad.map((f) => Button(`前往「${form.label(f)}」`, { small: true, icon: 'arrow', onClick: () => f.focus() }))),
+          h('div.tx-actions.no-print', reportBtn()),
           disclaimer()));
         const s = `輸入有誤：${bad.map(form.label).join('、')}，結果暫停更新`;
         if (s !== lastSummary) { lastSummary = s; say(s); }
