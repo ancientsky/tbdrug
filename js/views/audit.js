@@ -1,7 +1,7 @@
 // 處方審核（#/audit）：供公衛護理師／個管師比對醫師處方與《結核病診治指引》第七版建議。
 // 判定、發現與決策邏輯一律來自 js/engine 的 auditTbPrescription / auditLtbiPrescription；本檔只負責輸入、驗證與呈現。
 import {
-  h, uid, icon, mount, fmt, Card, Alert, Button, CopyButton, PrintButton, Disclosure, EmptyState, KeyValue, confirmDialog, toast,
+  h, uid, icon, mount, fmt, Card, Alert, Button, CopyButton, PrintButton, ReportButton, Disclosure, EmptyState, KeyValue, confirmDialog, toast,
   createStore, numberField, selectField, checkboxGroup, segmented, toggle, formGrid, formSection,
 } from '../ui/index.js';
 import { auditTbPrescription, auditLtbiPrescription, recommendTbRegimen, normalizeRxItems, LTBI_REGIMENS, DRUGS, HISTORIES, SITES, INDEX_DST } from '../engine/index.js';
@@ -277,7 +277,19 @@ function buildView({ say, sayResult, prefilled, onReset }) {
   let summary = '';
   const copyBtn = CopyButton(() => summary || '尚無審核結果', { label: '複製摘要' });
   const printBtn = PrintButton({ label: '列印審核報告' });
-  const resultCard = Card({ title: '審核結果', icon: 'audit', class: 'au-result-card', actions: [copyBtn, printBtn] }, resultBody);
+  let lastRes = null;
+  /** 問題回報：當下的輸入（可重現）、審核結果與觸發的規則。 */
+  const reportBtn = ReportButton(() => {
+    const tb = isMode('tb'); const res = lastRes;
+    return {
+      page: `處方審核（${tb ? '結核病' : '潛伏結核感染'}）`, path: '/audit',
+      headline: res ? res.verdictLabel : '尚無審核結果',
+      inputs: { mode: mode.value, patient: patientInput(), ...(tb ? { disease: diseaseInput() } : { ltbi: ltbiCtx() }), rx: rxInput().rx },
+      summary: summary || [...resultBody.querySelectorAll('.alert-title, .alert-detail, li')].map((n) => n.textContent.trim()).filter(Boolean).join('\n') || '尚無審核結果',
+      ruleIds: [...(res?.trace || []).map((t) => t.ruleId), ...(res?.findings || []).map((f) => f.ruleId).filter(Boolean)],
+      };
+  });
+  const resultCard = Card({ title: '審核結果', icon: 'audit', class: 'au-result-card', actions: [copyBtn, printBtn, reportBtn] }, resultBody);
   const resultHeading = resultCard.querySelector('h2'); resultHeading.tabIndex = -1; resultHeading.id = 'au-result-h';
   function focusResult() { resultCard.scrollIntoView({ block: 'start' }); resultHeading.focus({ preventScroll: true }); }
 
@@ -492,6 +504,7 @@ function buildView({ say, sayResult, prefilled, onReset }) {
 
   function show(node, res) {
     mount(resultBody, node);
+    lastRes = res || null;
     summary = res ? summaryText({ res, mode: mode.value, date: fmt.date(todayIso()), inputLines: inputLines(), rxLines: rxInput().rx.items.map(rxLine) }) : '';
     copyBtn.disabled = !res; printBtn.disabled = !res;
   }

@@ -4,4 +4,5 @@ export * from './dom.js';
 export * from './store.js';
 export * from './forms.js';
 export * from './components.js';
+export * from './report.js';
 export * from './viz.js';

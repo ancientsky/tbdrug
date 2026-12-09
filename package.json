@@ -6,7 +6,7 @@
   "scripts": {
     "test": "node --test tests/engine tests/content",
     "serve": "python3 -m http.server 8080",
-    "test:ui": "node tests/ui/smoke.mjs && node tests/ui/contrast.mjs && node tests/ui/review.mjs",
+    "test:ui": "node tests/ui/smoke.mjs && node tests/ui/contrast.mjs && node tests/ui/review.mjs && node tests/ui/report.mjs",
     "verify:rules": "node tools/verify-rules.mjs"
   },
   "devDependencies": {
