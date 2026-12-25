@@ -416,6 +416,9 @@ const R = [
   ['DR-EVT-BPAL-EXT', 'drtb', '療程事件：BPaL 第 4–6 個月仍培養陽性', 'BPaL 處方', '可延長至 9 個月；12.4.2 另列為需評估治療失敗之情形，兩說並列，由專家決定', '第十二章', '12.3.2 4.1', 'TW', '若臨床反應不佳(在治療第 4-6 個月仍有陽性痰培養)'],
   ['DR-EVT-STREAM-EXT', 'drtb', '療程事件：STREAM 處方加強期延長', '加強期痰液抹片陰轉延遲', '可延長加強期最多 8 週，持續期不變', '第十二章', '12.3.2 5.', 'TW', '可視情況延長加強期治療最多 8 週'],
   ['DR-EVT-WHO', 'drtb', '（補充）WHO：漏服補足、完成期限與處方調整', '台灣指引未載之療程事件', '引用 WHO 之明文規則並標示；不代替專家決定', 'WHO', 'HB25 §4.1.2–4.1.5、§4.2.3、§5.1.3、§5.2.2；Table 2.4.2（p. 83）', 'WHO'],
+  ['DR-ATS-BPAL', 'drtb', '（補充）ATS 2025：BPaLM／BPaL 之建議與台灣指引、WHO 不同之處', 'BPaLM 或 BPaL 處方', '列出 ATS 之建議強度、延長療程、肺外結核、心電圖時程、linezolid 血中濃度目標、bedaquiline 給藥法與完治後追蹤；僅為補充參考，不改變劑量、療程與適用狀態', 'ATS/CDC/ERS/IDSA 2025', 'PICO Question 3、4；Table 1、Table 8（PMC11755361）', 'ATS'],
+  ['DR-ATS-LONG', 'drtb', '（補充）ATS 2019：個人化長程處方之藥物數、療程與選藥', '個人化長程處方', '列出 ATS 之加強期至少 5 種、持續期 4 種有效藥與培養陰轉後之療程；另算依 5 種計之尚需藥物數供參考，不改變依台灣指引之判定', 'ATS/CDC/ERS/IDSA 2019', 'Summary of Recommendations 1–4；Table 9、Table 10（PMC6857485）', 'ATS'],
+  ['DR-ATS-DOSE', 'drtb', '（補充）ATS 2019：Table 9 明文之每日上限', '處方檢核之劑量上限（levofloxacin）', '將 ATS 明文之上限（levofloxacin 1250 mg）列為另一適用來源之上限；主要劑量不變', 'ATS/CDC/ERS/IDSA 2019', 'Table 9 註 †（PMC6857485）', 'ATS'],
   ['DR-EVT-NONE', 'drtb', '療程事件：指引未規定', '台灣指引與 WHO 皆無明文之事件，或邊界未定義', '回覆「指引未規定，需專家決定」，不自行推論', '本工具慣例', '—', 'TOOL'],
   ['DR-AUD-INPUT', 'drtb', '處方檢核：比對方式', '輸入處方之藥物、劑量、頻率與治療週次', '與本模組之建議逐項比對；結論僅為逐項比對，處方應由 TMTC 團隊決定', '本工具慣例', '—', 'TOOL'],
   ['DR-AUD-DST', 'drtb', '處方檢核：使用藥敏抗藥或無法使用之藥物', '處方含藥敏為抗藥、或列為無法使用之藥物', '不符合', '本工具慣例', '—', 'TOOL'],
@@ -489,7 +492,7 @@ for (const [id, domain, title, condition, action, chapter, ref, source = 'TW', q
   const cite = { chapter, ref };
   if (quote) cite.quote = quote;
   if (source === 'TOOL') { cite.tool = true; cite.label = '本工具慣例'; }
-  else if (source !== 'TW') { cite.external = true; cite.label = `${chapter}（非臺灣指引）`; if (source === 'ATS') cite.verification = 'unverified_against_source'; }
+  else if (source !== 'TW') { cite.external = true; cite.label = `${chapter}（非臺灣指引）`; if (source === 'ATS' && domain !== 'drtb') cite.verification = 'unverified_against_source'; }
   map[id] = Object.freeze({ id, domain, domainLabel: RULE_DOMAINS[domain], title, condition, action, cite: Object.freeze(cite), source, review: ruleReview(id, chapter) });
 }
 /** 警示代碼 → 產生該警示之規則（alert() 預設以此帶入 ruleId；同一代碼出自多處時於呼叫端明確指定） */

@@ -8,13 +8,20 @@
 import { table } from './drugs.js';
 
 const fz = Object.freeze;
-export const TW12 = (ref, quote) => fz(quote ? { source: 'TW', chapter: '第十二章', ref, quote } : { source: 'TW', chapter: '第十二章', ref });
-export const TW13 = (ref, quote) => fz(quote ? { source: 'TW', chapter: '第十三章', ref, quote } : { source: 'TW', chapter: '第十三章', ref });
-export const TW6 = (ref, quote) => fz(quote ? { source: 'TW', chapter: '第六章', ref, quote } : { source: 'TW', chapter: '第六章', ref });
-export const TW4 = (ref, quote) => fz(quote ? { source: 'TW', chapter: '第四章', ref, quote } : { source: 'TW', chapter: '第四章', ref });
-export const HB25 = (ref, quote) => fz(quote ? { source: 'WHO', doc: 'HB25', chapter: 'WHO 操作手冊 2025（HB25）', ref, quote } : { source: 'WHO', doc: 'HB25', chapter: 'WHO 操作手冊 2025（HB25）', ref });
-export const GL26 = (ref, quote) => fz(quote ? { source: 'WHO', doc: 'GL26', chapter: 'WHO 指引 2026（GL26）', ref, quote } : { source: 'WHO', doc: 'GL26', chapter: 'WHO 指引 2026（GL26）', ref });
-export const TOOLC = (ref) => fz({ source: 'TOOL', chapter: '本工具慣例', ref });
+// 引用物件：TW 之 chapter／ref 供 citeLabel 組成「指引 第十二章 …」；非台灣指引者帶 external＋label、本工具慣例帶 tool＋label（js/ui citeLabel 依此判斷，不得冠上「指引」）；text 為原文引句（與 quote 相同）
+const twc = (chapter) => (ref, quote) => fz(quote ? { source: 'TW', chapter, ref, quote, text: quote } : { source: 'TW', chapter, ref });
+const exc = (source, doc, chapter) => (ref, quote) => fz(quote ? { source, doc, chapter, ref, quote, text: quote, external: true, label: `${chapter} ${ref}` } : { source, doc, chapter, ref, external: true, label: `${chapter} ${ref}` });
+export const TW12 = twc('第十二章');
+export const TW13 = twc('第十三章');
+export const TW6 = twc('第六章');
+export const TW4 = twc('第四章');
+export const HB25 = exc('WHO', 'HB25', 'WHO 操作手冊 2025（HB25）');
+export const GL26 = exc('WHO', 'GL26', 'WHO 指引 2026（GL26）');
+export const ATS25 = exc('ATS', 'ATS25', 'ATS/CDC/ERS/IDSA 2025');
+export const ATS19 = exc('ATS', 'ATS19', 'ATS/CDC/ERS/IDSA 2019');
+export const TOOLC = (ref) => fz({ source: 'TOOL', chapter: '本工具慣例', ref, tool: true, label: `本工具慣例：${ref}` });
+export const ATS_NOTE = '補充參考（ATS/CDC/ERS/IDSA 2025／2019），台灣指引未收載';
+export const ATS_URLS = fz({ ATS25: 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11755361/', ATS19: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6857485/' });
 export const WHO_NOTE = '補充參考（WHO），台灣指引第七版未收載';
 
 /* ------------------------------------------------------------------ */
@@ -382,34 +389,53 @@ export const WHO_PREGNANCY_CITE = HB25('Annex 1（各藥 pregnancy/breastfeeding
 /*         tmtc_self_purchase TMTC 團隊醫院自購｜not_in_taiwan｜uncertain          */
 /* ------------------------------------------------------------------ */
 const T65 = (quote) => TW6('表 6-5', quote);
+/** 疾管署文件（非指引；docs/mdr/research/gap-fill.md §3）。不帶 source 欄，僅供可得性資料引用 */
+const cdcDoc = (doc, date, url) => (ref, quote) => fz({ doc, date, url, ref, quote });
+export const CDC_14_6D = cdcDoc('疾管署結核病防治工作手冊第十四章 附件 14-6D「疾病管制署抗結核公費藥申請須知」', '2026-12-14', 'https://www.cdc.gov.tw/Uploads/a7d6c8cd-684d-4d12-b930-bd950d01db51.pdf');
+export const CDC_APPEAR = cdcDoc('疾管署「抗結核公費藥品外觀辨識圖」', '113 年 7 月', 'https://www.cdc.gov.tw/Uploads/f19b271c-5221-4e8a-9aab-74050f392bd0.pdf');
+export const CDC_SMIS_QA = cdcDoc('疾管署「抗結核公費藥品管理暨智慧防疫物資管理資訊系統操作問答集」', '2025-03-31', 'https://www.cdc.gov.tw/Uploads/e777e468-1ceb-4cf1-8a57-b792c0f4ba57.pdf');
+export const CDC_FORM_TMTC = cdcDoc('疾管署「抗結核公費藥申請單」（TMTC 版）', '112 年 3 月', 'https://www.cdc.gov.tw/Uploads/f8934785-4792-4153-9e5a-cf2e3db3763d.pdf');
+export const CDC_MAN14 = cdcDoc('疾管署結核病防治工作手冊第十四章「防治資源及診療諮詢小組」', '2026-12-14', 'https://www.cdc.gov.tw/Uploads/cf064c01-366e-4849-aa2a-fc8e814b35f7.pdf');
+export const DRUG_INJURY_RELIEF_ACT = fz({ doc: '藥害救濟法', date: '2023-04-14（食藥署網頁發布日期）', url: 'https://www.fda.gov.tw/TC/lawContent.aspx?cid=55&id=793', ref: '第 3 條第 2 款', quote: '合法藥物：指領有主管機關核發藥物許可證，依法製造、輸入或販賣之藥物。' });
+/** 藥證狀態（licence）：licensed 依疾管署文件載有藥證申請商（許可證字號未查證）｜project_import 專案進口、未領我國藥證｜unconfirmed 未查證｜none 台灣沒有 */
+export const DR_LICENCE_LABEL = table({ licensed: '領有藥品許可證（依疾管署文件；許可證字號未查證）', project_import: '專案進口（未領有我國藥品許可證）', unconfirmed: '藥證狀態未查證', none: '台灣沒有此藥' });
+const PROGRAMME_ROUTE = '經 TMTC 團隊轉介，由疾管署以公費供應（依據：衛生福利部結核病防治費用補助要點；TMTC 聯盟醫院須依 TMTC 主責醫院之申請及審核機制，審核通過後始撥發）';
+const RELIEF_NOTE = '未領有我國藥物許可證，非藥害救濟法第 3 條第 2 款所稱之合法藥物（「指領有主管機關核發藥物許可證，依法製造、輸入或販賣之藥物」），不適用藥害救濟；使用前應向病人（或法定代理人）說明並取得同意，並加強不良反應監測，出現嚴重藥物不良反應時立即通報';
+const HOSPITAL_ROUTE = '醫院自行申請專案進口之法源一般稱為藥事法第 48 條之 2，惟條文原文未能查證，辦理前請向食品藥物管理署確認';
+const ACCESS_PI = `${PROGRAMME_ROUTE}；此為專案進口藥品。${RELIEF_NOTE}。`;
+const LIC_UNCONF = '藥證狀態未查證（食藥署許可證查詢需人工輸入驗證碼，本次未能查詢）';
+const LIC_CDC = '指引表 6-5＋疾管署文件（外觀辨識圖載有藥證申請商；許可證字號未查證）';
+const PI_CDC = '指引表 6-5＋疾管署文件（外觀辨識圖／申請須知載明專案進口）';
 export const DR_AVAILABILITY = table({
-  LFX: fz({ status: 'public', tmtcOnly: false, strengths: fz([100, 500, 750]), note: '公費藥；一般醫院與 TMTC 團隊醫院皆可申請（表 6-5 一(一)）', confidence: '指引＋疾管署網頁', cite: T65('Levofloxacin 750/500/100mg') }),
-  MFX: fz({ status: 'public', tmtcOnly: false, strengths: fz([400]), note: '公費藥；一般醫院與 TMTC 團隊醫院皆可申請（表 6-5 一(一)）', confidence: '指引＋疾管署網頁', cite: T65('moxifloxacin 400mg') }),
-  BDQ: fz({ status: 'public', tmtcOnly: true, strengths: fz([100, 20]), note: '公費藥；100 mg 限 TMTC 團隊醫院且限納入 TMTC 計畫之個案；20 mg 須以書面向疾管署慢性傳染病組申請（表 6-5 二）。20 mg 是否為可分散之兒童劑型未經確認', confidence: '指引＋疾管署網頁', cite: T65('bedaquiline 100mg，限納入TMTC計畫之個案申請') }),
-  LZD: fz({ status: 'tmtc_self_purchase', tmtcOnly: true, strengths: fz([600]), note: 'TMTC 團隊醫院自購藥品（表 6-5 三）；限納入 TMTC 計畫之個案，依團隊處方審查機制通過後使用', confidence: '指引', cite: T65('Linezolid 600mg、meropenem 1000mg') }),
-  CFZ: fz({ status: 'project_import', tmtcOnly: true, strengths: fz([100]), note: '專案進口公費藥，限 TMTC 團隊醫院申請（表 6-5 二(一)）；台灣無 50 mg 規格', confidence: '指引＋疾管署網頁', cite: T65('clofazimine 100mg*') }),
-  CS: fz({ status: 'public', tmtcOnly: false, strengths: fz([250]), note: '公費藥；一般醫院與 TMTC 團隊醫院皆可申請（表 6-5 一(一)）', confidence: '指引＋疾管署網頁', cite: T65('cycloserine 250mg') }),
-  TRD: fz({ status: 'project_import', tmtcOnly: true, strengths: fz([250]), note: '專案進口公費藥，限 TMTC 團隊醫院申請（表 6-5 二(一)）', confidence: '指引＋疾管署網頁', cite: T65('terizidone 250mg*') }),
-  EMB: fz({ status: 'licensed', tmtcOnly: false, strengths: fz([400]), note: '第一線藥物（表 6-1：400 mg 錠）', confidence: '指引（藥證未於本次查證）', cite: TW6('表 6-1') }),
-  DLM: fz({ status: 'project_import', tmtcOnly: true, strengths: fz([50]), note: '專案進口公費藥；限納入 TMTC 計畫之個案，須以書面向疾管署慢性傳染病組申請（表 6-5 二(二)）；台灣無 25 mg 可分散錠', confidence: '指引＋疾管署網頁', cite: T65('delamanid 50mg*') }),
-  PZA: fz({ status: 'licensed', tmtcOnly: false, strengths: fz([500]), note: '第一線藥物（表 6-1：500 mg 錠）', confidence: '指引（藥證未於本次查證）', cite: TW6('表 6-1') }),
-  IPM: fz({ status: 'uncertain', tmtcOnly: false, strengths: fz([500]), note: '表 6-5 未列（非公費藥、亦非 TMTC 自購品項）；國內有 imipenem/cilastatin 注射劑（僅由搜尋結果得知），用於結核病之經費來源指引未載', access: '表 12-1 之同類藥物 meropenem 為 TMTC 團隊醫院自購藥品，可擇一使用；如需使用 imipenem-cilastatin，請先與 TMTC 團隊確認院內品項與經費來源', confidence: '僅搜尋結果', cite: T65() }),
-  MPM: fz({ status: 'tmtc_self_purchase', tmtcOnly: true, strengths: fz([1000]), note: 'TMTC 團隊醫院自購藥品（表 6-5 三）；須合併 clavulanate', confidence: '指引', cite: T65('Linezolid 600mg、meropenem 1000mg') }),
-  AMK: fz({ status: 'public', tmtcOnly: false, strengths: fz([500]), note: '公費藥；一般醫院與 TMTC 團隊醫院皆可申請（表 6-5 一(一)）', confidence: '指引＋疾管署網頁', cite: T65('amikacin 500mg') }),
-  SM: fz({ status: 'public', tmtcOnly: false, strengths: fz([1000]), note: '公費藥；一般醫院與 TMTC 團隊醫院皆可申請（表 6-5 一(一)）', confidence: '指引＋疾管署網頁', cite: T65('Streptomycin 1gm') }),
-  KM: fz({ status: 'project_import', tmtcOnly: false, strengths: fz([1000]), note: '專案進口公費藥；一般醫院與 TMTC 團隊醫院皆可申請（表 6-5 一(一)）', confidence: '指引＋疾管署網頁', cite: T65('kanamycin 1gm*') }),
-  PTO: fz({ status: 'project_import', tmtcOnly: false, strengths: fz([250]), note: '專案進口公費藥；一般醫院限 18 歲以下兒童結核病申請使用（表 6-5 一(一) 備註 1）', confidence: '指引＋疾管署網頁', cite: T65('prothionamide 250mg一般醫院限18歲以下兒童結核病申請使用') }),
-  ETO: fz({ status: 'not_in_taiwan', tmtcOnly: false, strengths: fz([]), note: '國內沒有 ethionamide', access: '依指引以 prothionamide（專案進口公費藥）取代', confidence: '指引', cite: TW12('12.3.2 2.1', '由於國內並沒有藥物 ETO，當需使用該藥物請以 Prothionamide (PTO)取') }),
-  PAS: fz({ status: 'uncertain', tmtcOnly: true, strengths: fz([4000]), note: '表 6-5 列為限 TMTC 團隊醫院申請之專案進口公費藥（PAS 4g），但疾管署 2025/10/29 之供應品項清單未列，目前是否仍可取得未經確認', access: '請先向 TMTC 團隊／疾管署慢性傳染病組確認是否仍可供應；若否，由區域級以上教學醫院依藥事法第 48 條之 2 申請專案輸入', confidence: '指引列有；疾管署網頁未列', cite: T65('PAS 4g*') }),
-  INH: fz({ status: 'licensed', tmtcOnly: false, strengths: fz([100]), note: '第一線藥物（100 mg 錠）；300 mg 劑型為公費藥，指引限潛伏結核感染使用', confidence: '指引', cite: TW6('6.1.1', '短程處方採用 INH 劑型為 300 mg/顆，僅限潛伏結核感染使用') }),
-  Pa: fz({ status: 'project_import', tmtcOnly: true, strengths: fz([200]), note: '專案進口公費藥；限納入 TMTC 計畫之個案，須以書面向疾管署慢性傳染病組申請（表 6-5 二(二)，另列「BPaL處方」）', confidence: '指引＋疾管署網頁', cite: T65('pretomanid 200mg') }),
-  AMX_CLV: fz({ status: 'licensed', tmtcOnly: false, strengths: fz([1000]), note: '表 12-1 註 b：臨床上可用 Augmentin 1g 錠劑（amoxicillin 875 mg＋clavulanate 125 mg）；表 6-5 未列', confidence: '指引（劑型）；藥證僅搜尋結果', cite: TW12('表 12-1 註 b', '臨床上可用 Augmentin 1g') }),
+  LFX: fz({ status: 'public', licence: 'licensed', tmtcOnly: false, strengths: fz([100, 500, 750]), note: '公費藥；一般醫院與 TMTC 團隊醫院皆可申請（表 6-5 一(一)）。疾管署供應之三種規格皆領有藥證', product: '750 mg 平福樂欣膜衣錠；500 mg 佐淨菌膜衣錠（Leflodal）；100 mg 培力雷弗欣膜衣錠（Levocin）', confidence: LIC_CDC, cite: T65('Levofloxacin 750/500/100mg'), cdc: CDC_APPEAR('p. 1', '藥證申請商：平廷實業有限公司') }),
+  MFX: fz({ status: 'public', licence: 'licensed', tmtcOnly: false, strengths: fz([400]), note: '公費藥；一般醫院與 TMTC 團隊醫院皆可申請（表 6-5 一(一)）。領有藥證', product: '福樂星膜衣錠（Floxsafe）；摩克星膜衣錠（Moxetero）', confidence: LIC_CDC, cite: T65('moxifloxacin 400mg'), cdc: CDC_APPEAR('p. 1', '藥證申請商：上亞科技股份有限公司') }),
+  BDQ: fz({ status: 'public', licence: 'licensed', tmtcOnly: true, strengths: fz([100, 20]), note: '公費藥；100 mg 限 TMTC 團隊醫院且限納入 TMTC 計畫之個案；20 mg 須以書面向疾管署慢性傳染病組申請（表 6-5 二）。100 mg 與 20 mg 皆領有藥證；20 mg 是否為可分散之兒童劑型未經確認', product: '斯耐瑞錠（Sirturo）100 mg、20 mg', confidence: LIC_CDC, cite: T65('bedaquiline 100mg，限納入TMTC計畫之個案申請'), cdc: CDC_APPEAR('p. 2', '藥證申請商：嬌生股份有限公司') }),
+  LZD: fz({ status: 'tmtc_self_purchase', licence: 'unconfirmed', tmtcOnly: true, strengths: fz([600]), note: 'TMTC 團隊醫院自購藥品（表 6-5 三）；限納入 TMTC 計畫之個案，依團隊處方審查機制通過後使用，於每年年底函文請款。非疾管署庫存品項', confidence: `指引表 6-5＋疾管署申請須知；${LIC_UNCONF}；其藥證之適應症是否涵蓋結核病亦未查證`, cite: T65('Linezolid 600mg、meropenem 1000mg'), cdc: CDC_14_6D('三', 'linezolid 600mg、meropenem 1000mg') }),
+  CFZ: fz({ status: 'project_import', licence: 'project_import', tmtcOnly: true, strengths: fz([100]), note: '專案進口公費藥，限 TMTC 團隊醫院申請（表 6-5 二(一)）。疾管署供應者為 Lamprene 100 mg 橢圓軟膠囊：無法剝半或分割；台灣無 50 mg 規格', product: 'Lamprene 100 mg 軟膠囊', access: ACCESS_PI, confidence: PI_CDC, cite: T65('clofazimine 100mg*'), cdc: CDC_APPEAR('p. 2', '形狀：橢圓軟膠囊') }),
+  CS: fz({ status: 'public', licence: 'licensed', tmtcOnly: false, strengths: fz([250]), note: '公費藥；一般醫院與 TMTC 團隊醫院皆可申請（表 6-5 一(一)）。領有藥證（國產）', product: '培力立環素膠囊（Cyclocin）250 mg', confidence: LIC_CDC, cite: T65('cycloserine 250mg'), cdc: CDC_APPEAR('p. 2', '藥證申請商：培力藥品工業股份有限公司') }),
+  TRD: fz({ status: 'project_import', licence: 'project_import', tmtcOnly: true, strengths: fz([250]), note: '專案進口公費藥，限 TMTC 團隊醫院申請（表 6-5 二(一)）', product: 'Terizidon 250 mg', access: ACCESS_PI, confidence: PI_CDC, cite: T65('terizidone 250mg*'), cdc: CDC_APPEAR('p. 3', '藥品來源：專案進口') }),
+  EMB: fz({ status: 'licensed', licence: 'unconfirmed', tmtcOnly: false, strengths: fz([400]), note: '第一線藥物（表 6-1：400 mg 錠）', confidence: `指引；${LIC_UNCONF}`, cite: TW6('表 6-1') }),
+  DLM: fz({ status: 'project_import', licence: 'project_import', tmtcOnly: true, strengths: fz([50]), note: '專案進口公費藥；限納入 TMTC 計畫之個案，須以書面向疾管署慢性傳染病組申請（表 6-5 二(二)）。疾管署供應者為 Deltyba 50 mg 圓形錠劑（非顆粒）；台灣無 25 mg 可分散錠', product: 'Deltyba 50 mg 錠', access: ACCESS_PI, confidence: PI_CDC, cite: T65('delamanid 50mg*'), cdc: CDC_APPEAR('p. 3', '藥品來源：專案進口') }),
+  PZA: fz({ status: 'licensed', licence: 'unconfirmed', tmtcOnly: false, strengths: fz([500]), note: '第一線藥物（表 6-1：500 mg 錠）', confidence: `指引；${LIC_UNCONF}`, cite: TW6('表 6-1') }),
+  IPM: fz({ status: 'uncertain', licence: 'unconfirmed', tmtcOnly: false, strengths: fz([500]), note: '表 6-5 與疾管署各文件皆未列（非公費藥、亦非 TMTC 自購品項）；用於結核病之經費來源未載', access: '表 12-1 之同類藥物 meropenem 為 TMTC 團隊醫院自購藥品，可擇一使用；如需使用 imipenem-cilastatin，請先與 TMTC 團隊確認院內品項與經費來源', confidence: LIC_UNCONF, cite: T65() }),
+  MPM: fz({ status: 'tmtc_self_purchase', licence: 'unconfirmed', tmtcOnly: true, strengths: fz([1000]), note: 'TMTC 團隊醫院自購藥品（表 6-5 三）；依團隊處方審查機制通過後使用；須合併 clavulanate', confidence: `指引表 6-5＋疾管署申請須知；${LIC_UNCONF}`, cite: T65('Linezolid 600mg、meropenem 1000mg'), cdc: CDC_14_6D('三', 'linezolid 600mg、meropenem 1000mg') }),
+  AMK: fz({ status: 'public', licence: 'unconfirmed', tmtcOnly: false, strengths: fz([500]), note: '公費藥；一般醫院與 TMTC 團隊醫院皆可申請（表 6-5 一(一)）。疾管署 2025 年之管理品項另列有 amikacin 250 mg（瓶），2026 年版申請須知僅列 500 mg', confidence: `指引表 6-5＋疾管署文件；${LIC_UNCONF}`, cite: T65('amikacin 500mg'), cdc: CDC_SMIS_QA('第 2 題', 'amikacin 250mg、amikacin 500mg') }),
+  SM: fz({ status: 'public', licence: 'unconfirmed', tmtcOnly: false, strengths: fz([1000]), note: '公費藥；一般醫院與 TMTC 團隊醫院皆可申請（表 6-5 一(一)）', confidence: `指引表 6-5＋疾管署文件；${LIC_UNCONF}`, cite: T65('Streptomycin 1gm'), cdc: CDC_SMIS_QA('第 2 題', 'streptomycin 1g') }),
+  KM: fz({ status: 'project_import', licence: 'project_import', tmtcOnly: false, strengths: fz([1000]), note: '專案進口公費藥；一般醫院與 TMTC 團隊醫院皆可申請（表 6-5 一(一)）', access: `由疾管署以公費專案進口供應，一般醫院與 TMTC 團隊醫院皆可申請（依據：衛生福利部結核病防治費用補助要點）。${RELIEF_NOTE}。`, confidence: PI_CDC, cite: T65('kanamycin 1gm*'), cdc: CDC_14_6D('一', 'kanamycin 1g*') }),
+  PTO: fz({ status: 'project_import', licence: 'project_import', tmtcOnly: false, strengths: fz([250]), note: '專案進口公費藥；一般醫院限 18 歲以下兒童結核病申請使用（表 6-5 一(一) 備註 1）', product: 'Peteha 250 mg', access: ACCESS_PI, confidence: PI_CDC, cite: T65('prothionamide 250mg一般醫院限18歲以下兒童結核病申請使用'), cdc: CDC_APPEAR('p. 3', '藥品來源：專案進口') }),
+  ETO: fz({ status: 'not_in_taiwan', licence: 'none', tmtcOnly: false, strengths: fz([]), note: '國內沒有 ethionamide', access: `依指引以 prothionamide 取代：${ACCESS_PI}`, confidence: '指引', cite: TW12('12.3.2 2.1', '由於國內並沒有藥物 ETO，當需使用該藥物請以 Prothionamide (PTO)取') }),
+  PAS: fz({ status: 'uncertain', licence: 'unconfirmed', tmtcOnly: true, strengths: fz([4000]), note: '指引表 6-5 仍列為限 TMTC 團隊醫院申請之專案進口公費藥（PAS 4g*），但疾管署最新之申請須知（結核病防治工作手冊附件 14-6D，2026-12-14）已不再列出 PAS；2025 年 3–4 月之公費藥管理文件仍列有，2025-10-29 之供應品項清單未列。未見正式停供公告，目前是否仍可取得未經確認', access: `請先向 TMTC 團隊／疾管署慢性傳染病組確認是否仍可供應。若仍供應：${PROGRAMME_ROUTE}。若已不供應：${HOSPITAL_ROUTE}。${RELIEF_NOTE}。`, confidence: '指引表 6-5 列有；疾管署 2026-12-14 申請須知未列；未見停供公告；無產品資訊', cite: T65('PAS 4g*'), cdc: CDC_14_6D('二（一）', 'terizidone 250 mg*、clofazimine 100 mg*、bedaquiline 100mg') }),
+  INH: fz({ status: 'licensed', licence: 'unconfirmed', tmtcOnly: false, strengths: fz([100]), note: '第一線藥物（100 mg 錠）；300 mg 劑型為公費藥，指引限潛伏結核感染使用', confidence: `指引；${LIC_UNCONF}`, cite: TW6('6.1.1', '短程處方採用 INH 劑型為 300 mg/顆，僅限潛伏結核感染使用') }),
+  Pa: fz({ status: 'project_import', licence: 'project_import', tmtcOnly: true, strengths: fz([200]), note: '專案進口公費藥；限納入 TMTC 計畫之個案，須以書面向疾管署慢性傳染病組申請（表 6-5 二(二)，另列「BPaL處方」；疾管署 2026-12-14 之申請須知已改為「BPaL(M)處方」）', product: 'Dovprela 200 mg', access: ACCESS_PI, confidence: PI_CDC, cite: T65('pretomanid 200mg'), cdc: CDC_14_6D('二（二）', 'bedaquiline 20mg、delamanid 50mg*、pretomanid 200 mg *、BPaL(M)處方') }),
+  AMX_CLV: fz({ status: 'licensed', licence: 'unconfirmed', tmtcOnly: false, strengths: fz([1000]), note: '表 12-1 註 b：臨床上可用 Augmentin 1g 錠劑（amoxicillin 875 mg＋clavulanate 125 mg）；表 6-5 與疾管署文件皆未列', confidence: `指引（劑型）；${LIC_UNCONF}`, cite: TW12('表 12-1 註 b', '臨床上可用 Augmentin 1g') }),
 });
-/** 台灣沒有之劑型／藥品的取得管道（availability.md §2） */
+/** 台灣沒有之劑型／藥品的取得管道（docs/mdr/research/availability.md §2、gap-fill.md §3.4） */
 export const DR_ACCESS_ROUTES = fz({
-  formulation: '台灣無此兒童劑型（例如 delamanid 25 mg、clofazimine 50 mg、levofloxacin／moxifloxacin 100 mg 可分散錠、linezolid 150 mg 可分散錠或懸浮液）：可經 TMTC 團隊向疾管署洽詢由 WHO 全球藥物基金（GDF）專案進口（疾管署已有兒童複方 RHZ／RH 經 GDF 專案進口之先例）。',
-  drug: '台灣無藥證且疾管署未供應之藥品：(A) 個案轉介 TMTC 團隊，由團隊向疾管署慢性傳染病組／區管中心洽詢專案進口（優先）；(B) 區域級以上教學醫院依藥事法第 48 條之 2（特定藥品專案核准製造及輸入辦法）向衛生福利部申請，須檢附診斷證明、人體試驗委員會同意、完整治療計畫、病人同意書、數量計算與仿單。',
-  consent: '專案進口藥品（表 6-5 標示 * 者）：部分藥品尚未取得我國藥證，不符合申請藥害救濟的範圍；使用前應向病人（法定代理人）清楚說明並取得病人同意書。',
+  formulation: '台灣無此兒童劑型（例如 delamanid 25 mg、clofazimine 50 mg、levofloxacin／moxifloxacin 100 mg 可分散錠、linezolid 150 mg 可分散錠或懸浮液）：可經 TMTC 團隊向疾管署慢性傳染病組洽詢專案進口（疾管署已有兒童複方 RHZ／RH 專案進口之先例；是否可經 WHO 全球藥物基金取得，未見疾管署文件說明）。',
+  drug: `台灣無藥證且疾管署未供應之藥品：(A) 個案轉介 TMTC 團隊，由團隊向疾管署慢性傳染病組洽詢以公費專案進口（優先；依據：衛生福利部結核病防治費用補助要點）；(B) ${HOSPITAL_ROUTE}。`,
+  consent: `專案進口藥品（表 6-5 標示 * 者）：${RELIEF_NOTE}。`,
+  programme: `${PROGRAMME_ROUTE}。`,
+  hospital: `${HOSPITAL_ROUTE}。`,
 });
 export const DR_CONSENT_CITE = TW6('附件 6-1-2 使用注意事項', '部分藥品尚未取得我國藥證，故不符合申請藥害救濟的範圍');
 
@@ -549,7 +575,7 @@ export const DR_MONITORING = fz([
   fz({ item: '心電圖（QTc）', schedule: '使用 fluoroquinolone、clofazimine、bedaquiline 或 BPaL 處方組合者：至少每個月追蹤一次心電圖直到停藥為止', source: 'TW', drugs: fz(['LFX', 'MFX', 'CFZ', 'BDQ', 'Pa']), cite: TW6('表 6-5 補充說明 1', '請 TMTC 團隊至少每個月追蹤一次心電圖直到停藥為止') }),
   fz({ item: '聽力檢查', schedule: '使用 aminoglycoside 類藥物者：至少每個月追蹤一次聽力檢查直到停藥為止；用藥前宜先檢查聽力與平衡功能', source: 'TW', drugs: fz(['AMK', 'SM', 'KM']), cite: TW6('表 6-5 補充說明 2', '請至少每個月追蹤一次聽力檢查直到停藥為止') }),
   fz({ item: '藥物血中濃度（TDM）', schedule: 'TMTC 團隊應掌握血中濃度；目前可檢測 kanamycin、levofloxacin、moxifloxacin、cycloserine、linezolid', source: 'TW', drugs: fz(['KM', 'LFX', 'MFX', 'CS', 'LZD']), cite: TW6('表 6-5 補充說明 3', '目前檢測藥品有') }),
-  fz({ item: '胸部 X 光', schedule: '多重抗藥性病人建議每三個月追蹤胸部 X 光，特別是加強期', source: 'TW', drugs: null, cite: fz({ source: 'TW', chapter: '第五章', ref: '5.1', quote: '多重抗藥性病人則建議每三個月追蹤胸部Ⅹ光' }) }),
+  fz({ item: '胸部 X 光', schedule: '多重抗藥性病人建議每三個月追蹤胸部 X 光，特別是加強期', source: 'TW', drugs: null, cite: twc('第五章')('5.1', '多重抗藥性病人則建議每三個月追蹤胸部Ⅹ光') }),
   fz({ item: 'linezolid 毒性（血球、周邊神經、視力、乳酸）', schedule: '乳酸中毒因初始狀況不明顯，需定期監測；一旦產生視神經炎需永久停用 LZD；建議搭配血中濃度監測調整劑量（成人之血球檢查頻率指引未載）', source: 'TW', drugs: fz(['LZD']), cite: TW12('12.4.1 2. Linezolid', '一旦產生視神經炎，需') }),
   fz({ item: '甲狀腺功能', schedule: 'prothionamide 與 PAS 合用時，用藥期間應定期檢查甲狀腺功能', source: 'TW', drugs: fz(['PTO', 'PAS']), cite: TW6('6.2.3、6.2.4') }),
   fz({ item: '完治後追蹤', schedule: '採用短程處方者，建議在病人完治後持續追蹤至少一年', source: 'TW', drugs: null, shortOnly: true, cite: TW12('12.4.2', '建議在病人完治後持續追蹤') }),
@@ -599,10 +625,40 @@ export const DR_MODIFICATIONS = table({
 });
 
 /* ------------------------------------------------------------------ */
+/* ATS/CDC/ERS/IDSA（第三層補充參考；docs/mdr/research/gap-fill.md §1）           */
+/* 僅列出與台灣指引、WHO 不同或補充之處；不改變任何主要劑量或適用狀態             */
+/* ------------------------------------------------------------------ */
+const an = (id, regimens, title, detail, cite) => fz({ id, regimens: fz(regimens), title, detail, source: 'ATS', cite });
+export const DR_ATS_NOTES = fz([
+  an('ats_bpalm_rec', ['BPALM'], 'ATS 2025：建議 BPaLM（強烈建議、證據確定性極低）', 'ATS 2025 對 14 歲以上、RMP 抗藥而 FQ 敏感之肺結核建議使用 BPaLM，並以其為首選；WHO 為有條件建議。', ATS25('PICO Question 4', 'we recommend the use of a 6-month treatment regimen, composed of bedaquiline, pretomanid, linezolid, and moxifloxacin (BPaLM)')),
+  an('ats_bpal_rec', ['BPAL'], 'ATS 2025：建議 BPaL（強烈建議、證據確定性極低）', 'ATS 2025 對 14 歲以上、RMP 抗藥且對 FQ 抗藥或不耐受者建議使用 BPaL，不依嚴重度區分（WHO 2026 於重症建議 BPaLC）。', ATS25('PICO Question 3', 'we recommend the use of the 6-month treatment regimen, composed of bedaquiline, pretomanid, and linezolid (BPaL)')),
+  an('ats_extension', ['BPALM', 'BPAL'], 'ATS 2025：治療反應延遲時可考慮延長至 39 週（BPaLM 亦同）', 'ATS 建議療程 26 週；治療反應延遲或懷疑治療失敗時應完整重新評估（含分子與傳統藥敏），再衡量是否延長至 39 週。WHO 與台灣指引之 BPaLM 為固定 26 週、不延長，僅 BPaL 可延長；本工具之療程與檢核仍依台灣指引。', ATS25('PICO Question 3、4 §4f', 'expert opinion suggests consideration of treatment extension to 39 weeks if there is delayed treatment response (e.g., culture conversion >8 wk with clinical condition slow to improve)')),
+  an('ats_eptb', ['BPALM', 'BPAL'], 'ATS 2025：非嚴重之肺外結核可使用', '嚴重型（瀰漫性、中樞神經、骨關節）不在試驗範圍內，無臨床試驗證據支持。', ATS25('PICO Question 3', 'Trials included patients with nonsevere forms of EPTB, making such patients eligible for BPaL.')),
+  an('ats_ecg_bpal', ['BPAL'], 'ATS 2025：BPaL 之心電圖時程', '未併用其他延長 QT 藥物時於開始後第 2、12、24 週；併用其他延長 QT 藥物（含 moxifloxacin）時每月。台灣指引為至少每月一次，本工具依台灣指引。', ATS25('PICO Question 3 §4c', 'For BPaL without additional QT-prolonging agents, ECG should be conducted at 2, 12, and 24 weeks after initiation')),
+  an('ats_ecg_bpalm', ['BPALM'], 'ATS 2025：BPaLM 每月心電圖', '與台灣指引之每月追蹤一致。', ATS25('PICO Question 4 §4c', 'During BPaLM treatment, baseline and follow-up monthly ECGs with QTc measurement are necessary')),
+  an('ats_lzd_tdm', ['BPALM', 'BPAL'], 'ATS 2025：linezolid 600 mg 全程；血中濃度谷值目標低於 2 μg/mL', '谷值偏高時建議拉長給藥間隔或減量。台灣指引僅述建議搭配血中濃度監測，未列目標值。', ATS25('§4g', 'Therapeutic drug monitoring may help guide linezolid dosing with a goal trough of less than 2 μg/ml to minimize adverse reactions')),
+  an('ats_bdq_scheme', ['BPALM', 'BPAL'], 'ATS 2025：bedaquiline 僅列每週 3 次之給藥法', 'ATS 2025 之劑量表未列 200 mg 每日 × 8 週後 100 mg 每日之給藥法；台灣表 12-2 與 WHO 兩種皆可。', ATS25('Table 1', '400 mg daily for 2 wk, then 200 mg three times/wk for subsequent 24 wk')),
+  an('ats_followup', ['BPALM', 'BPAL'], 'ATS 2025：完治後追蹤至少 1–2 年', '建議於完治後 3、6、12、18、24 個月進行臨床評估、痰檢與胸部影像。', ATS25('正文（Post-treatment monitoring）', 'Post-treatment monitoring for at least 1–2 years is recommended to identify recurrence.')),
+  an('ats_long_count', ['LONG'], 'ATS 2019：加強期至少 5 種、持續期 4 種有效藥', '與台灣指引、WHO 之「起始至少 4 種有效藥」不同。本工具以台灣指引為準，另列依 ATS 計算之數供參考。', ATS19('Summary of Recommendations 1', 'We suggest using at least five drugs in the intensive phase of treatment and four drugs in the continuation phase of treatment')),
+  an('ats_long_duration', ['LONG'], 'ATS 2019：療程以培養陰轉後起算', '總療程為培養陰轉後 15–21 個月（pre-XDR／XDR 為 15–24 個月），加強期為陰轉後 5–7 個月。台灣指引與 WHO 以總療程計；本工具之療程依台灣指引。', ATS19('Summary of Recommendations 3', 'We suggest a total treatment duration of between 15 and 21 months after culture conversion')),
+  an('ats_long_drugs', ['LONG'], 'ATS 2019：選藥順序與不建議之藥物', '依序為後線 FQ、bedaquiline 與 linezolid、clofazimine 與 cycloserine／terizidone；不足 5 種時再加針劑（須藥敏證實敏感）或 delamanid、pyrazinamide、ethambutol；ethionamide／prothionamide、carbapenem、PAS、高劑量 isoniazid 為最後選擇。不建議 kanamycin。', ATS19('Table 10', 'Build a regimen using five or more drugs to which the isolate is susceptible (or has low likelihood of resistance), preferably with drugs that have not been used to treat the patient previously.')),
+  an('ats_long_doses', ['LONG'], 'ATS 2019：成人劑量不用體重分級', 'levofloxacin 750–1000 mg（曾安全使用至 1250 mg）、pyrazinamide 25–40 mg/kg、cycloserine 250–750 mg 並以血中濃度調整、delamanid 100 mg 每日 2 次、imipenem 1000 mg 每日 3–4 次、clavulanate 250 mg 每日 3 次。與本工具輸出不同者僅供專家參考，本工具不據以改變劑量。', ATS19('Table 9', 'Levofloxacin doses of up to 1,250 mg have been used safely when needed to achieve therapeutic concentrations.')),
+]);
+/** ATS 2019 Table 9 中有明文之每日上限（其餘藥物 Table 9 未列上限） */
+export const ATS19_TABLE9_MAX = table({ LFX: fz({ maxMg: 1250, cite: ATS19('Table 9 註 †', 'Levofloxacin doses of up to 1,250 mg have been used safely when needed to achieve therapeutic concentrations.') }) });
+
+/* ------------------------------------------------------------------ */
 /* DR_LIMITATIONS：指引內部不一致、缺漏、WHO 未決事項、可得性未確認項，及本工具之處理     */
 /* 代碼：A*／B*＝tw-spec §8；F*＝intl-spec §F；AV*＝availability.md §4；T*＝本工具之取捨 */
 /* ------------------------------------------------------------------ */
-const L = (code, topic, statement, handling, refs) => fz({ code, topic, statement, handling, refs: fz(refs) });
+/** 分類（docs/mdr/LIMITATIONS.md 之章節）：依代碼字首，個別項目另行指定 */
+export const DR_LIMITATION_CATEGORIES = fz([
+  fz({ id: 'internal', label: '指引內部不一致' }), fz({ id: 'gap', label: '指引未規定' }), fz({ id: 'diff', label: '台灣與 WHO、ATS 的差異' }),
+  fz({ id: 'avail', label: '藥品可得性與取得管道' }), fz({ id: 'tool', label: '本工具的取捨與未實作' }), fz({ id: 'unverified', label: '尚未查證' }),
+]);
+const CAT_OVERRIDE = { V1: 'diff', V2: 'tool', V3: 'gap', V4: 'tool', V5: 'tool', F1: 'diff', F2: 'tool' };
+const catOf = (code) => CAT_OVERRIDE[code] || (code.startsWith('AV') ? 'avail' : code.startsWith('A') ? 'internal' : code.startsWith('B') ? 'gap' : code.startsWith('F') || code.startsWith('D') ? 'diff' : code.startsWith('C') ? 'internal' : code.startsWith('U') ? 'unverified' : 'tool');
+const L = (code, topic, statement, handling, refs) => fz({ code, category: catOf(code), topic, statement, handling, refs: fz(refs) });
 export const DR_LIMITATIONS = fz([
   L('A1', 'XDR 定義', '第十二章、第二章：pre-XDR（RR 或 MDR 加 FQ 抗藥）再加 LZD 或 BDQ 抗藥；第十三章（兒童）寫「同時對 INH、RMP、fluoroquinolone 類藥物抗藥，加上…」，依字面 RR-only 不算。', '分類一律採第十二章定義；兒童個案且 INH 非抗藥時於分類說明中提示第十三章寫法不同。', ['tw-spec A1', '[19:34]', '[09:77-78]', '[20:13-14]']),
   L('A2', 'poly-resistance 定義', '第十二、十三章「對一種以上」；第二章「對兩種或兩種以上」。', '本模組僅處理 RMP 抗藥之個案，不涉及此定義。', ['tw-spec A2']),
@@ -621,7 +677,7 @@ export const DR_LIMITATIONS = fz([
   L('A15', '兒童與成人 mg/kg 不同', 'CS、PZA、PAS、高劑量 INH、ETO/PTO 之兒童與成人 mg/kg 或上限不同。', '未滿 18 歲用表 13-2 之範圍與上限比對；18 歲以上用表 12-1。', ['tw-spec A15']),
   L('A16', 'BDQ／DLM 年齡', '第十二章（2024）「已不再有年齡下限」；第十三章（2019）「適用於六歲以上兒童」「適用於三歲以上兒童」，但表 13-1 仍把 DLM 列為 <3 歲可選藥。', '採第十二章「已無年齡下限」，劑量依 WHO 年齡×體重分級；未滿 6 歲用 BDQ、未滿 3 歲用 DLM 時加註第十三章之寫法。', ['tw-spec A16', 'intl-spec A6']),
   L('A17', 'BDQ／DLM 抗藥檢測', '第十三章稱 BDQ、DLM 無法做 DST；第十二章稱可菌株基因定序，BDQ 仍仰賴傳統藥敏。', '接受使用者輸入之 BDQ／DLM 藥敏結果；未知時不視為敏感，僅於有用藥史時標示效力不確定。', ['tw-spec A17']),
-  L('A18', '第六章文字錯誤', 'LZD「請參閱第 12 章 12.7」（無此節）；申請單 Amikacin「250gm」。另：KM／AMK 腎功能不全之劑量，指引印刷為「15（12-15）mg/kg」；本工具所用之文字檔於換行處漏了連字號而成「1215」，此為文字擷取之瑕疵，並非指引之錯誤。', '不影響運算；KM／AMK 依印刷之 12–15 mg/kg，streptomycin 依 6.1.5 之 12–18 mg/kg。', ['tw-spec A18']),
+  L('A18', '第六章文字與申請表之單位', 'LZD「請參閱第 12 章 12.7」（無此節）；申請單之 Amikacin「250gm」「500gm」為單位誤植（應為 mg）。amikacin 250 mg 本身是疾管署實際管理之品項（2025 年公費藥管理文件同時列有 250 mg 與 500 mg），並非誤植；2026 年版申請須知僅列 500 mg。另：KM／AMK 腎功能不全之劑量，指引印刷為「15（12-15）mg/kg」；本工具所用之文字檔於換行處漏了連字號而成「1215」，此為文字擷取之瑕疵，並非指引之錯誤。', '不影響運算；amikacin 以 500 mg 規格計；KM／AMK 依印刷之 12–15 mg/kg，streptomycin 依 6.1.5 之 12–18 mg/kg。', ['tw-spec A18', 'gap-fill C5']),
   L('A19', 'STREAM 6 個月處方劑量表有一列無法歸屬', '「(加強期) Daily for first 14 days, then thrice weekly」因跨頁，無法判定屬 Isoniazid 或 Kanamycin。', '該處方標為「僅供參考」，不輸出 isoniazid 與 kanamycin 之劑量與頻率；必須請專家對照原文確認。', ['tw-spec A19', '[19:465-486]']),
   L('A20', 'NeXT 公式「TZD」與內文「terizidone (TRD)」', '縮寫不一致。', '視為 terizidone；該處方僅供參考、不輸出劑量。', ['tw-spec A20']),
   L('A21', '表 12-3 與正文不一致', '(a) 9 個月全口服 LZD(+)＝x，但正文允許 ETO→2 個月 LZD；(b) NeXT 嚴重肺結核＝o，正文未點名；(c) 9 個月全口服「懷孕/哺乳 o¶」，註與正文只談懷孕；(d) Long「Injectable (+) o」意指可含針劑。', '(a) 另列「LZD 替換」處方；(c) 哺乳婦女使用含 prothionamide 之 9 個月處方列為需注意（指引未明載），懷孕者僅 LZD 替換處方適用。', ['tw-spec A21']),
@@ -654,8 +710,8 @@ export const DR_LIMITATIONS = fz([
   L('B18', '體重改變與取整', '治療中體重改變是否重新分級、劑量取整規則，指引未載。', '取整規則為本工具慣例（見決策邏輯「劑量取整」）；體重改變時請重新計算。', ['tw-spec B18']),
   L('B19', '14–17 歲青少年', '第十二章依 ≥14 歲可用 BPaL(M)／STREAM；第十三章（<18 歲）未提短程處方。', '依第十二章放行並提示；嚴重度定義於 15–17 歲列為需專家確認。', ['tw-spec B19']),
   L('B20', '非 RR 之多種抗藥', '第十二章無專屬處方。', '不在本模組範圍（RMP 非抗藥者拒絕並指向一般處方）。', ['tw-spec B20']),
-  L('F1', '未能查證之國際文件', 'ATS/CDC/ERS/IDSA 2019 與 2025 指引全文、WHO 2026 操作手冊未能取得。', '本模組不引用任何 ATS/CDC 數值；WHO 2026 新增項目（BPaLC、依嚴重度選擇）之操作細節僅有 GL26「implementation considerations」。', ['intl-spec F1']),
-  L('F2', '僅憑記憶之項目', 'intl-spec F2 所列項目未經查證。', '一律不使用。', ['intl-spec F2']),
+  L('F1', 'ATS/CDC/ERS/IDSA 2019 與 2025 指引之使用方式', '兩份指引已由 PubMed Central 全文查證（網頁版無印刷頁碼，引用以章節與表名表示）；2019 年版之勘誤未更動任何劑量或建議。WHO 於 2025 年操作手冊之後尚無更新之操作手冊。', 'ATS 僅作為第三層補充參考（標示 ATS，台灣指引未收載）：不改變任何主要劑量或處方之適用狀態，只於 BPaLM／BPaL 與個人化長程處方列出其不同之處，並於檢核之劑量上限納入其表列上限。', ['gap-fill §1', 'intl-spec F1']),
+  L('F2', '僅憑記憶之項目', '先前僅憑記憶之 ATS 項目已逐項對照原文：ATS 2019 於腎功能不全之 cycloserine 僅寫「Start with 250 mg daily and verify with TDM」，500 mg 每週 3 次為 WHO 之選項而非 ATS。', '未經原文對照者一律不使用。', ['intl-spec F2', 'gap-fill C16']),
   L('F3-1', 'BPaLC 療程與延長', 'GL26 僅記載試驗 24 週，無延長規則。', '療程輸出 24–26 週並註明未明訂，不輸出延長規則。', ['intl-spec F3-1']),
   L('F3-2', 'BPaLC 之 LZD／漏服規則', 'HB25 Table 2.4.2 撰寫於 BPaLC 獲建議之前。', '列出 BPaLM/BPaL 之規則並註明是否適用未明載。', ['intl-spec F3-2']),
   L('F3-3', '重症 pre-XDR 而不適用 Pa 者', 'GL26 僅餘個人化長程處方。', 'BDLC 於重症判為不適用；BPaLC 依年齡／懷孕條件判定。', ['intl-spec F3-3']),
@@ -667,14 +723,14 @@ export const DR_LIMITATIONS = fz([
   L('F3-9', '修改版 9 個月處方之用藥史例外', '建議備註排除 pyrazinamide 與 fluoroquinolone；HB25 §5.2.1 只排除 pyrazinamide。', '該處方本即要求 FQ 敏感；FQ 有用藥史者須藥敏證實敏感。', ['intl-spec F3-9']),
   L('F3-10', '高劑量 isoniazid 成人範圍', '「10–15 mg/kg」（Annex 1）與「15–20 mg/kg」（HB25 p. 112）；Annex 4 為固定分級。', '依 Annex 4 分級輸出；並列台灣 STREAM 表數值。', ['intl-spec F3-10']),
   L('F3-11', 'Annex 4 三處欄界與 HCV 交互作用表', '原規格標為低信心。', '三處欄界（pretomanid、carbapenem、linezolid 替代列 24–<30 kg）已對 PDF 頁面影像重讀並確認；HCV 直接作用抗病毒藥交互作用表未採用。', ['intl-spec B6', 'intl-spec F3-11']),
-  L('AV-1', 'PAS 是否仍可取得', '表 6-5 列為限 TMTC 之專案進口藥，但疾管署供應清單（2025/10/29）未列。', '標示「可得性不確定，請向 TMTC／疾管署確認」。', ['availability §4-1']),
-  L('AV-2', '藥證未確認', 'LFX、MFX、CS、SM、AMK、MPM、IPM-CLN、EMB、PZA、INH 之藥證未於研究時查證；BDQ、LZD 之藥證字號僅來自搜尋結果。', '可得性以指引表 6-5 與疾管署供應清單為準，並標示信心等級。', ['availability §4-2']),
-  L('AV-3', 'bedaquiline 20 mg', '是否為可分散／有刻痕之兒童劑型未確認。', '以 20 mg 錠計算顆數並註明劑型未確認。', ['availability §4-3']),
-  L('AV-4', 'delamanid 50 mg 劑型', '指引稱「50mg 顆粒劑型剝半後應於 12 小時內服用」；國際上 50 mg 為膜衣錠，另有 25 mg 可分散錠。', '允許 50 mg 剝半（依表 13-2 註 1）並轉述 12 小時內服用。', ['availability §4-4']),
+  L('AV-1', 'PAS 是否仍可取得', '指引表 6-5（2026-06 版）仍列 PAS 4g 為限 TMTC 之專案進口公費藥；疾管署 2025 年 3–4 月之公費藥管理文件仍列有，2025-10-29 之供應清單未列，最新之申請須知（工作手冊附件 14-6D，2026-12-14）已不再列出。未見正式停供公告。', '標示「可得性不確定」，並說明上述差異；請先向 TMTC 團隊／疾管署慢性傳染病組確認。', ['availability §4-1', 'gap-fill §3.2']),
+  L('AV-2', '藥證狀態', '依疾管署「抗結核公費藥品外觀辨識圖」：bedaquiline 100／20 mg、levofloxacin 100／500／750 mg、moxifloxacin 400 mg、cycloserine 250 mg 載有藥證申請商（領有藥證）；delamanid、pretomanid、clofazimine、terizidone、prothionamide 載明專案進口；kanamycin 於申請須知標示為專案進口。linezolid、amikacin、streptomycin、meropenem、imipenem-cilastatin、amoxicillin-clavulanate、ethambutol、pyrazinamide、isoniazid 之藥證狀態未查證。', '每個藥物另列藥證狀態與依據；未查證者明確標示「藥證狀態未查證」。', ['availability §4-2', 'gap-fill §3.3']),
+  L('AV-3', 'bedaquiline 20 mg', '領有藥證（Sirturo 20）；是否為可分散／有刻痕之兒童劑型未確認。', '以 20 mg 錠計算顆數並註明劑型未確認。', ['availability §4-3', 'gap-fill C4']),
+  L('AV-4', 'delamanid 50 mg 劑型', '指引稱「50mg 顆粒劑型剝半後應於 12 小時內服用」；疾管署供應者為 Deltyba 50 mg 圓形錠劑（專案進口），並非顆粒；另無 25 mg 可分散錠。', '允許 50 mg 剝半（依表 13-2 註 1）並轉述 12 小時內服用。', ['availability §4-4', 'gap-fill C7']),
   L('AV-5', 'INH 300 mg', '指引限潛伏結核感染使用。', '高劑量 INH 以 100 mg 錠計算顆數。', ['availability §4-5']),
   L('AV-6', 'imipenem-cilastatin 之經費來源', '不在表 6-5。', '標示可得性不確定。', ['availability §4-6']),
   L('AV-7', 'linezolid 於非 TMTC 醫院', '表 6-5 僅述 TMTC 自購。', '標示限 TMTC。', ['availability §4-7']),
-  L('AV-8', '疾管署工作手冊第十章與申請表', '未能讀取。', '未引用。', ['availability §4-8']),
+  L('AV-8', '疾管署工作手冊與申請表', '工作手冊第十、十四章及附件、公費藥申請單、公費藥管理作業規範、外觀辨識圖已讀取。', '僅用於藥品可得性、藥證狀態、取得管道，以及列出與指引不同之處；不據以改變劑量。', ['availability §4-8', 'gap-fill §3.1']),
   L('AV-9', 'capreomycin', '現行清單未列，未確認是否正式停供。', '不提供此藥；WHO 亦不建議。', ['availability §4-9']),
   L('AV-10', 'ethionamide', '指引稱國內沒有；指引日期早於今日。', '以 prothionamide 取代；輸入 ETO 時提示。', ['availability §4-10']),
   L('T1', '年齡界線以外之未知輸入', '藥敏、嚴重度、用藥史、檢驗值未提供時無法判定資格。', '未提供一律視為未知：來源列為前提之條件（例如 9 個月處方須先排除 FQ 抗藥）未知時，該處方列為「需補充資料」；用藥史、檢驗值、BDQ／LZD 藥敏未知者列為「未知，開立前請確認」，不阻擋但也不當成正常。', ['DESIGN §2–§3']),
@@ -691,5 +747,24 @@ export const DR_LIMITATIONS = fz([
   L('V3', 'pretomanid 用於體重未滿 30 kg', 'WHO Annex 4 之 pretomanid 僅自 30 kg 之體重分級起列有劑量，且同表 linezolid 於未滿 36 kg 為 300 mg；台灣表 12-2 為固定劑量，未設體重下限。無任何來源明文排除未滿 30 kg 者。', '14 歲以上而未滿 30 kg 者，含 pretomanid 之處方不自動排除，但以「需注意」之條件與警示標明：無來源提供此體重之 pretomanid 劑量，須由專家決定。', ['HB25 Annex 4 Table A4.2', '表 12-2']),
   L('V4', 'linezolid 16–<24 kg 之替代取量', 'WHO Annex 4 註 e：此體重分級以 600 mg 錠或 150 mg 可分散錠給藥時，mg/kg 超過 10–12，可改給 1.5 顆可分散錠或取 600 mg 錠溶液 4 mL。', '主要劑量仍為表列值；註 e 之替代取量列於該劑量行之另一來源數值。', ['HB25 Annex 4 Table A4.2 註 e']),
   L('V5', 'delamanid 早晚劑量不同之表示', 'WHO Annex 4 於 16–<30 kg 為早 50 mg、晚 25 mg。', '頻率代碼為 am_pm；doseMg 為早上劑量，每日總量見 dailyMg 與 split。處方檢核以每日總量比對。', ['HB25 Annex 4 Table A4.2']),
+  L('AV-11', 'clofazimine 為軟膠囊', '疾管署供應之 clofazimine 為 Lamprene 100 mg 軟膠囊（專案進口），無法剝半或分割；台灣無 50 mg 規格。', '所有 clofazimine 劑量行皆以整顆 100 mg 表示；表列劑量為 50 mg 者（STREAM 劑量表未滿 33 kg）標示台灣規格無法給藥，須由專家決定替代作法，本工具不自行改為隔日給藥。', ['gap-fill C6']),
+  L('AV-12', '專案進口藥品之取得管道與藥害救濟', '有文件佐證之管道為：經 TMTC 團隊轉介，由疾管署依「衛生福利部結核病防治費用補助要點」以公費供應。醫院自行申請專案進口之法源一般稱為藥事法第 48 條之 2，惟條文原文未能查證。藥害救濟法第 3 條第 2 款將合法藥物定義為領有藥物許可證者，專案進口藥品不在其內。', '每個專案進口藥品之取得管道皆寫明上述途徑、未能查證之處與不適用藥害救濟。', ['gap-fill §3.4', '藥害救濟法第 3 條']),
+  L('C8', 'levofloxacin 每日上限（指引與疾管署申請單不同）', '表 12-1：750–1000 mg/day，max 1500 mg/day；疾管署公費藥申請單（TMTC 版）與工作手冊附件 14-6A：7.5–10 mg/kg，每日最大 1000 mg（500–1000 mg）。', '建議劑量不超過 1000 mg；檢核時超過 1000 mg 而未超過 1500 mg 者列為需注意並列出各來源上限，超過 1500 mg 才判為不符。', ['gap-fill C8']),
+  L('C9', 'terizidone 劑量（指引與疾管署申請單不同）', '表 12-1 將 cycloserine／terizidone 併列 10–15 mg/kg、max 1000 mg；表 13-2 之 terizidone 為 10–20 mg/kg；疾管署申請單為 15–20 mg/kg（分 2–3 次）、最大 1000 mg。', '成人依表 12-1 與 WHO 體重分級；申請單之寫法僅列於此，不改變輸出。', ['gap-fill C9']),
+  L('C10', 'delamanid 成人給法（疾管署申請單）', '疾管署申請單：100 mg 每日 2 次，持續 24 週；與表 12-1 之「200mg daily」每日總量相同、分次不同。', '長程處方輸出 100 mg 每日 2 次（每日 200 mg）；BDLLfxC 依 WHO 之分段給法並列另一寫法。', ['gap-fill C10', 'intl-spec F3-4']),
+  L('C11', '「BPaL 處方」與「BPaL(M) 處方」', '指引表 6-5 二(二) 寫「BPaL處方」；疾管署 2026-12-14 之申請須知已改為「BPaL(M)處方」，明確涵蓋 BPaLM。', '可得性說明中同時列出兩種寫法。', ['gap-fill C11']),
+  L('D1', 'BPaLM／BPaL 之建議強度（ATS 與 WHO）', 'ATS 2025：強烈建議、證據確定性極低；WHO：有條件建議。ATS 以 BPaLM 為無 FQ 抗藥或不耐受者之首選。', '僅列為補充說明，不影響排序。', ['gap-fill §1.2']),
+  L('D2', 'BPaLM 可否延長（ATS 與 WHO、台灣不同）', 'ATS 2025：治療反應延遲時，經完整重新評估後可考慮將 BPaLM 延長至 39 週；WHO 與台灣指引之 BPaLM 為固定 26 週，僅 BPaL 可延長。', 'BPaLM 之療程仍輸出 26 週、檢核之療程上限不變；於 BPaLM 選項列出 ATS 之寫法供專家參考。', ['gap-fill §1.2, C14']),
+  L('D3', 'pre-XDR 之處方選擇（ATS 與 WHO 不同）', 'ATS 2025：FQ 抗藥或不耐受者一律 BPaL，不依嚴重度區分，亦無 BPaLC；WHO 2026：非重症 BPaL、重症 BPaLC。ATS 2025 未涵蓋 BDLLfxC、BPaLC 與 9 個月處方，2019 年版對 9–12 個月短程處方不作建議。', '依台灣指引與 WHO 判定；ATS 之差異僅列於此與 BPaL 選項。', ['gap-fill §1.2, §1.6']),
+  L('D4', '心電圖追蹤頻率', '台灣（表 6-5）：至少每月一次直到停藥；ATS 2025：BPaL 無其他延長 QT 藥物時於第 2、12、24 週，併用 moxifloxacin 等則每月；WHO：依風險每月。', '以台灣指引之每月為準；ATS 之寫法列為補充。', ['gap-fill §1.2']),
+  L('D5', '治療後追蹤期間', 'ATS 2025：至少 1–2 年（於完治後 3、6、12、18、24 個月評估）；WHO：12 個月。', '僅列為補充說明。', ['gap-fill §1.2, C13']),
+  L('D6', 'bedaquiline 每日給藥法', 'ATS 2025 與 2019 僅列 400 mg 每日 × 2 週後 200 mg 每週 3 次；台灣表 12-2 與 WHO 另有 200 mg 每日 × 8 週後 100 mg 每日。', '兩種給藥法皆依台灣指引接受；於選項註明 ATS 未列每日給藥法。', ['gap-fill §1.2']),
+  L('D7', '個人化長程處方之藥物數（ATS 與台灣、WHO 不同）', 'ATS 2019：加強期至少 5 種、持續期 4 種有效藥；台灣與 WHO：起始至少 4 種有效藥。', '以台灣之 4 種為準；另輸出依 ATS 之 5 種計算之數（needFromCAts）供參考，不影響是否需專家選藥之判定。', ['gap-fill §1.3, §1.5']),
+  L('D8', '個人化長程處方之療程（ATS 與台灣、WHO 不同）', 'ATS 2019：培養陰轉後 15–21 個月（pre-XDR／XDR 為 15–24 個月），加強期為陰轉後 5–7 個月；台灣與 WHO 以總療程計。', '療程依台灣指引輸出；ATS 之寫法列為補充。', ['gap-fill §1.3']),
+  L('D9', '成人劑量之寫法（ATS 2019 Table 9 與台灣、WHO 不同）', 'ATS 不用體重分級：levofloxacin 750–1000 mg（曾安全使用至 1250 mg）、pyrazinamide 25–40 mg/kg、cycloserine 250–750 mg 並以血中濃度調整、imipenem 1000 mg 每日 3–4 次、clavulanate 250 mg 每日 3 次、amikacin 15 mg/kg 每日或 25 mg/kg 每週 3 次、高劑量 isoniazid 15 mg/kg、delamanid 100 mg 每日 2 次。除 levofloxacin 與 cycloserine 之註腳外，Table 9 未列每日上限。', '主要劑量不變。檢核之劑量上限僅納入 ATS 明文之 levofloxacin 1250 mg；其餘僅列於此。', ['gap-fill §1.4, §1.6']),
+  L('D10', 'ATS 不建議或次選之藥物', 'ATS 2019：建議不使用 kanamycin；ethionamide／prothionamide 與 PAS 僅於無法組成 5 種有效藥時使用；amoxicillin-clavulanate 僅與 carbapenem 併用。', '依台灣表 12-1 之分組列出候選藥；kanamycin 僅見於 STREAM 對照處方並已加註。', ['gap-fill §1.3']),
+  L('D11', 'linezolid 血中濃度目標', 'ATS 2025：以谷值低於 2 μg/mL 為目標以減少不良反應；台灣指引僅述「建議搭配血中濃度監測」，未列目標值。', '於含 linezolid 之 BPaLM／BPaL 選項列為補充。', ['gap-fill §1.2']),
+  L('D12', 'QTcF 450–500 ms 之處置', 'WHO 之分級表僅於第 3、4 級列有處置，第 1、2 級之欄位為空白；450–500 ms 無明文處置。', '僅於超過 500 ms 時列為危險警示；其餘提醒依台灣指引每月追蹤。', ['gap-fill §2.4']),
+  L('U1', '尚未查證之項目', '(1) 食藥署藥品許可證字號、核准規格與適應症（查詢系統需人工輸入驗證碼）；(2) 藥事法第 48 條之 2 與特定藥物（藥品）專案核准製造及輸入辦法之條文原文；(3) 健保對 linezolid、bedaquiline 用於結核病之給付規定；(4) WHO 結核病知識分享平台（線上版）之內容，本工具改以 PDF 逐格核對；(5) BPaLC 之延長規則（WHO 2026 指引無明文）；(6) PAS 之正式停供公告；(7) ATS 指引之印刷頁碼與線上補充資料。', '相關輸出皆標示未查證；需要時請向 TMTC 團隊、疾管署或食品藥物管理署確認。', ['gap-fill §5']),
   L('T7', '月與週之換算', '台灣指引以月計，WHO 以週計。', '每 3 個月以 13 週換算（與 WHO「6 個月＝26 週、9 個月＝39 週」一致），四捨五入至整週。', ['intl-spec A1–A2']),
 ]);

@@ -822,6 +822,69 @@ test('DR 逐格查核後修正（11 項）', () => {
   assert.equal(lf.doseMg, 750); assert.ok(!/(\d+)–\1 mg/.test(JSON.stringify(lf))); const cw = lf.warnings.filter((x) => x.code === 'DR_DOSE_SOURCES_DIFFER'); assert.ok(cw.some((x) => /高於同表以 mg\/kg 計算之上緣/.test(x.detail) && /690 mg/.test(x.detail)));
 });
 
+test('DR 可得性、ATS 補充參考、畫面所需匯出、限制文件', async () => {
+  const dr = { dst: MDR, ...full }, p = A(60);
+  // A. 可得性：PAS、藥證狀態、專案進口之取得管道、clofazimine 軟膠囊
+  const AV = E.DR_AVAILABILITY;
+  assert.equal(AV.PAS.status, 'uncertain'); assert.match(AV.PAS.note, /表 6-5 仍列/); assert.match(AV.PAS.note, /2026-12-14/); assert.match(AV.PAS.access, /確認是否仍可供應/); assert.equal(AV.PAS.cdc.date, '2026-12-14');
+  for (const d of ['BDQ', 'LFX', 'MFX', 'CS']) { assert.equal(AV[d].licence, 'licensed', d); assert.match(AV[d].confidence, /許可證字號未查證/); assert.equal(AV[d].status, 'public'); }
+  for (const d of ['DLM', 'Pa', 'CFZ', 'TRD', 'PTO', 'KM']) { assert.equal(AV[d].licence, 'project_import', d); assert.equal(AV[d].status, 'project_import'); }
+  for (const d of ['LZD', 'AMK', 'SM', 'MPM', 'IPM', 'AMX_CLV']) { assert.equal(AV[d].licence, 'unconfirmed', d); assert.match(AV[d].confidence, /藥證狀態未查證/, d); }
+  for (const [d, a] of Object.entries(AV)) { assert.ok(E.DR_LICENCE_LABEL[a.licence], d); if (a.status === 'project_import' || a.status === 'not_in_taiwan') { assert.match(a.access, /衛生福利部結核病防治費用補助要點/, d); assert.match(a.access, /藥害救濟法第 3 條第 2 款/, d); } if (a.cdc) assert.ok(/^https:\/\/www\.cdc\.gov\.tw\//.test(a.cdc.url) && a.cdc.quote && a.cdc.doc, d); }
+  assert.match(E.DR_ACCESS_ROUTES.hospital, /藥事法第 48 條之 2/); assert.match(E.DR_ACCESS_ROUTES.hospital, /條文原文未能查證/); assert.match(E.DR_ACCESS_ROUTES.consent, /指領有主管機關核發藥物許可證，依法製造、輸入或販賣之藥物/);
+  assert.match(AV.DLM.note, /錠劑/); assert.match(AV.CFZ.note, /軟膠囊/); assert.equal(D.DR_DRUGS.CFZ.halfOk, false);
+  assert.match(E.DR_LIMITATIONS.find((l) => l.code === 'A18').statement, /amikacin 250 mg 本身是疾管署實際管理之品項/);
+  // 任何劑量行皆不得要求非整顆之 clofazimine；湊不出者標示並說明軟膠囊無法分割
+  for (const [pt, d2] of [[A(60), dr], [A(31), dr], [child(1, 8, { renal: 'normal' }), { dst: MDR, ...mild }], [child(4, 14, { renal: 'normal' }), { dst: MDR, ...mild }], [child(7, 22, { renal: 'normal' }), { dst: MDR, ...mild }], [child(10, 28, { renal: 'normal' }), { dst: MDR, ...mild }]]) {
+    for (const o of rec(pt, d2).options) for (const l of lines(o).filter((x) => x.drug === 'CFZ' && x.doseMg != null)) {
+      if (l.tablets) assert.ok(Number.isInteger(l.tablets.count), `${o.id} ${l.doseText}`); else { assert.equal(l.needsCompounding, true); assert.match(l.warnings.find((w) => w.code === 'DR_NEEDS_COMPOUNDING').detail, /軟膠囊，無法剝半、分割或取量/); }
+      assert.equal(l.availability.licence, 'project_import'); assert.ok(l.availability.licenceLabel && l.availability.product && l.availability.cdc);
+    }
+  }
+  assert.equal(line(opt(rec(A(31), dr), 'STREAM_ORAL'), 'CFZ').needsCompounding, true);
+  // B. ATS 為第三層補充參考：只加註，不改變劑量、療程與適用狀態
+  const r = rec(p, dr), bm = opt(r, 'BPALM'), lg = opt(r, 'LONG');
+  assert.ok(bm.atsNotes.length >= 6); for (const n of [...bm.atsNotes, ...lg.atsNotes]) { assert.equal(n.source, 'ATS'); assert.equal(n.cite.source, 'ATS'); assert.ok(n.cite.external && n.cite.label && n.cite.quote); assert.match(n.detail, /補充參考（ATS\/CDC\/ERS\/IDSA 2025／2019），台灣指引未收載/); assert.equal(E.RULES[n.ruleId].source, 'ATS'); }
+  const ar = bm.alerts.find((x) => x.code === 'DR_ATS_REFERENCE'); assert.equal(ar.level, 'info'); assert.equal(ar.source, 'ATS'); assert.match(ar.title, /補充參考/);
+  assert.ok(bm.atsNotes.some((n) => n.id === 'ats_extension' && /39 週/.test(n.title))); assert.deepEqual(bm.totalWeeks, { min: 26, max: 26 }); assert.equal(bm.extension, null); assert.equal(bm.status, 'eligible');
+  assert.equal(finding(aud(p, dr, { regimenId: 'BPALM', weekOfTreatment: 4, plannedTotalWeeks: 39, items: [{ drug: 'BDQ', doseMg: 200, frequency: 'tiw' }, { drug: 'Pa', doseMg: 200 }, { drug: 'LZD', doseMg: 600 }, { drug: 'MFX', doseMg: 400 }] }), 'DR_AUD_DURATION_LONG').level, 'warning');
+  for (const id of ['BPALC', 'ORAL9', 'BDLLFXC', 'STREAM_ORAL']) assert.ok(!('atsNotes' in opt(r, id)), id);
+  assert.ok(opt(rec(p, { dst: { rmp: 'R', fq: 'R' }, ...full }), 'BPAL').atsNotes.some((n) => n.id === 'ats_ecg_bpal'));
+  for (const [dst, eff] of [[MDR, 5], [{ rmp: 'R', fq: 'R' }, 4], [{ rmp: 'R', fq: 'R', bdq: 'R', cfz: 'S' }, 3]]) { const b = opt(rec(p, { dst, ...full }), 'LONG').build; assert.equal(b.effectiveCount, eff); assert.equal(b.needFromCAts, 5 - eff); assert.equal(b.needFromC, Math.max(0, 4 - eff)); assert.equal(b.expertSelect, b.needFromC > 0 || eff === 3); }
+  const base = [{ drug: 'BDQ', doseMg: 200, frequency: 'tiw' }, { drug: 'LZD', doseMg: 600 }, { drug: 'CFZ', doseMg: 100 }, { drug: 'CS', doseMg: 750 }];
+  let a = aud(A(75), dr, { regimenId: 'LONG', weekOfTreatment: 30, items: [...base, { drug: 'LFX', doseMg: 1250 }] }); let f = a.findings.find((x) => x.drug === 'LFX' && x.ruleId === 'DR-AUD-DOSE');
+  assert.equal(f.level, 'warning'); assert.match(f.detail, /ATS 2019 Table 9（補充參考） 1250 mg/); assert.ok(a.trace.some((t) => t.ruleId === 'DR-ATS-DOSE' && t.source === 'ATS'));
+  assert.equal(aud(A(75), dr, { regimenId: 'LONG', weekOfTreatment: 30, items: [...base, { drug: 'LFX', doseMg: 1750 }] }).findings.find((x) => x.drug === 'LFX' && x.ruleId === 'DR-AUD-DOSE').level, 'danger');
+  assert.equal(line(lg, 'LFX').doseMg, 1000); assert.equal(line(lg, 'LFX').basis.source, 'WHO');
+  for (const c of ['C8', 'C9', 'C10', 'C11', 'D2', 'D7', 'U1', 'AV-12']) assert.ok(E.DR_LIMITATIONS.some((l) => l.code === c), c);
+  assert.match(E.DR_LIMITATIONS.find((l) => l.code === 'U1').statement, /許可證字號[\s\S]*藥事法第 48 條之 2[\s\S]*健保[\s\S]*BPaLC/);
+  for (const l of E.DR_LIMITATIONS) assert.ok(E.DR_LIMITATION_CATEGORIES.some((c) => c.id === l.category), l.code);
+  // C. 療程事件與畫面所需之匯出
+  for (const id of D.DR_REGIMEN_ORDER) for (const type of E.DR_EVENT_TYPES) for (const week of [5, 12, 20]) {
+    const e = evt(p, dr, { regimenId: id, type, days: 20, week, month: 5, doseMg: 300, drug: 'LZD' });
+    assert.equal(e.source, e.cite.source, `${id} ${type} 第 ${week} 週：來源與引用須一致`); assert.equal(E.RULES[e.ruleId].source, e.source);
+  }
+  let e = evt(p, dr, { regimenId: 'BPALM', type: 'lzd_dose_reduction', week: 12, doseMg: 300 }); assert.equal(e.source, 'WHO'); assert.equal(e.cite.source, 'WHO'); assert.equal(e.alsoCite.source, 'TW');
+  for (const [id, week] of [['BPALM', 5], ['BPALM', 12], ['BPAL', 19], ['BLMZ', 20], ['ORAL9_LZD', 5]]) { const d1 = evt(p, dr, { regimenId: id, type: 'drug_permanent_stop', drug: 'LZD', week }), d2 = evt(p, dr, { regimenId: id, type: 'lzd_permanent_stop', week }); assert.equal(d1.outcome, d2.outcome, `${id} ${week}`); assert.equal(d1.title, d2.title); assert.equal(d1.type, 'lzd_permanent_stop'); }
+  assert.equal(evt(p, dr, { regimenId: 'BPALM', type: 'drug_permanent_stop', drug: 'LZD' }).outcome, 'needs_expert'); assert.equal(E.drTbCourseEvent(p, dr, { regimenId: 'BPALM', type: 'drug_permanent_stop', drug: 'LZD', week: 0 }).ok, false);
+  assert.equal(evt(p, dr, { regimenId: 'BPALM', type: 'drug_permanent_stop', drug: 'MFX', week: 5 }).outcome, 'modify');
+  assert.deepEqual(Object.keys(E.DR_EVENT_TYPE_LABELS).sort(), [...E.DR_EVENT_TYPES].sort());
+  for (const [t, spec] of Object.entries(E.DR_EVENT_TYPE_LABELS)) { assert.ok(spec.label, t); for (const prm of spec.params) { assert.ok(prm.key && prm.label && ['number', 'boolean', 'drug'].includes(prm.type)); if (prm.type === 'number') { assert.equal(E.drTbCourseEvent(p, dr, { regimenId: 'ORAL9', type: t, days: 20, week: 12, month: 5, doseMg: 300, drug: 'LZD', [prm.key]: prm.max + 1 }).ok, false, `${t}.${prm.key}`); assert.equal(E.drTbCourseEvent(p, dr, { regimenId: 'ORAL9', type: t, days: 20, week: 12, month: 5, doseMg: 300, drug: 'LZD', [prm.key]: prm.min }).ok, true); } } }
+  assert.ok(E.DR_TMTC_NOTE.length > 20 && r.tmtc.note === E.DR_TMTC_NOTE); assert.deepEqual(Object.keys(E.DR_COMED_LABELS), ['efavirenz', 'ritonavirOrCobi', 'azole', 'ssriOrMaoi', 'otherQtDrugs', 'cyp3aInducer']);
+  for (const [k, b] of Object.entries(E.DR_INPUT_BOUNDS.labs)) { assert.equal(E.recommendDrTb(p, { dst: MDR, labs: { [k]: b.max + 1 } }).ok, false, k); assert.equal(E.recommendDrTb(p, { dst: MDR, labs: { [k]: b.max } }).ok, true, k); assert.equal(E.recommendDrTb(p, { dst: MDR, labs: { [k]: b.min } }).ok, true, k); }
+  assert.equal(E.recommendDrTb(A(60, { heightCm: E.DR_INPUT_BOUNDS.heightCm.max + 1 }), { dst: MDR }).ok, false);
+  for (const x of E.DR_PRIOR_EXPOSURE_DRUGS) assert.equal(E.recommendDrTb(p, { dst: MDR, priorExposure: { [x.key]: true } }).ok, true, x.key);
+  // 引用物件：非台灣指引者帶 external＋label，本工具慣例帶 tool＋label，台灣指引兩者皆無
+  let nCite = 0; const seen = new Set();
+  const walk = (o) => { if (!o || typeof o !== 'object' || seen.has(o)) return; seen.add(o); if (typeof o.source === 'string' && typeof o.ref === 'string' && typeof o.chapter === 'string' && !('ruleId' in o)) { nCite += 1; if (o.source === 'TW') assert.ok(!o.external && !o.tool, JSON.stringify(o)); else if (o.source === 'TOOL') assert.ok(o.tool === true && /^本工具慣例/.test(o.label), JSON.stringify(o)); else assert.ok(o.external === true && o.label && !/^指引/.test(o.label), JSON.stringify(o)); if (o.quote) assert.equal(o.text, o.quote); } for (const v of Object.values(o)) walk(v); };
+  walk(r); walk(a); walk(e); walk({ ...D }); assert.ok(nCite > 100, String(nCite));
+  // D. 限制文件與產生器同步
+  const { renderLimitations, LIMITATIONS_FILE } = await import('../../tools/gen-drtb-limitations.mjs'); const fs = await import('node:fs');
+  const text = renderLimitations(); assert.equal(fs.readFileSync(LIMITATIONS_FILE, 'utf8'), text, 'docs/mdr/LIMITATIONS.md 過期：請執行 node tools/gen-drtb-limitations.mjs');
+  for (const h of ['指引內部不一致', '指引未規定', '台灣與 WHO、ATS 的差異', '藥品可得性與取得管道', '本工具的取捨與未實作', '尚未查證']) assert.ok(text.includes(`## ${h}`), h);
+  assert.match(text, /本工具無法保證內容正確/); assert.match(text, /專科醫師覆核/); for (const l of E.DR_LIMITATIONS) assert.ok(text.includes(`| ${l.code} |`), l.code);
+});
+
 test('DR 資料檔：逐字引句、限制清單、可得性與既有 RR 轉介結果之旗標', () => {
   { const seen = new Set(); let n = 0; const walk = (o) => { if (!o || typeof o !== 'object' || seen.has(o)) return; seen.add(o); if (o.source === 'TW' && typeof o.quote === 'string') { n += 1; assert.equal(matchQuote(o.quote, corpus).level, 'quote', o.quote); } for (const v of Object.values(o)) walk(v); }; walk({ ...D }); assert.ok(n > 60); }
   for (const l of E.DR_LIMITATIONS) assert.ok(l.code && l.topic && l.statement && l.handling, l.code);

@@ -6,7 +6,7 @@ import { RULES } from './rules.js';
 import { normalizePatient, failure, fire, alert, echo, isNum, round1 } from './util.js';
 import * as D from './drtb-data.js';
 
-const { TW12, TW13, TW6, TW4, HB25, GL26, TOOLC, WHO_NOTE } = D;
+const { TW12, TW13, TW6, TW4, HB25, GL26, TOOLC, WHO_NOTE, ATS_NOTE } = D;
 const E = (field, message, code = 'INVALID_INPUT') => ({ field, code, message });
 const A = (level, code, title, detail, c, ruleId) => alert(level, code, title, detail, c, RULES[ruleId].source, ruleId);
 const uniq = (a) => [...new Set(a)];
@@ -27,10 +27,32 @@ export const DR_AVAIL_LABEL = table({ licensed: '一般藥品', public: '疾管�
 export const DR_SMEAR_GRADES = Object.freeze(['neg', 'scanty', '1+', '2+', '3+', 'unknown']);
 export const DR_EVENT_TYPES = Object.freeze(['bdq_interruption', 'lzd_permanent_stop', 'lzd_dose_reduction', 'fq_resistance_found', 'mfx_intolerant', 'smear_positive', 'culture_positive', 'missed_doses', 'drug_permanent_stop', 'new_resistance', 'pregnancy', 'drug_interruption']);
 export const DR_EVENT_ALIASES = Object.freeze({ fq_resistance: 'fq_resistance_found' });
+const ep = (key, label, type, extra = {}) => Object.freeze({ key, label, type, required: true, ...extra });
+const EP_DAYS = ep('days', '天數', 'number', { min: 1, max: 730, unit: '天' }), EP_WEEK = ep('week', '治療週次', 'number', { min: 1, max: 160, unit: '週' }), EP_MONTH = ep('month', '治療月份', 'number', { min: 1, max: 30, unit: '個月' }), EP_DRUG = ep('drug', '藥物', 'drug');
+/** 療程事件之標籤與參數規格（供畫面產生表單；min／max 即引擎之驗證範圍） */
+export const DR_EVENT_TYPE_LABELS = Object.freeze({
+  bdq_interruption: Object.freeze({ label: 'bedaquiline 中斷', params: Object.freeze([EP_DAYS, ep('duringLoading', '於 loading 期間（前 2 週）內中斷', 'boolean', { required: false })]) }),
+  drug_interruption: Object.freeze({ label: '藥物中斷（指定藥物）', params: Object.freeze([EP_DRUG, EP_DAYS]) }),
+  missed_doses: Object.freeze({ label: '整個處方漏服', params: Object.freeze([EP_DAYS]) }),
+  lzd_permanent_stop: Object.freeze({ label: 'linezolid 永久停用', params: Object.freeze([EP_WEEK]) }),
+  lzd_dose_reduction: Object.freeze({ label: 'linezolid 減量', params: Object.freeze([EP_WEEK, ep('doseMg', '減量後之每日劑量', 'number', { min: 1, max: 1200, unit: 'mg' })]) }),
+  drug_permanent_stop: Object.freeze({ label: '藥物永久停用（指定藥物）', params: Object.freeze([EP_DRUG, ep('week', '治療週次（linezolid 時填寫）', 'number', { min: 1, max: 160, unit: '週', required: false })]) }),
+  fq_resistance_found: Object.freeze({ label: '治療中得知 fluoroquinolone 抗藥', params: Object.freeze([]) }),
+  mfx_intolerant: Object.freeze({ label: '無法使用 moxifloxacin', params: Object.freeze([]) }),
+  new_resistance: Object.freeze({ label: '治療中得知新增抗藥', params: Object.freeze([EP_DRUG]) }),
+  smear_positive: Object.freeze({ label: '痰塗片仍為陽性', params: Object.freeze([EP_MONTH]) }),
+  culture_positive: Object.freeze({ label: '痰培養仍為陽性', params: Object.freeze([EP_MONTH]) }),
+  pregnancy: Object.freeze({ label: '治療中懷孕', params: Object.freeze([]) }),
+});
 const GROUP_LABEL = table({ A: 'Group A', B: 'Group B', C: 'Group C', other: '其他', adjunct: '輔助用藥' });
 export const DR_DRUG_LIST = Object.freeze(D.DR_DRUG_CODES.map((c) => Object.freeze({ code: c, name: D.DR_DRUGS[c].name, group: D.DR_DRUGS[c].group, groupLabel: GROUP_LABEL[D.DR_DRUGS[c].group], route: D.DR_DRUGS[c].route, strengths: D.DR_AVAILABILITY[c].strengths, availability: D.DR_AVAILABILITY[c].status })));
 const TMTC_QUALIFIER = '抗藥性結核病處方應由 TMTC 團隊決定；本結果僅為逐項比對';
 const TMTC_NOTE = '抗藥性結核病個案應轉介並納入疾管署指定之抗藥性結核病醫療照護體系（TMTC）；bedaquiline、pretomanid、delamanid、clofazimine、linezolid 等藥物限 TMTC 團隊申請或使用。本工具僅輔助 TMTC 專家與公衛人員逐項比對，不取代轉介與專家決定。';
+export const DR_TMTC_NOTE = TMTC_NOTE;
+/** 併用藥物之標籤（dr.comeds 之鍵） */
+export const DR_COMED_LABELS = Object.freeze({ efavirenz: 'efavirenz', ritonavirOrCobi: '含 ritonavir 或 cobicistat 之藥物', azole: 'azole 類抗黴菌藥', ssriOrMaoi: 'SSRI 或 MAOI', otherQtDrugs: '其他延長 QT 之藥物', cyp3aInducer: '其他 CYP3A 誘導劑' });
+/** 曾使用 1 個月以上須填報之藥物（dr.priorExposure 之鍵；fq 代表 levofloxacin 與 moxifloxacin） */
+export const DR_PRIOR_EXPOSURE_DRUGS = Object.freeze([Object.freeze({ key: 'fq', label: 'fluoroquinolone（levofloxacin 或 moxifloxacin）' }), ...D.DR_DRUG_CODES.filter((c) => !['LFX', 'MFX', 'AMX_CLV'].includes(c)).map((c) => Object.freeze({ key: c, label: D.DR_DRUGS[c].name }))]);
 const TMTC_CITE = TW6('表 6-5', 'bedaquiline 100mg，限納入TMTC計畫之個案申請');
 const nm = (d) => D.DR_DRUGS[d].name;
 const fl = (f) => D.DR_FREQ_LABEL[f];
@@ -48,6 +70,14 @@ export function normalizeDrDrugCode(code) {
 /* 輸入正規化                                                           */
 /* ------------------------------------------------------------------ */
 const COMED_KEYS = ['efavirenz', 'ritonavirOrCobi', 'azole', 'ssriOrMaoi', 'otherQtDrugs', 'cyp3aInducer'];
+/** 輸入值之驗證範圍（供畫面設定欄位上下限；與引擎之驗證相同） */
+export const DR_INPUT_BOUNDS = Object.freeze({
+  labs: Object.freeze({ hb: Object.freeze({ min: 1, max: 25, unit: 'g/dL', label: '血色素' }), plt: Object.freeze({ min: 1, max: 2000, unit: '×10^3/µL', label: '血小板' }), anc: Object.freeze({ min: 0, max: 100000, unit: '/µL', label: '嗜中性球' }), qtcMs: Object.freeze({ min: 200, max: 800, unit: 'ms', label: 'QTcF' }), altUln: Object.freeze({ min: 0, max: 200, unit: '倍（正常上限）', label: 'ALT' }) }),
+  heightCm: Object.freeze({ min: 30, max: 250, unit: '公分', label: '身高' }),
+  neuropathyGrade: Object.freeze({ min: 0, max: 4, label: '周邊神經病變分級' }),
+  rx: Object.freeze({ doseMg: Object.freeze({ min: 0, max: 20000, exclusiveMin: true, unit: 'mg' }), weekOfTreatment: Object.freeze({ min: 1, max: 160, unit: '週' }), plannedTotalWeeks: Object.freeze({ min: 1, max: 250, unit: '週' }), maxItems: 20 }),
+  event: Object.freeze({ days: Object.freeze({ min: 1, max: 730, unit: '天' }), week: Object.freeze({ min: 1, max: 160, unit: '週' }), month: Object.freeze({ min: 1, max: 30, unit: '個月' }), doseMg: Object.freeze({ min: 1, max: 1200, unit: 'mg' }) }),
+});
 const LAB_BOUNDS = { hb: [1, 25, '血色素（g/dL）'], plt: [1, 2000, '血小板（×10^3/µL）'], anc: [0, 100000, '嗜中性球（/µL）'], qtcMs: [200, 800, 'QTcF（ms）'], altUln: [0, 200, 'ALT（正常上限之倍數）'] };
 function tri(v, field, label, errors) { if (v == null) return null; if (typeof v !== 'boolean') { errors.push(E(field, `${label}需為 true 或 false（未知請留空）`)); return null; } return v; }
 
@@ -247,8 +277,10 @@ const floorTo = (x, step) => Math.floor(x / step + 1e-9) * step;
 /* ------------------------------------------------------------------ */
 function newLine(drug, role, extra = {}) {
   const av = D.DR_AVAILABILITY[drug];
-  const availability = { status: av.status, statusLabel: DR_AVAIL_LABEL[av.status], tmtcOnly: av.tmtcOnly, strengths: [...av.strengths], note: av.note, confidence: av.confidence, cite: av.cite };
+  const availability = { status: av.status, statusLabel: DR_AVAIL_LABEL[av.status], tmtcOnly: av.tmtcOnly, strengths: [...av.strengths], note: av.note, confidence: av.confidence, cite: av.cite, licence: av.licence, licenceLabel: D.DR_LICENCE_LABEL[av.licence] };
   if (av.access) availability.access = av.access;
+  if (av.product) availability.product = av.product;
+  if (av.cdc) availability.cdc = av.cdc;
   return { drug, name: nm(drug), role, doseMg: null, frequency: null, frequencyLabel: null, dailyMg: null, doseText: '', schedule: null, tablets: null, needsCompounding: false, basis: null, alt: [], renal: null, availability, warnings: [], ...extra };
 }
 function setDose(L, mg, freq, extraText = '') {
@@ -316,6 +348,8 @@ function sourceMaxima(cx, drug) {
     if (drug === 'KM') list.push({ source: 'TW', label: '第六章', mg: 1000 });
     const a1 = lookup(D.WHO_ANNEX1, drug);
     if (a1) list.push({ source: 'WHO', label: 'WHO Annex 1／Annex 4', mg: a1.maxMg });
+    const ats = lookup(D.ATS19_TABLE9_MAX, drug);
+    if (ats) list.push({ source: 'ATS', label: 'ATS 2019 Table 9（補充參考）', mg: ats.maxMg });
   } else {
     const who = drug === 'BDQ' ? null : whoDose(cx, drug);
     if (who && who.kind === 'simple') { const perDay = D.DR_FREQ[who.freq].perDay; let m = who.mg; if (who.altMg) m = Math.max(m, who.altMg); for (const a of whoAltRows(cx, drug, who.mg)) m = Math.max(m, a.mg); list.push({ source: 'WHO', label: 'WHO Annex 4 體重分級', mg: m * perDay }); }
@@ -377,7 +411,7 @@ function whoPrimary(cx, T, L, rows) {
 function compoundingNote(cx, T, L) {
   const av = D.DR_AVAILABILITY[L.drug];
   fire(T, 'DR-DOSE-ROUND', { drug: L.drug, doseMg: L.doseMg, strengths: av.strengths }, '台灣現有規格湊不出此劑量：標示需調配');
-  L.warnings.push(A('warning', 'DR_NEEDS_COMPOUNDING', `${nm(L.drug)} ${L.doseMg} mg：台灣現有規格無法直接給藥`, `台灣現有規格為 ${av.strengths.join('、')} mg${D.DR_DRUGS[L.drug].halfOk ? '（可剝半）' : '（不可剝半）'}，湊不出 ${L.doseMg} mg：需由藥師調配（例如將錠劑溶於水後取量），或洽取得兒童劑型。${D.DR_ACCESS_ROUTES.formulation}`, TOOLC('劑量取整與台灣劑型換算'), 'DR-DOSE-ROUND'));
+  L.warnings.push(A('warning', 'DR_NEEDS_COMPOUNDING', `${nm(L.drug)} ${L.doseMg} mg：台灣現有規格無法直接給藥`, `台灣現有規格為 ${av.strengths.join('、')} mg${D.DR_DRUGS[L.drug].halfOk ? '（可剝半）' : '（不可剝半）'}，湊不出 ${L.doseMg} mg：${L.drug === 'CFZ' ? '疾管署供應之 clofazimine 為 100 mg 軟膠囊，無法剝半、分割或取量；此劑量在台灣無法直接給藥，替代作法（例如洽取得 50 mg 劑型）須由專家決定，本工具不自行改為隔日給藥。' : '需由藥師調配（例如將錠劑溶於水後取量），或洽取得兒童劑型。'}${D.DR_ACCESS_ROUTES.formulation}`, TOOLC('劑量取整與台灣劑型換算'), 'DR-DOSE-ROUND'));
 }
 
 /** 固定劑量（台灣指引明列）＋與 WHO 分級值比對 */
@@ -982,6 +1016,15 @@ function availabilitySummary(lines) {
   return { allAvailable: !notInTaiwan.length && !uncertain.length && !compounding.length, tmtcOnly: lines.some((l) => l.availability.tmtcOnly), projectImport: by('project_import'), notInTaiwan, uncertain, needsCompounding: compounding };
 }
 
+/** ATS 補充參考：只加註，不改變劑量、療程與適用狀態 */
+function atsNotesFor(cx, T, o) {
+  const notes = D.DR_ATS_NOTES.filter((n) => n.regimens.includes(o.id));
+  if (!notes.length) return;
+  const ruleId = o.id === 'LONG' ? 'DR-ATS-LONG' : 'DR-ATS-BPAL';
+  fire(T, ruleId, { regimen: o.id }, `列出 ATS 之補充說明 ${notes.length} 則`);
+  o.atsNotes = notes.map((n) => ({ id: n.id, title: n.title, detail: `${n.detail}（${ATS_NOTE}）`, source: 'ATS', cite: n.cite, ruleId }));
+  if (o.status !== 'excluded') o.alerts.push(A('info', 'DR_ATS_REFERENCE', `補充參考（ATS/CDC/ERS/IDSA ${o.id === 'LONG' ? '2019' : '2025'}）：與台灣指引、WHO 不同或補充之處`, `${notes.map((n) => n.title).join('；')}。${ATS_NOTE}；本工具之劑量、療程與適用狀態不因此改變。`, notes[0].cite, ruleId));
+}
 function buildOption(cx, regId) {
   const reg = D.DR_REGIMENS[regId], T = [];
   fire(T, reg.ruleId, { regimen: regId, classification: cx.cls }, reg.name);
@@ -1022,6 +1065,7 @@ function buildOption(cx, regId) {
   o.evidence = reg.evidence;
   o.alerts = excluded ? [] : optionAlerts(cx, T, o, drugs);
   if (status === 'eligible' && criteria.some((c) => c.result === 'unknown')) { fire(T, 'DR-LABS-UNKNOWN', { regimen: regId }, '有未提供之資料'); o.alerts.push(A('info', 'DR_CONFIRM_BEFORE_PRESCRIBING', '有未提供之資料：開立前請確認', `下列條件因資料未提供而無法判定，本工具未將其視為正常：${criteria.filter((c) => c.result === 'unknown').map((c) => c.label).join('、')}。`, TOOLC('未提供之檢驗值與病史'), 'DR-LABS-UNKNOWN')); }
+  atsNotesFor(cx, T, o);
   o.trace = T;
   return o;
 }
@@ -1095,7 +1139,7 @@ function buildLong(cx, o, T) {
   const expertSelect = xdr || needFromC > 0;
   o.build = {
     groupA: gA.map((s) => ({ label: s.label, usable: s.usable, effective: s.effective, items: s.items })), groupB: gB.map((s) => ({ label: s.label, usable: s.usable, effective: s.effective, items: s.items })), groupC,
-    effectiveCount, needFromC, needFromCWho, autoSelected: uniq(lines.map((l) => l.drug)), expertSelect,
+    effectiveCount, needFromC, needFromCWho, needFromCAts: Math.max(0, 5 - effectiveCount), autoSelected: uniq(lines.map((l) => l.drug)), expertSelect,
     note: bOptional ? 'Group A 三種皆可用：Group B 使用 1–2 種（clofazimine、cycloserine 或 terizidone），由專家決定。' : effA < 3 ? 'Group A 無法全部使用：Group B 可用者全部納入，仍不足時由專家自 Group C 選擇。' : 'Group A 三種加上可用之 Group B。',
   };
   const al = [];
@@ -1124,6 +1168,7 @@ function buildLong(cx, o, T) {
   o.availability = availabilitySummary(lines);
   o.evidence = reg.evidence;
   o.alerts = [...al, ...optionAlerts(cx, T, o, uniq(lines.map((l) => l.drug)))];
+  atsNotesFor(cx, T, o);
   o.trace = T;
   return o;
 }
@@ -1133,7 +1178,7 @@ function buildLong(cx, o, T) {
 /* ------------------------------------------------------------------ */
 const RANK = (o) => (o.status === 'reference_only' ? 5 : o.status === 'excluded' ? 4 : (o.research ? 2 : 0) + (o.status === 'needs_info' ? 1 : 0));
 function relevantLimitations(cx, options) {
-  const s = new Set(['T1', 'T2', 'T4', 'T5', 'T7', 'T10', 'A12', 'A13', 'B1', 'B6', 'B9', 'F1', 'V1', 'V2']);
+  const s = new Set(['T1', 'T2', 'T4', 'T5', 'T7', 'T10', 'A12', 'A13', 'B1', 'B6', 'B9', 'F1', 'V1', 'V2', 'D2', 'D3', 'D7', 'D8', 'AV-12', 'U1']);
   const { p, d } = cx;
   if (p.weightKg < 30 && p.ageYears >= 14) s.add('V3');
   if (p.weightKg >= 16 && p.weightKg < 24) s.add('V4');
@@ -1374,6 +1419,7 @@ export function auditDrTbPrescription(patient, dr, rx) {
     if (x === 'BDQ') { auditBdq(cx, it, L, r, F, flag); continue; }
     if (x === 'LZD' && auditLzd(cx, it, L, r, m, F, flag)) continue;
     const maxima = sourceMaxima(cx, x), highest = maxima.length ? Math.max(...maxima.map((y) => y.mg)) : null;
+    if (maxima.some((y) => y.source === 'ATS')) fire(T, 'DR-ATS-DOSE', { drug: x }, `ATS 明文之上限列為另一來源：${maxima.filter((y) => y.source === 'ATS').map((y) => `${y.mg} mg`).join('、')}`);
     const pd = perDay(it.doseMg, it.frequency), wk = weekly(it.doseMg, it.frequency);
     if (highest != null && pd > highest + 1e-9) { F('danger', 'DR_AUD_DOSE_ABOVE_MAX', `${nm(x)} ${pd} mg/day：超過各來源之上限`, `各來源之每日上限：${maxima.map((y) => `${y.label} ${y.mg} mg`).join('、')}。處方之單日量 ${pd} mg 超過其中最高者。`, L.basis ? L.basis.cite : TOOLC('處方檢核：劑量'), 'DR-AUD-DOSE', x); flag('fail'); continue; }
     if (L.doseMg == null && !L.noDoseReason) continue;
@@ -1514,6 +1560,7 @@ export function drTbCourseEvent(patient, dr, event) {
     if (type === 'lzd_dose_reduction') doseMg = need('doseMg', 1, 1200, '劑量（mg）');
     if (type === 'smear_positive' || type === 'culture_positive') month = need('month', 1, 30, '治療月份');
     if (type === 'drug_permanent_stop' || type === 'new_resistance' || type === 'drug_interruption') { drug = normalizeDrDrugCode(event.drug); if (!drug) errors.push(E('event.drug', `不支援的藥物代碼：${echo(event.drug)}`)); }
+    if (type === 'drug_permanent_stop' && drug === 'LZD' && event.week != null) week = need('week', 1, 160, '治療週次');
     if (event.duringLoading != null && typeof event.duringLoading !== 'boolean') errors.push(E('event.duringLoading', '是否於 loading 期間需為 true 或 false'));
   }
   if (errors.length) return failure(errors);
@@ -1529,6 +1576,7 @@ export function drTbCourseEvent(patient, dr, event) {
 
   const otherDrugInterruption = type === 'drug_interruption' && drug !== 'BDQ';
   if (type === 'drug_interruption' && drug === 'BDQ') type = 'bdq_interruption';
+  if (type === 'drug_permanent_stop' && drug === 'LZD' && week != null) type = 'lzd_permanent_stop'; // 已提供停用週次：依 linezolid 永久停用之規則判定
   if (unknownType) NC('本工具未收載此類療程事件。');
   else if (otherDrugInterruption) NC(`${nm(drug)} 中斷 ${days} 天：指引僅對 bedaquiline 之中斷後補服訂有規則，其他藥物之中斷未規定。`);
   else if (type === 'bdq_interruption') {
@@ -1567,7 +1615,7 @@ export function drTbCourseEvent(patient, dr, event) {
   } else if (type === 'fq_resistance_found') {
     const sv = cx.sev.who.severe;
     if (regId === 'BPALM') R('modify', 'DR-EVT-FQ', '得知 FQ 抗藥：停掉 MFX，轉換成 BPaL', `病患在開始治療後若無法使用 MFX 或得知 FQ 抗藥，可以停掉 MFX，轉換成 BPaL 處方。WHO 2026${W}：重症肺結核之 pre-XDR-TB 改以 clofazimine 取代 moxifloxacin（BPaLC）${sv === true ? '；本個案依 WHO 定義為重症' : sv == null ? '；本個案之嚴重度無法判定' : ''}。療程自 BPaLM 開始日起算（WHO）。`, ['停用 moxifloxacin，以 BPaL 續治', sv === false ? '非重症：WHO 亦為 BPaL' : '與 TMTC 專家討論是否改 BPaLC'], TW12('12.3.2 3.3', '若無法使用 MFX 或得知 FQ 抗藥，可以停掉 MFX'));
-    else if (regId === 'BPAL' || regId === 'BPALC') R('continue', 'DR-EVT-FQ', '此處方不含 fluoroquinolone', 'BPaL 可用於 pre-XDR-TB；處方不含 fluoroquinolone，FQ 抗藥不影響組成。', ['續用原處方'], reg.cite);
+    else if (regId === 'BPAL' || regId === 'BPALC') R('continue', regId === 'BPAL' ? 'DR-EVT-FQ' : 'DR-EVT-WHO', '此處方不含 fluoroquinolone', `${regId === 'BPAL' ? 'BPaL 可用於 pre-XDR-TB' : `WHO${W}：BPaLC 用於重症之 pre-XDR-TB`}；處方不含 fluoroquinolone，FQ 抗藥不影響組成。`, ['續用原處方'], reg.cite);
     else if (fam === 'oral9' || fam === 'stream') R('stop_regimen', 'DR-EVT-FAIL', '得知 FQ 抗藥：此處方不適用', `${fam === 'oral9' ? '已知或懷疑對 FQ 抗藥為 9 個月全口服處方之排除對象' : '表 12-3：STREAM 處方不適用於 pre-XDR-TB'}；對處方中的藥物產生新增抗藥時，需考慮短程處方治療失敗，轉換成個人化長程處方。WHO${W}：曾用 bedaquiline 與 linezolid 未滿 1 個月者，或可改用 BPaL 或 BDLC。`, ['中止此處方', '改為 BPaL（符合條件者）或個人化長程處方'], C_FAIL);
     else if (fam === 'mod9') R('stop_regimen', 'DR-EVT-WHO', '得知 FQ 抗藥：視為治療失敗', `WHO${W}：治療中出現 FQ 抗藥，應判定為治療失敗並更換處方。`, ['中止此處方並更換'], HB25('§5.2.2（p. 119）', 'treatment should be declared a failure'));
     else if (fam === 'bdl') { if (sv === true) R('stop_regimen', 'DR-EVT-WHO', '得知 FQ 抗藥且為重症：BDLC 不可使用', `WHO${W}：FQ 抗藥且為重症肺結核者，不可使用 BDLC，需考慮其他處方（BPaLC 或個人化長程處方）。`, ['更換處方'], GL26('p. 92–93', 'the BDLC regimen may not be used and other regimen options may need to be considered')); else R(sv === false ? 'modify' : 'needs_expert', 'DR-EVT-WHO', '得知 FQ 抗藥：停用 levofloxacin，以 BDLC 續治', `WHO${W}：FQ 抗藥且非重症者，停用 levofloxacin，以 BDLC 續治；重症者不可使用 BDLC。${sv == null ? '本個案之嚴重度無法判定。' : ''}`, [sv === false ? '停用 levofloxacin，以 BDLC 續治' : '先確認嚴重度，並與 TMTC 專家討論'], GL26('p. 92–93', 'levofloxacin should be ceased')); }
@@ -1627,6 +1675,12 @@ export function drTbCourseEvent(patient, dr, event) {
     else NC('');
   }
   let alsoCite = null;
+  // 規則來源與引用來源須一致：WHO 規則之結果若引台灣條文，改以 WHO 文件為主要引用，台灣條文列為另一引用
+  const ruleSrc = RULES[res.ruleId].source;
+  if (ruleSrc !== res.cite.source) {
+    alsoCite = res.cite;
+    res.cite = ruleSrc === 'WHO' ? HB25(RULES[res.ruleId].cite.ref.replace(/^HB25 /, '')) : ruleSrc === 'TOOL' ? TOOLC('療程事件：指引未規定') : TW12(RULES[res.ruleId].cite.ref, RULES[res.ruleId].cite.quote);
+  }
   if (type === 'missed_doses' && fam === 'bpal' && res.ruleId === 'DR-EVT-WHO') {
     alsoCite = GL26('p. 91', 'consecutive treatment interruption (of all medicines in the regimen) of up to 2 weeks should be made up and added to the treatment duration');
     res.detail += `另：WHO 2026 指引 p. 91 寫法不同——連續中斷 2 週以內，以及非連續漏服累計 4 週以內者，皆「應補足並加入療程」（should be made up and added to the treatment duration），未設 7 天之下限；同一份文件 p. 90 則沿用「超過 7 天才補足」，兩處不一致。本工具依「超過 7 天」之規則判定${days <= 7 ? '，7 天以內是否補足請由 TMTC 專家決定' : ''}。`;

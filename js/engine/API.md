@@ -839,7 +839,23 @@ if (rec.ok && !rec.referral) {
 
 ### 匯出之常數
 
-`DR_LIMITATIONS[{code, topic, statement, handling, refs}]`（畫面與限制文件由此產生）、`DR_REGIMEN_LIST`、`DR_DRUG_CODES`、`DR_DRUG_ALIASES`、`DR_DRUG_LIST`、`DR_DST_KEYS`、`DR_FREQ_LABEL`、`DR_SITE_LABEL`、`DR_STATUS_LABEL`、`DR_RESULT_LABEL`、`DR_VERDICT_LABEL`、`DR_OUTCOME_LABEL`、`DR_AVAIL_LABEL`、`DR_SMEAR_GRADES`、`DR_EVENT_TYPES`、`DR_EVENT_ALIASES`、`DR_AVAILABILITY`、`DR_ACCESS_ROUTES`、`normalizeDrDrugCode()`。
+`DR_LIMITATIONS[{code, category, topic, statement, handling, refs}]`（畫面與限制文件由此產生）、`DR_REGIMEN_LIST`、`DR_DRUG_CODES`、`DR_DRUG_ALIASES`、`DR_DRUG_LIST`、`DR_DST_KEYS`、`DR_FREQ_LABEL`、`DR_SITE_LABEL`、`DR_STATUS_LABEL`、`DR_RESULT_LABEL`、`DR_VERDICT_LABEL`、`DR_OUTCOME_LABEL`、`DR_AVAIL_LABEL`、`DR_SMEAR_GRADES`、`DR_EVENT_TYPES`、`DR_EVENT_ALIASES`、`DR_AVAILABILITY`、`DR_ACCESS_ROUTES`、`normalizeDrDrugCode()`。
+
+### 最終輪新增（皆為新增欄位／匯出；既有欄位不變）
+
+- **`comparison[].result`** 之值：`ok`（相符）｜`info`（相符（有備註）：劑量相符但該藥有資訊層級之備註，例如採用指引並列之另一給法）｜`caution`（需注意）｜`fail`（不符合）｜`not_checked`（未比對，例如 clavulanate）；取該藥各項發現中最嚴重者，`resultLabel` 為對應文字。
+- **引用物件（cite）之旗標**：台灣指引 `{source:'TW', chapter, ref, quote?, text?}`；WHO／ATS `{source, doc, chapter, ref, quote?, text?, external:true, label}`；本工具慣例 `{source:'TOOL', chapter, ref, tool:true, label}`。`text` 與 `quote` 相同（`js/ui` 之 `citeLabel()`／`CiteChip` 讀 `external`、`tool`、`label`、`text`）。`source` 新增 `'ATS'`（`doc:'ATS25'|'ATS19'`）。
+- **ATS 第三層補充參考**（規則 `DR-ATS-BPAL`、`DR-ATS-LONG`、`DR-ATS-DOSE`，`source:'ATS'`）：不改變任何主要劑量、療程與適用狀態。
+  - `option.atsNotes[{id, title, detail, source:'ATS', cite, ruleId}]`：僅 `BPALM`、`BPAL`、`LONG` 有此欄；另於 `option.alerts` 加一則 `info`／`DR_ATS_REFERENCE`（已排除之處方不加）。資料在 `DR_ATS_NOTES`。
+  - `LONG.build.needFromCAts = max(0, 5 − effectiveCount)`：依 ATS 2019「加強期至少 5 種有效藥」計；`expertSelect`、`needFromC`、狀態皆不受其影響。
+  - 檢核之劑量上限（ruling 3 之「任一適用來源」）多一個來源：`ATS19_TABLE9_MAX`，目前僅 levofloxacin 1250 mg（ATS Table 9 唯一明文之上限）；因台灣表 12-1 之上限為 1500 mg，判定結果不變，僅多列一項並於 `trace` 記 `DR-ATS-DOSE`。
+- **可得性**：`DR_AVAILABILITY[drug]` 與劑量行之 `availability` 新增 `licence:'licensed'|'project_import'|'unconfirmed'|'none'`、`licenceLabel`（`DR_LICENCE_LABEL`）、`product?`、`cdc?{doc, date, url, ref, quote}`（疾管署文件之依據；不帶 `source`）。`status` 之值域不變（`DR_AVAIL_LABEL`）。`DR_ACCESS_ROUTES` 新增 `programme`、`hospital`。
+- **限制**：`DR_LIMITATIONS[]` 每項新增 `category`（`DR_LIMITATION_CATEGORIES[{id,label}]`：`internal|gap|diff|avail|tool|unverified`）。`docs/mdr/LIMITATIONS.md` 由 `node tools/gen-drtb-limitations.mjs` 產生（`--check` 只檢查；單元測試會比對檔案與產生器輸出）。
+- **療程事件**：
+  - 回傳之 `source` 一律等於 `cite.source`（亦等於規則之來源）；規則來源與原引用不同時，原引用移至 `alsoCite`（例如 `lzd_dose_reduction` 於 BPaLM：`source:'WHO'`、`cite` 為 WHO、`alsoCite` 為台灣 12.4.1）。
+  - `drug_permanent_stop{drug:'LZD', week}`：有 `week` 時改依 `lzd_permanent_stop` 之規則判定（回傳之 `type` 為 `lzd_permanent_stop`）；未給 `week` 時維持「需專家」。
+  - `DR_EVENT_TYPE_LABELS[type] = {label, params[{key, label, type:'number'|'boolean'|'drug', required, min?, max?, unit?}]}`：涵蓋 `DR_EVENT_TYPES` 全部（含 `drug_interruption`）；`min`／`max` 即引擎之驗證範圍。
+- **供畫面使用之匯出**：`DR_TMTC_NOTE`、`DR_COMED_LABELS`（`dr.comeds` 之鍵→標籤）、`DR_INPUT_BOUNDS{labs{hb,plt,anc,qtcMs,altUln}, heightCm, neuropathyGrade, rx{doseMg, weekOfTreatment, plannedTotalWeeks, maxItems}, event{days, week, month, doseMg}}`、`DR_PRIOR_EXPOSURE_DRUGS[{key,label}]`、`DR_LICENCE_LABEL`、`DR_LIMITATION_CATEGORIES`、`DR_ATS_NOTES`。
 
 ### 與既有函式之關係
 

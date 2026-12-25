@@ -611,7 +611,7 @@ test('規則目錄：每條規則格式完整，且皆可由測試情境觸發',
   // 抗藥性結核病（drtb）之規則由 drtb.test.mjs 以同樣方式檢查「每條規則皆被觸發」
   const missing = E.RULE_LIST.filter((r) => r.domain !== 'drtb').map((r) => r.id).filter((id) => !firedRuleIds.has(id));
   assert.deepEqual(missing, [], `未被任何測試觸發的規則：${missing.join(', ')}`);
-  assert.ok(E.searchRules('腎功能').length >= 5); assert.ok(E.searchRules('', { source: 'ATS' }).length === 7); assert.equal(E.searchRules('', { source: 'WHO' }).filter((r) => r.domain !== 'drtb').length, 1);
+  assert.ok(E.searchRules('腎功能').length >= 5); assert.ok(E.searchRules('', { source: 'ATS' }).filter((r) => r.domain !== 'drtb').length === 7); assert.equal(E.searchRules('', { source: 'WHO' }).filter((r) => r.domain !== 'drtb').length, 1);
   assert.ok(E.searchRules('表 5-3', { domain: 'tb' }).length >= 3); assert.equal(E.searchRules('zzzz-not-exist').length, 0);
   assert.equal(E.RULE_LIST.length, Object.keys(E.RULES).length);
 });
