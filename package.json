@@ -4,9 +4,9 @@
   "type": "module",
   "description": "台灣結核病診治指引第七版 — 診斷、用藥、排程與處方審核輔助工具（純靜態網頁）",
   "scripts": {
-    "test": "node --test tests/engine tests/content",
+    "test": "node --test tests/engine/*.test.mjs tests/content/*.test.mjs",
     "serve": "python3 -m http.server 8080",
-    "test:ui": "node tests/ui/smoke.mjs && node tests/ui/contrast.mjs && node tests/ui/review.mjs && node tests/ui/report.mjs && node tests/ui/drtb.mjs",
+    "test:ui": "node tests/ui/smoke.mjs && node tests/ui/contrast.mjs && node tests/ui/review.mjs && node tests/ui/report.mjs && node tests/ui/schedule-export.mjs && node tests/ui/drtb.mjs",
     "verify:rules": "node tools/verify-rules.mjs"
   },
   "devDependencies": {

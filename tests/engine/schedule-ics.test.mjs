@@ -158,3 +158,21 @@ test('Google 日曆範本網址', () => {
   assert.ok(all.url.includes('dates=20260228%2F20260301'));
   assert.equal(googleCalendarUrl({ title: 'x', date: 'bad' }).ok, false);
 });
+
+test('Google 範本無法保留排除日期時拒絕 URL；.ics 與預覽仍相符', () => {
+  for (const timed of [false, true]) {
+    const base = { title: '合成測試提醒', date: '2027-01-01', rrule: { freq: 'DAILY', count: 3 }, discreet: true, ...(timed ? { time: '08:00' } : {}) };
+    const e = { ...base, exdates: ['2027-01-02'] };
+    assert.equal(googleCalendarUrl(base).ok, true);
+    assert.equal(googleCalendarUrl({ ...base, exdates: [] }).ok, true);
+    const blocked = googleCalendarUrl(e);
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.hasExdates, true);
+    assert.equal(blocked.url, undefined);
+    assert.deepEqual(expandEventDates(e), ['2027-01-01', '2027-01-03']);
+    const result = buildIcs({ events: [e], discreet: true });
+    assert.equal(result.ok, true);
+    assert.deepEqual(expandEventDates(parseIcs(result.ics)[0]), ['2027-01-01', '2027-01-03']);
+    assert.match(result.ics, /EXDATE[^\r\n]*20270102/);
+  }
+});
