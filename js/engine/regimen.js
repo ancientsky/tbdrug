@@ -288,6 +288,7 @@ function drReferral(p, d, T) {
   const cls = xdr ? 'XDR-TB' : fqR ? 'pre-XDR-TB' : d.dst.inh === 'R' ? 'MDR-TB' : 'RR-TB';
   const result = blank('mdr_rr_referral');
   result.referral = true;
+  result.drtbAvailable = true; // 抗藥性結核病處方與檢核模組（recommendDrTb）可用：供畫面導向
   result.classification = cls;
   result.title = `${cls}：轉介抗藥性結核病醫療照護體系（TMTC）`;
   result.regimenCode = '—（不自動設計處方）';

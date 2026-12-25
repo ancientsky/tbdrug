@@ -39,6 +39,31 @@ export const RETIRED_RULES = Object.freeze([
  */
 export const RULE_CHANGELOG = Object.freeze([
   Object.freeze({
+    date: '2026-12-25',
+    edition: 'TW-TB-7',
+    summary: '新增抗藥性結核病（RR/MDR/pre-XDR/XDR）之處方建議、處方檢核與療程事件規則（第十二章、第十三章 13.3、第六章二線藥；台灣指引未載處以 WHO 2025 操作手冊與 2026 指引補充並標示）。',
+    added: Object.freeze([
+      'DR-CLASS', 'DR-NOT-RR', 'DR-TMTC', 'DR-SEV-TW', 'DR-SEV-WHO', 'DR-STATUS',
+      'DR-REF-ONLY', 'DR-REG-BPALM', 'DR-REG-BPAL', 'DR-REG-BPALC', 'DR-REG-BDLLFXC', 'DR-REG-MOD9',
+      'DR-REG-ORAL9', 'DR-REG-ORAL9-LZD', 'DR-ETO-PTO', 'DR-REG-LONG', 'DR-REG-STREAM-ORAL', 'DR-REG-STREAM-CONTROL',
+      'DR-REG-STREAM-6M', 'DR-REG-NEXT', 'DR-REG-INDIA', 'DR-LONG-BUILD', 'DR-LONG-EFFECTIVE', 'DR-LONG-GROUPC',
+      'DR-XDR', 'DR-EXCL-AGE14', 'DR-EXCL-PREG-PA', 'DR-EXCL-SEVERE-EP', 'DR-EXCL-FQ', 'DR-EXCL-SEVERE-PTB',
+      'DR-EXCL-STREAM', 'DR-CHILD-ORAL9', 'DR-CHILD-13', 'DR-AGE-BDQ-DLM', 'DR-LZD-AVOID', 'DR-WHO-LZD-LAB',
+      'DR-WHO-EXPOSURE', 'DR-WHO-CRITERIA', 'DR-PREFER', 'DR-PREG-AVOID', 'DR-PREG-TW', 'DR-PREG-WHO',
+      'DR-DOSE-T12-1', 'DR-DOSE-T12-2', 'DR-DOSE-STREAM', 'DR-DOSE-T13-2', 'DR-DOSE-WHO-BAND', 'DR-DOSE-AG',
+      'DR-BDQ-SCHEME', 'DR-DOSE-ROUND', 'DR-DOSE-CONFLICT', 'DR-DOSE-NONE', 'DR-RENAL-TW', 'DR-RENAL-AG',
+      'DR-RENAL-WHO', 'DR-QT', 'DR-QT-WHO', 'DR-BDQ-DDI', 'DR-DDI-WHO', 'DR-LZD-SSRI',
+      'DR-HEPATIC-WHO', 'DR-HIV', 'DR-LABS-UNKNOWN', 'DR-CROSS-RES', 'DR-CONSENT', 'DR-AVAIL',
+      'DR-CARBAPENEM-CLAV', 'DR-B6', 'DR-MONITOR', 'DR-EVT-BDQ-GAP', 'DR-EVT-LZD9', 'DR-EVT-FQ',
+      'DR-EVT-FAIL', 'DR-EVT-ORAL9-EXT', 'DR-EVT-BPAL-EXT', 'DR-EVT-STREAM-EXT', 'DR-EVT-WHO', 'DR-EVT-NONE',
+      'DR-AUD-INPUT', 'DR-AUD-DST', 'DR-AUD-EXCL', 'DR-AUD-COMPOSITION', 'DR-AUD-BDQ', 'DR-AUD-LZD',
+      'DR-AUD-COUNT', 'DR-AUD-DOSE', 'DR-AUD-FREQ', 'DR-AUD-RENAL', 'DR-AUD-DURATION', 'DR-AUD-SAFETY',
+      'DR-AUD-UNMATCHED',
+    ]),
+    changed: Object.freeze([]),
+    retired: Object.freeze([]),
+  }),
+  Object.freeze({
     date: '2026-12-08',
     edition: 'TW-TB-7',
     summary: '為每條規則加上依據版次與核對狀態；建立改版紀錄。修正 3 條規則所附原句，使其與指引逐字相符（規則內容未變）。',

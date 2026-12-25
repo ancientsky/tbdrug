@@ -777,3 +777,69 @@ if (rec.ok && !rec.referral) {
 - **m-H**：`ltbi.reevaluations[].derived:true`（未提供最後服藥日、中斷長度為推算之最大值）；行事曆事件之文字為「最長可能 N 天」。
 - **訊息用語**：中斷後重新評估之訊息改為「請於接續（或重啟、轉換）此療程之處記錄…」，不指名介面元件。
 - **`LTBI_LIMITATIONS` 第 4 項（揭露，無行為變更）**：新療程之開始日較處方建議時延後不超過 30 天者，不重新檢核治療前之胸部 X 光，第一次服藥時該次檢查最久可能已約 60 天。
+
+## 抗藥性結核病（RR／MDR／pre-XDR／XDR）：`drtb.js`、`drtb-data.js`
+
+設計契約見 `docs/mdr/DESIGN.md`（§8 之裁定優先於前文）。資料（劑量表、處方定義、可得性、監測、限制清單）全部在 `drtb-data.js`，每筆帶 `cite{source, chapter|doc, ref, quote?}`；`drtb.js` 只有邏輯。規則代碼前綴 `DR-`、domain `drtb`。來源分層：`TW`（台灣指引第七版第 12、13、6、4 章）優先；`WHO`（操作手冊 2025、指引 2026）為補充並逐處標示「台灣指引第七版未收載」；`TOOL` 為本工具之運算或取捨。
+
+共通約定與既有函式相同：不丟例外；輸入無效回傳 `{ok:false, errors[{field,message,code?}], alerts:[一則 danger], trace}`，不含任何劑量；非 RMP 抗藥回傳 `errors[0].code === 'NOT_RR'`（規則 `DR-NOT-RR`）。所有結果皆帶 `tmtc{required:true, note, cite}` 與第一則警示 `DR_TMTC_REQUIRED`。
+
+### 輸入
+
+`patient`：既有 Patient；另接受 `heightCm`（30–250，用於 BMI）。
+
+`dr`（全部選填；未提供＝未知，不當成正常）：
+
+| 欄位 | 值 | 說明 |
+|---|---|---|
+| `dst` | `{rmp, inh, fq, bdq, lzd, cfz, dlm, pa, pza, emb, amk, sm, pto, cs, pas}`，各為 `'R'｜'S'｜'U'` | `rmp` 須為 `'R'`，或 `rmpMolecular:'resistant'`。鍵見 `DR_DST_KEYS`。`fq` 為單一鍵（不分 LFX／MFX） |
+| `rmpMolecular` | `'resistant'｜'sensitive'｜'not_done'` | |
+| `inhMutation` | `'inhA'｜'katG'｜'both'｜'none'｜'unknown'` | |
+| `site` | `DR_SITE_LABEL` 之鍵，預設 `pulmonary` | |
+| `cavity`、`bilateralCavities`、`extensive` | boolean | 未填＝未知 |
+| `smearGrade` | `DR_SMEAR_GRADES` | |
+| `priorExposure` | `{[藥物代碼｜'fq']: boolean}` | 曾使用 1 個月以上 |
+| `priorFailure` | boolean | |
+| `intolerant` | 藥物代碼陣列（接受別名） | |
+| `labs` | `{hb g/dL, plt ×10³/µL, anc cells/µL, qtcMs（QTcF，ms）, altUln（正常上限之倍數）}` | |
+| `neuropathyGrade` | 0–4 | |
+| `cardiacRisk` | boolean | |
+| `comeds` | `{efavirenz, ritonavirOrCobi, azole, ssriOrMaoi, otherQtDrugs, cyp3aInducer}` boolean | HIV 之 ART 亦會自 `patient.hiv.art` 推得 |
+
+### `recommendDrTb(patient, dr)`
+
+回傳 `{ok, classification, classificationNote, severity{tw{severePtb, severeEp}, who{severe, basis}}, bmi, options[], preferred[], preferredNote, preferredCite, alerts, trace, limitations[], tmtc}`。
+
+- `options`：15 個處方全部列出（`DR_REGIMEN_LIST`）：`BPALM`、`BPAL`、`BPALC`、`BDLLFXC`、`ORAL9`、`ORAL9_LZD`、`BLMZ`、`BLLFXCZ`、`BDLLFXZ`、`LONG`、`STREAM_ORAL`、`STREAM_CONTROL`、`STREAM_6M`、`NEXT`、`INDIA_PREXDR`。
+- 每個 option：`{id, name, shortCode, source, sourceNote, status, statusLabel, research, criteria[], phases[], totalWeeks{min,max}|null, extension, modifications[], monitoring[], availability{allAvailable, tmtcOnly, projectImport[], notInTaiwan[], uncertain[]}, evidence, alerts, trace}`；`BDLLFXC` 另有 `variant`／`variantNote`；`LONG` 另有 `build`；僅供參考者另有 `referenceReason`。
+- `status`：`eligible｜excluded｜needs_info｜reference_only`。任一 `criteria.result==='fail'` → `excluded`；無 fail 而有 `required:true` 之 `unknown` → `needs_info`。腎功能不全本身不改變 `status`。`excluded` 之處方不輸出任何劑量。
+- `criteria[]`：`{id, label, result:'pass'|'fail'|'unknown'|'caution', resultLabel, detail, source, cite, ruleId, required}`。
+- `preferred`：`eligible` 且非研究處方（STREAM）者，順序 6 個月 → 9 個月 → 長程（此排序來自 WHO，見 `preferredNote`）。
+- `phases[].drugs[]`（`DrDoseLine`）：`{drug, name, role:'core'|'choice'|'optional', choiceGroup?, doseMg|null, frequency, frequencyLabel, dailyMg, doseText, schedule[{weeks:[from,to], doseMg, frequency}]|null, split{amMg, pmMg}?, weeks?, tablets{strengthMg, count, text}|null, needsCompounding, basis{source, cite, rangeText}, alt[{source, doseMg, frequency, cite, note, schedule?, fromWeek?}], renal{adjusted, text, source, cite}|null, availability, adjunct?, noDoseReason?, warnings[]}`。`doseMg` 為單次劑量；頻率代碼見 `DR_FREQ_LABEL`（`daily, bid, tid, q12h, q8h, q6h, tiw, biw, biw_tiw`）。`doseMg:null` 時必有 `noDoseReason`。
+- `LONG.build`：`{groupA[], groupB[], groupC[], effectiveCount, needFromC, needFromCWho, autoSelected[], expertSelect, note, childGuidance?}`；各組為 `{label, drugs[], items[{drug, name, usable, effective, state, stateLabel, reasons[], dst, doseLine}], doseLine}`。`phases` 只含 Group A、B 中可用者；Group C 候選與其參考劑量只在 `build.groupC`。`needFromC = max(0, 4 − effectiveCount)`（台灣：起始至少 4 種有效藥）；`needFromCWho` 為 WHO 之算法。XDR：`expertSelect:true`、`totalWeeks:null`。
+
+劑量之取捨（詳見各 `basis`／`alt`／`warnings`）：台灣指引明列之劑量為主（表 12-2、STREAM 劑量表、表 12-1 之成人固定劑量）；台灣只給範圍者與所有兒童，以 WHO Annex 4 體重分級定出實際劑量，並與表 12-1／表 13-2 比對：超過台灣表列上限 → 取台灣上限、WHO 值列於 `alt`；在上限內而超出 mg/kg 範圍 → 採 WHO 值並加 `DR_DOSE_SOURCES_DIFFER`。台灣規格湊不出者 `needsCompounding:true`、`tablets:null`。未滿 3 kg 不輸出劑量。
+
+### `auditDrTbPrescription(patient, dr, rx)`
+
+`rx = {regimenId?: 'auto'|處方代碼, items:[{drug|code, doseMg, frequency?}], weekOfTreatment?, plannedTotalWeeks?, bdqScheme?: 'loading_tiw'|'daily', events?: [事件，不含 regimenId]}`。藥物代碼見 `DR_DRUG_CODES`，別名見 `DR_DRUG_ALIASES`（`normalizeDrDrugCode()`；`ETO`／`TBN` 視為 `PTO` 並提示台灣無 ethionamide）。`doseMg` 為單次劑量，`frequency` 預設 `daily`。
+
+回傳 `{ok, verdict:'pass'|'caution'|'fail', verdictLabel, verdictQualifier, classification, findings[{level, code, title, detail, drug?, ruleId, cite, source}], matchedRegimen{id, name, confidence:'declared'|'exact'|'none'|'reference_only', confidenceLabel, differences[]}, comparison[{drug, name, prescribed, recommended, basisSource, result, resultLabel}], effectiveDrugCount, effectiveDrugs[], eventResults[], alerts, trace, limitations, tmtc}`。
+
+- `verdict`：有 danger → `fail`；否則有 warning → `caution`；否則 `pass`（標示為「逐項比對相符」，不是「處方正確」）。`verdictQualifier` 一律含「抗藥性結核病處方應由 TMTC 團隊決定；本結果僅為逐項比對」。
+- 劑量上限：超過所有適用來源中最高之上限才是 danger（`DR_AUD_DOSE_ABOVE_MAX`）；超過主要來源上限而在另一來源之內 → warning（`DR_AUD_DOSE_ABOVE_PRIMARY_MAX`，兩者並列）。
+- bedaquiline：`loading_tiw` 為 400 mg 每日 × 2 週後 200 mg 每週 3 次；`daily` 為 200 mg 每日 × 8 週後 100 mg 每日。未指定 `bdqScheme` 時由劑量與頻率推定。
+
+### `drTbCourseEvent(patient, dr, event)`
+
+`event = {regimenId, type, ...參數}`；`type`（`DR_EVENT_TYPES`）：`bdq_interruption{days, duringLoading?}`、`lzd_permanent_stop{week}`、`lzd_dose_reduction{week, doseMg}`、`fq_resistance_found`、`mfx_intolerant`、`smear_positive{month}`、`culture_positive{month}`、`missed_doses{days}`、`drug_permanent_stop{drug}`、`new_resistance{drug}`、`pregnancy`。
+
+回傳 `{ok, regimenId, regimenName, type, outcome:'continue'|'modify'|'stop_regimen'|'needs_expert'|'not_covered', outcomeLabel, title, detail, actions[], source, cite, ruleId, alerts, trace}`。來源無明文 → `not_covered`（規則 `DR-EVT-NONE`）；兩處條文相衝突 → `needs_expert`，`detail` 兩說並列；條文之邊界值未定義者（bedaquiline 中斷恰 14、56 天）→ `not_covered`。
+
+### 匯出之常數
+
+`DR_LIMITATIONS[{code, topic, statement, handling, refs}]`（畫面與限制文件由此產生）、`DR_REGIMEN_LIST`、`DR_DRUG_CODES`、`DR_DRUG_ALIASES`、`DR_DRUG_LIST`、`DR_DST_KEYS`、`DR_FREQ_LABEL`、`DR_SITE_LABEL`、`DR_STATUS_LABEL`、`DR_RESULT_LABEL`、`DR_VERDICT_LABEL`、`DR_OUTCOME_LABEL`、`DR_AVAIL_LABEL`、`DR_SMEAR_GRADES`、`DR_EVENT_TYPES`、`DR_AVAILABILITY`、`DR_ACCESS_ROUTES`、`normalizeDrDrugCode()`。
+
+### 與既有函式之關係
+
+`recommendTbRegimen()` 之 RMP 抗藥轉介結果新增 `drtbAvailable:true`，其餘欄位與行為不變。
