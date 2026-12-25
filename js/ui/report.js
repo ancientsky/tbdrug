@@ -1,22 +1,32 @@
-// 問題回報：把「當下的輸入與結果」整理成一份報告，供測試者一鍵帶到 GitHub Issues，或複製後以其他管道傳給維護者。
-// 純前端：本站沒有後端，也不會自行送出任何資料；只有使用者按下「前往 GitHub 提報」或自行貼上時才離開本機。
+// 公開問題回報只提供固定網址與最小化範本。完整重現資料僅供明確確認的合成測試，留在本機直到手動複製。
 import { h, icon, announce } from './dom.js';
 import { Button, Modal, copyText, toast } from './components.js';
 import { RULE_STATUS } from '../engine/rule-status.js';
 import { storage } from './store.js';
 
 export const REPORT_REPO = 'ancientsky/tbdrug';
-/** GitHub 對過長的網址會回應錯誤；中文每字編碼後約 9 個字元，故以編碼後長度為準。 */
-export const MAX_ISSUE_URL = 7000;
+const PUBLIC_ROUTES = new Set(['/', '/diagnosis', '/treatment', '/ltbi', '/adverse', '/schedule', '/interruption', '/audit', '/drtb', '/learn', '/rules', '/about']);
+
+/** 公開範本只使用固定的路由白名單與指引版本；絕不取用頁面標題、個案、結果、備註、環境或畫面文字。 */
+export function buildPublicReport(data) {
+  const route = PUBLIC_ROUTES.has(data?.path) ? data.path : '未指定';
+  return ['### 問題描述', '（請以合成資料描述問題；不要貼上真實個案資料或截圖）',
+    '', '### 頁面', route === '未指定' ? route : `（#${route}）`, '', '### 指引版次', RULE_STATUS.edition].join('\n');
+}
+
+/** 不帶 title/body、任何查詢參數或 hash，避免在 GitHub 顯示提交畫面前傳出資料。 */
+export function issueUrl() {
+  return `https://github.com/${REPORT_REPO}/issues/new`;
+}
 
 const fence = (lang, text) => `\`\`\`${lang}\n${String(text).replace(/```/g, "'''")}\n\`\`\``;
 
 /**
- * buildReport(data, note) → { title, body, short, tiny }
+ * buildReport(data, note) → { title, body }（本機合成測試專用）
  * data = { page, path, headline, inputs, summary, ruleIds, extra }
  *   page 頁面名稱；path 路由（如 '/treatment'）；headline 一句話結果（用於標題）；inputs 可重現的引擎輸入（物件）；
  *   summary 當時畫面上的文字結果；ruleIds 觸發的規則代碼。
- * body 為完整報告；short 省略文字結果（可由 inputs 重現）；tiny 只留描述與頁面（網址長度不足時使用）。
+ * body 為完整報告，不得用於公開 issue 或自動傳送。
  */
 export function buildReport(data, note = '', env = {}) {
   const desc = note.trim() || '（未填寫，請在此補充：哪裡有問題？您預期的結果是什麼？）';
@@ -29,57 +39,58 @@ export function buildReport(data, note = '', env = {}) {
     `- 回報時間：${env.time || new Date().toISOString()}`,
     `- 瀏覽器：${env.ua ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '')}`,
     `- 視窗：${env.viewport ?? (typeof window !== 'undefined' ? `${window.innerWidth}×${window.innerHeight}` : '')}`];
-  const pasteHint = ['', '> 完整報告（含當時顯示的結果）已複製到剪貼簿，可直接貼在這裡。'];
   const title = `[回報] ${data.page}${data.headline ? `：${data.headline}` : ''}`.slice(0, 120);
   return {
     title,
     body: [...head, ...inputs, ...result, ...rules, ...envLines].join('\n'),
-    short: [...head, ...inputs, ...rules, ...envLines, ...pasteHint].join('\n'),
-    tiny: [...head, ...pasteHint].join('\n'),
   };
 }
 
-/** issueUrl(report) → 預先填好標題與內容的「新增 issue」網址；過長時依序退回較短的內容。 */
-export function issueUrl(report, max = MAX_ISSUE_URL) {
-  const make = (body) => `https://github.com/${REPORT_REPO}/issues/new?title=${encodeURIComponent(report.title)}&body=${encodeURIComponent(body)}`;
-  for (const body of [report.body, report.short, report.tiny]) { const u = make(body); if (u.length <= max) return u; }
-  return `https://github.com/${REPORT_REPO}/issues/new?title=${encodeURIComponent(report.title)}`;
-}
-
-/** openReport(data)：開啟回報對話框。 */
+/** openReport(data)：公開回報與本機合成測試分離；勾選不會傳送或複製資料。 */
 export function openReport(data) {
-  const env = { time: new Date().toISOString() };
-  const note = h('textarea.input.report-note', { id: 'report-note', rows: '4', 'aria-describedby': 'report-note-hint' });
-  const preview = h('pre.report-preview', { tabindex: '0', 'aria-label': '將送出的報告內容' });
-  const current = () => buildReport(data, note.value, env);
-  const sync = () => { preview.textContent = current().body; };
-  note.addEventListener('input', sync); sync();
-  const copy = async () => {
-    const ok = await copyText(current().body);
-    toast(ok ? '已複製回報內容' : '無法複製，請展開「檢視報告內容」手動選取', { tone: ok ? 'success' : 'danger' });
-    announce(ok ? '已複製回報內容' : '複製失敗');
-    return ok;
+  const publicText = buildPublicReport(data);
+  const publicPreview = h('pre.report-preview', { tabindex: '0', 'aria-label': '公開回報範本' }, publicText);
+  const confirm = h('input#report-synthetic', { type: 'checkbox' });
+  const local = h('div');
+  const copy = async (text, label) => {
+    const ok = await copyText(text);
+    toast(ok ? `已複製${label}` : '無法複製，請手動選取內容', { tone: ok ? 'success' : 'danger' });
+    announce(ok ? `已複製${label}` : '複製失敗');
   };
+  confirm.addEventListener('change', () => {
+    // 不在預設 DOM 中呈現完整個案；取消勾選時移除本機備註與預覽。
+    local.replaceChildren();
+    if (!confirm.checked) return;
+    const note = h('textarea.input.report-note', { id: 'report-note', rows: '3', 'aria-describedby': 'report-note-hint' });
+    const preview = h('pre.report-preview.report-detail-preview', { tabindex: '0', 'aria-label': '本機合成測試報告' });
+    const env = { time: new Date().toISOString() };
+    const current = () => buildReport(data, note.value, env).body;
+    const sync = () => { preview.textContent = current(); };
+    note.addEventListener('input', sync); sync();
+    local.append(h('div.stack',
+      h('div.field', h('label', { for: 'report-note' }, '合成案例問題描述'), note,
+        h('p#report-note-hint.field-hint', '僅限完全虛構的測試資料。請勿填入真實個案條件、姓名、病歷號或其他可識別資料。')),
+      h('details.disclosure', h('summary', '檢視本機合成測試報告'), h('div.disclosure-body', preview)),
+      h('button.btn.btn-sm', { type: 'button', onclick: async () => { if (confirm.checked) await copy(current(), '合成測試報告'); } }, '複製合成測試報告（限核准管道）')));
+  });
   const body = h('div.stack.report',
-    h('p', '網站會把這一頁', h('strong', '目前填入的條件與顯示的結果'), '整理成一份報告，您只需要補一句說明。'),
-    h('div.field', h('label', { for: 'report-note' }, '哪裡有問題？您預期的結果是什麼？'), note,
-      h('p#report-note-hint.field-hint', '例如：「60 kg 的 EMB 應為 1200 mg」「這個警示不該出現」。請勿填寫姓名、病歷號等可辨識病人的資料。')),
-    h('details.disclosure', h('summary', '檢視報告內容'), h('div.disclosure-body', preview)),
-    h('p.small.report-privacy', icon('lock'), 'GitHub 上的回報是公開的。報告只含年齡、體重與臨床條件，不含個人識別資料；網站本身不會自動傳送任何資料。'));
+    h('p', 'GitHub Issues 為公開管道。前往 GitHub 只會開啟空白提報頁，不會帶入個案、結果、備註或自動複製資料。'),
+    h('details.disclosure', h('summary', '檢視公開回報範本'), h('div.disclosure-body', publicPreview)),
+    h('p.small.report-privacy', icon('lock'), '即使沒有姓名或病歷號，臨床條件仍可能涉及敏感個資。請勿將真實個案或完整畫面貼到公開 Issue。'),
+    h('label.report-consent', confirm, h('span', '我確認目前頁面與跨頁保存資料均為完全虛構的合成測試案例，才顯示本機重現報告。')),
+    h('p.small.muted', '完整報告僅供合成測試；需要分享時請走核准管道，不要貼到公開 Issue。'),
+    local);
   Modal({
     title: '回報問題',
     body,
     actions: [
       { label: '取消', value: 'cancel' },
-      { label: '複製回報內容', value: 'copy', onClick: async () => { await copy(); return false; } },
-      { label: '前往 GitHub 提報', value: 'github', primary: true, onClick: async () => {
-        const win = window.open(issueUrl(current()), '_blank', 'noopener');
-        await copy();
-        if (!win) toast('瀏覽器擋下了新分頁；報告已複製，請自行開啟 GitHub Issues 貼上', { tone: 'info', timeout: 8000 });
+      { label: '複製公開範本', value: 'copy', onClick: async () => { await copy(publicText, '公開範本'); return false; } },
+      { label: '前往 GitHub 提報（另開新視窗）', value: 'github', primary: true, onClick: () => {
+        window.open(issueUrl(), '_blank', 'noopener,noreferrer');
       } },
     ],
   }).open();
-  note.focus();
 }
 
 /** ReportButton(getData, { label }) — getData() 回傳 buildReport 所需的 data。 */

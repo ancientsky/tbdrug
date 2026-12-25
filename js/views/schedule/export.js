@@ -111,7 +111,7 @@ export function createExporter({ store, announce }) {
         ex.discreet ? Badge('隱私模式', 'success', 'lock') : Badge('標題含疾病／藥名', 'warning', 'warning')),
       meds.length ? group('服藥提醒', meds) : null,
       fus.length ? group('回診與檢查', fus) : null,
-      h('p.small.muted', '「加入 Google 日曆」會在新分頁開啟 Google 的建立活動畫面（需登入）；Google 範本網址無法排除中斷日，含中斷日的重複事件請改用 .ics 匯入。'));
+      h('p.small.muted', '「加入 Google 日曆」會在新分頁開啟 Google 的建立活動畫面（需登入）；含中斷日的事件不提供 Google 連結（無法保留排除日期）；請下載 .ics 匯入，並確認提醒日期。'));
     mount(traceHost, DecisionTrace(trace, { title: '匯出決策邏輯' }));
   }
 
@@ -124,7 +124,7 @@ export function createExporter({ store, announce }) {
           h('div.sc-ev-main', h('strong.sc-ev-title', e.title), h('span.sc-ev-when', `${fmt.date(e.date)}${e.time ? ` ${e.time}` : '（全天）'}`), h('span.sc-ev-rec', `${recurrenceText(e)}・實際 ${n} 次`),
             e.kind === 'medication' && e.description ? h('span.sc-ev-desc', e.description.split('\n').filter((l) => !/^共 \d+ 劑|服藥後如有不適/.test(l)).join('\n')) : null),
           g.ok ? h('a.btn.btn-sm.sc-gcal', { href: g.url, target: '_blank', rel: 'noopener noreferrer' }, icon('external'), '加入 Google 日曆', h('span.sr-only', `：${e.title} ${fmt.date(e.date)}（另開新視窗）`)) : null,
-          g.ok && g.hasExdates ? h('p.sc-ev-warn', icon('warning'), '此事件含中斷日，Google 連結無法排除，請以 .ics 匯入') : null);
+          g.hasExdates ? h('p.sc-ev-warn', icon('warning'), '此事件含中斷日，已停用 Google 連結；請下載 .ics 匯入以保留排除日期') : null);
       })));
   }
 
@@ -164,7 +164,7 @@ function instructions() {
       steps([
         '將檔案傳到電腦，依「電腦」步驟匯入；手機會自動同步。',
         '或在手機瀏覽器開啟 calendar.google.com，從瀏覽器選單切換為「電腦版網站」，再依「電腦」步驟匯入。',
-        '單一事件也可直接點右側預覽中的「加入 Google 日曆」（不含中斷日排除）。',
+        '無排除日期的事件也可直接點預覽中的「加入 Google 日曆」；含中斷日的事件只能使用 .ics。',
       ]),
       h('p', h('strong', 'iPhone／iPad：'), '在「檔案」或郵件中點開 .ics →「加入全部」，可匯入 iOS 行事曆；若要放在 Google 日曆，請用電腦匯入後由 Google 日曆 App 同步。')),
     h('p.small.muted', icon('lock', { size: 14 }), ' 檔案在您的瀏覽器中產生，不會上傳到任何伺服器。'));

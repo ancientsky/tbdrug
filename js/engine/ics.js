@@ -292,6 +292,8 @@ export function expandEventDates(ev) {
 export function googleCalendarUrl(e) {
   const errs = validateEvent(e, 0);
   if (errs.length) return failure(errs);
+  // Google 範本網址不能表達 EXDATE；不要回傳會遺漏排除日期的可用連結。
+  if (e.exdates?.length) return { ...failure([{ field: 'exdates', code: 'GOOGLE_EXDATES_UNSUPPORTED', message: '此事件含排除日期，請以 .ics 檔匯入' }]), hasExdates: true };
   let dates;
   if (e.time) {
     const dur = Number.isInteger(e.durationMinutes) && e.durationMinutes > 0 ? e.durationMinutes : 15;
@@ -306,5 +308,5 @@ export function googleCalendarUrl(e) {
   if (e.location) q.push(['location', e.location]);
   if (e.rrule) q.push(['recur', `RRULE:${rruleString(e.rrule)}`]);
   const url = 'https://calendar.google.com/calendar/render?' + q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
-  return { ok: true, url, hasExdates: !!(e.exdates && e.exdates.length), errors: [] };
+  return { ok: true, url, hasExdates: false, errors: [] };
 }

@@ -272,7 +272,7 @@ IcsEvent = { title, date, time?:'HH:MM' /*省略＝全天*/, durationMinutes?, d
 - `buildIcs({events, calendarName?, now?, sequence?, discreet?, prodId?, uidDomain?})` → `{ok, ics:string, filename, eventCount, sequence, discreet, prodId, uidDomain}`（CRLF、75 octets 折行、`VTIMEZONE Asia/Taipei`、`VALARM`、`LAST-MODIFIED`、`SEQUENCE`）。
   - **UID 穩定**：由 `scheduleToEvents`/`followUpsToEvents` 以「系列（預設為排程開始日，可用 `opts.seriesId` 指定）＋階段序號」產生（`event.uidLocal`），與中斷日（EXDATE）無關；重新匯出同一療程時 UID 相同、`SEQUENCE`（預設為匯出時間之遞增值）較大，匯入後**取代原系列**而非重複新增。
   - **隱私模式**：任一事件 `discreet:true`（或 `buildIcs({discreet:true})`）時，`PRODID` 為 `-//Calendar//Reminders//ZH-TW`、UID 網域為 `reminders.local`、預設行事曆名稱「提醒」、檔名 `reminders.ics`；檔案內不含疾病、藥名、檢查名稱或本工具名稱。下載：`new Blob([ics], {type:'text/calendar;charset=utf-8'})`。
-- `googleCalendarUrl(IcsEvent)` → `{ok, url, hasExdates}`（Google 範本網址不支援 EXDATE；有中斷日請改用 .ics 匯入）。
+- `googleCalendarUrl(IcsEvent)` → `{ok, url, hasExdates}`（Google 範本網址不支援 EXDATE；有排除日期時回傳 ok:false、hasExdates:true，無 url，請用 .ics 匯入）。
 - `parseIcs(text)`、`expandEventDates(event)`：解析與展開（測試/預覽用）。
 
 ## 典型串接

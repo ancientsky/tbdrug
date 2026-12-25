@@ -175,7 +175,7 @@ async function compareRecommendation(page, s, label) {
   return rec;
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH, args: ['--no-sandbox', '--disable-dev-shm-usage'] } : {});
 if (shotsDir) await mkdir(shotsDir, { recursive: true });
 const t0 = Date.now();
 
@@ -246,7 +246,8 @@ const tab = (page, name) => page.click(`.dr-tabs [role="tab"]:has-text("${name}"
   // 回報問題（處方建議）
   await page.click('[data-out="recommend"] .report-btn');
   await page.waitForSelector('dialog[open]');
-  let report = await page.textContent('dialog .report-preview');
+  await page.check('#report-synthetic');
+  let report = await page.textContent('dialog .report-detail-preview');
   ok(report.includes('抗藥性結核｜處方建議（#/drtb）') && report.includes('recommendDrTb(patient, dr)') && report.includes('"weightKg": 60') && report.includes('"fq": "S"'), `${label}: report lacks replayable recommend inputs`);
   ok(report.includes('### 觸發的規則') && report.includes('DR-CLASS') && report.includes('BPaLM') && report.includes('400 mg'), `${label}: report lacks summary / rule ids`);
   ok(!/姓名|病歷號碼：/.test(report.split('### 環境')[0].replace(/請勿.*$/m, '')), `${label}: report seems to contain personal-data fields`);
@@ -312,7 +313,8 @@ const tab = (page, name) => page.click(`.dr-tabs [role="tab"]:has-text("${name}"
   await lzdRow.locator('input[name="dr-rx-dose"]').fill('1200'); await page.waitForTimeout(WAIT);
   // 回報問題（處方檢核）
   await page.click('[data-out="audit"] .report-btn'); await page.waitForSelector('dialog[open]');
-  report = await page.textContent('dialog .report-preview');
+  await page.check('#report-synthetic');
+  report = await page.textContent('dialog .report-detail-preview');
   ok(report.includes('抗藥性結核｜處方檢核') && report.includes('auditDrTbPrescription(patient, dr, rx)') && report.includes('"weekOfTreatment": 5') && report.includes('"doseMg": 1200') && report.includes('DR-AUD'), `${label}: audit report lacks replayable inputs / rule ids`);
   await page.keyboard.press('Escape'); await page.waitForSelector('dialog', { state: 'detached' });
 
@@ -425,7 +427,8 @@ const tab = (page, name) => page.click(`.dr-tabs [role="tab"]:has-text("${name}"
   ok((await page.locator('.dr-event-result').count()) === 0 && (await page.getAttribute('input[name="dr-ev-days"]', 'aria-invalid')) === 'true', `${label}: days above the engine bound (${E.DR_INPUT_BOUNDS.event.days.max}) should be rejected`);
   await page.fill('input[name="dr-ev-days"]', '10'); await page.waitForTimeout(WAIT);
   await page.click('[data-out="event"] .report-btn'); await page.waitForSelector('dialog[open]');
-  report = await page.textContent('dialog .report-preview');
+  await page.check('#report-synthetic');
+  report = await page.textContent('dialog .report-detail-preview');
   ok(report.includes('抗藥性結核｜療程事件') && report.includes('drTbCourseEvent(patient, dr, event)') && report.includes('"type": "bdq_interruption"'), `${label}: event report lacks inputs`);
   await page.keyboard.press('Escape'); await page.waitForSelector('dialog', { state: 'detached' });
 
