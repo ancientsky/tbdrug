@@ -122,3 +122,19 @@ rx = { regimenId?: string|'auto',            // 醫師宣稱的處方；'auto' �
 ## 7. 測試要求（實作者自寫的部分）
 
 `tests/engine/drtb.test.mjs`：每個處方的資格判定、每張劑量表每個體重分級的邊界（下限、上限前一點）、腎功能、懷孕、兒童年齡×體重、檢核各 finding。另加不變量（對隨機輸入掃描）：不輸出 DST=R 或 intolerant 的藥；懷孕／哺乳／<14 歲不出現含 Pa 的 eligible 處方；每個 `doseMg` 不超過來源上限；每個 option、dose line、finding 都有 cite 與已登錄的 ruleId；輸入無效時不含任何劑量。
+
+## 8. 契約修訂（獨立審查後的裁定；與前文衝突時以本節為準）
+
+1. `drTbCourseEvent(patient, dr, event)`，`event = { regimenId, type, ...參數 }`；type：`bdq_interruption`{days, duringLoading?}、`lzd_permanent_stop`{week}、`lzd_dose_reduction`{week, doseMg}、`fq_resistance_found`、`mfx_intolerant`、`smear_positive`{month}、`culture_positive`{month}、`missed_doses`{days}、`drug_permanent_stop`{drug}、`new_resistance`{drug}、`pregnancy`。輸出 `{ok, outcome:'continue'|'modify'|'stop_regimen'|'needs_expert'|'not_covered', title, detail, actions, alerts, trace}`。來源無明文 → `not_covered`；兩處條文相衝突 → `needs_expert` 並兩說並列。
+2. 處方項目的藥物鍵接受 `drug` 或 `code`。匯出 `DR_DRUG_CODES` 與別名表（PA→Pa、TBN/ETO→PTO、AM→AMK、Hh→INH）。
+3. 檢核的劑量上限：超過「所有適用來源中最高的上限」才是 danger；超過主要來源上限但在另一來源上限內 → caution 並兩者並列（例：EMB 1600 對 1200、MFX 800 對 400、LFX 1500 對 1000）。
+4. 未知輸入：只有來源明定為前提的條件才會擋下（`needs_info`），例如 9 個月處方須先排除 FQ 抗藥。未填 `priorExposure`、檢驗值、BDQ/LZD 藥敏未知不擋，列為 caution「開立前請確認」。BPaLM 的既往用藥條件含 FQ（HB25：任一組成藥物）。
+5. `LONG.build.needFromC` 以台灣指引「起始至少 4 種有效藥」計；另列 `needFromCWho`（HB25 §6）。
+6. BMI<17 避免 LZD 只套用於 ≥18 歲；未滿 18 歲提示指引未提供兒童門檻（本工具慣例，列入限制）。
+7. 單位：hb g/dL；plt ×10³/µL；anc cells/µL；qtcMs 為 QTcF（ms）；altUln 為正常上限倍數。
+8. `STREAM_6M` 整個處方為 `reference_only`；可判讀的列照列，無法歸屬的列不給排程並說明原因。
+9. Group C 候選與其參考劑量放在 `build.groupC[i].doseLine`，不放進 `phases`。
+10. 分類一律依第十二章；未滿 18 歲加註第十三章對 XDR 的寫法不同。
+11. bedaquiline 每日給藥法：200 mg 每日 × 8 週，之後 100 mg 每日（表 12-2）。
+12. STREAM control／oral 的體重分級照原表：<33／33–50／>50 kg；只有 6 個月處方的表有重疊邊界，重疊處兩值並列。
+13. 腎功能不全本身不改變處方的適用狀態。CCr<30／透析時針劑依表 12-1 註 a 視為不可用於長程處方組成，並列第六章的替代說法；DLM、BDQ、Pa 照來源原文提示，不自行計算調整。
