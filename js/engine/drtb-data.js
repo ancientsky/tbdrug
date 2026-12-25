@@ -23,12 +23,15 @@ export const WHO_NOTE = '補充參考（WHO），台灣指引第七版未收載'
 export const DR_FREQ_LABEL = table({
   daily: '每日 1 次', bid: '每日 2 次', tid: '每日 3 次', q12h: '每 12 小時 1 次', q8h: '每 8 小時 1 次', q6h: '每 6 小時 1 次',
   tiw: '每週 3 次', biw: '每週 2 次', biw_tiw: '每週 2–3 次',
+  am_pm: '早晚各 1 次（劑量不同）',
 });
 /** 每個給藥日之次數、每週給藥日數（biw_tiw 以 3 計上限） */
 export const DR_FREQ = table({
   daily: fz({ perDay: 1, daysPerWeek: 7 }), bid: fz({ perDay: 2, daysPerWeek: 7 }), tid: fz({ perDay: 3, daysPerWeek: 7 }),
   q12h: fz({ perDay: 2, daysPerWeek: 7 }), q8h: fz({ perDay: 3, daysPerWeek: 7 }), q6h: fz({ perDay: 4, daysPerWeek: 7 }),
   tiw: fz({ perDay: 1, daysPerWeek: 3 }), biw: fz({ perDay: 1, daysPerWeek: 2 }), biw_tiw: fz({ perDay: 1, daysPerWeek: 3 }),
+  // am_pm：早、晚劑量不同（例如 delamanid 早 50 mg、晚 25 mg）；doseMg 為早上劑量，每日總量一律讀 dailyMg／split，不可以 doseMg × perDay 推算
+  am_pm: fz({ perDay: 2, daysPerWeek: 7, unequal: true }),
 });
 
 /* ------------------------------------------------------------------ */
@@ -110,6 +113,8 @@ export const TW_CH6_ADULT = table({
   PZA: fz({ mgPerKg: fz([15, 30]), maxMg: 2000, text: '25（15-30）mg/kg，每日最大劑量 2000 mg', cite: TW6('6.1.3 3-1、表 6-1') }),
   AG: fz({ lowMgPerKg: 10, lowRangeMg: fz([500, 750]), ageOver: 60, weightUnder: 50, text: '大於 60 歲以上之老人、或體重小於 50 kg 者，可考慮給予每日劑量 500-750 mg 或依體重 10 mg/kg', cite: TW6('6.2.2 2-2', '大於 60 歲以上之老人、或體重小於 50 kg 者，可考慮給予每日劑量 500-750') }),
   AG_RENAL: fz({ text: '腎功能不全者，需調整給藥頻率為一週 2-3 次，每次劑量則可維持 15（12-15）mg/kg 不變；血液透析病人，於透析後使用', mgPerKg: fz([12, 15]), frequency: 'biw_tiw', cite: TW6('6.2.2 2-5', '腎功能不全者，需調整給藥頻率為一週 2-3 次') }),
+  // streptomycin 之腎功能不全給法另載於 6.1.5 2-5，範圍 12–18 mg/kg，與 KM／AMK（6.2.2 2-5，12–15 mg/kg）不同
+  AG_RENAL_SM: fz({ text: '腎功能不全者，需調整給藥頻率為一週 2-3 次，每次劑量則可維持 15（12-18）mg/kg 不變；血液透析病人，於透析後使用', mgPerKg: fz([12, 18]), frequency: 'biw_tiw', cite: TW6('6.1.5 2-5', '腎功能不全者，需調整給藥頻率為一週 2-3 次，每次劑量則可維持 15（12-18）') }),
 });
 
 /* ------------------------------------------------------------------ */
@@ -277,12 +282,14 @@ export const WHO_A42_ROW_ORDER = table({
 });
 /** 同一體重分級下，其他劑型列所得之不同 mg（WHO 表內並列之替代值；審核時亦視為 WHO 表列值） */
 export const WHO_A42_ALT_ROWS = table({ LFX: fz(['LFX250', 'LFX750']), INH: fz(['INH300']), MFX: fz(['MFX100']), LZD: fz(['LZD150', 'LZDSUSP']), CFZ: fz(['CFZ50']) });
+/** HB25 Annex 4 Table A4.2 註 e：16–<24 kg 兒童之 linezolid 替代取量（150 mg dt 1.5 顆＝225 mg；600 mg 錠溶於 10 mL 水取 4 mL＝240 mg） */
+export const WHO_A42_FOOTNOTE_E = fz({ band: fz([16, 24]), dtMg: 225, tabMg: 240, text: 'When using the 600 mg tab and the 150 mg dt to dose children weighing 16 to <24 kg, the dose in mg/kg will exceed 10–12 mg/kg and clinicians may opt to administer 1.5 dt or 4 mL of the 600 mg tab dispersed in 10 mL water.', cite: HB25('Annex 4 Table A4.2 註 e', 'clinicians may opt to administer 1.5 dt or 4 mL of the 600 mg tab dispersed in') });
 /** HB25 Annex 1 各藥成人劑量與每日上限（intl-spec §B） */
 export const WHO_ANNEX1 = table({
   LFX: fz({ text: 'Adults: 750–1125 mg/day (oral or IV); usually at least 750 mg/day, and the standard upper daily dose is 1.5 g.', maxMg: 1500 }),
   MFX: fz({ text: 'High dose is 600–800 mg daily, depending on weight band.', maxMg: 800 }),
   BDQ: fz({ text: 'The maximum daily dose is 400 mg.', maxMg: 400 }),
-  LZD: fz({ text: '600 mg once daily for adults', maxMg: 600 }),
+  LZD: fz({ text: 'Adults: 600 mg, once daily, upper daily dose is 1.2 g.', maxMg: 1200, cite: HB25('Annex 1 linezolid（p. 276）', 'Adults: 600 mg, once daily, upper daily dose is 1.2 g.') }),
   CFZ: fz({ text: 'Adults: 100 mg daily (upper daily dose is 100 mg)', maxMg: 100 }),
   CS: fz({ text: 'Adults: 10–15 mg/kg/day (upper daily dose is 1 g)', maxMg: 1000 }),
   TRD: fz({ text: 'Adults: 10–15 mg/kg/day (upper daily dose is 1 g)', maxMg: 1000 }),
@@ -335,6 +342,7 @@ export const WHO_RENAL = table({
 export const WHO_RENAL_CITE = HB25('Annex 1（各藥 Dose／Special circumstances，p. 251–306）');
 /** 台灣指引第六章中未列於表 12-1 註 a 之腎功能敘述 */
 export const TW_RENAL_OTHER = table({
+  INH: fz({ adjust: false, text: '腎功能不全者，不需調整劑量', cite: TW6('6.1.1 3-5', '腎功能不全者，不需調整劑量') }),
   MFX: fz({ adjust: false, text: 'MFX 則不需因腎功能而調整給藥頻率及劑量', cite: TW6('6.2.1 3-4', '但 MFX 則不需因腎功能而調整給藥頻率及劑量') }),
   PTO: fz({ adjust: false, text: '腎臟病人無須調整劑量', cite: TW6('6.2.3 2-4', '腎臟病人無須調整劑量') }),
   PAS: fz({ adjust: false, avoid: true, text: '腎功能不全者，劑量不變，但不建議使用在嚴重腎功能不全者', cite: TW6('6.2.4 2-4', '腎功能不全者，劑量不變，但不建議使用在嚴重腎功能不全者') }),
@@ -360,11 +368,11 @@ export const DR_PREGNANCY = table({
   LZD: fz({ tw: null, who: fz({ avoid: 'necessity', text: 'Studies in animals have shown evidence of an increased occurrence of fetal damage. There are limited data in humans but no reports of increased malformation' }) }),
   CFZ: fz({ tw: null, who: fz({ avoid: 'necessity', text: 'recommended during pregnancy when benefits outweigh risk... Infants exposed to it in utero or during breastfeeding may appear more deeply pigmented.' }) }),
   DLM: fz({ tw: null, who: fz({ avoid: 'necessity', text: 'It can be considered for the treatment of DR-TB in pregnant women with restricted therapeutic options' }) }),
-  EMB: fz({ tw: null, who: fz({ avoid: 'no', text: 'considered safe in pregnancy' }) }),
-  PZA: fz({ tw: null, who: fz({ avoid: 'no', text: 'Has no known teratogenicity.' }) }),
+  EMB: fz({ tw: fz({ avoid: 'no', text: '孕婦可以使用', cite: TW6('6.1.4 3-3', '孕婦可以使用') }), who: fz({ avoid: 'no', text: 'considered safe in pregnancy' }) }),
+  PZA: fz({ tw: fz({ avoid: 'no', text: '孕婦可以使用', cite: TW6('6.1.3 3-3', '孕婦可以使用') }), who: fz({ avoid: 'no', text: 'Has no known teratogenicity.' }) }),
   MPM: fz({ tw: null, who: fz({ avoid: 'no', text: 'considered safe but there is little information regarding lengthy use' }) }),
   IPM: fz({ tw: null, who: null }),
-  INH: fz({ tw: null, who: fz({ avoid: 'no', text: 'not contraindicated; pyridoxine for mother and infant' }) }),
+  INH: fz({ tw: fz({ avoid: 'no', text: '孕婦可以使用', cite: TW6('6.1.1 3-4', '孕婦可以使用') }), who: fz({ avoid: 'no', text: 'not contraindicated; pyridoxine for mother and infant' }) }),
 });
 export const WHO_PREGNANCY_CITE = HB25('Annex 1（各藥 pregnancy/breastfeeding）；§6.3.3 p. 137');
 
@@ -426,13 +434,13 @@ export const DR_REGIMENS = table({
     evidence: 'Nix-TB（2020）109 人，治療成功率 90%（LZD 1200 mg）；ZeNix：LZD 600 mg 全程，成功率 91%；TB-PRACTECAL 中 BPaL 成功率 77%（第十二章 12.3.2 4.3）。' }),
   BPALC: fz({ id: 'BPALC', name: 'BPaLC 處方（6 個月）', shortCode: '6 BDQ-Pa-LZD-CFZ', source: 'WHO', tier: 6, ruleId: 'DR-REG-BPALC', doseTable: 'T12_2',
     sourceNote: `${WHO_NOTE}（GL26 Rec B1.1b，2026 新增）`,
-    cite: GL26('Rec B1.1b（p. 55）', 'WHO suggests the use of a 6-month regimen composed of bedaquiline, pretomanid, linezolid and clofazimine (BPaLC) in patients with severe pulmonary pre-XDR-TB rather than the BPaL regimen.'),
+    cite: GL26('Rec B1.1b（p. 55）', 'WHO suggests the use of a 6-month regimen composed of bedaquiline, pretomanid, linezolid and clofazimine (BPaLC) in patients with severe pulmonary pre-XDR-TB (see remarks) rather than the BPaL regimen (NEW).'),
     phases: fz([fz({ id: 'full', label: '全程', months: fz({ min: 6, max: 6 }), weeks: fz({ min: 24, max: 26 }), drugs: fz([fz({ drug: 'BDQ', role: 'core' }), fz({ drug: 'Pa', role: 'core' }), fz({ drug: 'LZD', role: 'core' }), fz({ drug: 'CFZ', role: 'core' })]) })]),
     totalWeeks: fz({ min: 24, max: 26 }), extension: null,
     evidence: 'GL26 Rec B1.1b：有條件建議、證據確定性極低；TB-PRACTECAL 試驗中 BPaLC 為 24 週。GL26 未明訂 BPaLC 之延長規則。' }),
   BDLLFXC: fz({ id: 'BDLLFXC', name: 'BDLLfxC／BDLLfx／BDLC 處方（6 個月）', shortCode: '6 BDQ-DLM-LZD-LFX-CFZ', source: 'WHO', tier: 6, ruleId: 'DR-REG-BDLLFXC', doseTable: 'WHO',
     sourceNote: `${WHO_NOTE}（GL26 Rec B1.2、B1.2a、B1.2b；HB25 §4.2）`,
-    cite: GL26('Rec B1.2（p. 92）', 'WHO suggests the use of a 6-month treatment regimen composed of bedaquiline, delamanid, linezolid (600 mg), levofloxacin and clofazimine (BDLLfx/C) in MDR/RR-TB patients with or without fluoroquinolone resistance.'),
+    cite: GL26('Rec B1.2（p. 92）', 'WHO suggests the use of a 6-month treatment regimen composed of bedaquiline, delamanid, linezolid, levofloxacin and clofazimine (BDLLfx/C) in MDR/RR-TB patients with or without fluoroquinolone resistance (UPDATED).'),
     phases: fz([fz({ id: 'full', label: '全程', months: fz({ min: 6, max: 9 }), weeks: fz({ min: 24, max: 36 }), drugs: fz([fz({ drug: 'BDQ', role: 'core' }), fz({ drug: 'DLM', role: 'core' }), fz({ drug: 'LZD', role: 'core' }), fz({ drug: 'LFX', role: 'core', when: 'fq_not_R' }), fz({ drug: 'CFZ', role: 'core', when: 'fq_not_S' })]) })]),
     totalWeeks: fz({ min: 24, max: 36 }),
     extension: fz({ rule: '預期療程 6 個月（24 週），必要時可延長至 9 個月（36 週）：廣泛肺部病灶、臨床反應緩慢，或第 4 個月（第 16 週）仍未培養陰轉。', cite: HB25('§4.2（p. 93）', 'The expected duration of the BDLLfxC, BDLLfx and BDLC regimens is 6 months (24 weeks) but this may be extended to 9 months (36 weeks) if necessary.') }),
@@ -613,7 +621,7 @@ export const DR_LIMITATIONS = fz([
   L('A15', '兒童與成人 mg/kg 不同', 'CS、PZA、PAS、高劑量 INH、ETO/PTO 之兒童與成人 mg/kg 或上限不同。', '未滿 18 歲用表 13-2 之範圍與上限比對；18 歲以上用表 12-1。', ['tw-spec A15']),
   L('A16', 'BDQ／DLM 年齡', '第十二章（2024）「已不再有年齡下限」；第十三章（2019）「適用於六歲以上兒童」「適用於三歲以上兒童」，但表 13-1 仍把 DLM 列為 <3 歲可選藥。', '採第十二章「已無年齡下限」，劑量依 WHO 年齡×體重分級；未滿 6 歲用 BDQ、未滿 3 歲用 DLM 時加註第十三章之寫法。', ['tw-spec A16', 'intl-spec A6']),
   L('A17', 'BDQ／DLM 抗藥檢測', '第十三章稱 BDQ、DLM 無法做 DST；第十二章稱可菌株基因定序，BDQ 仍仰賴傳統藥敏。', '接受使用者輸入之 BDQ／DLM 藥敏結果；未知時不視為敏感，僅於有用藥史時標示效力不確定。', ['tw-spec A17']),
-  L('A18', '第六章文字錯誤', 'LZD「請參閱第 12 章 12.7」（無此節）；KM 腎劑量「15（1215）mg/kg」；申請單 Amikacin「250gm」。', '「1215」讀為 12–15 mg/kg；其餘不影響運算。', ['tw-spec A18']),
+  L('A18', '第六章文字錯誤', 'LZD「請參閱第 12 章 12.7」（無此節）；申請單 Amikacin「250gm」。另：KM／AMK 腎功能不全之劑量，指引印刷為「15（12-15）mg/kg」；本工具所用之文字檔於換行處漏了連字號而成「1215」，此為文字擷取之瑕疵，並非指引之錯誤。', '不影響運算；KM／AMK 依印刷之 12–15 mg/kg，streptomycin 依 6.1.5 之 12–18 mg/kg。', ['tw-spec A18']),
   L('A19', 'STREAM 6 個月處方劑量表有一列無法歸屬', '「(加強期) Daily for first 14 days, then thrice weekly」因跨頁，無法判定屬 Isoniazid 或 Kanamycin。', '該處方標為「僅供參考」，不輸出 isoniazid 與 kanamycin 之劑量與頻率；必須請專家對照原文確認。', ['tw-spec A19', '[19:465-486]']),
   L('A20', 'NeXT 公式「TZD」與內文「terizidone (TRD)」', '縮寫不一致。', '視為 terizidone；該處方僅供參考、不輸出劑量。', ['tw-spec A20']),
   L('A21', '表 12-3 與正文不一致', '(a) 9 個月全口服 LZD(+)＝x，但正文允許 ETO→2 個月 LZD；(b) NeXT 嚴重肺結核＝o，正文未點名；(c) 9 個月全口服「懷孕/哺乳 o¶」，註與正文只談懷孕；(d) Long「Injectable (+) o」意指可含針劑。', '(a) 另列「LZD 替換」處方；(c) 哺乳婦女使用含 prothionamide 之 9 個月處方列為需注意（指引未明載），懷孕者僅 LZD 替換處方適用。', ['tw-spec A21']),
@@ -678,5 +686,10 @@ export const DR_LIMITATIONS = fz([
   L('T8', '兒童之 BMI 門檻', '「BMI<17 建議避免含 LZD 之處方」為成人數值；指引未提供兒童之 BMI 門檻。', '僅對 18 歲以上判定；未滿 18 歲以資訊提示，不據以排除。', ['[19:590-593]']),
   L('T9', '腎功能不全與處方適用狀態', '短程處方用於肝腎功能受損者欠缺證據（表 12-3 註）。', '腎功能不全不改變處方之適用狀態，僅調整劑量、列出原文並提示；長程處方中 amikacin／streptomycin 依表 12-1 註 a 視為不可用，並列第六章之替代給法。', ['[19:967-970]', 'tw-spec A8']),
   L('T10', '療程事件之涵蓋範圍', '台灣指引僅對少數療程事件有明文。', '無明文者一律回覆「未涵蓋」；兩處條文並存而無判別準則者回覆「需專家決定」並列出兩者。', ['tw-spec §4', 'tw-spec A11']),
+  L('V1', 'BPaLM／BPaL 漏服補足之寫法（WHO 2026 指引內部不一致）', 'HB25 與 GL26 p. 90：中斷超過 7 天者須延長療程補足。GL26 p. 91 另寫：連續中斷 2 週以內、非連續漏服累計 4 週以內者「should be made up and added to the treatment duration」，未設 7 天之下限。', '療程事件之判定依 HB25 之「超過 7 天」規則，並於結果中列出 GL26 p. 91 之寫法；7 天以內是否補足由專家決定。', ['GL26 p. 90–91', 'HB25 Table 2.4.2']),
+  L('V2', 'WHO 重症定義之分子檢測等同結果', 'GL26 之重症定義除空洞與塗片分級外，另接受「WHO 建議之分子檢測之等同結果」（equivalent result on WHO-recommended molecular tests）。', '本工具僅以空洞與痰塗片分級判定 WHO 之重症；分子檢測之半定量結果未納入，須由使用者自行對照。', ['GL26 p. 55–56, 87–88']),
+  L('V3', 'pretomanid 用於體重未滿 30 kg', 'WHO Annex 4 之 pretomanid 僅自 30 kg 之體重分級起列有劑量，且同表 linezolid 於未滿 36 kg 為 300 mg；台灣表 12-2 為固定劑量，未設體重下限。無任何來源明文排除未滿 30 kg 者。', '14 歲以上而未滿 30 kg 者，含 pretomanid 之處方不自動排除，但以「需注意」之條件與警示標明：無來源提供此體重之 pretomanid 劑量，須由專家決定。', ['HB25 Annex 4 Table A4.2', '表 12-2']),
+  L('V4', 'linezolid 16–<24 kg 之替代取量', 'WHO Annex 4 註 e：此體重分級以 600 mg 錠或 150 mg 可分散錠給藥時，mg/kg 超過 10–12，可改給 1.5 顆可分散錠或取 600 mg 錠溶液 4 mL。', '主要劑量仍為表列值；註 e 之替代取量列於該劑量行之另一來源數值。', ['HB25 Annex 4 Table A4.2 註 e']),
+  L('V5', 'delamanid 早晚劑量不同之表示', 'WHO Annex 4 於 16–<30 kg 為早 50 mg、晚 25 mg。', '頻率代碼為 am_pm；doseMg 為早上劑量，每日總量見 dailyMg 與 split。處方檢核以每日總量比對。', ['HB25 Annex 4 Table A4.2']),
   L('T7', '月與週之換算', '台灣指引以月計，WHO 以週計。', '每 3 個月以 13 週換算（與 WHO「6 個月＝26 週、9 個月＝39 週」一致），四捨五入至整週。', ['intl-spec A1–A2']),
 ]);

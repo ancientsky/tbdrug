@@ -134,8 +134,8 @@ function prepare(patient, dr) {
   const p = n.patient, d = nd.dr;
   if (p.hiv.art === 'efv' && d.comeds.efavirenz == null) d.comeds.efavirenz = true;
   if (p.hiv.boosted && d.comeds.ritonavirOrCobi == null) d.comeds.ritonavirOrCobi = true;
-  const bmi = heightCm ? round1(p.weightKg / ((heightCm / 100) ** 2)) : null;
-  const cx = { p, d, bmi, heightCm, ageMonths: p.ageYears * 12, adult: p.ageYears >= 18, audit: false };
+  const bmiRaw = heightCm ? p.weightKg / ((heightCm / 100) ** 2) : null, bmi = bmiRaw == null ? null : round1(bmiRaw); // 與門檻比較用未四捨五入之值；bmi 僅供顯示
+  const cx = { p, d, bmi, bmiRaw, heightCm, ageMonths: p.ageYears * 12, adult: p.ageYears >= 18, audit: false };
   cx.intol = new Set(d.intolerant);
   // cycloserine 與 terizidone 於表 12-1 為同一項（「cycloserine 或 terizidone」，同類藥物）：其一無法使用即兩者皆不可用
   cx.intolClass = new Set();
@@ -333,8 +333,9 @@ function whoPrimary(cx, T, L, rows) {
   fire(T, 'DR-DOSE-WHO-BAND', { drug, weightKg: w, band: who.band }, `${nm(drug)}：${who.band} 取 ${who.formulation} 列`);
   L.basis = { source: 'WHO', cite: D.WHO_A42_CITE, rangeText: `${who.band}：${who.formulation} 列（${WHO_NOTE}）` };
   const ref = twRef(cx, drug);
+  let cappedToTw = false;
   if (who.kind === 'split') {
-    setDose(L, who.amMg, 'bid'); L.split = { amMg: who.amMg, pmMg: who.pmMg }; L.dailyMg = who.amMg + who.pmMg;
+    setDose(L, who.amMg, 'am_pm'); L.split = { amMg: who.amMg, pmMg: who.pmMg }; L.dailyMg = who.amMg + who.pmMg;
     L.doseText = `早 ${who.amMg} mg、晚 ${who.pmMg} mg（每日共 ${L.dailyMg} mg）`;
     L.tablets = twTablets(drug, who.amMg); const t2 = twTablets(drug, who.pmMg);
     L.needsCompounding = !L.tablets || !t2;
@@ -345,18 +346,27 @@ function whoPrimary(cx, T, L, rows) {
       const capped = ref.maxDaily / f.perDay;
       L.alt.push(altEntry('WHO', mg, freq, D.WHO_A42_CITE, `WHO 體重分級值（${who.band}）；超過${ref.table}之每日上限 ${ref.maxDaily} mg，故未採用`));
       conflictWarn(T, L, `WHO 體重分級值為 ${mg} mg ${fl(freq)}，超過台灣指引${ref.table}之每日上限 ${ref.maxDaily} mg：本工具取台灣指引上限 ${capped} mg，並列出 WHO 數值供專家參考。`, ref.cite);
-      mg = capped; L.basis = { source: 'TW', cite: ref.cite, rangeText: `${ref.table}：${ref.text}（WHO 分級值超過上限，取上限）` };
+      mg = capped; cappedToTw = true; L.basis = { source: 'TW', cite: ref.cite, rangeText: `${ref.table}：${ref.text}（WHO 分級值超過上限，取上限）` };
     }
     setDose(L, mg, freq, who.days ? `（${who.days}）` : '');
     if (who.altMg) L.alt.push(altEntry('WHO', who.altMg, who.altFreq || freq, D.WHO_A42_CITE, 'WHO 同一體重分級之另一表列值'));
     for (const a of whoAltRows(cx, drug, who.mg)) L.alt.push(altEntry('WHO', a.mg, a.freq, D.WHO_A42_CITE, `WHO 同一體重分級、另一劑型列（${a.formulation}）之數值`));
+    const fe = D.WHO_A42_FOOTNOTE_E;
+    if (drug === 'LZD' && w >= fe.band[0] && w < fe.band[1] && mg > fe.tabMg) {
+      L.alt.push(altEntry('WHO', fe.tabMg, freq, fe.cite, `WHO Annex 4 註 e：此體重分級以表列值給藥時超過 10–12 mg/kg，可改取 600 mg 錠溶於 10 mL 水後之 4 mL（${fe.tabMg} mg）；或 150 mg 可分散錠 1.5 顆（${fe.dtMg} mg，台灣無此劑型）。需由藥師調配`));
+      L.warnings.push(A('info', 'DR_LZD_FOOTNOTE_E', `linezolid ${mg} mg 於 16–<24 kg 超過 10–12 mg/kg`, `WHO Annex 4 註 e：${fe.text}（${WHO_NOTE}）以體重 ${round1(w)} kg 計，${mg} mg 為 ${round1(mg / w)} mg/kg；替代取量 ${fe.tabMg} mg 為 ${round1(fe.tabMg / w)} mg/kg。`, fe.cite, 'DR-DOSE-WHO-BAND'));
+    }
   }
   if (ref) {
     if (ref.table === '表 13-2') fire(T, 'DR-DOSE-T13-2', { drug, weightKg: w }, `與表 13-2 比對：${ref.text}`);
     const daily = L.dailyMg;
     const inUsual = ref.usual && daily != null && daily >= ref.usual[0] && daily <= ref.usual[1];
-    const rangeTxt = ref.lo != null ? `；以體重 ${round1(w)} kg 計為每日 ${Math.round(ref.lo)}–${Math.round(ref.hi)} mg` : '';
-    if (ref.lo != null && daily != null && (daily < ref.lo - 0.5 || daily > ref.hi + 0.5) && !inUsual) {
+    const lo = ref.lo != null ? Math.round(ref.lo) : null, hi = ref.hi != null ? Math.round(ref.hi) : null;
+    const rangeTxt = lo != null ? `；以體重 ${round1(w)} kg 計為每日 ${lo === hi ? `${lo}` : `${lo}–${hi}`} mg` : '';
+    if (cappedToTw && daily != null && ref.hi != null && daily > ref.hi + 0.5) {
+      L.alt.push(altEntry('TW', null, null, ref.cite, `${ref.table}：${ref.text}${rangeTxt}`));
+      conflictWarn(T, L, `本工具輸出之每日 ${daily} mg 為${ref.table}之每日上限，高於同表以 mg/kg 計算之上緣（${ref.text}${rangeTxt}）；WHO 體重分級值更高，故取表列上限。是否改採 mg/kg 計算值請專家確認。`, ref.cite);
+    } else if (ref.lo != null && daily != null && (daily < ref.lo - 0.5 || daily > ref.hi + 0.5) && !inUsual) {
       L.alt.push(altEntry('TW', null, null, ref.cite, `${ref.table}：${ref.text}${rangeTxt}`));
       conflictWarn(T, L, `WHO 體重分級值每日 ${daily} mg 落在台灣指引${ref.table}之範圍外（${ref.text}${rangeTxt}）：兩者並列，請專家確認。`, ref.cite);
     } else L.alt.push(altEntry('TW', null, null, ref.cite, `${ref.table}：${ref.text}${rangeTxt}${inUsual ? `；第六章：${ref.usualText}` : ''}`));
@@ -421,7 +431,7 @@ function doseBdq(cx, T, L, mode, endWeek, tableCite) {
 
 function doseAg(cx, T, L, tableCite, tableText) {
   const p = cx.p, w = p.weightKg, drug = L.drug, c = p.conditions;
-  const c6 = D.TW_CH6_ADULT.AG, c6r = D.TW_CH6_ADULT.AG_RENAL;
+  const c6 = D.TW_CH6_ADULT.AG, c6r = drug === 'SM' ? D.TW_CH6_ADULT.AG_RENAL_SM : D.TW_CH6_ADULT.AG_RENAL;
   const contra = [p.pregnant ? '孕婦' : null, c.hearingImpairment ? '聽神經障礙' : null, c.myastheniaGravis ? '重症肌無力' : null].filter(Boolean);
   if (contra.length && !cx.audit) {
     const pc = D.DR_PREGNANCY[drug].tw.cite;
@@ -749,6 +759,9 @@ function criteriaFor(cx, regId, T) {
     else push(mk('age', '年齡 14 歲以上', 'pass', '符合。', c, rid));
   } else push(mk('age', '年齡', 'pass', family === 'oral9' ? '表 12-3：未滿 14 歲兒童可使用（須排除嚴重結核病）。' : `WHO：所有年齡皆適用（${WHO_NOTE}）。`, family === 'oral9' ? C_T123 : reg.cite, reg.ruleId));
 
+  /* pretomanid 於體重未滿 30 kg：無來源提供劑量，亦無來源明文排除 */
+  if (family === 'bpal' && p.weightKg < 30) push(mk('pa_weight', 'WHO：pretomanid 之體重分級自 30 kg 起', 'caution', `體重 ${round1(p.weightKg)} kg：WHO Annex 4 僅自 30 kg 之體重分級起列有 pretomanid 劑量，且同表 linezolid 於未滿 36 kg 為 300 mg（${WHO_NOTE}）；台灣表 12-2 為固定劑量、未設體重下限。無任何來源明文排除，亦無來源提供此體重之 pretomanid 劑量：是否使用須由專家決定。`, D.WHO_A42_CITE, 'DR-WHO-CRITERIA', false));
+
   /* 懷孕／哺乳 */
   const pb = p.pregnant || p.breastfeeding, pbTxt = [p.pregnant ? '懷孕' : null, p.breastfeeding ? '哺乳' : null].filter(Boolean).join('、');
   if (family === 'bpal') push(mk('pregnancy', '非懷孕、非哺乳', pb ? 'fail' : 'pass', pb ? `${pbTxt}：pretomanid 在懷孕及哺乳婦女的安全性報告不足，不建議含 Pa 之處方。` : '符合。', C_PREG, 'DR-EXCL-PREG-PA'));
@@ -892,7 +905,7 @@ function criteriaFor(cx, regId, T) {
     const l = d.labs, hits = [], miss = [];
     if (l.hb != null) { if (l.hb < 8) hits.push(`Hb ${l.hb} g/dL（<8）`); } else miss.push('血色素');
     if (l.plt != null) { if (l.plt < 75) hits.push(`血小板 ${l.plt}×10^3/µL（<75）`); } else miss.push('血小板');
-    if (cx.adult) { if (cx.bmi != null) { if (cx.bmi < 17) hits.push(`BMI ${cx.bmi}（<17）`); } else miss.push('身高（計算 BMI）'); }
+    if (cx.adult) { if (cx.bmiRaw != null) { if (cx.bmiRaw < 17) hits.push(`BMI ${cx.bmiRaw >= 16.95 ? cx.bmiRaw.toFixed(2) : cx.bmi}（<17）`); } else miss.push('身高（計算 BMI）'); }
     if (d.neuropathyGrade != null) { if (d.neuropathyGrade >= 3) hits.push(`治療前 Grade ${d.neuropathyGrade} 周邊神經病變`); } else miss.push('周邊神經病變分級');
     if (hits.length) push(mk('lzd_avoid', '無 linezolid 之起始避免條件', 'fail', `${hits.join('、')}：台灣指引建議避免使用含有 LZD 的處方。（WHO 將這些條件列為相對排除，可於矯正後由專家評估；本工具取較保守者。）`, C_LZD, 'DR-LZD-AVOID'));
     else if (miss.length) push(mk('lzd_avoid', '無 linezolid 之起始避免條件', 'unknown', `未提供：${miss.join('、')}。台灣指引：Hb<8 g/dL、PLT<75,000/mm3、BMI<17 kg/m2、治療前 Grade 3–4 周邊神經病變者建議避免含 LZD 之處方。開立前請確認。`, C_LZD, 'DR-LZD-AVOID', false));
@@ -936,6 +949,7 @@ function statusOf(reg, criteria) {
 /* ------------------------------------------------------------------ */
 function optionAlerts(cx, T, o, drugs) {
   const { p, d } = cx, out = [], has = (x) => drugs.includes(x);
+  if (has('Pa') && p.weightKg < 30) { fire(T, 'DR-WHO-CRITERIA', { drug: 'Pa', weightKg: p.weightKg }, 'pretomanid：WHO 體重分級表自 30 kg 起'); out.push(A('warning', 'DR_PA_UNDER_30KG', `體重 ${round1(p.weightKg)} kg：無來源提供 pretomanid 之劑量`, `WHO Annex 4 之 pretomanid 僅自 30 kg 之體重分級起列有劑量（200 mg），同表 linezolid 於未滿 36 kg 為 300 mg（${WHO_NOTE}）；台灣表 12-2 為固定劑量（Pa 200 mg、LZD 600 mg），未設體重下限。沒有任何來源提供未滿 30 kg 之 pretomanid 劑量，是否使用含 pretomanid 之處方及其劑量須由專家決定。`, D.WHO_A42_CITE, 'DR-WHO-CRITERIA')); }
   const qt = drugs.filter((x) => D.DR_DRUGS[x].qt);
   if (qt.length) {
     fire(T, 'DR-QT', { drugs: qt }, '至少每月追蹤心電圖');
@@ -1037,7 +1051,7 @@ function assessDrug(cx, drug) {
   if (drug === 'LZD') {
     const l = d.labs, hits = [];
     if (l.hb != null && l.hb < 8) hits.push('Hb<8 g/dL'); if (l.plt != null && l.plt < 75) hits.push('PLT<75,000/mm3');
-    if (cx.adult && cx.bmi != null && cx.bmi < 17) hits.push('BMI<17'); if (d.neuropathyGrade != null && d.neuropathyGrade >= 3) hits.push('治療前 Grade 3–4 周邊神經病變');
+    if (cx.adult && cx.bmiRaw != null && cx.bmiRaw < 17) hits.push('BMI<17'); if (d.neuropathyGrade != null && d.neuropathyGrade >= 3) hits.push('治療前 Grade 3–4 周邊神經病變');
     if (hits.length) reasons.push(`${hits.join('、')}：建議避免含 LZD 之處方`);
   }
   if (!reasons.length) {
@@ -1119,8 +1133,11 @@ function buildLong(cx, o, T) {
 /* ------------------------------------------------------------------ */
 const RANK = (o) => (o.status === 'reference_only' ? 5 : o.status === 'excluded' ? 4 : (o.research ? 2 : 0) + (o.status === 'needs_info' ? 1 : 0));
 function relevantLimitations(cx, options) {
-  const s = new Set(['T1', 'T2', 'T4', 'T5', 'T7', 'T10', 'A12', 'A13', 'B1', 'B6', 'B9', 'F1']);
+  const s = new Set(['T1', 'T2', 'T4', 'T5', 'T7', 'T10', 'A12', 'A13', 'B1', 'B6', 'B9', 'F1', 'V1', 'V2']);
   const { p, d } = cx;
+  if (p.weightKg < 30 && p.ageYears >= 14) s.add('V3');
+  if (p.weightKg >= 16 && p.weightKg < 24) s.add('V4');
+  if (p.weightKg >= 16 && p.weightKg < 30) s.add('V5');
   if (p.ageYears < 18) for (const c of ['A1', 'A14', 'A15', 'A16', 'A26', 'A29', 'B19', 'T8']) s.add(c);
   if (p.ageYears >= 14 && p.ageYears < 15) s.add('A9');
   if (p.renalImpaired || p.renalUnknown) for (const c of ['A7', 'A8', 'B3', 'F3-5', 'T9']) s.add(c);
@@ -1193,8 +1210,11 @@ function normalizeRx(rx) {
     const freq = it.frequency == null ? 'daily' : it.frequency;
     if (typeof freq !== 'string' || !lookup(D.DR_FREQ, freq)) { errors.push(E(`items[${k}].frequency`, `頻率需為 ${Object.keys(D.DR_FREQ).join(' / ')}`)); return; }
     if (!isNum(it.doseMg) || it.doseMg <= 0 || it.doseMg > 20000) { errors.push(E(`items[${k}].doseMg`, `${nm(drug)} 需輸入每次劑量（mg）`)); return; }
+    if (freq === 'am_pm' && (!isNum(it.pmDoseMg) || it.pmDoseMg <= 0 || it.pmDoseMg > 20000)) { errors.push(E(`items[${k}].pmDoseMg`, `${nm(drug)}：早晚劑量不同時，需另輸入晚上之劑量（mg）`)); return; }
     if (items.some((x) => x.drug === drug)) { errors.push(E(`items[${k}].drug`, `${nm(drug)} 重複輸入`)); return; }
-    items.push({ drug, doseMg: it.doseMg, frequency: freq });
+    // 早晚劑量不同：內部以每日總量之半、每日 2 次表示，使所有比對皆以每日總量進行；顯示文字保留原輸入
+    if (freq === 'am_pm') items.push({ drug, doseMg: (it.doseMg + it.pmDoseMg) / 2, frequency: 'bid', amMg: it.doseMg, pmMg: it.pmDoseMg, text: `早 ${it.doseMg} mg、晚 ${it.pmDoseMg} mg（每日共 ${it.doseMg + it.pmDoseMg} mg）` });
+    else items.push({ drug, doseMg: it.doseMg, frequency: freq });
   });
   const num = (v, f, lo, hi, label) => { if (v == null) return null; if (!isNum(v) || v < lo || v > hi) { errors.push(E(f, `${label}需介於 ${lo}–${hi}`)); return null; } return v; };
   const week = num(rx.weekOfTreatment, 'weekOfTreatment', 1, 160, '治療週次');
@@ -1205,6 +1225,7 @@ function normalizeRx(rx) {
   if (rx.events != null) { if (!Array.isArray(rx.events) || rx.events.length > 20) errors.push(E('events', '療程事件需為陣列（至多 20 筆）')); else events = rx.events; }
   return { ok: errors.length === 0, errors, rx: { regimenId, items, week, planned, scheme, events, eto } };
 }
+const rxTxt = (it) => it.text || `${it.doseMg} mg ${fl(it.frequency)}`;
 const weekly = (mg, freq) => mg * D.DR_FREQ[freq].perDay * D.DR_FREQ[freq].daysPerWeek;
 const perDay = (mg, freq) => mg * D.DR_FREQ[freq].perDay;
 
@@ -1286,7 +1307,7 @@ export function auditDrTbPrescription(patient, dr, rx) {
   for (const x of rxDrugs.filter((y) => D.DR_DRUGS[y].aminoglycoside)) {
     const c = p.conditions, bad = [c.hearingImpairment ? '聽神經障礙' : null, c.myastheniaGravis ? '重症肌無力' : null].filter(Boolean);
     if (bad.length) F('danger', 'DR_AUD_AG_CONTRA', `${nm(x)} 為禁忌`, `${bad.join('、')}為 aminoglycoside 之禁忌症。`, TW6('6.2.2 2-4', '孕婦、聽神經障礙者、重症肌無力病人為禁忌症'), 'DR-PREG-TW', x);
-    if (p.renalImpaired) F('danger', 'DR_AUD_AG_RENAL', `腎功能不全使用 ${nm(x)}`, `表 12-1 註 a：腎功能不全時 AM / SM 避免使用。第六章另載：${D.TW_CH6_ADULT.AG_RENAL.text}。兩處不一致，須由專家決定。`, TW12('表 12-1', 'AM / SM:避免使用'), 'DR-AUD-RENAL', x);
+    if (p.renalImpaired) F('danger', 'DR_AUD_AG_RENAL', `腎功能不全使用 ${nm(x)}`, `表 12-1 註 a：腎功能不全時 AM / SM 避免使用。第六章另載：${(x === 'SM' ? D.TW_CH6_ADULT.AG_RENAL_SM : D.TW_CH6_ADULT.AG_RENAL).text}。兩處不一致，須由專家決定。`, TW12('表 12-1', 'AM / SM:避免使用'), 'DR-AUD-RENAL', x);
   }
   if (rxSet.has('KM') && individual) F('warning', 'DR_AUD_KM', '個人化處方使用 kanamycin', '使用 amikacin 和 streptomycin 的治療成果優於使用 kanamycin 和 capreomycin；WHO 建議長程處方不納入 kanamycin。', TW12('12.3.2 1.1', '的 治 療 成 果 優 於 使 用'), 'DR-AUD-COMPOSITION', 'KM');
   if ((rxSet.has('CS') || rxSet.has('TRD'))) { const c = p.conditions, bad = [c.psychiatric ? '精神疾病' : null, c.epilepsy ? '癲癇症' : null, c.alcoholism ? '酗酒' : null].filter(Boolean); if (bad.length) F('danger', 'DR_AUD_CS_CONTRA', 'cycloserine／terizidone 為禁忌', `${bad.join('、')}為禁忌症。`, TW6('6.2.5 2-4', '精神疾病、癲癇症及酗酒為禁忌症'), 'DR-AUD-SAFETY', rxSet.has('CS') ? 'CS' : 'TRD'); }
@@ -1345,9 +1366,9 @@ export function auditDrTbPrescription(patient, dr, rx) {
   const findLine = (x) => { if (m) { const L = m.ex.lineOf(x); if (L) return L; } for (const ph of longOpt.phases) { const L = ph.drugs.find((y) => y.drug === x); if (L) return L; } for (const sl of longOpt.build.groupC) for (const it of sl.items) if (it.drug === x && it.doseLine) return it.doseLine; return doseFor(acx, [], 'LONG', x, 'choice'); };
   for (const it of r.items) {
     const x = it.drug;
-    if (x === 'AMX_CLV') { comparison.push({ drug: x, name: nm(x), prescribed: `${it.doseMg} mg ${fl(it.frequency)}`, recommended: '每劑 carbapenem 前給予 clavulanate 125 mg（不計為有效藥）', result: 'not_checked', resultLabel: '未比對劑量' }); continue; }
+    if (x === 'AMX_CLV') { comparison.push({ drug: x, name: nm(x), prescribed: rxTxt(it), recommended: '每劑 carbapenem 前給予 clavulanate 125 mg（不計為有效藥）', result: 'not_checked', resultLabel: '未比對劑量' }); continue; }
     const L = findLine(x);
-    const row = { drug: x, name: nm(x), prescribed: `${it.doseMg} mg ${fl(it.frequency)}`, recommended: L.doseText || '（無）', basisSource: L.basis ? L.basis.source : 'TOOL', result: 'ok', resultLabel: '相符' };
+    const row = { drug: x, name: nm(x), prescribed: rxTxt(it), recommended: L.doseText || '（無）', basisSource: L.basis ? L.basis.source : 'TOOL', result: 'ok', resultLabel: '相符' };
     comparison.push(row);
     const flag = (res) => { const ord = { ok: 0, info: 1, caution: 2, fail: 3 }; if (ord[res] > ord[row.result]) { row.result = res; row.resultLabel = { info: '相符（有備註）', caution: '需注意', fail: '不符合' }[res]; } };
     if (x === 'BDQ') { auditBdq(cx, it, L, r, F, flag); continue; }
@@ -1402,7 +1423,7 @@ export function auditDrTbPrescription(patient, dr, rx) {
   const regQt = m ? new Set(regimenDrugs(cx, m.id)) : null;
   const qtExtraRisk = !m || cx.d.cardiacRisk === true || cx.d.comeds.otherQtDrugs === true || (cx.d.labs.qtcMs != null && cx.d.labs.qtcMs > 500) || rxDrugs.some((x) => D.DR_DRUGS[x].qt && !regQt.has(x));
   for (const a of al) if (['DR_QTC_OVER_500', 'DR_BDQ_INDUCER', 'DR_LZD_SEROTONIN'].includes(a.code)) F('danger', `AUD_${a.code}`.replace('AUD_DR_', 'DR_AUD_'), a.title, a.detail, a.cite, a.ruleId);
-  else if (['DR_BDQ_INHIBITOR', 'DR_HEPATIC', 'DR_RENAL_UNKNOWN'].includes(a.code) || (a.code === 'DR_QT_MONITOR' && a.level === 'warning' && qtExtraRisk)) F('warning', `AUD_${a.code}`.replace('AUD_DR_', 'DR_AUD_'), a.title, a.detail, a.cite, a.ruleId);
+  else if (['DR_BDQ_INHIBITOR', 'DR_HEPATIC', 'DR_RENAL_UNKNOWN', 'DR_PA_UNDER_30KG'].includes(a.code) || (a.code === 'DR_QT_MONITOR' && a.level === 'warning' && qtExtraRisk)) F('warning', `AUD_${a.code}`.replace('AUD_DR_', 'DR_AUD_'), a.title, a.detail, a.cite, a.ruleId);
   else F('info', `AUD_${a.code}`.replace('AUD_DR_', 'DR_AUD_'), a.title, a.detail, a.cite, a.ruleId);
   const unc = rxDrugs.filter((x) => D.DR_AVAILABILITY[x].status === 'uncertain'), tm = rxDrugs.filter((x) => D.DR_AVAILABILITY[x].tmtcOnly);
   if (unc.length) F('info', 'DR_AUD_AVAILABILITY_UNCERTAIN', `可得性未確認：${unc.map(nm).join('、')}`, unc.map((x) => `${nm(x)}：${D.DR_AVAILABILITY[x].note}${D.DR_AVAILABILITY[x].access ? `；${D.DR_AVAILABILITY[x].access}` : ''}`).join('。'), TW6('表 6-5'), 'DR-AUD-SAFETY');
@@ -1424,7 +1445,7 @@ export function auditDrTbPrescription(patient, dr, rx) {
 
 function auditBdq(cx, it, L, r, F, flag) {
   const week = r.week, c = TW12('表 12-2', '此種每日使用 BDQ 的處方設計是出自於 ZeNix trial'), rid = 'DR-AUD-BDQ';
-  const txt = `${it.doseMg} mg ${fl(it.frequency)}`;
+  const txt = rxTxt(it);
   if (perDay(it.doseMg, it.frequency) > 400) { F('danger', 'DR_AUD_BDQ_ABOVE_MAX', `bedaquiline ${txt}：超過每日上限 400 mg`, '台灣指引與 WHO 之 bedaquiline 每日上限皆為 400 mg。', D.TW_TABLE_12_1_CITE, rid, 'BDQ'); flag('fail'); return; }
   if (L.doseMg == null || !L.schedule) { F('info', 'DR_AUD_NO_REFERENCE_DOSE', 'bedaquiline：無可比對之建議劑量', `${L.noDoseReason || '無表列劑量'}。`, D.WHO_A42_CITE, 'DR-AUD-DOSE', 'BDQ'); flag('info'); return; }
   const load = L.schedule[0].doseMg, maint = L.schedule[1].doseMg, end = L.schedule[1].weeks[1];
@@ -1452,13 +1473,13 @@ function auditBdq(cx, it, L, r, F, flag) {
 /** LZD 之專屬檢核（成人固定 600 mg 之處方）；回傳 true 表示已處理 */
 function auditLzd(cx, it, L, r, m, F, flag) {
   if (L.doseMg !== 600 || L.frequency !== 'daily' || (L.renal && L.renal.adjusted)) return false;
-  const pd = perDay(it.doseMg, it.frequency), week = r.week, rid = 'DR-AUD-LZD', txt = `${it.doseMg} mg ${fl(it.frequency)}`;
+  const pd = perDay(it.doseMg, it.frequency), week = r.week, rid = 'DR-AUD-LZD', txt = rxTxt(it);
   const c = TW12('12.4.1 2. Linezolid', '可 考 慮 暫 停 用 藥 或 減 量 至 300mg');
   const seg = L.schedule && week != null ? L.schedule.find((s) => week >= s.weeks[0] && week <= s.weeks[1]) : null;
   if (it.frequency === 'tiw' && it.doseMg === 600 && L.schedule && (week == null || week > 16)) return true;
   if (D.DR_FREQ[it.frequency].daysPerWeek !== 7) { F('warning', 'DR_AUD_FREQUENCY', 'linezolid 給藥頻率與建議不同', `處方為 ${txt}，建議為 ${L.doseText}。`, L.basis.cite, 'DR-AUD-FREQ', 'LZD'); flag('caution'); return true; }
-  if (pd > 1200) { F('danger', 'DR_AUD_LZD_ABOVE_MAX', `linezolid ${pd} mg/day：超過上限`, '表 12-1：600 mg/day，max 1200 mg/day；WHO 之每日上限為 600 mg。', D.TW_TABLE_12_1_CITE, rid, 'LZD'); flag('fail'); return true; }
-  if (pd > 600) { F('warning', 'DR_AUD_LZD_HIGH', `linezolid ${pd} mg/day：高於建議之 600 mg`, 'WHO 目前建議每日 600 mg（BPaL 與 BPaLM 皆同）；表 12-1 之上限為 1200 mg/day，未說明何時使用。副作用與劑量有關。', D.TW_TABLE_12_1_CITE, rid, 'LZD'); flag('caution'); return true; }
+  if (pd > 1200) { F('danger', 'DR_AUD_LZD_ABOVE_MAX', `linezolid ${pd} mg/day：超過上限`, '表 12-1：600 mg/day，max 1200 mg/day；WHO 建議成人每日 600 mg，Annex 1 所列之每日上限為 1.2 g。', D.TW_TABLE_12_1_CITE, rid, 'LZD'); flag('fail'); return true; }
+  if (pd > 600) { F('warning', 'DR_AUD_LZD_HIGH', `linezolid ${pd} mg/day：高於建議之 600 mg`, 'WHO 目前建議每日 600 mg（BPaL 與 BPaLM 皆同）；表 12-1 之上限為 1200 mg/day（WHO Annex 1 之每日上限亦為 1.2 g），皆未說明何時使用高於 600 mg 之劑量。副作用與劑量有關。', D.TW_TABLE_12_1_CITE, rid, 'LZD'); flag('caution'); return true; }
   if (pd === 600) { if (seg && seg.doseMg < 600) { F('info', 'DR_AUD_LZD_NOT_REDUCED', `linezolid 第 ${week} 週仍為 600 mg`, `WHO 之修改版 9 個月處方於第 16 週後減為 300 mg 每日或 600 mg 每週 3 次；續用 600 mg 屬可接受但請留意毒性。`, L.basis.cite, rid, 'LZD'); flag('info'); } return true; }
   if (pd === 300) {
     if (seg && seg.doseMg === 300) return true;
@@ -1526,7 +1547,7 @@ export function drTbCourseEvent(patient, dr, event) {
     else if (regId === 'BPALM' || regId === 'BPAL') {
       if (week <= 9) R('stop_regimen', 'DR-EVT-LZD9', `第 ${week} 週（前 9 週內）永久停用 linezolid：無法繼續此處方`, 'WHO 建議若 LZD 在前 9 週因故必需永久停用，則無法繼續使用 BPaLM/BPaL 處方。', ['中止 BPaLM/BPaL', '轉換成個人化長程處方'], c);
       else if (week > 18) R('modify', 'DR-EVT-WHO', `第 ${week} 週停用 linezolid：WHO 容許以其餘藥物完成`, `台灣指引僅規定前 9 週。WHO${W}：第 18 週之後必要時可省略 linezolid，其餘藥物續用至完成；剩餘療程不超過 8 週時可考慮以其餘藥物完成。`, ['其餘藥物續用至療程結束', '加強追蹤痰培養'], HB25('Table 2.4.2（p. 83）', 'If necessary, linezolid may be omitted until the end of treatment'));
-      else R('needs_expert', 'DR-EVT-WHO', `第 ${week} 週（第 9–18 週）永久停用 linezolid：需專家決定`, `台灣指引僅規定前 9 週。WHO${W}：第 9–18 週不耐受時可減為 300 mg 每日，原則上不宜省略；另一處寫法為連續至少 9 週 600 mg 後，減量或省略合計最多 8 週。`, ['與 TMTC 專家討論是否續用此處方'], HB25('Table 2.4.2（p. 83）；GL26 p. 92', 'ideally it should not be omitted'));
+      else R('needs_expert', 'DR-EVT-WHO', `第 ${week} 週（第 9–18 週）永久停用 linezolid：需專家決定`, `台灣指引僅規定前 9 週。WHO${W}：第 9–18 週不耐受時可減為 300 mg 每日，原則上不宜省略（HB25 Table 2.4.2，p. 83）；GL26 p. 91 之寫法為連續至少 9 週 600 mg 後，減量或省略合計最多 8 週（for a maximum total of 8 weeks throughout the treatment course）。`, ['與 TMTC 專家討論是否續用此處方'], HB25('Table 2.4.2（p. 83）', 'ideally it should not be omitted'));
     } else if (regId === 'BPALC') R('needs_expert', 'DR-EVT-WHO', 'BPaLC 停用 linezolid：規則是否適用未明載', `WHO 之 linezolid 調整規則撰寫於 BPaLC 獲建議之前，是否適用未明載${W}。`, ['與 TMTC 專家討論'], HB25('Table 2.4.2（p. 83）'));
     else if (fam === 'bdl') { if (week <= 9) R('stop_regimen', 'DR-EVT-WHO', `第 ${week} 週（前 9 週內）停用 linezolid：考慮其他處方`, `WHO${W}：linezolid 應至少使用前 2 個月（9 週），否則應考慮其他處方。`, ['更換處方'], HB25('§4.2.3（p. 93–95）', 'Otherwise, an alternative regimen should be considered.')); else R('modify', 'DR-EVT-WHO', `第 ${week} 週停用 linezolid：可續用其餘藥物`, `WHO${W}：使用滿 9 週後，linezolid 可停用而不必更換處方。`, ['其餘藥物續用'], HB25('§4.2.3（p. 93–95）', 'could be withdrawn without having to switch regimens')); }
     else if (fam === 'mod9') { if (week > 17) R('modify', 'DR-EVT-WHO', `第 ${week} 週停用 linezolid：可續用其餘藥物`, `WHO${W}：因不良反應停用 pyrazinamide 或 linezolid 其中一種，可考慮以其餘藥物續用；需停用超過一種藥物時應中止處方。`, ['其餘藥物續用；若另有藥物需停用則中止處方'], HB25('§5.2.2（p. 119）', 'Discontinuation of either pyrazinamide or linezolid owing to AEs may be considered and the regimen continued with the remaining drugs.')); else R('needs_expert', 'DR-EVT-WHO', `第 ${week} 週（未滿 4 個月）停用 linezolid：需專家決定`, `WHO${W}之兩處寫法並存：（一）因不良反應停用 pyrazinamide 或 linezolid 其中一種，可考慮以其餘藥物續用；（二）linezolid 使用未滿 4 個月者，處方可能需調整或更換；提早減量或停用最好不早於第 9 週。`, ['與 TMTC 專家討論'], HB25('§5.2.2（p. 118–121）', 'ideally not earlier than 9 weeks, provided there is a good clinical response')); }
@@ -1605,12 +1626,18 @@ export function drTbCourseEvent(patient, dr, event) {
     else if (fam === 'long') R('modify', 'DR-PREG-AVOID', '懷孕：避免 ETO/PTO 與針劑', '若選擇使用個人化長程處方，宜避免使用 ETO（國內為 PTO）和針劑，因為動物研究上有可能致畸胎的風險；其他二線藥只要臨床判斷治療的好處超過對胎兒的危險就可以用。', ['停用 prothionamide 與針劑', '重新計算有效藥數'], TW12('12.3.5', '宜避免使用 ETO 和針劑'));
     else NC('');
   }
+  let alsoCite = null;
+  if (type === 'missed_doses' && fam === 'bpal' && res.ruleId === 'DR-EVT-WHO') {
+    alsoCite = GL26('p. 91', 'consecutive treatment interruption (of all medicines in the regimen) of up to 2 weeks should be made up and added to the treatment duration');
+    res.detail += `另：WHO 2026 指引 p. 91 寫法不同——連續中斷 2 週以內，以及非連續漏服累計 4 週以內者，皆「應補足並加入療程」（should be made up and added to the treatment duration），未設 7 天之下限；同一份文件 p. 90 則沿用「超過 7 天才補足」，兩處不一致。本工具依「超過 7 天」之規則判定${days <= 7 ? '，7 天以內是否補足請由 TMTC 專家決定' : ''}。`;
+    if (days <= 7) res.actions = [...res.actions, '是否補足漏服之劑次（WHO 2026 指引 p. 91）：由 TMTC 專家決定'];
+  }
   fire(T, res.ruleId, { regimen: regId, type, days, week, month, drug }, `${DR_OUTCOME_LABEL[res.outcome]}：${res.title}`);
   fire(T, 'DR-TMTC', {}, '提示：由 TMTC 團隊決定處方');
   const src = RULES[res.ruleId].source;
   const alerts = [A(OUT_LEVEL[res.outcome], `DR_EVENT_${res.outcome.toUpperCase()}`, res.title, res.detail, res.cite, res.ruleId), A('info', 'DR_TMTC_REQUIRED', '處方調整應由 TMTC 團隊決定', TMTC_NOTE, TMTC_CITE, 'DR-TMTC')];
   alerts.sort((a, b) => LV[a.level] - LV[b.level]);
-  return { ok: true, regimenId: regId, regimenName: reg.name, type, outcome: res.outcome, outcomeLabel: DR_OUTCOME_LABEL[res.outcome], title: res.title, detail: res.detail, actions: res.actions, source: src, cite: res.cite, ruleId: res.ruleId, alerts, trace: T };
+  return { ok: true, regimenId: regId, regimenName: reg.name, type, outcome: res.outcome, outcomeLabel: DR_OUTCOME_LABEL[res.outcome], title: res.title, detail: res.detail, actions: res.actions, source: src, cite: res.cite, ...(alsoCite ? { alsoCite } : {}), ruleId: res.ruleId, alerts, trace: T };
 }
 
 /* ------------------------------------------------------------------ */

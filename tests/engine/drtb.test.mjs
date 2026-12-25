@@ -710,7 +710,7 @@ test('DR 隨機輸入之不變量（處方建議、檢核、事件）', () => {
     }
     // 檢核：以某一處方之劑量（部分擾動）送審
     const o = pick(r.options); const items = [];
-    for (const l of o.phases[0].drugs) { if (rnd() < 0.1 || items.some((x) => x.drug === l.drug)) continue; let mg = l.doseMg || pick([100, 300, 600]); let f = l.frequency || 'daily'; if (rnd() < 0.2) mg *= pick([0.5, 2, 3]); if (rnd() < 0.1) f = pick(['daily', 'tiw', 'bid']); items.push({ drug: l.drug, doseMg: mg, frequency: f }); }
+    for (const l of o.phases[0].drugs) { if (rnd() < 0.1 || items.some((x) => x.drug === l.drug)) continue; let mg = l.doseMg || pick([100, 300, 600]); let f = l.frequency || 'daily'; if (rnd() < 0.2) mg *= pick([0.5, 2, 3]); if (rnd() < 0.1) f = pick(['daily', 'tiw', 'bid']); items.push({ drug: l.drug, doseMg: mg, frequency: f, ...(f === 'am_pm' ? { pmDoseMg: l.split ? l.split.pmMg : mg } : {}) }); }
     if (rnd() < 0.2) { const x = pick([...D.DR_DRUG_CODES, 'ETO']); if (!items.some((y) => y.drug === E.normalizeDrDrugCode(x))) items.push({ drug: x, doseMg: pick([250, 500, 1000]), frequency: 'daily' }); }
     if (items.length) {
       const a = aud(p, dr, { regimenId: pick(['auto', 'auto', o.id]), items, weekOfTreatment: pick([undefined, 1, 3, 9, 10, 20, 30, 60]), plannedTotalWeeks: pick([undefined, 20, 26, 39, 80, 120]), bdqScheme: pick([undefined, 'daily', 'loading_tiw']) });
@@ -763,6 +763,63 @@ test('DR 驗收後修正：同類藥物、哺乳、影像未提供、標準處�
   const al = ev({ regimenId: 'BPALM', type: 'fq_resistance' }), fu = ev({ regimenId: 'BPALM', type: 'fq_resistance_found' }); assert.equal(al.outcome, fu.outcome); assert.equal(al.title, fu.title); assert.equal(al.type, 'fq_resistance_found');
   for (const t of ['hospitalised', 'toString', '__proto__', 'NaN']) { const e = ev({ regimenId: 'BPALM', type: t }); assert.equal(e.ok, true); assert.equal(e.outcome, 'not_covered'); assert.equal(e.ruleId, 'DR-EVT-NONE'); assert.equal(e.type, 'unknown'); }
   for (const t of [undefined, null, 5, '', '  ', {}]) assert.equal(E.drTbCourseEvent(p, dr, { regimenId: 'BPALM', type: t }).ok, false);
+});
+
+test('DR 逐格查核後修正（11 項）', () => {
+  const dr = { dst: MDR, ...full }, p = A(60);
+  // 1. linezolid：WHO Annex 1 每日上限 1.2 g；1200 mg 為需注意、超過 1200 mg 才為不符
+  assert.equal(D.WHO_ANNEX1.LZD.maxMg, 1200); assert.equal(D.WHO_ANNEX1.LZD.cite.quote, 'Adults: 600 mg, once daily, upper daily dose is 1.2 g.');
+  const lz = (mg) => aud(p, dr, { regimenId: 'BPALM', weekOfTreatment: 4, items: [{ drug: 'BDQ', doseMg: 200, frequency: 'tiw' }, { drug: 'Pa', doseMg: 200 }, { drug: 'LZD', doseMg: mg }, { drug: 'MFX', doseMg: 400 }] });
+  let f = lz(1200).findings.find((x) => x.drug === 'LZD'); assert.equal(f.level, 'warning'); assert.match(f.detail, /1\.2 g/); assert.ok(!/上限為 600 mg/.test(f.detail));
+  f = lz(1250).findings.find((x) => x.drug === 'LZD'); assert.equal(f.level, 'danger'); assert.match(f.detail, /1\.2 g/); assert.equal(lz(1250).verdict, 'fail'); assert.equal(lz(1200).verdict, 'caution');
+  // 2. streptomycin 之腎功能不全替代給法：12–18 mg/kg（6.1.5），KM／AMK 為 12–15（6.2.2）
+  const rl = opt(rec(A(60, { renal: 'ccr_lt30' }), { dst: { ...MDR, amk: 'S', sm: 'S' }, ...full }), 'STREAM_CONTROL');
+  assert.match(line(rl, 'KM').alt.find((a) => a.frequency === 'biw_tiw').note, /12–15 mg\/kg.*720–900 mg/);
+  assert.deepEqual(D.TW_CH6_ADULT.AG_RENAL_SM.mgPerKg, [12, 18]); assert.equal(D.TW_CH6_ADULT.AG_RENAL_SM.cite.ref, '6.1.5 2-5'); assert.deepEqual(D.TW_CH6_ADULT.AG_RENAL.mgPerKg, [12, 15]);
+  let a = aud(A(60, { renal: 'ccr_lt30' }), dr, { regimenId: 'LONG', items: [{ drug: 'BDQ', doseMg: 200, frequency: 'tiw' }, { drug: 'LZD', doseMg: 600 }, { drug: 'CFZ', doseMg: 100 }, { drug: 'SM', doseMg: 750, frequency: 'tiw' }, { drug: 'AMK', doseMg: 750, frequency: 'tiw' }] });
+  const ag = a.findings.filter((x) => x.code === 'DR_AUD_AG_RENAL'); assert.match(ag.find((x) => x.drug === 'SM').detail, /12-18/); assert.match(ag.find((x) => x.drug === 'AMK').detail, /12-15/);
+  // 3. A18：「1215」為文字擷取之瑕疵
+  const a18 = E.DR_LIMITATIONS.find((l) => l.code === 'A18'); assert.match(a18.statement, /文字擷取/); assert.ok(!/讀為/.test(a18.handling));
+  // 4. 台灣指引對 INH／EMB／PZA 之懷孕與 INH 之腎功能有明文
+  for (const d of ['INH', 'EMB', 'PZA']) { assert.equal(D.DR_PREGNANCY[d].tw.avoid, 'no'); assert.equal(D.DR_PREGNANCY[d].tw.cite.quote, '孕婦可以使用'); }
+  const pg = opt(rec(A(60, { sex: 'F', ageYears: 30, pregnant: true }), dr), 'ORAL9_LZD');
+  for (const d of ['INH', 'EMB', 'PZA']) { const w = line(pg, d).warnings.find((x) => x.code === 'DR_PREGNANCY_TW'); assert.ok(w, d); assert.equal(w.source, 'TW'); assert.equal(w.level, 'info'); assert.match(w.detail, /孕婦可以使用/); assert.ok(!line(pg, d).warnings.some((x) => x.code === 'DR_PREGNANCY_WHO')); }
+  const ri = line(opt(rec(A(60, { renal: 'hemodialysis' }), dr), 'ORAL9'), 'INH'); assert.equal(ri.renal.source, 'TW'); assert.equal(ri.renal.adjusted, false); assert.match(ri.renal.text, /不需調整劑量/); assert.equal(ri.doseMg, 600);
+  // 5. BMI 以未四捨五入之值與 17 比較：46.2 kg／165 cm＝16.97
+  const b = rec(A(46.2, { heightCm: 165 }), dr); assert.equal(b.bmi, 17); assert.equal(opt(b, 'BPALM').status, 'excluded'); assert.equal(crit(opt(b, 'BPALM'), 'lzd_avoid').result, 'fail'); assert.match(crit(opt(b, 'BPALM'), 'lzd_avoid').detail, /16\.97/);
+  assert.equal(opt(rec(A(46.3, { heightCm: 165 }), dr), 'BPALM').status, 'eligible'); // 17.006
+  assert.equal(cLine(opt(b, 'LONG'), 'EMB') && opt(b, 'LONG').build.groupA.flatMap((g) => g.items).find((i) => i.drug === 'LZD').usable, false);
+  // 6. 引文與頁碼
+  assert.match(D.DR_REGIMENS.BPALC.cite.quote, /\(see remarks\) rather than the BPaL regimen \(NEW\)\.$/); assert.ok(!/600 mg/.test(D.DR_REGIMENS.BDLLFXC.cite.quote)); assert.match(D.DR_REGIMENS.BDLLFXC.cite.quote, /\(UPDATED\)\.$/);
+  let e = evt(p, dr, { regimenId: 'BPALM', type: 'lzd_permanent_stop', week: 12 }); assert.equal(e.cite.ref, 'Table 2.4.2（p. 83）'); assert.match(e.detail, /GL26 p\. 91/);
+  // 7. BPaLM／BPaL 漏服：並列 GL26 p. 91 之寫法
+  for (const days of [3, 10, 20]) { e = evt(p, dr, { regimenId: 'BPALM', type: 'missed_doses', days }); assert.match(e.detail, /p\. 91/); assert.match(e.detail, /兩處不一致/); assert.equal(e.alsoCite.doc, 'GL26'); }
+  e = evt(p, dr, { regimenId: 'BPALM', type: 'missed_doses', days: 3 }); assert.equal(e.outcome, 'continue'); assert.ok(e.actions.some((x) => /專家/.test(x)));
+  assert.ok(E.DR_LIMITATIONS.some((l) => l.code === 'V1')); assert.ok(!('alsoCite' in evt(p, dr, { regimenId: 'BDLLFXC', type: 'missed_doses', days: 10 })));
+  // 8. WHO Annex 4 註 e：16–<24 kg 之 linezolid 替代取量；重症定義之分子檢測等同結果列入限制
+  const kd = { dst: { rmp: 'R', fq: 'S' }, ...mild };
+  for (const w of [16, 23.9]) { const l = line(opt(rec(child(5, w, { renal: 'normal' }), kd), 'BDLLFXC'), 'LZD'); assert.equal(l.doseMg, 300); const al = l.alt.find((x) => x.doseMg === 240); assert.ok(al && al.source === 'WHO' && /註 e/.test(al.note)); assert.ok(l.warnings.some((x) => x.code === 'DR_LZD_FOOTNOTE_E')); }
+  for (const [age, w] of [[3, 15.9], [8, 24]]) assert.ok(!line(opt(rec(child(age, w, { renal: 'normal' }), kd), 'BDLLFXC'), 'LZD').alt.some((x) => x.doseMg === 240));
+  assert.ok(E.DR_LIMITATIONS.some((l) => l.code === 'V2' && /molecular/.test(l.statement))); assert.ok(rec(p, dr).limitations.includes('V2'));
+  // 9. 14 歲以上而未滿 30 kg：含 pretomanid 之處方加註（不排除）
+  const lt = rec(child(15, 24, { renal: 'normal' }), dr), ob = opt(lt, 'BPALM');
+  assert.equal(ob.status, 'eligible'); assert.equal(crit(ob, 'pa_weight').result, 'caution'); assert.equal(crit(ob, 'pa_weight').source, 'WHO'); assert.equal(ob.alerts.find((x) => x.code === 'DR_PA_UNDER_30KG').level, 'warning'); assert.ok(lt.limitations.includes('V3'));
+  assert.ok(!crit(opt(rec(child(15, 30, { renal: 'normal' }), dr), 'BPALM'), 'pa_weight')); assert.ok(!crit(opt(lt, 'ORAL9'), 'pa_weight'));
+  assert.equal(crit(opt(rec(child(15, 29.9, { renal: 'normal' }), { dst: { rmp: 'R', fq: 'R' }, ...full }), 'BPAL'), 'pa_weight').result, 'caution');
+  a = aud(child(15, 24, { renal: 'normal' }), dr, { regimenId: 'BPALM', weekOfTreatment: 4, items: [{ drug: 'BDQ', doseMg: 200, frequency: 'tiw' }, { drug: 'Pa', doseMg: 200 }, { drug: 'LZD', doseMg: 600 }, { drug: 'MFX', doseMg: 400 }] }); assert.equal(finding(a, 'DR_AUD_PA_UNDER_30KG').level, 'warning');
+  // 10. delamanid 早 50 mg、晚 25 mg：頻率代碼 am_pm，每日總量 75 mg；檢核以每日總量比對
+  const kid = child(5, 18, { renal: 'normal' }), dl = line(opt(rec(kid, kd), 'BDLLFXC'), 'DLM');
+  assert.equal(dl.frequency, 'am_pm'); assert.equal(dl.frequencyLabel, '早晚各 1 次（劑量不同）'); assert.equal(E.DR_FREQ_LABEL.am_pm, dl.frequencyLabel); assert.equal(dl.doseMg, 50); assert.deepEqual(dl.split, { amMg: 50, pmMg: 25 }); assert.equal(dl.dailyMg, 75); assert.match(dl.doseText, /早 50 mg、晚 25 mg（每日共 75 mg）/);
+  assert.equal(line(opt(rec(child(8, 29.9, { renal: 'normal' }), kd), 'BDLLFXC'), 'DLM').frequency, 'am_pm'); assert.equal(line(opt(rec(child(9, 30, { renal: 'normal' }), kd), 'BDLLFXC'), 'DLM').frequency, 'bid');
+  const drx = (item) => { const r = aud(kid, kd, { regimenId: 'LONG', items: [{ drug: 'BDQ', doseMg: 100, frequency: 'tiw' }, { drug: 'LZD', doseMg: 300 }, { drug: 'LFX', doseMg: 300 }, { drug: 'CFZ', doseMg: 100, frequency: 'tiw' }, item] }); return { r, c: r.comparison.find((x) => x.drug === 'DLM'), f: r.findings.filter((x) => x.drug === 'DLM' && x.ruleId === 'DR-AUD-DOSE') }; };
+  let d1 = drx({ drug: 'DLM', doseMg: 50, pmDoseMg: 25, frequency: 'am_pm' }); assert.deepEqual(d1.f, []); assert.match(d1.c.prescribed, /早 50 mg、晚 25 mg（每日共 75 mg）/);
+  d1 = drx({ drug: 'DLM', doseMg: 75, frequency: 'daily' }); assert.deepEqual(d1.f, []);
+  d1 = drx({ drug: 'DLM', doseMg: 50, frequency: 'bid' }); assert.equal(d1.f[0].code, 'DR_AUD_DOSE_HIGH'); assert.equal(d1.f[0].level, 'warning'); // 每日 100 mg：高於此體重分級之 75 mg，但未超過表 13-2 之每日上限
+  d1 = drx({ drug: 'DLM', doseMg: 25, pmDoseMg: 25, frequency: 'am_pm' }); assert.equal(d1.f[0].code, 'DR_AUD_DOSE_LOW');
+  assert.equal(E.auditDrTbPrescription(kid, kd, { items: [{ drug: 'DLM', doseMg: 50, frequency: 'am_pm' }] }).ok, false);
+  // 11. 表 13-2 之範圍文字不出現「690–690」；輸出值高於 mg/kg 上緣時明示
+  const lf = line(opt(rec(child(13, 46, { renal: 'normal' }), { dst: MDR, ...mild }), 'ORAL9'), 'LFX');
+  assert.equal(lf.doseMg, 750); assert.ok(!/(\d+)–\1 mg/.test(JSON.stringify(lf))); const cw = lf.warnings.filter((x) => x.code === 'DR_DOSE_SOURCES_DIFFER'); assert.ok(cw.some((x) => /高於同表以 mg\/kg 計算之上緣/.test(x.detail) && /690 mg/.test(x.detail)));
 });
 
 test('DR 資料檔：逐字引句、限制清單、可得性與既有 RR 轉介結果之旗標', () => {
