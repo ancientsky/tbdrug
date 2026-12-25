@@ -3,7 +3,7 @@
 import {
   h, icon, Alert, Badge, CiteChip, DecisionTrace, KeyValue, Button,
 } from '../../ui/index.js';
-import { DR_AVAIL_LABEL, DR_ACCESS_ROUTES, DR_SITE_LABEL, DR_FREQ_LABEL } from '../../engine/index.js';
+import { DR_AVAIL_LABEL, DR_ACCESS_ROUTES, DR_SITE_LABEL, DR_FREQ_LABEL, DR_LICENCE_LABEL } from '../../engine/index.js';
 
 export const ruleLink = (id) => h('a.rule-link', { href: `#/rules?id=${encodeURIComponent(id)}` }, id);
 /** 一組規則代碼（去重），各自連到規則總覽。 */
@@ -14,17 +14,13 @@ export function ruleLinks(ids, label = '依據規則') {
 }
 
 /**
- * 引擎的資料出處為 {source, chapter|doc, ref, quote}；kit 的 CiteChip 會替沒有 external/tool 標記的出處冠上「指引」。
- * 這裡把 WHO 與本工具慣例的出處轉成不會被冠上「指引」的形狀，避免誤認為台灣指引內容。
+ * 引擎的出處：WHO／ATS 帶 external＋label、本工具慣例帶 tool＋label，kit 的 CiteChip 可直接使用；
+ * 台灣指引者只取 chapter／ref／原文（kit 會冠上「指引」）。
  */
-export function normCite(cite, source) {
+export function normCite(cite) {
   if (!cite || typeof cite !== 'object') return cite || null;
   if (cite.external || cite.tool) return cite;
-  const src = cite.source || source;
-  const text = [cite.chapter, cite.ref].filter(Boolean).join(' ');
-  if (src === 'WHO') return { external: true, label: text || 'WHO', text: cite.quote };
-  if (src === 'TOOL') return { tool: true, label: /^本工具慣例/.test(text) ? text : `本工具慣例：${text}`, text: cite.quote };
-  return { chapter: cite.chapter, ref: cite.ref, text: cite.quote };
+  return { chapter: cite.chapter, ref: cite.ref, text: cite.text ?? cite.quote };
 }
 /** 只有出處 chip（來源徽章另由 sourceBadge 顯示）。 */
 export const Cite = (cite, source) => CiteChip(normCite(cite, source), null);
@@ -34,6 +30,7 @@ export const CiteSrc = (cite, source) => { const src = source || cite?.source; r
 const SOURCE_BADGE = {
   TW: ['台灣指引', 'primary', 'book'],
   WHO: ['WHO 補充｜台灣指引第七版未收載', 'accent', 'external'],
+  ATS: ['ATS 補充｜台灣指引未收載', 'accent', 'external'],
   TOOL: ['本工具慣例（非指引條文）', 'accent', 'info'],
 };
 export function sourceBadge(source) {
@@ -70,17 +67,58 @@ const segLabel = (s) => `${s.weeks?.[1] == null ? `第 ${s.weeks?.[0]} 週起` :
 
 /* ───────── 劑量表 ───────── */
 
-function availability(av) {
-  if (!av) return null;
+/** 可得性狀態徽章（圖示＋文字；台灣無此藥與供應不確定各有不同圖示）。 */
+export function availBadges(av) {
   const badges = [Badge(AVAIL_TEXT[av.status] || av.statusLabel || DR_AVAIL_LABEL[av.status] || av.status, AVAIL_TONE[av.status], AVAIL_ICON[av.status])];
   if (av.tmtcOnly) badges.push(Badge('限 TMTC', 'accent', 'lock'));
+  return badges;
+}
+/** 疾管署文件之依據（文件名、日期、段落、原文）。 */
+export function cdcBasis(cdc) {
+  if (!cdc) return null;
+  return h('p.dr-note.dr-cdc', { dataset: { cdcDate: cdc.date || '' } }, h('strong', '疾管署文件：'), `${cdc.doc}${cdc.date ? `（${cdc.date}）` : ''}${cdc.ref ? ` ${cdc.ref}` : ''}`, cdc.quote ? h('q.dr-quote', cdc.quote) : null);
+}
+/** 藥證：標籤、許可證字號與食藥署資料集摘要（欄位存在才顯示）。 */
+export function licenceInfo(av) {
+  const label = av.licenceLabel || DR_LICENCE_LABEL[av.licence] || av.licence;
+  if (!label && !av.licenceNos?.length && !av.licenceSummary) return null;
+  return h('div.dr-licence', { dataset: { licence: av.licence || '', licenceCount: String(av.licenceNos?.length || 0) } },
+    label ? h('p.dr-note', h('strong', '藥證：'), label) : null,
+    av.licenceNos?.length ? h('p.dr-note.dr-licence-nos', h('strong', '許可證字號：'), av.licenceNos.join('、')) : null,
+    av.licenceSummary ? h('p.dr-note.dr-licence-sum', av.licenceSummary) : null);
+}
+/**
+ * 健保給付摘要：引擎的 availability.nhi 為後加欄位，形狀可能是字串或物件（summary／text／note、listed、items[]…）。
+ * 欄位不存在時回傳 null；只顯示引擎給的文字，不自行推論是否給付。
+ */
+export function nhiInfo(nhi) {
+  if (nhi == null) return null;
+  const o = typeof nhi === 'string' ? { summary: nhi } : nhi;
+  if (typeof o !== 'object') return null;
+  const text = [o.summary, o.text, o.note, o.label].filter((t) => typeof t === 'string' && t).filter((t, i, a) => a.indexOf(t) === i);
+  const listed = typeof o.listed === 'boolean' ? o.listed : null;
+  const codes = Array.isArray(o.codes) ? o.codes : Array.isArray(o.items) ? o.items.map((it) => (typeof it === 'string' ? it : it?.code || it?.nhiCode)).filter(Boolean) : [];
+  if (!text.length && listed == null && !codes.length) return null;
+  return h('div.dr-nhi', { dataset: { nhiListed: listed == null ? '' : String(listed) } },
+    h('p.dr-note', h('strong', '健保給付品項：'), listed == null ? '' : (listed ? Badge('健保品項檔有收載', 'success', 'check') : Badge('健保品項檔未收載', 'warning', 'warning'))),
+    text.map((t) => h('p.dr-note', t)),
+    codes.length ? h('p.dr-note', `健保代碼：${codes.slice(0, 12).join('、')}${codes.length > 12 ? ` 等 ${codes.length} 項` : ''}`) : null);
+}
+function availability(av) {
+  if (!av) return null;
   const access = av.access || (av.status === 'not_in_taiwan' ? DR_ACCESS_ROUTES?.drug : null);
-  return h('div.dr-avail', { dataset: { avail: av.status } },
-    h('p.dr-badges', badges),
+  const more = access || av.cdc || av.confidence || av.licenceSummary || av.nhi;
+  return h('div.dr-avail', { dataset: { avail: av.status, licence: av.licence || '' } },
+    h('p.dr-badges', availBadges(av)),
+    licenceInfo({ ...av, licenceSummary: null }),
+    av.product ? h('p.dr-note.dr-product', h('strong', '品項：'), av.product) : null,
     av.note ? h('p.dr-note', av.note) : null,
-    av.status === 'project_import' && DR_ACCESS_ROUTES?.consent ? h('p.dr-note', DR_ACCESS_ROUTES.consent) : null,
-    access ? h('p.dr-note', h('strong', '取得管道：'), access) : null,
-    av.confidence ? h('p.dr-note.muted', `資料來源：${av.confidence}`) : null);
+    more ? h('details.dr-access', h('summary', '取得管道與依據'),
+      access ? h('p.dr-note.dr-access-text', h('strong', '取得管道：'), access) : null,
+      av.licenceSummary ? h('p.dr-note.dr-licence-sum', h('strong', '許可證資料：'), av.licenceSummary) : null,
+      nhiInfo(av.nhi),
+      cdcBasis(av.cdc),
+      av.confidence ? h('p.dr-note.muted', `資料來源：${av.confidence}`) : null) : null);
 }
 
 function altLine(a) {
@@ -97,6 +135,7 @@ function doseRow(d) {
     h('th.dr-c-drug', { role: 'rowheader', scope: 'row' }, h('span.dr-drug-code', d.drug), ' ', h('span.dr-drug-name', d.name), roleBadge ? h('span.dr-badges', roleBadge) : null),
     cell('劑量與服法', 'dr-c-dose',
       h('p.dr-dose', { dataset: { dose: d.doseMg == null ? '' : String(d.doseMg) } }, d.doseText || (d.doseMg != null ? `${d.doseMg} mg ${d.frequencyLabel || ''}` : '不輸出劑量')),
+      d.split ? h('p.dr-split', { dataset: { am: String(d.split.amMg), pm: String(d.split.pmMg), daily: String(d.dailyMg) } }, Badge('早晚劑量不同', 'info', 'info'), ' ', h('span', `早上 ${d.split.amMg} mg`), '｜', h('span', `晚上 ${d.split.pmMg} mg`), '｜', h('strong', `每日總量 ${d.dailyMg} mg`)) : null,
       d.schedule?.length ? h('ul.dr-seg', { 'aria-label': `${d.name} 分段給藥` }, d.schedule.map((s) => h('li', segLabel(s)))) : null,
       d.weeks ? h('p.dr-note', `使用期間：第 ${d.weeks[0]}–${d.weeks[1]} 週`) : null,
       d.tablets?.text ? h('p.dr-tablets', icon('pill'), d.tablets.text) : null,
@@ -157,7 +196,9 @@ function buildPanel(o) {
       h('p', h('strong', `目前計為有效藥：${b.effectiveCount} 種`), '（台灣指引：起始至少 4 種有效藥）'),
       need ? h('p.dr-build-need', icon('warning'), h('strong', `尚需由專家自 Group C 選擇至少 ${b.needFromC} 種`), '。本工具不自動選定 Group C，下方只列候選藥與參考劑量。')
         : h('p', 'Group A、B 已足 4 種有效藥；是否另加 Group C 由專家決定。'),
-      b.needFromCWho != null && b.needFromCWho !== b.needFromC ? h('p.dr-note', `WHO 之算法：尚需 ${b.needFromCWho} 種（補充參考，台灣指引第七版未收載）。`) : null,
+      h('ul.dr-need', { 'aria-label': '各來源算法下尚需自 Group C 補足之藥數' },
+        [['TW', b.needFromC, '起始至少 4 種有效藥（本工具採此算法）'], ['WHO', b.needFromCWho, 'WHO 之算法（補充參考）'], ['ATS', b.needFromCAts, 'ATS 2019：加強期至少 5 種有效藥（補充參考）']]
+          .filter(([, n]) => n != null).map(([src, n, text]) => h('li', { dataset: { needSource: src, need: String(n) } }, sourceBadge(src), ' ', h('strong', `尚需 ${n} 種`), `：${text}`))),
       b.expertSelect ? h('p.dr-build-need', icon('doctor'), h('strong', '處方須由專家個別設計'), '：本工具不輸出建議組合。') : null,
       b.note ? h('p.dr-note', b.note) : null),
     b.childGuidance ? h('div.dr-child', h('p', h('strong', '兒童（第十三章）：'), b.childGuidance.text), b.childGuidance.note ? h('p.dr-note', b.childGuidance.note) : null, h('p.dr-cites', Cite(b.childGuidance.cite, 'TW'))) : null,
@@ -192,6 +233,9 @@ function optionBody(o, { onUse }) {
       avBits.length ? h('p.dr-badges', avBits) : null),
     alertList(o.alerts, `${o.name} 之警示`),
     sec('資格與排除條件', 'audit', criteriaList(o)),
+    o.atsNotes?.length ? h('section.dr-sec.dr-ats', h('h4', icon('external'), 'ATS／CDC／ERS／IDSA 之補充參考（第三層；不改變上述判定、劑量與療程）'),
+      h('ul.dr-mods', o.atsNotes.map((n) => h('li', { dataset: { ats: n.id } }, h('p', h('strong', n.title)), h('p.dr-note', n.detail),
+        h('p.dr-cites', sourceBadge(n.source || 'ATS'), Cite(n.cite), n.ruleId ? ruleLink(n.ruleId) : null))))) : null,
     o.build ? buildPanel(o) : null,
     o.status === 'excluded' ? h('p.dr-nodose', icon('lock'), '此處方於本個案不適用，不輸出劑量。')
       : sec(o.build ? '已確定之藥物（Group A、B 中可用者）與劑量' : '藥物與劑量', 'pill',
@@ -233,7 +277,7 @@ function optionCard(o, ctx) {
 /**
  * renderRecommendation(rec, { patient, dr, openState: Map, onUse(option), actions: Node, onLimits() }) → Node
  */
-export function renderRecommendation(rec, { openState, onUse, actions, limitsLink }) {
+export function renderRecommendation(rec, { openState, onUse, actions, limitsLink, availLink }) {
   const sev = rec.severity;
   const rank = Object.fromEntries((rec.preferred || []).map((id, i) => [id, i + 1]));
   const byId = Object.fromEntries(rec.options.map((o) => [o.id, o]));
@@ -262,7 +306,7 @@ export function renderRecommendation(rec, { openState, onUse, actions, limitsLin
       rec.preferredNote ? h('p.dr-note', h('strong', '排序依據：'), rec.preferredNote) : null,
       h('p.dr-cites', CiteSrc(rec.preferredCite, rec.preferredCite?.source))),
     actions,
-    limitsLink,
+    h('div.dr-links.no-print', limitsLink, availLink),
     groups.map((g) => h('section.dr-group', { dataset: { group: g.key } },
       h('h3.dr-group-title', g.title, h('span.dr-group-count', `${g.options.length} 個處方`)),
       h('p.dr-note', g.lead),
@@ -298,7 +342,8 @@ export function recommendationText(rec, { patient, dr }) {
     L.push('', `■ ${o.name}〔${o.shortCode}〕— ${o.statusLabel}｜${o.source === 'WHO' ? 'WHO 補充（台灣指引第七版未收載）' : '台灣指引'}${o.status !== 'excluded' ? `｜總療程 ${weeksText(o.totalWeeks)}` : ''}`);
     const notable = o.criteria.filter((c) => c.result !== 'pass');
     for (const c of notable) L.push(`  ・${c.resultLabel}：${c.label}${o.status === 'excluded' || c.result === 'fail' ? `—${c.detail}` : ''}`);
-    if (o.build) L.push(`  有效藥 ${o.build.effectiveCount} 種；尚需由專家自 Group C 選擇 ${o.build.needFromC} 種${o.build.expertSelect ? '；處方須由專家個別設計' : ''}`);
+    if (o.build) L.push(`  有效藥 ${o.build.effectiveCount} 種；尚需由專家自 Group C 選擇 ${o.build.needFromC} 種（WHO 算法 ${o.build.needFromCWho ?? '—'}、ATS 算法 ${o.build.needFromCAts ?? '—'}）${o.build.expertSelect ? '；處方須由專家個別設計' : ''}`);
+    for (const n of o.atsNotes || []) L.push(`  ATS 補充（台灣指引未收載）：${n.title}`);
     if (o.status === 'eligible' || o.status === 'needs_info') for (const ph of o.phases) { L.push(`  ${ph.label}（${weeksText(ph.weeks)}）`); for (const d of ph.drugs) L.push(doseLineText(d)); }
     for (const a of o.alerts || []) L.push(`  ［${a.level}］${a.title}`);
   }
@@ -325,5 +370,5 @@ export function rowsFromOption(o) {
     if (d.doseMg == null) return false;
     if (d.role === 'choice' && d.choiceGroup) { if (seen.has(d.choiceGroup)) return false; seen.add(d.choiceGroup); }
     return true;
-  }).map((d) => ({ drug: d.drug, doseMg: d.doseMg, frequency: d.frequency || 'daily' }));
+  }).map((d) => ({ drug: d.drug, doseMg: d.doseMg, frequency: d.frequency || 'daily', ...(d.frequency === 'am_pm' && d.split ? { pmDoseMg: d.split.pmMg } : {}) }));
 }

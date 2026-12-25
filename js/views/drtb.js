@@ -5,22 +5,19 @@
 import {
   h, icon, mount, Card, Alert, Button, CopyButton, PrintButton, ReportButton, Tabs, createStore, toast,
 } from '../ui/index.js';
-import { recommendDrTb, auditDrTbPrescription, drTbCourseEvent } from '../engine/index.js';
+import { recommendDrTb, auditDrTbPrescription, drTbCourseEvent, DR_TMTC_NOTE } from '../engine/index.js';
 import { buildForm, fromTreatment } from './drtb/form.js';
 import { renderRecommendation, recommendationText, recommendationRuleIds, rowsFromOption, inputSummary, alertItem, normCite } from './drtb/result.js';
 import { buildAuditInputs, renderAudit, auditText, auditRuleIds } from './drtb/audit.js';
 import { buildEventInputs, renderEvent, eventText, eventRuleIds, TYPE_LABEL } from './drtb/events.js';
 import { LimitsSection } from './drtb/limits.js';
+import { AvailabilitySection } from './drtb/avail.js';
 
 /* 本機保存（僅臨床條件與處方內容，不含任何個人識別資料）；clearAllData() 會一併清除。 */
 const AUDIT_DEFAULT = { regimenId: 'auto', week: null, planned: null, bdqScheme: '', rows: [{ drug: '', doseMg: null, frequency: 'daily' }] };
 const store = createStore({ tab: 'recommend', ageMode: 'years', patient: {}, dr: {}, audit: AUDIT_DEFAULT, event: {} }, { persistKey: 'drtb:v1' });
 
 const TAB_LABEL = { recommend: '處方建議', audit: '處方檢核', event: '療程事件' };
-const TMTC_FALLBACK = '抗藥性結核病個案應轉介並納入疾管署指定之抗藥性結核病醫療照護體系（TMTC）。本工具僅輔助 TMTC 專家與公衛人員逐項比對，不取代轉介與專家決定。';
-/* TMTC 提示文字取自引擎（所有結果都帶同一則 tmtc.note）；尚無結果時以一筆最小輸入取得，確保畫面與引擎一致。 */
-const TMTC = (() => { try { const r = recommendDrTb({ ageYears: 40, weightKg: 60 }, { dst: { rmp: 'R' } }); return r.ok ? r.tmtc : null; } catch { return null; } })();
-
 const disclaimer = () => h('p.dr-disclaimer.small', icon('info'), '本頁結果是依台灣指引第七版（第十二、十三、六章）與 WHO 文件逐條比對的輔助資訊。抗藥性結核病的處方設計、調整與停藥應由 TMTC 團隊決定。');
 
 export default {
@@ -44,13 +41,16 @@ export default {
     form.restore(store.get('patient') || {}, store.get('dr') || {});
 
     const tmtcBox = h('div.dr-tmtc', { dataset: { testid: 'tmtc' } });
-    const paintTmtc = (title) => mount(tmtcBox, Alert({
+    /* 提示文字為引擎的 DR_TMTC_NOTE；有結果時改用該結果的 tmtc（含出處）。 */
+    const paintTmtc = (title, tmtc) => mount(tmtcBox, Alert({
       level: 'warning', code: 'DR_TMTC_REQUIRED', title: title || '抗藥性結核病個案應由 TMTC 團隊照護',
-      detail: TMTC?.note || TMTC_FALLBACK, cite: normCite(TMTC?.cite, 'TW'), source: 'TW',
+      detail: tmtc?.note || DR_TMTC_NOTE, cite: normCite(tmtc?.cite), source: 'TW',
     }, { headingLevel: 2 }));
     paintTmtc();
 
     const limits = LimitsSection();
+    const avail = AvailabilitySection();
+    const availLink = () => h('p.dr-limlink.no-print', Button('查看藥品可得性與取得管道', { icon: 'pill', small: true, onClick: () => avail.show(), dataset: { act: 'avail' } }));
     const limitsLink = (codes) => h('p.dr-limlink.no-print',
       Button(`查看限制與但書${codes?.length ? `（與本次結果相關 ${codes.length} 項）` : ''}`, { icon: 'warning', small: true, onClick: () => limits.show(!!codes?.length), dataset: { act: 'limits' } }));
 
@@ -79,7 +79,8 @@ export default {
     const engineErrors = (res) => h('ul.alert-list', ((res.alerts || []).length ? res.alerts : [{ level: 'danger', code: 'INVALID_INPUT', title: '輸入資料不完整或不合理：未輸出任何劑量或處方', detail: (res.errors || []).map((e) => e.message) }]).map(alertItem));
     const screenText = (node) => { const c = node.cloneNode(true); c.querySelectorAll('button').forEach((b) => b.remove()); return [...c.querySelectorAll('p, li')].map((n) => n.textContent.trim()).filter(Boolean).join('\n') || '尚無結果'; };
     const invalidFields = (inp) => (inp.bad.length ? Object.fromEntries(inp.bad.map((f) => [form.label(f), f.input.value])) : undefined);
-    const printHead = (tab, inp) => h('div.print-only.dr-print-head', h('p', h('strong', `抗藥性結核｜${TAB_LABEL[tab]}`)), inputSummary(inp.patient, inp.dr).map((t) => h('p', t)));
+    const printHead = (tab, inp) => h('div.print-only.dr-print-head', h('p', h('strong', `抗藥性結核｜${TAB_LABEL[tab]}`)), inputSummary(inp.patient, inp.dr).map((t) => h('p', t)),
+      h('p.dr-print-note', '列印範圍：只包含列印時畫面上已展開的處方、限制與可得性項目；未展開者只列標題。'));
 
     /* ───────── 分頁一：處方建議 ───────── */
     const recOut = h('div.dr-out', { dataset: { out: 'recommend' } });
@@ -123,12 +124,12 @@ export default {
         return;
       }
       limits.setRelevant(rec.limitations);
-      paintTmtc(rec.alerts.find((a) => a.code === 'DR_TMTC_REQUIRED')?.title);
+      paintTmtc(rec.alerts.find((a) => a.code === 'DR_TMTC_REQUIRED')?.title, rec.tmtc);
       const actions = h('div.tx-actions.no-print', { role: 'group', 'aria-label': '處方建議動作' },
         PrintButton({ label: '列印處方建議' }),
         CopyButton(() => recommendationText(rec, recInp), { label: '複製文字' }),
         ReportButton(recReport));
-      mount(recOut, printHead('recommend', inp), renderRecommendation(rec, { openState, onUse: useOption, actions, limitsLink: limitsLink(rec.limitations) }), disclaimer());
+      mount(recOut, printHead('recommend', inp), renderRecommendation(rec, { openState, onUse: useOption, actions, limitsLink: limitsLink(rec.limitations), availLink: availLink() }), disclaimer());
       const el = rec.options.filter((o) => o.status === 'eligible').length;
       say('recommend', `處方建議已更新：${rec.classification}，適用 ${el} 個處方${rec.preferred?.[0] ? `，建議順序第一為 ${rec.options.find((o) => o.id === rec.preferred[0])?.name}` : ''}`);
     }
@@ -169,7 +170,7 @@ export default {
       mount(auditOut, printHead('audit', inp),
         renderAudit(aud),
         h('div.tx-actions.no-print', { role: 'group', 'aria-label': '處方檢核動作' }, PrintButton({ label: '列印檢核結果' }), CopyButton(() => auditText(aud, audIn.rx), { label: '複製文字' }), ReportButton(auditReport)),
-        limitsLink(aud.limitations), disclaimer());
+        h('div.dr-links.no-print', limitsLink(aud.limitations), availLink()), disclaimer());
       say('audit', `檢核結果：${aud.verdictLabel}。${aud.verdictQualifier}`);
     }
 
@@ -208,7 +209,7 @@ export default {
       mount(eventOut, printHead('event', inp),
         renderEvent(evr),
         h('div.tx-actions.no-print', { role: 'group', 'aria-label': '療程事件動作' }, PrintButton({ label: '列印' }), CopyButton(() => eventText(evr, evIn.event), { label: '複製文字' }), ReportButton(eventReport)),
-        limitsLink(null), disclaimer());
+        h('div.dr-links.no-print', limitsLink(null), availLink()), disclaimer());
       say('event', `療程事件判定：${evr.outcomeLabel}。${evr.title}`);
     }
 
@@ -218,10 +219,21 @@ export default {
       const inp = inputs();
       if (!inp.bad.length) store.set({ patient: inp.patient, dr: inp.dr, ageMode: inp.ageMode });
       runRecommend(inp); runAudit(); runEvent();
-      first = false;
+      first = false; sweepSoon();
     }
     const schedule = () => { clearTimeout(timer); timer = setTimeout(run, 300); };
     cleanups.push(() => clearTimeout(timer));
+    /* 列印：只印畫面上已展開的處方卡與清單分組（15 個處方全部展開會超過百頁）。
+       全站的 beforeprint 會把所有 <details> 打開，所以平時就把「目前展開」記在 class 上（列印期間不更新），列印樣式據此只留標題。 */
+    const PRINT_SCOPED = '.dr-opt, .dr-lim-group, .dr-avail-details, .dr-access';
+    let printing = false; let sweepTimer = null;
+    const sweepOpen = () => { if (!printing) container.querySelectorAll(PRINT_SCOPED).forEach((d) => d.classList.toggle('dr-user-open', d.open)); };
+    const sweepSoon = () => { clearTimeout(sweepTimer); sweepTimer = setTimeout(sweepOpen, 0); };
+    const onBeforePrint = () => { printing = true; };
+    const onAfterPrint = () => { setTimeout(() => { printing = false; sweepOpen(); }, 250); };
+    window.addEventListener('beforeprint', onBeforePrint, true); window.addEventListener('afterprint', onAfterPrint);
+    for (const t of ['toggle', 'click', 'input', 'change']) container.addEventListener(t, sweepSoon, true);
+    cleanups.push(() => { clearTimeout(sweepTimer); window.removeEventListener('beforeprint', onBeforePrint, true); window.removeEventListener('afterprint', onAfterPrint); });
     form.el.addEventListener('input', () => { form.sync(); schedule(); });
     form.el.addEventListener('change', () => { form.sync(); schedule(); });
 
@@ -262,7 +274,8 @@ export default {
           h('section.card.dr-result-card', { 'aria-labelledby': 'dr-result-h' },
             h('div.card-head', h('span.card-icon', { 'aria-hidden': 'true' }, icon('pill')), resultHeading),
             tabs.el)),
-        limits.el));
+        limits.el,
+        avail.el));
     run();
     return () => cleanups.forEach((fn) => fn());
   },

@@ -7,7 +7,8 @@ import {
 import * as ENG from '../../engine/index.js';
 import { RENAL_OPTIONS, ART_OPTIONS_SUPPORTED } from '../treatment/form.js';
 
-const { DR_DST_KEYS, DR_DRUG_LIST, DR_DRUG_CODES, DR_SITE_LABEL, DR_SMEAR_GRADES } = ENG;
+const { DR_DST_KEYS, DR_DRUG_LIST, DR_DRUG_CODES, DR_SITE_LABEL, DR_SMEAR_GRADES, DR_COMED_LABELS, DR_INPUT_BOUNDS, DR_PRIOR_EXPOSURE_DRUGS } = ENG;
+const B = DR_INPUT_BOUNDS; const LB = B.labs;
 
 export const drugName = (code) => DR_DRUG_LIST.find((d) => d.code === code)?.name || code;
 export const drugLabel = (code) => `${code}（${drugName(code)}）`;
@@ -42,9 +43,9 @@ const EXPOSURE_MODE = [
   { value: 'none', label: '已確認：沒有任何二線藥使用達 1 個月' },
   { value: 'some', label: '有：勾選曾使用達 1 個月的藥物' },
 ];
-const EXPOSURE_DRUGS = [{ value: 'fq', label: 'Fluoroquinolone（LFX／MFX）' }, ...DR_DRUG_CODES.filter((c) => !['LFX', 'MFX'].includes(c)).map((c) => ({ value: c, label: drugLabel(c) }))];
+const EXPOSURE_DRUGS = DR_PRIOR_EXPOSURE_DRUGS.map((d) => ({ value: d.key, label: d.key === 'fq' ? d.label : `${d.key}（${d.label}）` }));
 const INTOLERANT_DRUGS = DR_DRUG_CODES.map((c) => ({ value: c, label: drugLabel(c) }));
-const NEURO = [{ value: '', label: '未評估（未知）' }, ...[0, 1, 2, 3, 4].map((g) => ({ value: String(g), label: g === 0 ? 'Grade 0（無）' : `Grade ${g}` }))];
+const NEURO = [{ value: '', label: '未評估（未知）' }, ...Array.from({ length: B.neuropathyGrade.max - B.neuropathyGrade.min + 1 }, (_, i) => B.neuropathyGrade.min + i).map((g) => ({ value: String(g), label: g === 0 ? 'Grade 0（無）' : `Grade ${g}` }))];
 const CONDITIONS = [
   { value: 'chronicLiverDisease', label: '慢性肝病／病毒性肝炎' },
   { value: 'alcoholism', label: '酗酒' },
@@ -53,14 +54,9 @@ const CONDITIONS = [
   { value: 'hearingImpairment', label: '聽力障礙' },
   { value: 'myastheniaGravis', label: '重症肌無力' },
 ];
-const COMEDS = [
-  ['efavirenz', 'Efavirenz'],
-  ['ritonavirOrCobi', 'Ritonavir 或 cobicistat'],
-  ['azole', 'Azole 類抗黴菌藥'],
-  ['cyp3aInducer', '其他 CYP3A4 誘導劑', '例如 phenytoin、carbamazepine'],
-  ['ssriOrMaoi', 'SSRI 或 MAOI'],
-  ['otherQtDrugs', '其他延長 QT 的藥物'],
-];
+/* 併用藥之鍵與標籤來自引擎；提示文字為畫面補充說明。 */
+const COMED_HINT = { cyp3aInducer: '例如 phenytoin、carbamazepine' };
+const COMEDS = Object.entries(DR_COMED_LABELS).map(([k, label]) => [k, label, COMED_HINT[k]]);
 const SITE_OPTIONS = Object.entries(DR_SITE_LABEL).map(([value, label]) => ({ value, label }));
 /* 一般處方頁的部位代碼 → 本模組的部位代碼（無對應者歸為「其他肺外結核」）。 */
 const SITE_FROM_TB = { genitourinary: 'ep_other', abdominal: 'ep_other', other_ep: 'ep_other' };
@@ -106,7 +102,7 @@ export function buildForm(prefs = {}) {
     ageYears: numberField({ label: '年齡', name: 'dr-ageYears', unit: '歲', min: 0, max: 120, required: true, hint: '可輸入小數；多個處方以 14 歲、18 歲為界' }),
     ageMonths: numberField({ label: '月齡', name: 'dr-ageMonths', unit: '個月', min: 0, max: 23, integer: true, required: true }),
     weightKg: numberField({ label: '體重', name: 'dr-weightKg', unit: 'kg', min: 1, max: 300, required: true, hint: '以最新實測體重計算' }),
-    heightCm: numberField({ label: '身高', name: 'dr-heightCm', unit: 'cm', min: 30, max: 250, hint: '選填；用於計算 BMI（linezolid 起始避免條件之一）。未填＝BMI 未知' }),
+    heightCm: numberField({ label: '身高', name: 'dr-heightCm', unit: 'cm', min: B.heightCm.min, max: B.heightCm.max, hint: '選填；用於計算 BMI（linezolid 起始避免條件之一）。未填＝BMI 未知' }),
     sex: segmented({ label: '生理性別', name: 'dr-sex', value: '', options: [{ value: '', label: '未填' }, { value: 'F', label: '女' }, { value: 'M', label: '男' }] }),
     pregnant: toggle({ label: '懷孕', name: 'dr-pregnant', hint: '僅適用 10–60 歲女性' }),
     breastfeeding: toggle({ label: '哺乳中', name: 'dr-breastfeeding' }),
@@ -130,11 +126,11 @@ export function buildForm(prefs = {}) {
     priorFailure: segmented({ label: '最近一次 MDR／RR-TB 治療失敗', name: 'dr-priorFailure', value: 'U', options: TRI }),
     intolerant: checkboxGroup({ label: '無法使用的藥物（不良反應、過敏或禁忌）', name: 'dr-intol', options: INTOLERANT_DRUGS, hint: '勾選者不會出現在任何處方中，也不計為有效藥' }),
 
-    hb: numberField({ label: '血色素 Hb', name: 'dr-hb', unit: 'g/dL', min: 1, max: 25 }),
-    plt: numberField({ label: '血小板', name: 'dr-plt', unit: '×10³/µL', min: 1, max: 2000, hint: '例如 150,000/µL 請填 150' }),
-    anc: numberField({ label: '嗜中性球絕對值 ANC', name: 'dr-anc', unit: 'cells/µL', min: 0, max: 100000 }),
-    qtcMs: numberField({ label: 'QTcF', name: 'dr-qtc', unit: 'ms', min: 200, max: 800, integer: true }),
-    altUln: numberField({ label: 'ALT', name: 'dr-alt', unit: '倍正常上限', min: 0, max: 200, hint: '例如 ALT 為正常上限的 2.5 倍請填 2.5' }),
+    hb: numberField({ label: '血色素 Hb', name: 'dr-hb', unit: 'g/dL', min: LB.hb.min, max: LB.hb.max }),
+    plt: numberField({ label: '血小板', name: 'dr-plt', unit: '×10³/µL', min: LB.plt.min, max: LB.plt.max, hint: '例如 150,000/µL 請填 150' }),
+    anc: numberField({ label: '嗜中性球絕對值 ANC', name: 'dr-anc', unit: 'cells/µL', min: LB.anc.min, max: LB.anc.max }),
+    qtcMs: numberField({ label: 'QTcF', name: 'dr-qtc', unit: 'ms', min: LB.qtcMs.min, max: LB.qtcMs.max, integer: true }),
+    altUln: numberField({ label: 'ALT', name: 'dr-alt', unit: '倍正常上限', min: LB.altUln.min, max: LB.altUln.max, hint: '例如 ALT 為正常上限的 2.5 倍請填 2.5' }),
     neuropathy: selectField({ label: '治療前周邊神經病變分級', name: 'dr-neuro', options: NEURO, value: '' }),
     cardiacRisk: segmented({ label: '心臟病史（暈厥、心律不整、先天性長 QT、心肌病變等）', name: 'dr-cardiac', value: 'U', options: TRI }),
   };

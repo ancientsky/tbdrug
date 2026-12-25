@@ -1,17 +1,11 @@
 // 抗藥性結核（#/drtb）—「限制與但書」：直接列出引擎的 DR_LIMITATIONS（與 docs/mdr 的限制文件同一來源）。
 import { h, icon, Badge, textField, toggle } from '../../ui/index.js';
-import { DR_LIMITATIONS } from '../../engine/index.js';
+import { DR_LIMITATIONS, DR_LIMITATION_CATEGORIES } from '../../engine/index.js';
 
-/* 代碼字首之意義見 js/engine/drtb-data.js（A／B＝台灣指引；F＝WHO 文件；AV＝可得性；T＝本工具之取捨）。 */
-const GROUPS = [
-  { key: 'A', title: '台灣指引內部不一致之處', test: (c) => /^A\d/.test(c) },
-  { key: 'B', title: '台灣指引未規定或未涵蓋之處', test: (c) => /^B\d/.test(c) },
-  { key: 'F', title: 'WHO 文件：未能查證或內部不一致之處', test: (c) => /^F/.test(c) },
-  { key: 'AV', title: '台灣藥品可得性：尚未確認之項目', test: (c) => /^AV/.test(c) },
-  { key: 'T', title: '本工具的取捨（非指引條文）', test: (c) => /^T\d/.test(c) },
-  { key: 'other', title: '其他', test: () => true },
-];
-const groupOf = (code) => GROUPS.find((g) => g.test(code)).key;
+/* 分組與順序同 docs/mdr/LIMITATIONS.md（由引擎的 DR_LIMITATION_CATEGORIES 決定）。 */
+const GROUPS = [...DR_LIMITATION_CATEGORIES.map((c) => ({ key: c.id, title: c.label })), { key: 'other', title: '其他' }];
+const KNOWN = new Set(DR_LIMITATION_CATEGORIES.map((c) => c.id));
+const groupOf = (l) => (KNOWN.has(l.category) ? l.category : 'other');
 
 /**
  * LimitsSection() → { el, heading, setRelevant(codes:string[]|null), show(onlyRelevant) }
@@ -20,7 +14,7 @@ const groupOf = (code) => GROUPS.find((g) => g.test(code)).key;
 export function LimitsSection() {
   let relevant = null; let expand = false; const openGroups = new Set();
   const heading = h('h2#dr-limits-h.card-title', { tabindex: '-1' }, '限制與但書');
-  const search = textField({ label: '搜尋限制與但書', name: 'dr-lim-q', placeholder: '例如：linezolid、腎功能、XDR', hint: `共 ${DR_LIMITATIONS.length} 項，依來源分組（點選各組展開）；可輸入代碼、主題或內文關鍵字` });
+  const search = textField({ label: '搜尋限制與但書', name: 'dr-lim-q', placeholder: '例如：linezolid、腎功能、XDR', hint: `共 ${DR_LIMITATIONS.length} 項，依類別分組（點選各組展開）；可輸入代碼、主題或內文關鍵字` });
   search.input.type = 'search';
   const only = toggle({ label: '只顯示與本次結果相關的項目', name: 'dr-lim-only', value: false });
   const status = h('p.dr-lim-status.small', { role: 'status' });
@@ -35,7 +29,7 @@ export function LimitsSection() {
     const items = DR_LIMITATIONS.filter((l) => (!q || hay.get(l.code).includes(q)) && (!useRel || rel.has(l.code)));
     status.textContent = `顯示 ${items.length}／${DR_LIMITATIONS.length} 項${rel ? `；其中與本次結果相關者 ${items.filter((l) => rel.has(l.code)).length} 項` : ''}`;
     list.replaceChildren(...GROUPS.map((g) => {
-      const mine = items.filter((l) => groupOf(l.code) === g.key);
+      const mine = items.filter((l) => groupOf(l) === g.key);
       if (!mine.length) return null;
       const chev = icon('chevron'); chev.classList.add('chev');
       const det = h('details.disclosure.dr-lim-group', { open: expand || !!q || !!useRel || openGroups.has(g.key), dataset: { group: g.key } },

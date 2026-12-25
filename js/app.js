@@ -33,7 +33,7 @@ export const ROUTES = [
   { path: '/rules', id: 'rules', label: '決策邏輯', icon: 'logic', group: '學習與查詢', load: () => import('./views/rules.js') },
   { path: '/about', id: 'about', label: '關於與免責', icon: 'info', group: '學習與查詢', load: () => import('./views/about.js') },
 ];
-const TABBAR = ['home', 'treatment', 'ltbi', 'audit'];
+const TABBAR = ['home', 'treatment', 'ltbi', 'audit', 'drtb'];
 
 const $ = (id) => document.getElementById(id);
 const viewEl = $('view'); const mainEl = $('main'); const sidenav = $('sidenav');
@@ -104,7 +104,7 @@ function buildNav() {
   mount($('topbar-actions'), themeButton(), menuBtn);
 
   const byId = Object.fromEntries(ROUTES.map((r) => [r.id, r]));
-  mount($('tabbar'), TABBAR.map((id) => h('a', { href: `#${byId[id].path}`, dataset: { route: id } }, icon(byId[id].icon), h('span', id === 'treatment' ? '處方' : id === 'ltbi' ? 'LTBI' : id === 'audit' ? '審核' : byId[id].label))),
+  mount($('tabbar'), TABBAR.map((id) => h('a', { href: `#${byId[id].path}`, dataset: { route: id } }, icon(byId[id].icon), h('span', id === 'treatment' ? '處方' : id === 'ltbi' ? 'LTBI' : id === 'audit' ? '審核' : id === 'drtb' ? '抗藥' : byId[id].label))),
     h('button', { type: 'button', 'aria-haspopup': 'true', onclick: () => openDrawer() }, icon('more'), h('span', '更多')));
 
   desktop.addEventListener('change', () => closeDrawer(false));

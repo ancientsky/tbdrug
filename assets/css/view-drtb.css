@@ -167,6 +167,19 @@
 /* ───────── print ───────── */
 @media print {
   .dr .tab-panel[hidden] { display: none !important; }
+  /* 只印已展開的處方卡與清單分組（其餘只留標題） */
+  .dr .dr-opt:not(.dr-user-open) > .dr-opt-body,
+  .dr .dr-lim-group:not(.dr-user-open) > .disclosure-body,
+  .dr .dr-avail-details:not(.dr-user-open) > .disclosure-body { display: none !important; }
+  /* 劑量表內的「取得管道與依據」：未展開者不印（完整內容在可得性表） */
+  .dr .dr-access:not(.dr-user-open) { display: none !important; }
+  .dr-result-card, .dr-limits, .dr-availability, .dr-group, .dr-opts, .dr-sec, .dr-phase { break-inside: auto !important; }
+  /* 跨頁時 grid 容器會重疊：列印時改為一般區塊流 */
+  .dr-out, .dr-result, .dr-panel, .dr-opt-body, .dr-sec, .dr-group, .dr-opts, .dr-phase, .dr-build, .dr-criteria, .dr-mods, .dr-lim-groups, .dr-lim-list, .dr-build-slots, .dr-build-items, .dr .stack, .dr .alert-list, .dr.stack-lg, .dr-layout, .dr .au-sec, .dr .au-groups, .dr .au-group, .dr .au-findings, .dr-ev-detail, .dr-build-group { display: block !important; }
+  :is(.dr-out, .dr-result, .dr-panel, .dr-opt-body, .dr-sec, .dr-group, .dr-opts, .dr-phase, .dr-build, .dr-criteria, .dr-mods, .dr-lim-groups, .dr-lim-list, .dr-build-slots, .dr-build-items, .dr .stack, .dr .alert-list, .dr.stack-lg, .dr-layout, .dr .au-sec, .dr .au-groups, .dr .au-group, .dr .au-findings, .dr-ev-detail) > * + * { margin-top: 6pt !important; }
+  .dr .trace { break-inside: auto !important; }
+  .dr-pref, .dr-class, .dr-sev, .dr-build-count, .au-verdict, .dr summary, .dr-cites, .dr-badges, .dr-mods > li, .dr-build-item, .dr .trace-steps > li, .dr .au-finding, .dr-lim-group:not(.dr-user-open) { break-inside: avoid; }
+  .dr-print-note { font-size: 9pt; }
   .dr-opt, .dr-build, .dr-table-wrap { break-inside: auto; }
   .dr-opt { border: 1px solid #6b6b6b; border-inline-start-width: 4pt; }
   .dr-opt > summary .chev { display: none; }
@@ -181,3 +194,47 @@
 /* 觸控目標：核取方塊至少 24×24 px */
 .dr input[type="checkbox"] { min-width: 24px; min-height: 24px; }
 .dr-cmp-table .badge { white-space: nowrap; }
+
+/* ───────── 第二輪：ATS 補充、早晚劑量、可得性 ───────── */
+.dr-links { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.dr-split { margin: 0; font-size: var(--fs-sm); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.dr-need { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+.dr-need li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.dr-ats { padding: var(--sp-3) var(--sp-4); border: 1.5px dashed var(--line-strong); border-radius: var(--r-md); background: var(--surface-2); }
+.dr-access { font-size: var(--fs-sm); }
+.dr-access > summary { cursor: pointer; min-height: 24px; padding: 2px 0; font-weight: 600; color: var(--primary-soft-ink); text-decoration: underline; text-underline-offset: 3px; width: fit-content; border-radius: 4px; }
+.dr-access > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.dr-access[open] > summary { margin-bottom: var(--sp-1); }
+.dr-access > * + * { margin-top: var(--sp-1); }
+.dr-quote { display: block; margin-top: 2px; padding-inline-start: var(--sp-2); border-inline-start: 3px solid var(--line-strong); color: var(--ink-2); }
+.dr-also-k { font-size: var(--fs-sm); font-weight: 700; color: var(--ink-2); }
+.dr-rx-pm[hidden] { display: none; }
+@media (min-width: 640px) { .dr-rows .au-row-grid:has(.dr-rx-pm:not([hidden])) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); } }
+
+.dr-availability { scroll-margin-top: calc(var(--topbar-h) + 12px); }
+.dr-availability .card-title:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+.dr-av-summary { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0 0 var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1.5px solid var(--warning); border-radius: var(--r-sm); background: var(--surface-2); }
+.dr-av-summary svg { width: 18px; height: 18px; margin-top: 4px; flex: none; color: var(--warning); }
+.dr-av-routes { margin: 0 0 var(--sp-3); padding-inline-start: 1.2em; display: grid; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--ink-2); }
+.dr-av-group { display: block; font-size: var(--fs-xs); color: var(--muted); font-weight: 500; }
+.dr-av-flag { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--fs-sm); }
+.dr-av-flag svg { width: 18px; height: 18px; margin-top: 3px; flex: none; }
+.dr-av-flag.tone-danger { color: var(--danger); }
+.dr-av-flag.tone-warning { color: var(--warning); }
+.dr-avail-table tr.is-flag > th { border-inline-start: 5px solid var(--warning); }
+.dr-avail-table tr.is-not_in_taiwan > th { border-inline-start: 5px double var(--danger); }
+.dr-avail-table tr.is-uncertain > th { border-inline-start-style: dashed; }
+/* 七欄：容器未滿 1000 px 時即改為每列直向排列 */
+@container (min-width: 1000px) { .dr-avail-table .dr-av-access { min-width: 16em; } .dr-avail-table .dr-av-tmtc { white-space: nowrap; } }
+@container (max-width: 999px) {
+  .dr-avail-table, .dr-avail-table tbody, .dr-avail-table tr, .dr-avail-table th, .dr-avail-table td, .dr-avail-table caption { display: block; }
+  .dr-avail-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .dr-avail-table tr { padding: var(--sp-2) 0; border-top: 2px solid var(--line-strong); }
+  .dr-avail-table th, .dr-avail-table td { border-top: 0; padding: var(--sp-1) var(--sp-3); }
+  .dr-avail-table tbody th { font-size: var(--fs-md); }
+  .dr-avail-table td[data-label]::before { content: attr(data-label); display: block; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); letter-spacing: .06em; }
+}
+
+.dr-licence, .dr-nhi { display: grid; gap: 2px; }
+.dr-licence-nos { font-variant-numeric: tabular-nums; }
+.dr-nhi { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px dashed var(--line); }

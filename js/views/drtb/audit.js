@@ -3,7 +3,7 @@
 import {
   h, uid, icon, Badge, DecisionTrace, numberField, selectField, formGrid,
 } from '../../ui/index.js';
-import { DR_REGIMEN_LIST, DR_DRUG_LIST, DR_FREQ_LABEL } from '../../engine/index.js';
+import { DR_REGIMEN_LIST, DR_DRUG_LIST, DR_FREQ_LABEL, DR_INPUT_BOUNDS } from '../../engine/index.js';
 import { ruleLink, sourceBadge, Cite, alertList } from './result.js';
 
 export const REGIMEN_OPTIONS = [{ value: 'auto', label: '自動判定（由處方組成推定）' }, ...DR_REGIMEN_LIST.map((r) => ({ value: r.id, label: `${r.name}${r.source === 'WHO' ? '（WHO 補充）' : ''}` }))];
@@ -14,6 +14,8 @@ const BDQ_SCHEME = [
 ];
 const FREQ_OPTIONS = Object.entries(DR_FREQ_LABEL).map(([value, label]) => ({ value, label }));
 const GROUPS = [...new Set(DR_DRUG_LIST.map((d) => d.groupLabel))];
+const RXB = DR_INPUT_BOUNDS.rx;
+const doseOk = (n) => typeof n === 'number' && !Number.isNaN(n) && (RXB.doseMg.exclusiveMin ? n > RXB.doseMg.min : n >= RXB.doseMg.min) && n <= RXB.doseMg.max;
 
 const toHalf = (s) => String(s).replace(/，/g, '').replace(/[０-９．]/g, (c) => (c === '．' ? '.' : String.fromCharCode(c.charCodeAt(0) - 0xFEE0)));
 function parseNum(raw) { const t = toHalf(raw ?? '').trim(); if (t === '') return null; const n = Number(t); return Number.isFinite(n) ? n : NaN; }
@@ -25,7 +27,7 @@ function parseNum(raw) { const t = toHalf(raw ?? '').trim(); if (t === '') retur
 function RowEditor({ rows: initial, onChange }) {
   const list = h('ol.au-rows.dr-rows', { 'aria-label': '處方藥物列表' });
   const addBtn = h('button.btn.btn-sm', { type: 'button', dataset: { act: 'add-row' } }, icon('pill'), '新增藥物');
-  const el = h('div.au-editor', list, h('div.dr-rows-foot', addBtn, h('p.small.muted', '每次劑量以 mg 填寫（單次劑量，不是每日總量）；在欄位內按 Enter 可新增下一列。')));
+  const el = h('div.au-editor', list, h('div.dr-rows-foot', addBtn, h('p.small.muted', '每次劑量以 mg 填寫（單次劑量，不是每日總量）；早晚劑量不同者請將頻率選為「早晚各 1 次（劑量不同）」並分別填寫早、晚劑量，或以每日總量、每日 1 次輸入。在劑量欄內按 Enter 可新增下一列。')));
   let rows = []; const views = [];
   const emit = () => onChange && onChange(rows);
 
@@ -37,6 +39,8 @@ function RowEditor({ rows: initial, onChange }) {
     const dose = h('input.input', { id: `${id}-m`, name: 'dr-rx-dose', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: r.doseMg ?? '', 'aria-describedby': `${id}-e` });
     const freq = h('select.select', { id: `${id}-f`, name: 'dr-rx-freq' }, FREQ_OPTIONS.map((o) => h('option', { value: o.value }, o.label)));
     freq.value = r.frequency || 'daily';
+    const pm = h('input.input', { id: `${id}-p`, name: 'dr-rx-pm', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: r.pmDoseMg ?? '', 'aria-describedby': `${id}-e` });
+    const pmField = h('div.field.dr-rx-pm', { hidden: true }, h('label.field-label', { for: `${id}-p` }), h('div.input-wrap', pm, h('span.input-unit', { 'aria-hidden': 'true' }, 'mg')));
     const err = h('p.field-error', { id: `${id}-e`, hidden: true });
     const remove = h('button.btn.btn-ghost.btn-icon.au-remove', { type: 'button' }, icon('trash'));
     const num = h('span.au-row-num', { 'aria-hidden': 'true' });
@@ -46,26 +50,33 @@ function RowEditor({ rows: initial, onChange }) {
       h('div.au-row-grid',
         h('div.field', labels.d, drug),
         h('div.field', labels.m, h('div.input-wrap', dose, h('span.input-unit', { 'aria-hidden': 'true' }, 'mg'))),
-        h('div.field', labels.f, freq)),
+        h('div.field', labels.f, freq),
+        pmField),
       err);
-    const v = { li, r, drug, dose, freq, remove };
+    const v = { li, r, drug, dose, freq, pm, remove };
     v.sync = () => {
       const i = views.indexOf(v) + 1;
       num.textContent = String(i);
       const sr = () => h('span.sr-only', `第 ${i} 項 `);
-      labels.d.replaceChildren(sr(), '藥物'); labels.m.replaceChildren(sr(), '每次劑量'); labels.f.replaceChildren(sr(), '頻率');
-      dose.setAttribute('aria-label', `第 ${i} 項 每次劑量（mg）`);
+      const split = r.frequency === 'am_pm';
+      labels.d.replaceChildren(sr(), '藥物'); labels.m.replaceChildren(sr(), split ? '早上劑量' : '每次劑量'); labels.f.replaceChildren(sr(), '頻率');
+      pmField.hidden = !split; pmField.querySelector('label').replaceChildren(sr(), '晚上劑量');
+      dose.setAttribute('aria-label', `第 ${i} 項 ${split ? '早上劑量' : '每次劑量'}（mg）`); pm.setAttribute('aria-label', `第 ${i} 項 晚上劑量（mg）`);
       const name = DR_DRUG_LIST.find((d) => d.code === r.drug)?.name;
       li.querySelector('.au-row-title').textContent = r.drug ? `${r.drug}（${name || ''}）` : '未選擇藥物';
       remove.setAttribute('aria-label', `移除第 ${i} 項${r.drug ? `：${r.drug}` : ''}`); remove.title = '移除此列';
       const raw = dose.value.trim();
-      const bad = raw !== '' && (Number.isNaN(r.doseMg) || !(r.doseMg > 0));
-      err.replaceChildren(); err.hidden = !bad;
-      if (bad) { err.append(icon('danger'), '請輸入大於 0 的數字'); dose.setAttribute('aria-invalid', 'true'); } else dose.removeAttribute('aria-invalid');
+      const bad = raw !== '' && !doseOk(r.doseMg);
+      const badPm = split && pm.value.trim() !== '' && !doseOk(r.pmDoseMg);
+      err.replaceChildren(); err.hidden = !(bad || badPm);
+      if (bad || badPm) err.append(icon('danger'), `請輸入大於 ${RXB.doseMg.min}、不超過 ${RXB.doseMg.max} 的數字`);
+      if (bad) dose.setAttribute('aria-invalid', 'true'); else dose.removeAttribute('aria-invalid');
+      if (badPm) pm.setAttribute('aria-invalid', 'true'); else pm.removeAttribute('aria-invalid');
     };
     drug.addEventListener('change', () => { r.drug = drug.value; v.sync(); emit(); });
     dose.addEventListener('input', () => { r.doseMg = parseNum(dose.value); v.sync(); emit(); });
-    freq.addEventListener('change', () => { r.frequency = freq.value; emit(); });
+    pm.addEventListener('input', () => { r.pmDoseMg = parseNum(pm.value); v.sync(); emit(); });
+    freq.addEventListener('change', () => { r.frequency = freq.value; v.sync(); emit(); });
     remove.addEventListener('click', () => {
       const i = views.indexOf(v);
       views.splice(i, 1); rows.splice(i, 1); li.remove();
@@ -74,7 +85,7 @@ function RowEditor({ rows: initial, onChange }) {
       if (next) next.drug.focus(); else addBtn.focus();
       emit();
     });
-    li.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === dose) { e.preventDefault(); addRow(true); } });
+    li.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target === dose || e.target === pm)) { e.preventDefault(); addRow(true); } });
     return v;
   }
   function addRow(focus, data) {
@@ -88,7 +99,7 @@ function RowEditor({ rows: initial, onChange }) {
     rows = []; views.length = 0; list.replaceChildren();
     (next?.length ? next : [{}]).forEach((r) => addRow(false, r));
   }
-  addBtn.addEventListener('click', () => addRow(true));
+  addBtn.addEventListener('click', () => { if (rows.length < RXB.maxItems) addRow(true); });
   setRows(initial);
   return { el, get rows() { return rows; }, setRows, focusFirst: () => views[0]?.drug.focus() };
 }
@@ -100,8 +111,8 @@ function RowEditor({ rows: initial, onChange }) {
 export function buildAuditInputs(state, onChange) {
   const F = {
     regimenId: selectField({ label: '醫師宣稱的處方', name: 'dr-au-regimen', options: REGIMEN_OPTIONS, value: state.regimenId || 'auto', hint: '不確定時選「自動判定」，由處方組成推定最接近者' }),
-    week: numberField({ label: '目前治療週次', name: 'dr-au-week', unit: '週', min: 1, max: 160, integer: true, hint: '選填；用於判定 bedaquiline 是否仍在起始劑量、linezolid 使用期間等' }),
-    planned: numberField({ label: '預定總療程', name: 'dr-au-planned', unit: '週', min: 1, max: 250, integer: true, hint: '選填' }),
+    week: numberField({ label: '目前治療週次', name: 'dr-au-week', unit: '週', min: RXB.weekOfTreatment.min, max: RXB.weekOfTreatment.max, integer: true, hint: '選填；用於判定 bedaquiline 是否仍在起始劑量、linezolid 使用期間等' }),
+    planned: numberField({ label: '預定總療程', name: 'dr-au-planned', unit: '週', min: RXB.plannedTotalWeeks.min, max: RXB.plannedTotalWeeks.max, integer: true, hint: '選填' }),
     bdqScheme: selectField({ label: 'Bedaquiline 給藥方案', name: 'dr-au-bdq', options: BDQ_SCHEME, value: state.bdqScheme || '' }),
   };
   if (state.week != null) F.week.value = state.week;
@@ -114,13 +125,14 @@ export function buildAuditInputs(state, onChange) {
   el.addEventListener('input', () => onChange());
 
   function read() {
-    const rows = editor.rows.map((r) => ({ drug: r.drug || '', doseMg: r.doseMg, frequency: r.frequency || 'daily' }));
+    const rows = editor.rows.map((r) => ({ drug: r.drug || '', doseMg: r.doseMg, frequency: r.frequency || 'daily', ...(r.frequency === 'am_pm' ? { pmDoseMg: r.pmDoseMg ?? null } : {}) }));
     const used = rows.filter((r) => r.drug);
     const incomplete = [];
     if (!used.length) incomplete.push('至少一項處方藥物');
-    else if (used.some((r) => !(typeof r.doseMg === 'number' && r.doseMg > 0))) incomplete.push('每項藥物的每次劑量（mg）');
-    const st = { regimenId: F.regimenId.value || 'auto', week: F.week.value, planned: F.planned.value, bdqScheme: F.bdqScheme.value || '', rows: rows.map((r) => ({ ...r, doseMg: Number.isNaN(r.doseMg) ? null : r.doseMg })) };
-    const rx = { regimenId: st.regimenId, items: used.map((r) => ({ drug: r.drug, doseMg: r.doseMg, frequency: r.frequency })) };
+    else if (used.some((r) => !doseOk(r.doseMg))) incomplete.push('每項藥物的每次劑量（mg）');
+    else if (used.some((r) => r.frequency === 'am_pm' && !doseOk(r.pmDoseMg))) incomplete.push('早晚劑量不同之藥物的晚上劑量（mg）');
+    const st = { regimenId: F.regimenId.value || 'auto', week: F.week.value, planned: F.planned.value, bdqScheme: F.bdqScheme.value || '', rows: rows.map((r) => ({ ...r, doseMg: Number.isNaN(r.doseMg) ? null : r.doseMg, ...('pmDoseMg' in r ? { pmDoseMg: Number.isNaN(r.pmDoseMg) ? null : r.pmDoseMg } : {}) })) };
+    const rx = { regimenId: st.regimenId, items: used.map((r) => ({ drug: r.drug, doseMg: r.doseMg, frequency: r.frequency, ...(r.frequency === 'am_pm' ? { pmDoseMg: r.pmDoseMg } : {}) })) };
     if (st.week != null) rx.weekOfTreatment = st.week;
     if (st.planned != null) rx.plannedTotalWeeks = st.planned;
     if (st.bdqScheme) rx.bdqScheme = st.bdqScheme;
@@ -138,7 +150,7 @@ export function buildAuditInputs(state, onChange) {
 
 const VERDICT = { pass: ['success', 'success'], caution: ['warning', 'warning'], fail: ['danger', 'danger'] };
 const LEVELS = [['danger', '不符合／重要', 'danger'], ['warning', '需注意', 'warning'], ['info', '說明', 'info']];
-const CMP = { ok: ['success', 'success'], caution: ['warning', 'warning'], fail: ['danger', 'danger'], info: ['info', 'info'] };
+const CMP = { ok: ['success', 'success'], caution: ['warning', 'warning'], fail: ['danger', 'danger'], info: ['success', 'info'], not_checked: [null, 'info'] };
 
 export function renderAudit(res) {
   const [tone, ic] = VERDICT[res.verdict] || ['info', 'info'];
@@ -191,7 +203,7 @@ export function renderAudit(res) {
 export function auditText(res, rx) {
   const L = ['【抗藥性結核處方檢核（逐項比對；不取代 TMTC 團隊決定）】'];
   L.push(`宣稱處方：${REGIMEN_OPTIONS.find((o) => o.value === rx.regimenId)?.label || rx.regimenId}${rx.weekOfTreatment != null ? `；第 ${rx.weekOfTreatment} 週` : ''}${rx.plannedTotalWeeks != null ? `；預定 ${rx.plannedTotalWeeks} 週` : ''}`);
-  L.push(`處方：${rx.items.map((i) => `${i.drug} ${i.doseMg} mg ${DR_FREQ_LABEL[i.frequency] || i.frequency}`).join('；')}`);
+  L.push(`處方：${rx.items.map((i) => (i.frequency === 'am_pm' ? `${i.drug} 早 ${i.doseMg} mg、晚 ${i.pmDoseMg} mg` : `${i.drug} ${i.doseMg} mg ${DR_FREQ_LABEL[i.frequency] || i.frequency}`)).join('；')}`);
   if (!res.ok) { L.push(`未能檢核：${(res.errors || []).map((e) => e.message).join('；')}`); return L.join('\n'); }
   L.push(`結果：${res.verdictLabel}。${res.verdictQualifier}`);
   L.push(`分類：${res.classification}；比對之處方：${res.matchedRegimen?.name}（${res.matchedRegimen?.confidenceLabel}）；有效藥 ${res.effectiveDrugCount} 種`);

@@ -61,6 +61,10 @@ const SCENARIOS = [
     expect: { classification: 'XDR-TB', expertSelect: true } },
   { id: 'renal', name: 'CCr <30、FQ 抗藥（長程處方之腎功能調整）', ui: { age: 60, weight: 55, sex: 'M', renal: 'ccr_lt30', dst: { fq: 'R' } },
     expect: { renalAdjusted: true } },
+  { id: 'child-18kg', name: '5 歲 18 kg 兒童、FQ 敏感（delamanid 早晚劑量不同）', ui: { age: 5, weight: 18, dst: { fq: 'S' } },
+    expect: { eligible: ['BDLLFXC'], split: { option: 'BDLLFXC', drug: 'DLM', am: 50, pm: 25, daily: 75 } } },
+  { id: 'pa-under-30kg', name: '15 歲 28 kg、FQ 敏感（pretomanid 體重分級）', ui: { age: 15, weight: 28, sex: 'F', dst: { fq: 'S' } },
+    expect: { criterion: { option: 'BPALM', id: 'pa_weight', result: 'caution' } } },
   { id: 'labs-lzd', name: 'Hb 7、身高 170、SSRI 併用', ui: { age: 40, weight: 60, sex: 'M', height: 170, dst: { fq: 'S' }, labs: { hb: 7 }, comeds: { ssriOrMaoi: 'Y' } }, expect: {} },
 ];
 
@@ -102,14 +106,16 @@ async function compareRecommendation(page, s, label) {
       summary: o.querySelector('summary').textContent,
       whoBadge: !!o.querySelector('summary [data-source="WHO"]'),
       criteria: [...o.querySelectorAll('.dr-crit')].map((c) => ({ id: c.dataset.criterion, result: c.dataset.result, badge: c.querySelector('.badge')?.textContent, hasIcon: !!c.querySelector('.badge svg'), rule: c.querySelector('a.rule-link')?.getAttribute('href') })),
-      phases: [...o.querySelectorAll('.dr-opt-body > .dr-sec .dr-phase')].map((ph) => ({ id: ph.dataset.phase, rows: [...ph.querySelectorAll('tbody tr')].map((r) => ({ drug: r.dataset.drug, dose: r.querySelector('.dr-dose')?.textContent, doseMg: r.querySelector('.dr-dose')?.dataset.dose, avail: r.querySelector('.dr-avail')?.dataset.avail, text: r.textContent })) })),
+      phases: [...o.querySelectorAll('.dr-opt-body > .dr-sec .dr-phase')].map((ph) => ({ id: ph.dataset.phase, rows: [...ph.querySelectorAll('tbody tr')].map((r) => ({ drug: r.dataset.drug, dose: r.querySelector('.dr-dose')?.textContent, doseMg: r.querySelector('.dr-dose')?.dataset.dose, avail: r.querySelector('.dr-avail')?.dataset.avail, licence: r.querySelector('.dr-avail')?.dataset.licence, cdcDate: r.querySelector('.dr-cdc')?.dataset.cdcDate, split: r.querySelector('.dr-split') ? { ...r.querySelector('.dr-split').dataset, text: r.querySelector('.dr-split').textContent } : null, text: r.textContent })) })),
+      ats: [...o.querySelectorAll('.dr-ats [data-ats]')].map((n) => ({ id: n.dataset.ats, text: n.textContent, badge: n.querySelector('[data-source="ATS"]')?.textContent, rule: n.querySelector('a.rule-link')?.getAttribute('href') })),
+      needs: Object.fromEntries([...o.querySelectorAll('.dr-need li')].map((n) => [n.dataset.needSource, { n: n.dataset.need, badge: n.querySelector('.badge')?.dataset.source }])),
       build: o.querySelector('.dr-build') ? { need: o.querySelector('.dr-build').dataset.needFromC, expert: o.querySelector('.dr-build').dataset.expertSelect, text: o.querySelector('.dr-build').textContent } : null,
       anyDose: [...o.querySelectorAll('.dr-dose')].some((n) => n.dataset.dose !== ''),
       useBtn: !!o.querySelector('[data-use]'),
     })),
   }));
   ok(dom.classification === rec.classification, `${label}: classification shows "${dom.classification}", engine ${rec.classification}`);
-  ok(dom.tmtc.includes('TMTC') && dom.tmtc.includes(rec.tmtc.note.slice(0, 20)), `${label}: TMTC notice missing or not the engine text`);
+  ok(dom.tmtc.includes(rec.tmtc.note) && rec.tmtc.note === E.DR_TMTC_NOTE, `${label}: TMTC notice missing or not the engine text`);
   const byId = Object.fromEntries(rec.options.map((o) => [o.id, o]));
   ok(JSON.stringify(dom.preferred) === JSON.stringify(rec.preferred.map((id) => byId[id].name)), `${label}: preferred order differs → ${dom.preferred.join(' > ')}`);
   ok(dom.options.length === rec.options.length, `${label}: ${dom.options.length} option cards, engine has ${rec.options.length}`);
@@ -138,9 +144,19 @@ async function compareRecommendation(page, s, label) {
         if (dr.basis?.rangeText) ok(norm(r.text).includes(norm(dr.basis.rangeText)), `${label} ${d.id}: ${dr.drug} basis text missing`);
         for (const a of dr.alt || []) if (a.note) ok(norm(r.text).includes(norm(a.note)), `${label} ${d.id}: ${dr.drug} alternative-source note missing`);
         if (dr.renal) ok(norm(r.text).includes(norm(dr.renal.text)), `${label} ${d.id}: ${dr.drug} renal note missing`);
+        const av = dr.availability;
+        ok(r.licence === (av.licence || '') && r.text.includes(av.licenceLabel || E.DR_LICENCE_LABEL[av.licence]) && (av.licenceNos || []).every((n) => r.text.includes(n)) && (!av.licenceSummary || r.text.includes(av.licenceSummary)), `${label} ${d.id}: ${dr.drug} licence label / numbers / summary missing (${r.licence})`);
+        if (av.nhi) ok(/健保給付品項/.test(r.text) && (typeof (av.nhi.summary ?? av.nhi) !== 'string' || r.text.includes(av.nhi.summary ?? av.nhi)), `${label} ${d.id}: ${dr.drug} NHI summary missing`);
+        if (av.product) ok(r.text.includes(av.product), `${label} ${d.id}: ${dr.drug} product missing`);
+        if (av.access) ok(norm(r.text).includes(norm(av.access)), `${label} ${d.id}: ${dr.drug} access route missing`);
+        if (av.cdc) ok(r.cdcDate === av.cdc.date && r.text.includes(av.cdc.doc) && r.text.includes(av.cdc.quote), `${label} ${d.id}: ${dr.drug} CDC document/date/quote missing`);
+        if (dr.split) ok(r.split && r.split.am === String(dr.split.amMg) && r.split.pm === String(dr.split.pmMg) && r.split.daily === String(dr.dailyMg) && r.split.text.includes(`早上 ${dr.split.amMg} mg`) && r.split.text.includes(`晚上 ${dr.split.pmMg} mg`) && r.split.text.includes(`每日總量 ${dr.dailyMg} mg`), `${label} ${d.id}: ${dr.drug} 早／晚 doses and daily total not shown`);
+        else ok(!r.split, `${label} ${d.id}: ${dr.drug} shows a split dose the engine did not give`);
       });
     });
+    ok(d.ats.length === (o.atsNotes || []).length && (o.atsNotes || []).every((n, i) => d.ats[i].id === n.id && d.ats[i].text.includes(n.title) && d.ats[i].text.includes(n.detail) && d.ats[i].badge === 'ATS 補充｜台灣指引未收載' && d.ats[i].text.includes(n.cite.label) && d.ats[i].rule === `#/rules?id=${encodeURIComponent(n.ruleId)}`), `${label} ${d.id}: ATS notes differ from engine (${d.ats.length} shown)`);
     if (o.build) {
+      ok(d.needs.TW?.n === String(o.build.needFromC) && d.needs.WHO?.n === String(o.build.needFromCWho) && d.needs.ATS?.n === String(o.build.needFromCAts) && ['TW', 'WHO', 'ATS'].every((k) => d.needs[k].badge === k), `${label} LONG: need-from-C by source shows ${JSON.stringify(d.needs)}`);
       ok(d.build && d.build.need === String(o.build.needFromC) && d.build.expert === String(!!o.build.expertSelect), `${label} LONG: build panel need=${d.build?.need}, engine ${o.build.needFromC}`);
       ok(d.build.text.includes('由專家') && d.build.text.includes(`目前計為有效藥：${o.build.effectiveCount} 種`), `${label} LONG: build panel wording`);
       for (const g of [...o.build.groupA, ...o.build.groupB, ...o.build.groupC]) for (const it of g.items) ok(d.build.text.includes(it.name) && d.build.text.includes(it.stateLabel), `${label} LONG: ${it.drug} state missing`);
@@ -151,6 +167,8 @@ async function compareRecommendation(page, s, label) {
   for (const id of ex.eligible || []) ok(byId[id].status === 'eligible', `${label}: ${id} should be eligible, is ${byId[id].status}`);
   for (const id of ex.excluded || []) ok(byId[id].status === 'excluded', `${label}: ${id} should be excluded, is ${byId[id].status}`);
   if (ex.first) ok(rec.preferred[0] === ex.first && dom.options.find((o) => o.id === ex.first)?.open, `${label}: ${ex.first} should be first and expanded`);
+  if (ex.split) { const row = dom.options.find((o) => o.id === ex.split.option)?.phases.flatMap((ph) => ph.rows).find((x) => x.drug === ex.split.drug); ok(row?.split?.am === String(ex.split.am) && row.split.pm === String(ex.split.pm) && row.split.daily === String(ex.split.daily), `${label}: ${ex.split.drug} should show 早 ${ex.split.am}／晚 ${ex.split.pm}`); }
+  if (ex.criterion) { const c = dom.options.find((o) => o.id === ex.criterion.option)?.criteria.find((x) => x.id === ex.criterion.id); ok(c?.result === ex.criterion.result, `${label}: criterion ${ex.criterion.id} should be ${ex.criterion.result}, shows ${c?.result}`); }
   if (ex.noPa) ok(!dom.options.some((o) => o.status !== 'excluded' && o.phases.some((ph) => ph.rows.some((r) => r.drug === 'Pa' && r.doseMg !== ''))), `${label}: a pretomanid dose is shown`);
   if (ex.expertSelect) { const L = dom.options.find((o) => o.id === 'LONG'); ok(L?.build?.expert === 'true' && L.build.text.includes('處方須由專家個別設計'), `${label}: XDR must be expert-select`); }
   if (ex.renalAdjusted) ok(await page.evaluate(() => [...document.querySelectorAll('.dr-opt[data-option="LONG"] .dr-c-renal')].some((n) => n.textContent.includes('已依腎功能調整'))), `${label}: no renal-adjusted dose line shown`);
@@ -183,9 +201,10 @@ const tab = (page, name) => page.click(`.dr-tabs [role="tab"]:has-text("${name}"
 
   // 初始：只有等待訊息，沒有任何劑量；TMTC 提示已在
   ok((await page.locator('.dr-dose').count()) === 0 && (await page.locator('[data-out="recommend"] .tx-waiting').count()) === 1, `${label}: empty form should show a waiting message and no dose`);
-  ok((await page.textContent('[data-testid="tmtc"]')).includes('TMTC'), `${label}: TMTC notice not visible before any input`);
+  ok((await page.textContent('[data-testid="tmtc"]')).includes(E.DR_TMTC_NOTE), `${label}: TMTC notice (engine DR_TMTC_NOTE) not visible before any input`);
   ok((await page.locator('#sidenav a[data-route="drtb"]').textContent()).includes('抗藥性結核'), `${label}: nav entry missing`);
   ok(await page.evaluate(() => { const ids = [...document.querySelectorAll('#sidenav a[data-route]')].map((a) => a.dataset.route); return ids.indexOf('drtb') > ids.indexOf('treatment') && ids.indexOf('drtb') === ids.indexOf('audit') + 1; }), `${label}: nav entry is not placed after treatment/audit`);
+  ok(await page.evaluate((x) => Object.entries(x.co).every(([k, lab]) => document.querySelector(`input[name="dr-co-${k}"]`)?.closest('fieldset, .field')?.textContent.includes(lab)) && JSON.stringify([...document.querySelectorAll('input[name^="dr-exp-"]')].map((i) => i.value)) === JSON.stringify(x.ex), { co: E.DR_COMED_LABELS, ex: E.DR_PRIOR_EXPOSURE_DRUGS.map((d) => d.key) }), `${label}: comed labels / prior-exposure drugs are not the engine's`);
   await axe(page, `${label} empty`);
 
   for (const s of SCENARIOS) {
@@ -242,7 +261,7 @@ const tab = (page, name) => page.click(`.dr-tabs [role="tab"]:has-text("${name}"
   await page.evaluate(() => { document.querySelector('.dr-opt[data-option="BPALM"]').open = true; });
   await page.click('[data-use="BPALM"]'); await page.waitForTimeout(WAIT);
   ok(await page.evaluate(() => document.querySelector('.dr-tabs [role="tab"][aria-selected="true"]').textContent === '處方檢核' && document.activeElement.classList.contains('dr-tab-h')), `${label}: prefill did not switch to the audit tab / move focus`);
-  const auditOf = async () => { const st = await stored(page); const a = st.audit; const rx = { regimenId: a.regimenId, items: a.rows.filter((r) => r.drug).map((r) => ({ drug: r.drug, doseMg: r.doseMg, frequency: r.frequency })) }; if (a.week != null) rx.weekOfTreatment = a.week; if (a.planned != null) rx.plannedTotalWeeks = a.planned; if (a.bdqScheme) rx.bdqScheme = a.bdqScheme; return { rx, res: E.auditDrTbPrescription(st.patient, st.dr, rx) }; };
+  const auditOf = async () => { const st = await stored(page); const a = st.audit; const rx = { regimenId: a.regimenId, items: a.rows.filter((r) => r.drug).map((r) => ({ drug: r.drug, doseMg: r.doseMg, frequency: r.frequency, ...(r.frequency === 'am_pm' ? { pmDoseMg: r.pmDoseMg } : {}) })) }; if (a.week != null) rx.weekOfTreatment = a.week; if (a.planned != null) rx.plannedTotalWeeks = a.planned; if (a.bdqScheme) rx.bdqScheme = a.bdqScheme; return { rx, res: E.auditDrTbPrescription(st.patient, st.dr, rx) }; };
   const auditDom = () => page.evaluate(() => ({
     verdict: document.querySelector('.dr-audit-result')?.dataset.verdict, label: document.querySelector('[data-testid="verdict"]')?.textContent, qualifier: document.querySelector('[data-testid="qualifier"]')?.textContent || '',
     matched: document.querySelector('[data-testid="matched"]')?.textContent || '', effective: document.querySelector('[data-testid="effective"]')?.textContent || '',
@@ -297,12 +316,75 @@ const tab = (page, name) => page.click(`.dr-tabs [role="tab"]:has-text("${name}"
   ok(report.includes('抗藥性結核｜處方檢核') && report.includes('auditDrTbPrescription(patient, dr, rx)') && report.includes('"weekOfTreatment": 5') && report.includes('"doseMg": 1200') && report.includes('DR-AUD'), `${label}: audit report lacks replayable inputs / rule ids`);
   await page.keyboard.press('Escape'); await page.waitForSelector('dialog', { state: 'detached' });
 
+  // ATS 補充（第三層）在 BPaLM 卡片上可見，並標示來源
+  await tab(page, '處方建議');
+  await page.evaluate(() => { document.querySelector('.dr-opt[data-option="BPALM"]').open = true; });
+  ok(await page.isVisible('.dr-opt[data-option="BPALM"] .dr-ats') && (await page.locator('.dr-opt[data-option="BPALM"] .dr-ats [data-source="ATS"]').first().textContent()) === 'ATS 補充｜台灣指引未收載', `${label}: ATS note with its source badge not visible on BPaLM`);
+  ok((await page.locator('.dr-opt[data-option="BPALM"] [data-alert="DR_ATS_REFERENCE"]').count()) === 1, `${label}: DR_ATS_REFERENCE alert missing on BPaLM`);
+
+  // 兒童 18 kg：BDLLfxC 之 delamanid 早 50／晚 25 → 帶入處方檢核（am_pm 第二個劑量欄），兩種輸入法皆相符
+  const adultState = await stored(page);
+  await setForm(page, SCENARIOS.find((x) => x.id === 'child-18kg').ui);
+  await page.evaluate(() => { document.querySelector('.dr-opt[data-option="BDLLFXC"]').open = true; });
+  await page.click('[data-use="BDLLFXC"]'); await page.waitForTimeout(WAIT);
+  const dlmRow = page.locator('.dr-rows > li', { has: page.locator('.au-row-title', { hasText: 'DLM' }) }).first();
+  ok((await dlmRow.locator('select[name="dr-rx-freq"]').inputValue()) === 'am_pm' && await dlmRow.locator('input[name="dr-rx-pm"]').isVisible() && (await dlmRow.locator('input[name="dr-rx-dose"]').inputValue()) === '50' && (await dlmRow.locator('input[name="dr-rx-pm"]').inputValue()) === '25', `${label}: DLM am_pm row should be prefilled 早 50／晚 25 with a second dose field`);
+  ok((await page.locator('input[name="dr-rx-pm"]:visible').count()) === 1, `${label}: only the am_pm row should show the evening-dose field`);
+  let ch = await checkAudit('child BDLLfxC, DLM 早50/晚25');
+  ok(ch.ok && ch.comparison.find((c) => c.drug === 'DLM')?.result === 'ok' && ch.comparison.find((c) => c.drug === 'DLM').prescribed.includes('早 50 mg、晚 25 mg') && !ch.findings.some((f) => f.level === 'danger'), `${label}: DLM 早50/晚25 should compare as matching`);
+  await shot(page, 'desktop-light-audit-child-ampm');
+  await axe(page, `${label} audit child am_pm`);
+  // 晚上劑量空白 → 暫停（不送出不完整的 am_pm）
+  await dlmRow.locator('input[name="dr-rx-pm"]').fill(''); await page.waitForTimeout(WAIT);
+  ok((await page.locator('.dr-audit-result').count()) === 0 && (await page.textContent('[data-out="audit"] .tx-waiting')).includes('晚上劑量'), `${label}: am_pm row without an evening dose should pause the audit`);
+  // 另一種輸入法：每日總量 75 mg、每日 1 次
+  await dlmRow.locator('select[name="dr-rx-freq"]').selectOption('daily');
+  ok(!(await dlmRow.locator('input[name="dr-rx-pm"]').isVisible()), `${label}: evening-dose field should hide when frequency is not am_pm`);
+  await dlmRow.locator('input[name="dr-rx-dose"]').fill('75'); await page.waitForTimeout(WAIT);
+  ch = await checkAudit('child BDLLfxC, DLM 75 daily');
+  ok(ch.ok && ch.comparison.find((c) => c.drug === 'DLM')?.result === 'ok', `${label}: DLM 75 mg daily total should also compare as matching`);
+  // 錯誤的早晚劑量 → 不相符
+  await dlmRow.locator('select[name="dr-rx-freq"]').selectOption('am_pm');
+  await dlmRow.locator('input[name="dr-rx-dose"]').fill('50'); await dlmRow.locator('input[name="dr-rx-pm"]').fill('50'); await page.waitForTimeout(WAIT);
+  ch = await checkAudit('child BDLLfxC, DLM 早50/晚50');
+  ok(ch.ok && ch.comparison.find((c) => c.drug === 'DLM')?.result !== 'ok', `${label}: DLM 早50/晚50 (100 mg/day) should not compare as matching`);
+  ok(ch.comparison.every((c) => ['ok', 'info', 'caution', 'fail', 'not_checked'].includes(c.result)), `${label}: unexpected comparison result value`);
+
+  // 藥品可得性與取得管道
+  await tab(page, '處方建議');
+  await page.click('[data-out="recommend"] [data-act="avail"]');
+  ok(await page.evaluate(() => document.activeElement.id === 'dr-avail-h' && document.querySelector('.dr-avail-details').open), `${label}: availability link did not open/focus the table`);
+  const avRows = await page.$$eval('.dr-avail-table tbody tr', (rows) => rows.map((r) => ({ drug: r.dataset.drug, avail: r.dataset.avail, licence: r.dataset.licence, tmtc: r.dataset.tmtc, text: r.textContent, nhi: !!r.querySelector('.dr-nhi'), flagIcon: !!r.querySelector('.dr-av-flag svg'), flagText: r.querySelector('.dr-av-flag')?.textContent || '', badgeIcon: !!r.querySelector('.dr-av-status .badge svg') })));
+  ok(avRows.length === Object.keys(E.DR_AVAILABILITY).length, `${label}: availability table has ${avRows.length} rows, engine ${Object.keys(E.DR_AVAILABILITY).length}`);
+  for (const r of avRows) {
+    const av = E.DR_AVAILABILITY[r.drug];
+    ok(av && r.avail === av.status && r.licence === av.licence && r.tmtc === String(!!av.tmtcOnly) && r.badgeIcon, `${label}: availability row ${r.drug} status/licence/TMTC differ from engine`);
+    if (!av) continue;
+    ok((av.licenceNos || []).every((n) => r.text.includes(n)) && (!av.licenceSummary || r.text.includes(av.licenceSummary)), `${label}: availability row ${r.drug} lacks licence numbers / dataset summary`);
+    ok(!!av.nhi === r.nhi && (!av.nhi || typeof (av.nhi.summary ?? av.nhi) !== 'string' || r.text.includes(av.nhi.summary ?? av.nhi)), `${label}: availability row ${r.drug} NHI block ${r.nhi ? 'shown without' : 'missing despite'} engine nhi`);
+    ok(r.text.includes(av.licenceLabel || E.DR_LICENCE_LABEL[av.licence]) && (av.strengths || []).every((x) => r.text.includes(`${x} mg`)) && r.text.includes(av.confidence) && (!av.access || norm(r.text).includes(norm(av.access))) && (!av.tmtcOnly || r.text.includes('限 TMTC')), `${label}: availability row ${r.drug} lacks licence/strengths/access/confidence`);
+    ok(['not_in_taiwan', 'uncertain'].includes(av.status) === (r.flagIcon && r.flagText.length > 0), `${label}: availability row ${r.drug} flag (icon + text) wrong`);
+  }
+  const pas = avRows.find((r) => r.drug === 'PAS'); const eto = avRows.find((r) => r.drug === 'ETO');
+  ok(E.DR_AVAILABILITY.BDQ.licenceNos?.length > 0 && avRows.find((r) => r.drug === 'BDQ').text.includes(E.DR_AVAILABILITY.BDQ.licenceNos[0]), `${label}: BDQ licence number not shown in the availability table`);
+  // 健保欄位為後加：以假資料驗證有／無 nhi 時元件都能呈現（不改動引擎）
+  ok(await page.evaluate(async () => { const m = await import('./js/views/drtb/result.js'); const a = m.nhiInfo({ listed: true, summary: '測試摘要', items: [{ code: 'X1' }] }); const b = m.nhiInfo('只有文字'); return m.nhiInfo(undefined) === null && m.nhiInfo({}) === null && a.dataset.nhiListed === 'true' && a.textContent.includes('測試摘要') && a.textContent.includes('X1') && !!a.querySelector('.badge svg') && b.textContent.includes('只有文字'); }), `${label}: NHI summary renderer is not robust to present/absent/variant shapes`);
+  ok(pas?.avail === 'uncertain' && pas.text.includes('供應不確定') && pas.flagIcon, `${label}: PAS should be shown as 供應不確定 with an icon`);
+  ok(eto?.avail === 'not_in_taiwan' && eto.flagText.includes('台灣沒有此藥') && eto.text.includes('台灣無此藥'), `${label}: ETO should be shown as not available in Taiwan`);
+  ok((await page.textContent('[data-testid="avail-flagged"]')).includes('PAS'), `${label}: flagged-drug summary lacks PAS`);
+  ok((await overflow(page)) <= 0, `${label} availability: horizontal overflow`);
+  await shot(page, 'desktop-light-availability');
+  await axe(page, `${label} availability table`);
+  // 回到成人情境
+  await page.evaluate((st) => localStorage.setItem('tbdrug:drtb:v1', JSON.stringify({ ...st, tab: 'event' })), adultState);
+  await page.reload(); await page.waitForSelector('.dr-result-card'); await page.waitForTimeout(WAIT);
+
   // 療程事件：BPaL 第 5 個月培養陽性 → 需專家決定（兩說並列）；BPaLM 之 BDQ 中斷 → 指引未規定
   await tab(page, '療程事件');
   const eventCase = async (regimenId, type, params, name) => {
     await page.selectOption('select[name="dr-ev-regimen"]', regimenId);
     await page.selectOption('select[name="dr-ev-type"]', type);
-    for (const [k, v] of Object.entries(params)) await page.fill(`input[name="dr-ev-${k}"]`, String(v));
+    for (const [k, v] of Object.entries(params)) { if (k === 'drug') await page.selectOption('select[name="dr-ev-drug"]', v); else await page.fill(`input[name="dr-ev-${k}"]`, String(v)); }
     await page.waitForTimeout(WAIT);
     const st = await stored(page);
     const res = E.drTbCourseEvent(st.patient, st.dr, { regimenId, type, ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k === 'dose' ? 'doseMg' : k, v])) });
@@ -312,14 +394,36 @@ const tab = (page, name) => page.click(`.dr-tabs [role="tab"]:has-text("${name}"
     ok(res.actions.every((a) => d.text.includes(a)) && d.text.includes(res.title) && d.rule === `#/rules?id=${encodeURIComponent(res.ruleId)}`, `${label} event ${name}: actions/title/rule link missing`);
     return { res, d };
   };
+  ok(JSON.stringify(await page.$$eval('select[name="dr-ev-type"] option', (o) => o.filter((x) => x.value).map((x) => [x.value, x.textContent]))) === JSON.stringify(E.DR_EVENT_TYPES.map((t) => [t, E.DR_EVENT_TYPE_LABELS[t].label])), `${label}: event types/labels are not the engine's DR_EVENT_TYPE_LABELS`);
+  ok(E.DR_EVENT_TYPES.includes('drug_interruption'), `${label}: engine no longer lists drug_interruption`);
   const e1 = await eventCase('BPAL', 'culture_positive', { month: 5 }, 'BPaL culture+ m5');
   ok(e1.res?.outcome === 'needs_expert' && e1.d.both && e1.d.detail.includes('條文一') && e1.d.detail.includes('條文二'), `${label}: conflicting clauses must be shown side by side`);
   await shot(page, 'desktop-light-event');
   await axe(page, `${label} event`);
   const e2 = await eventCase('ORAL9', 'smear_positive', { month: 4 }, 'ORAL9 smear+ m4');
   ok(e2.res?.outcome === 'modify', `${label}: ORAL9 smear+ at month 4 should be "modify", engine ${e2.res?.outcome}`);
+  // 指定藥物之中斷：LZD → 指引未規定；BDQ → 與 bedaquiline 中斷相同之判定
+  const e3 = await eventCase('BPALM', 'drug_interruption', { drug: 'LZD', days: 10 }, 'LZD interruption 10 d');
+  ok(e3.res?.outcome === 'not_covered' && e3.d.both, `${label}: LZD interruption should be "not covered" with the notice, engine ${e3.res?.outcome}`);
+  const e4 = await eventCase('BPALM', 'drug_interruption', { drug: 'BDQ', days: 20 }, 'BDQ interruption 20 d');
+  ok(e4.res?.outcome === E.drTbCourseEvent(adultState.patient, adultState.dr, { regimenId: 'BPALM', type: 'bdq_interruption', days: 20 }).outcome, `${label}: BDQ via drug_interruption should match bdq_interruption`);
+  // 兩個來源並列：alsoCite 顯示為第二個出處
+  const e5 = await eventCase('BPALM', 'missed_doses', { days: 10 }, 'BPaLM missed 10 d');
+  ok(e5.res?.alsoCite && await page.evaluate((lab) => { const n = document.querySelector('[data-testid="also-cite"]'); return !!n && n.textContent.includes(lab.also) && document.querySelector('[data-testid="cite"]').textContent.includes(lab.main) && !!n.querySelector('[data-source]'); }, { also: e5.res.alsoCite.label, main: e5.res.cite.label }), `${label}: alsoCite not shown as a second citation`);
+  await shot(page, 'desktop-light-event-alsocite');
+  await axe(page, `${label} event with alsoCite`);
+  await eventCase('BPAL', 'culture_positive', { month: 5 }, 'no alsoCite');
+  ok((await page.locator('[data-testid="also-cite"]').count()) === 0, `${label}: second citation shown when the engine gave none`);
+  // 選填參數（linezolid 之治療週次）不擋判定
+  await page.selectOption('select[name="dr-ev-type"]', 'drug_permanent_stop'); await page.selectOption('select[name="dr-ev-drug"]', 'LZD'); await page.fill('input[name="dr-ev-week"]', ''); await page.waitForTimeout(WAIT);
+  ok((await page.locator('.dr-event-result').count()) === 1 && await page.isVisible('input[name="dr-ev-week"]'), `${label}: optional week should not block drug_permanent_stop`);
   await page.selectOption('select[name="dr-ev-type"]', 'bdq_interruption'); await page.waitForTimeout(WAIT);
-  ok((await page.locator('.dr-event-result').count()) === 0 && await page.isVisible('input[name="dr-ev-days"]') && !(await page.isVisible('input[name="dr-ev-month"]')), `${label}: event parameters did not switch / result shown without days`);
+  ok(await page.isVisible('input[name="dr-ev-days"]') && !(await page.isVisible('input[name="dr-ev-month"]')) && (await page.locator('input[name="dr-ev-loading"]').count()) === 3, `${label}: event parameters did not switch`);
+  await page.fill('input[name="dr-ev-days"]', ''); await page.waitForTimeout(WAIT);
+  ok((await page.locator('.dr-event-result').count()) === 0, `${label}: result shown without the required days`);
+  await page.fill('input[name="dr-ev-days"]', '9999'); await page.locator('input[name="dr-ev-days"]').blur(); await page.waitForTimeout(WAIT);
+  ok((await page.locator('.dr-event-result').count()) === 0 && (await page.getAttribute('input[name="dr-ev-days"]', 'aria-invalid')) === 'true', `${label}: days above the engine bound (${E.DR_INPUT_BOUNDS.event.days.max}) should be rejected`);
+  await page.fill('input[name="dr-ev-days"]', '10'); await page.waitForTimeout(WAIT);
   await page.click('[data-out="event"] .report-btn'); await page.waitForSelector('dialog[open]');
   report = await page.textContent('dialog .report-preview');
   ok(report.includes('抗藥性結核｜療程事件') && report.includes('drTbCourseEvent(patient, dr, event)') && report.includes('"type": "bdq_interruption"'), `${label}: event report lacks inputs`);
@@ -333,6 +437,8 @@ const tab = (page, name) => page.click(`.dr-tabs [role="tab"]:has-text("${name}"
   ok((await page.locator('.dr-lim').count()) === rel.length && JSON.stringify(await page.$$eval('.dr-lim', (n) => n.map((x) => x.dataset.code).sort())) === JSON.stringify([...rel].sort()), `${label}: relevant limitations differ from engine`);
   await page.locator('label.toggle:has(input[name="dr-lim-only"])').click();
   ok((await page.locator('.dr-lim').count()) === E.DR_LIMITATIONS.length, `${label}: not all ${E.DR_LIMITATIONS.length} limitations listed`);
+  ok(JSON.stringify(await page.$$eval('.dr-lim-group', (g) => g.map((x) => [x.dataset.group, x.querySelectorAll('.dr-lim').length]))) === JSON.stringify(E.DR_LIMITATION_CATEGORIES.map((c) => [c.id, E.DR_LIMITATIONS.filter((l) => l.category === c.id).length]).filter(([, n]) => n > 0)), `${label}: limitations are not grouped by DR_LIMITATION_CATEGORIES in order`);
+  ok(JSON.stringify(await page.$$eval('.dr-lim-group > summary', (s) => s.map((x) => x.textContent.replace(/\s*\d+ 項$/, '').trim()))) === JSON.stringify(E.DR_LIMITATION_CATEGORIES.map((c) => c.label)), `${label}: limitation category labels differ`);
   const L0 = E.DR_LIMITATIONS[0];
   ok(await page.evaluate((l) => { const t = document.querySelector(`.dr-lim[data-code="${l.code}"]`).textContent; return t.includes(l.topic) && t.includes(l.statement) && t.includes(l.handling); }, L0), `${label}: limitation ${L0.code} text incomplete`);
   await page.fill('input[name="dr-lim-q"]', 'linezolid');
@@ -351,7 +457,9 @@ const tab = (page, name) => page.click(`.dr-tabs [role="tab"]:has-text("${name}"
   // 列印：隱藏表單與按鈕，只印目前分頁，收合的內容展開
   await tab(page, '處方建議');
   await page.emulateMedia({ media: 'print' });
-  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.dr-form-card')).display === 'none' && getComputedStyle(document.querySelector('[data-out="audit"]').closest('.tab-panel')).display === 'none' && getComputedStyle(document.querySelector('.dr-print-head')).display !== 'none' && getComputedStyle(document.querySelector('.dr-opt[data-status="excluded"] .dr-opt-body')).display !== 'none'), `${label}: print layout wrong`);
+  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.dr-form-card')).display === 'none' && getComputedStyle(document.querySelector('[data-out="audit"]').closest('.tab-panel')).display === 'none' && getComputedStyle(document.querySelector('.dr-print-head')).display !== 'none' && getComputedStyle(document.querySelector('.dr-opt:not([open]) .dr-opt-body')).display === 'none' && getComputedStyle(document.querySelector('.dr-opt[open] .dr-opt-body')).display !== 'none' && getComputedStyle(document.querySelector('.dr-opt[open] details:not([open]) > *:not(summary)')).display !== 'none'), `${label}: print layout wrong (form hidden, current tab only, only expanded option cards printed in full)`);
+  // 全站 beforeprint 會打開所有 details：本頁仍只印原本已展開的處方卡與清單分組
+  ok(await page.evaluate(async () => { const id = document.querySelector('.dr-opt:not([open])').dataset.option; const openId = document.querySelector('.dr-opt[open]').dataset.option; window.dispatchEvent(new Event('beforeprint')); await new Promise((r) => setTimeout(r, 60)); const el = document.querySelector(`.dr-opt[data-option="${id}"]`); const hidden = el.open && getComputedStyle(el.querySelector('.dr-opt-body')).display === 'none' && getComputedStyle(document.querySelector(`.dr-opt[data-option="${openId}"] .dr-opt-body`)).display !== 'none' && getComputedStyle(document.querySelector('.dr-lim-group > .disclosure-body')).display === 'none' && getComputedStyle(document.querySelector('.dr-avail-details > .disclosure-body')).display === 'none'; window.dispatchEvent(new Event('afterprint')); await new Promise((r) => setTimeout(r, 400)); return hidden && !document.querySelector(`.dr-opt[data-option="${id}"]`).open && !document.querySelector(`.dr-opt[data-option="${id}"]`).classList.contains('dr-user-open'); }), `${label}: collapsed option cards / lists should stay collapsed in print after the global beforeprint handler`);
   await page.emulateMedia({ media: 'screen' });
   ok(errors.length === 0, `${label}: console/page errors → ${errors.join(' ; ')}`);
 
@@ -396,6 +504,7 @@ for (const [vp, scheme] of [[{ name: 'mobile', width: 390, height: 800 }, 'dark'
   ok(await page.evaluate(() => [...document.querySelectorAll('.dr-table-wrap')].every((w) => w.scrollWidth <= w.clientWidth + 1)), `${label}: a dose table is wider than its container`);
   await axe(page, `${label} recommend (all options expanded)`);
   if (vp.name === 'mobile') {
+    ok(await page.evaluate(() => { const a = document.querySelector('#tabbar a[data-route="drtb"]'); if (!a) return false; const r = a.getBoundingClientRect(); const all = [...document.querySelectorAll('#tabbar a')]; return a.getAttribute('aria-current') === 'page' && r.width >= 44 && r.height >= 44 && all.every((x) => x.scrollWidth <= x.clientWidth + 1) && document.getElementById('tabbar').scrollWidth <= window.innerWidth; }), `${label}: bottom tab bar entry for 抗藥性結核 missing, too small or overflowing`);
     ok(await page.evaluate(() => getComputedStyle(document.querySelector('.dr-dose-table tbody tr')).display === 'block'), `${label}: dose table rows are not stacked on a narrow screen`);
     const small = await page.evaluate(() => [...document.querySelectorAll('.dr a[href], .dr button, .dr input, .dr select, .dr summary')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.width < 24 || r.height < 24) && !el.closest('.sr-only') && getComputedStyle(el).display !== 'inline' && getComputedStyle(el).opacity !== '0'; }).map((el) => el.outerHTML.slice(0, 90)));
     ok(small.length === 0, `${label}: targets smaller than 24×24 px → ${small.slice(0, 4).join(' | ')}`);
@@ -425,6 +534,7 @@ for (const [vp, scheme] of [[{ name: 'mobile', width: 390, height: 800 }, 'dark'
   await setForm(page, SCENARIOS[0].ui);
   await page.evaluate(() => document.querySelectorAll('.dr details').forEach((d) => { d.open = true; }));
   ok((await overflow(page)) <= 0, `320px: horizontal overflow of ${await overflow(page)} px`);
+  ok(await page.evaluate(() => [...document.querySelectorAll('#tabbar a')].every((x) => x.scrollWidth <= x.clientWidth + 1 && x.getBoundingClientRect().width >= 44)), '320px: bottom tab bar entries overflow or are narrower than 44 px with five entries');
   await ctx.close();
 }
 
