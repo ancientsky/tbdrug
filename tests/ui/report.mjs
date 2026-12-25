@@ -62,7 +62,8 @@ for (const [w, scheme] of [[1280, 'light'], [320, 'dark'], [390, 'light']]) {
     const result = await page.evaluate(() => ({open:window.__opened.at(-1), copies:window.__copies.length}));
     ok(result.open.url === 'https://github.com/ancientsky/tbdrug/issues/new' && result.open.features.includes('noreferrer') && result.open.features.includes('noopener'), `${tag}: issue URL must have no parameters and no referrer/opener`);
     ok(result.copies === before[1], `${tag}: opening GitHub must not auto-copy anything`);
-    await page.waitForSelector('dialog.modal', {state:'detached'});
+    ok(await page.locator('dialog.modal[open]').count() === 1, `${tag}: dialog must stay open after opening GitHub so the template can still be copied`);
+    await page.keyboard.press('Escape'); await page.waitForSelector('dialog.modal', {state:'detached'});
   }
 
   /* ── 結核病處方 ── */
@@ -92,7 +93,7 @@ for (const [w, scheme] of [[1280, 'light'], [320, 'dark'], [390, 'light']]) {
   // The explicit synthetic-copy action is separate from the public preview/clipboard and GitHub URL.
   await page.locator('details:has(.report-detail-preview) > summary').click();
   const copies = await page.evaluate(() => window.__copies.length);
-  await page.getByRole('button', {name:'複製合成測試報告（限核准管道）'}).click();
+  await page.getByRole('button', {name:'複製完整報告（私下傳給維護者）'}).click();
   await page.waitForFunction(n => window.__copies.length === n + 1, copies);
   ok(await page.evaluate(t => window.__copies.at(-1) === t, body), `${tag}: explicit synthetic copy differs from local report`);
   await checkPublic('/treatment');
