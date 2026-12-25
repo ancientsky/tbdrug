@@ -857,6 +857,13 @@ if (rec.ok && !rec.referral) {
   - `DR_EVENT_TYPE_LABELS[type] = {label, params[{key, label, type:'number'|'boolean'|'drug', required, min?, max?, unit?}]}`：涵蓋 `DR_EVENT_TYPES` 全部（含 `drug_interruption`）；`min`／`max` 即引擎之驗證範圍。
 - **供畫面使用之匯出**：`DR_TMTC_NOTE`、`DR_COMED_LABELS`（`dr.comeds` 之鍵→標籤）、`DR_INPUT_BOUNDS{labs{hb,plt,anc,qtcMs,altUln}, heightCm, neuropathyGrade, rx{doseMg, weekOfTreatment, plannedTotalWeeks, maxItems}, event{days, week, month, doseMg}}`、`DR_PRIOR_EXPOSURE_DRUGS[{key,label}]`、`DR_LICENCE_LABEL`、`DR_LIMITATION_CATEGORIES`、`DR_ATS_NOTES`。
 
+### 藥品許可證資料（`drtb-licences.js`，由 `tools/build-drtb-licences.mjs` 產生）
+
+- 來源：食藥署開放資料「全部藥品許可證資料集」（`DR_LICENCE_DATASET{name, publisher, url, fileDate, downloaded, rows, licences}`）。CSV（約 44 MB）不入版本庫；更新時執行 `node tools/build-drtb-licences.mjs <csv> --file-date YYYY-MM-DD --downloaded YYYY-MM-DD`，再執行 `node tools/gen-drtb-limitations.mjs`。
+- `DR_LICENCES[drug] = {active[{licenceNo, nameZh, nameEn, form, strengthText|null, holder, validUntil, expired, tbIndication}], otherFormCount, cancelledCount, cancelled[{licenceNo, nameZh, nameEn, form, cancelDate, reason}]}`：`active`＝未註銷（`expired`＝有效日期早於資料檔日期但未註銷）；`cancelled` 僅於無未註銷許可證時列出最近 5 筆；`strengthText` 只取自品名；`tbIndication`＝適應症欄是否載有結核病。只收與結核病治療相關之給藥途徑與單方（篩選條件見工具檔頭）。
+- `DR_AVAILABILITY[drug]` 與劑量行 `availability` 之 `licence` 改由此資料推得：`licensed`＝有未註銷之許可證；`project_import`＝無未註銷之許可證且疾管署文件載明專案進口；`none`＝無未註銷之許可證。另新增 `licenceNos[]`、`licenceSummary`（文字）。`status`（供應管道）與 `licence`（藥證）為兩件事：prothionamide、kanamycin 為 `status:'project_import'`＋`licence:'licensed'`（兩項事實並列，見限制 AV-13）；PAS 為 `status:'uncertain'`＋`licence:'licensed'`（規格不同，見 AV-14）。
+- 健保用藥品項檔未能讀取（見限制 U1），本模組不含健保資料。
+
 ### 與既有函式之關係
 
 `recommendTbRegimen()` 之 RMP 抗藥轉介結果新增 `drtbAvailable:true`，其餘欄位與行為不變。

@@ -37,7 +37,16 @@ export function renderLimitations() {
       for (const code of [...D.DR_DRUG_CODES, 'ETO']) {
         const a = D.DR_AVAILABILITY[code], name = code === 'ETO' ? 'ethionamide' : D.DR_DRUGS[code].name;
         const src = [`指引 ${a.cite.chapter} ${a.cite.ref}`, a.cdc ? `${a.cdc.doc}（${a.cdc.date}）${a.cdc.ref}：「${a.cdc.quote}」 ${a.cdc.url}` : null].filter(Boolean).join('；');
-        out.push(`| ${cell(name)}${a.product ? `<br>${cell(a.product)}` : ''} | ${cell(DR_AVAIL_LABEL[a.status])} | ${cell(D.DR_LICENCE_LABEL[a.licence])} | ${cell(a.strengths.join('、'))} | ${a.tmtcOnly ? '是' : '否'} | ${cell(a.note)} | ${cell(a.access)} | ${cell(a.confidence)} | ${cell(src)} |`);
+        out.push(`| ${cell(name)}${a.product ? `<br>${cell(a.product)}` : ''} | ${cell(DR_AVAIL_LABEL[a.status])} | ${cell(D.DR_LICENCE_LABEL[a.licence])} | ${cell(a.strengths.join('、'))} | ${a.tmtcOnly ? '是' : '否'} | ${cell(a.note)} | ${cell(a.access)} | ${cell(a.confidence)}<br>${cell(a.licenceSummary)} | ${cell(src)} |`);
+      }
+      const ds = D.DR_LICENCE_DATASET;
+      out.push('', '### 藥品許可證（食藥署開放資料）', '');
+      out.push(`資料來源：${ds.publisher}「${ds.name}」 ${ds.url} （資料檔日期 ${ds.fileDate}，${ds.downloaded} 下載；${ds.rows} 列、${ds.licences} 張許可證）。由 \`tools/build-drtb-licences.mjs\` 機械式篩選：以主成分比對、排除原料藥、只列與結核病治療相關之給藥途徑與單方（imipenem-cilastatin、amoxicillin-clavulanate 除外）；「未註銷」指註銷狀態欄為空。含量只取自品名；資料集為快照，請以食藥署系統確認現況。`, '');
+      out.push('| 藥物 | 許可證字號 | 中文品名 | 英文品名 | 劑型 | 品名所載含量 | 申請商 | 有效日期 | 適應症欄載有結核病 |', '|---|---|---|---|---|---|---|---|---|');
+      for (const code of [...D.DR_DRUG_CODES, 'ETO']) {
+        const l = D.DR_LICENCES[code], name = code === 'ETO' ? 'ethionamide' : D.DR_DRUGS[code].name;
+        if (!l.active.length) out.push(`| ${cell(name)} | 無未註銷之許可證${l.cancelledCount ? `（已註銷 ${l.cancelledCount} 張）` : ''} | ${cell(l.cancelled.map((c) => `${c.nameZh}（${c.licenceNo}，${c.cancelDate} 註銷：${c.reason}）`).join('；'))} | — | — | — | — | — | — |`);
+        for (const a of l.active) out.push(`| ${cell(name)} | ${cell(a.licenceNo)} | ${cell(a.nameZh)} | ${cell(a.nameEn)} | ${cell(a.form)} | ${cell(a.strengthText)} | ${cell(a.holder)} | ${cell(a.validUntil)}${a.expired ? '（已過期、未註銷）' : ''} | ${a.tbIndication ? '是' : '否'} |`);
       }
       out.push('', '### 取得管道（通則）', '');
       out.push(`- 公費供應：${D.DR_ACCESS_ROUTES.programme}`);

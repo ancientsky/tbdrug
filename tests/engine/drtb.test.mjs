@@ -827,9 +827,26 @@ test('DR 可得性、ATS 補充參考、畫面所需匯出、限制文件', asyn
   // A. 可得性：PAS、藥證狀態、專案進口之取得管道、clofazimine 軟膠囊
   const AV = E.DR_AVAILABILITY;
   assert.equal(AV.PAS.status, 'uncertain'); assert.match(AV.PAS.note, /表 6-5 仍列/); assert.match(AV.PAS.note, /2026-12-14/); assert.match(AV.PAS.access, /確認是否仍可供應/); assert.equal(AV.PAS.cdc.date, '2026-12-14');
-  for (const d of ['BDQ', 'LFX', 'MFX', 'CS']) { assert.equal(AV[d].licence, 'licensed', d); assert.match(AV[d].confidence, /許可證字號未查證/); assert.equal(AV[d].status, 'public'); }
-  for (const d of ['DLM', 'Pa', 'CFZ', 'TRD', 'PTO', 'KM']) { assert.equal(AV[d].licence, 'project_import', d); assert.equal(AV[d].status, 'project_import'); }
-  for (const d of ['LZD', 'AMK', 'SM', 'MPM', 'IPM', 'AMX_CLV']) { assert.equal(AV[d].licence, 'unconfirmed', d); assert.match(AV[d].confidence, /藥證狀態未查證/, d); }
+  // 藥證狀態由食藥署許可證資料集推得：licensed＝有未註銷之許可證；project_import／none＝無
+  const LC = E.DR_LICENCES, DS = E.DR_LICENCE_DATASET; assert.equal(DS.fileDate, '2026-12-22'); assert.match(DS.url, /^https:\/\/data\.fda\.gov\.tw\//);
+  assert.deepEqual(Object.keys(LC).sort(), Object.keys(AV).sort());
+  for (const [d, a] of Object.entries(AV)) {
+    const act = LC[d].active; assert.deepEqual([...a.licenceNos], act.map((x) => x.licenceNo), d); assert.ok(a.licenceSummary.includes(DS.fileDate), d);
+    assert.equal(a.licence, act.length ? 'licensed' : a.status === 'project_import' ? 'project_import' : 'none', d);
+    for (const x of act) { assert.match(x.licenceNo, /字第\d{6}號$/, d); assert.ok(x.nameZh && x.form && x.holder && /^\d{4}-\d{2}-\d{2}$/.test(x.validUntil), x.licenceNo); assert.equal(x.expired, x.validUntil < DS.fileDate); if (x.expired) assert.ok(a.licenceSummary.includes(x.licenceNo), `${d} 過期未註銷者須列出`); }
+    if (!act.length) { assert.match(a.licenceSummary, /無未註銷之許可證/); assert.equal(LC[d].cancelled.length, Math.min(5, LC[d].cancelledCount)); } else assert.equal(LC[d].cancelled.length, 0);
+  }
+  for (const d of ['BDQ', 'LFX', 'MFX', 'CS', 'LZD', 'AMK', 'SM', 'MPM', 'IPM', 'AMX_CLV', 'EMB', 'PZA', 'INH', 'KM', 'PTO', 'PAS']) assert.equal(AV[d].licence, 'licensed', d);
+  for (const d of ['DLM', 'Pa', 'CFZ', 'TRD']) { assert.equal(AV[d].licence, 'project_import', d); assert.equal(AV[d].status, 'project_import'); }
+  assert.equal(AV.ETO.licence, 'none'); assert.equal(LC.DLM.cancelledCount, 0); assert.equal(LC.Pa.cancelledCount, 0);
+  assert.deepEqual(LC.BDQ.active.map((x) => x.strengthText).sort(), ['100 mg', '20 mg']); assert.ok(LC.LFX.active.some((x) => x.strengthText === '750 mg' && !x.expired)); assert.ok(LC.LZD.active.every((x) => x.strengthText === '600 mg' && !x.tbIndication));
+  for (const d of ['KM', 'PTO']) { assert.equal(AV[d].status, 'project_import'); assert.match(AV[d].note, /不作推論/); assert.match(AV[d].access, /須依實際產品/); }
+  assert.ok(LC.PTO.active.some((x) => x.licenceNo === '衛署藥製字第047909號' && x.expired)); assert.match(AV.PAS.note, /500 mg 膜衣錠與顆粒劑/); assert.ok(LC.PAS.active.every((x) => x.strengthText == null || x.strengthText === '500 mg'));
+  assert.deepEqual(Object.fromEntries(Object.entries(LC).map(([d, v]) => [d, v.active.filter((x) => x.expired).length]).filter(([, n]) => n)), { LFX: 3, PAS: 2, PTO: 1, IPM: 1, AMX_CLV: 1 }, '限制 AV-2 所述之逾期未註銷張數須與資料一致');
+  assert.deepEqual(Object.keys(LC).filter((d) => LC[d].active.length && !LC[d].active.some((x) => x.tbIndication)).sort(), ['AMK', 'AMX_CLV', 'IPM', 'LFX', 'LZD', 'MFX', 'MPM']); assert.equal(LC.KM.active.length, 11);
+  for (const c of ['AV-13', 'AV-14']) assert.ok(E.DR_LIMITATIONS.some((l) => l.code === c), c);
+  assert.match(E.DR_LIMITATIONS.find((l) => l.code === 'U1').statement, /Empty reply from server/);
+  assert.equal(line(opt(rec(A(60), dr), 'BPALM'), 'BDQ').availability.licenceNos.length, 2);
   for (const [d, a] of Object.entries(AV)) { assert.ok(E.DR_LICENCE_LABEL[a.licence], d); if (a.status === 'project_import' || a.status === 'not_in_taiwan') { assert.match(a.access, /衛生福利部結核病防治費用補助要點/, d); assert.match(a.access, /藥害救濟法第 3 條第 2 款/, d); } if (a.cdc) assert.ok(/^https:\/\/www\.cdc\.gov\.tw\//.test(a.cdc.url) && a.cdc.quote && a.cdc.doc, d); }
   assert.match(E.DR_ACCESS_ROUTES.hospital, /藥事法第 48 條之 2/); assert.match(E.DR_ACCESS_ROUTES.hospital, /條文原文未能查證/); assert.match(E.DR_ACCESS_ROUTES.consent, /指領有主管機關核發藥物許可證，依法製造、輸入或販賣之藥物/);
   assert.match(AV.DLM.note, /錠劑/); assert.match(AV.CFZ.note, /軟膠囊/); assert.equal(D.DR_DRUGS.CFZ.halfOk, false);
@@ -857,7 +874,7 @@ test('DR 可得性、ATS 補充參考、畫面所需匯出、限制文件', asyn
   assert.equal(aud(A(75), dr, { regimenId: 'LONG', weekOfTreatment: 30, items: [...base, { drug: 'LFX', doseMg: 1750 }] }).findings.find((x) => x.drug === 'LFX' && x.ruleId === 'DR-AUD-DOSE').level, 'danger');
   assert.equal(line(lg, 'LFX').doseMg, 1000); assert.equal(line(lg, 'LFX').basis.source, 'WHO');
   for (const c of ['C8', 'C9', 'C10', 'C11', 'D2', 'D7', 'U1', 'AV-12']) assert.ok(E.DR_LIMITATIONS.some((l) => l.code === c), c);
-  assert.match(E.DR_LIMITATIONS.find((l) => l.code === 'U1').statement, /許可證字號[\s\S]*藥事法第 48 條之 2[\s\S]*健保[\s\S]*BPaLC/);
+  assert.match(E.DR_LIMITATIONS.find((l) => l.code === 'U1').statement, /健保[\s\S]*藥事法第 48 條之 2[\s\S]*BPaLC/);
   for (const l of E.DR_LIMITATIONS) assert.ok(E.DR_LIMITATION_CATEGORIES.some((c) => c.id === l.category), l.code);
   // C. 療程事件與畫面所需之匯出
   for (const id of D.DR_REGIMEN_ORDER) for (const type of E.DR_EVENT_TYPES) for (const week of [5, 12, 20]) {
