@@ -209,3 +209,8 @@
 .tx-pp-interim { display: flex; gap: var(--sp-2); align-items: flex-start; font-weight: 600; }
 .tx-pp-interim svg { flex: none; margin-top: 3px; color: var(--danger); }
 .tx-pp-ref { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); }
+
+/* RMP 抗藥轉介結果 → 抗藥性結核處方輔助頁 */
+.tx-drtb-link { display: grid; gap: var(--sp-3); justify-items: start; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); border: 1.5px solid var(--primary); background: var(--primary-soft); color: var(--primary-soft-ink); }
+.tx-drtb-link p { margin: 0; display: flex; gap: var(--sp-2); align-items: flex-start; }
+.tx-drtb-link p svg { width: 20px; height: 20px; margin-top: 3px; flex: none; }

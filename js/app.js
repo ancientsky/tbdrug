@@ -15,7 +15,7 @@ import { Button, EmptyState, Loading, confirmDialog, toast } from './ui/componen
 import { ReportButton, pageReportData } from './ui/report.js';
 
 /** 這些頁面在結果旁已有專屬的「回報問題」按鈕（含可重現的引擎輸入），不再於頁尾重複。 */
-const OWN_REPORT = new Set(['treatment', 'audit']);
+const OWN_REPORT = new Set(['treatment', 'audit', 'drtb']);
 
 const APP_NAME = '結核病診治輔助';
 
@@ -28,6 +28,7 @@ export const ROUTES = [
   { path: '/schedule', id: 'schedule', label: '療程與行事曆', icon: 'calendar', group: '個案管理', load: () => import('./views/schedule.js') },
   { path: '/interruption', id: 'interruption', label: '中斷與例外', icon: 'pause', group: '個案管理', load: () => import('./views/interruption.js') },
   { path: '/audit', id: 'audit', label: '處方審核', icon: 'audit', group: '個案管理', load: () => import('./views/audit.js') },
+  { path: '/drtb', id: 'drtb', label: '抗藥性結核', icon: 'doctor', group: '個案管理', load: () => import('./views/drtb.js') },
   { path: '/learn', id: 'learn', label: '互動教學', icon: 'learn', group: '學習與查詢', load: () => import('./views/learn.js') },
   { path: '/rules', id: 'rules', label: '決策邏輯', icon: 'logic', group: '學習與查詢', load: () => import('./views/rules.js') },
   { path: '/about', id: 'about', label: '關於與免責', icon: 'info', group: '學習與查詢', load: () => import('./views/about.js') },
