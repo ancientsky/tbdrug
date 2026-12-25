@@ -180,14 +180,14 @@ test('DR 資格：9 個月全口服處方與 LZD 替換', () => {
   // 嚴重肺結核：成人雙側空洞
   assert.equal(opt(rec(A(60), { dst: MDR, ...full, cavity: true, bilateralCavities: true }), 'ORAL9').status, 'excluded');
   assert.equal(opt(rec(A(60), { dst: MDR, ...full, cavity: true, bilateralCavities: false }), 'ORAL9').status, 'eligible');
-  const nocxr = opt(rec(A(60), { dst: MDR, ...full, cavity: undefined, bilateralCavities: undefined, extensive: undefined }), 'ORAL9'); assert.equal(nocxr.status, 'eligible'); assert.equal(crit(nocxr, 'severe_ptb').result, 'unknown');
+  const nocxr = opt(rec(A(60), { dst: MDR, ...full, cavity: undefined, bilateralCavities: undefined, extensive: undefined }), 'ORAL9'); assert.equal(nocxr.status, 'needs_info'); assert.equal(crit(nocxr, 'severe_ptb').result, 'unknown');
   // 嚴重肺外：四種（含心包膜）
   for (const site of ['miliary', 'cns', 'bone_joint', 'pericardial', 'disseminated']) assert.equal(opt(rec(A(60), { dst: MDR, ...full, site }), 'ORAL9').status, 'excluded', site);
   assert.equal(opt(rec(A(60), { dst: MDR, ...full, site: 'lymph' }), 'ORAL9').status, 'eligible');
   // 懷孕：ORAL9 不適用（PTO），LZD 替換適用
   const pg = rec(A(60, { sex: 'F', ageYears: 30, pregnant: true }), { dst: MDR, ...full });
   assert.equal(opt(pg, 'ORAL9').status, 'excluded'); assert.equal(opt(pg, 'ORAL9_LZD').status, 'eligible'); assert.ok(!pg.preferred.includes('BPALM') && !pg.preferred.includes('ORAL9'));
-  const bf = rec(A(60, { sex: 'F', ageYears: 30, breastfeeding: true }), { dst: MDR, ...full }); assert.equal(opt(bf, 'ORAL9').status, 'eligible'); assert.equal(crit(opt(bf, 'ORAL9'), 'pregnancy').result, 'caution');
+  const bf = rec(A(60, { sex: 'F', ageYears: 30, breastfeeding: true }), { dst: MDR, ...full }); assert.equal(opt(bf, 'ORAL9').status, 'excluded'); assert.equal(crit(opt(bf, 'ORAL9'), 'pregnancy').result, 'fail');
   // 兒童：空洞或兩側病變、淋巴結核以外之肺外 → 排除
   assert.equal(opt(rec(child(8, 25, { renal: 'normal' }), { dst: MDR, ...full }), 'ORAL9').status, 'eligible');
   assert.equal(opt(rec(child(8, 25, { renal: 'normal' }), { dst: MDR, ...full, cavity: true }), 'ORAL9').status, 'excluded');
@@ -448,7 +448,7 @@ test('DR 懷孕與哺乳：逐藥標示（台灣有載者用台灣；未載者�
   const lg = opt(r, 'LONG'); assert.ok(line(lg, 'CS').warnings.some((w) => w.code === 'DR_PREGNANCY_TW' && w.source === 'TW'));
   for (const id of r.preferred) for (const l of opt(r, id).phases.flatMap((ph) => ph.drugs)) assert.ok(!['Pa', 'PTO', 'AMK', 'SM', 'KM', 'PAS'].includes(l.drug) || l.doseMg == null, `${id} ${l.drug}`);
   const bf = rec(A(60, { sex: 'F', ageYears: 30, breastfeeding: true }), { dst: MDR, ...full });
-  assert.ok(line(opt(bf, 'ORAL9'), 'LFX').warnings.some((w) => w.code === 'DR_LACTATION_TW')); assert.equal(opt(bf, 'BPALM').status, 'excluded');
+  assert.ok(line(opt(bf, 'ORAL9_LZD'), 'LFX').warnings.some((w) => w.code === 'DR_LACTATION_TW')); assert.equal(opt(bf, 'BPALM').status, 'excluded');
 });
 
 test('DR 交互作用、QT、可得性與監測', () => {
@@ -721,6 +721,48 @@ test('DR 隨機輸入之不變量（處方建議、檢核、事件）', () => {
     }
     evt(p, dr, { regimenId: pick(D.DR_REGIMEN_ORDER), type: pick(E.DR_EVENT_TYPES), days: pick([3, 10, 14, 20, 56, 70]), week: pick([4, 9, 12, 20]), month: pick([2, 4, 5, 6, 7]), doseMg: pick([300, 450]), drug: pick(D.DR_DRUG_CODES), duringLoading: pick([undefined, true, false]) });
   }
+});
+
+test('DR 驗收後修正：同類藥物、哺乳、影像未提供、標準處方之 QT 提醒、藥物中斷事件', () => {
+  const dr = { dst: MDR, ...full }, p = A(60);
+  // 1. cycloserine／terizidone 為表 12-1 之同一項：其一無法使用即兩者皆不可用、不計為有效藥
+  for (const x of ['CS', 'TRD']) {
+    const o = opt(rec(p, { dst: { rmp: 'R', fq: 'R' }, ...full, intolerant: [x] }), 'LONG');
+    assert.equal(o.build.effectiveCount, 3, x); assert.equal(o.build.needFromC, 1); assert.equal(o.build.expertSelect, true);
+    assert.ok(!o.phases[0].drugs.some((l) => ['CS', 'TRD'].includes(l.drug)), x);
+    for (const it of o.build.groupB.flatMap((g) => g.items).filter((i) => ['CS', 'TRD'].includes(i.drug))) { assert.equal(it.usable, false); assert.equal(it.effective, false); }
+    const a = aud(p, { ...dr, intolerant: [x] }, { regimenId: 'LONG', items: [{ drug: 'BDQ', doseMg: 200, frequency: 'tiw' }, { drug: 'LZD', doseMg: 600 }, { drug: 'LFX', doseMg: 1000 }, { drug: x === 'CS' ? 'TRD' : 'CS', doseMg: 750 }] });
+    assert.equal(a.verdict, 'fail'); assert.match(finding(a, 'DR_AUD_INTOLERANT_DRUG').detail, /同一項/);
+  }
+  assert.equal(opt(rec(p, { dst: { rmp: 'R', fq: 'R', cs: 'R' }, ...full }), 'LONG').build.effectiveCount, 3); // 藥敏抗藥亦同
+  assert.equal(opt(rec(p, { dst: { rmp: 'R', fq: 'S' }, ...full, intolerant: ['CS']}), 'LONG').build.effectiveCount, 4);
+  // 2. 哺乳：9 個月全口服處方僅 LZD 替換之變體適用（WHO；排除條件取聯集）
+  const bf = rec(A(60, { sex: 'F', ageYears: 30, breastfeeding: true }), dr);
+  assert.equal(opt(bf, 'ORAL9').status, 'excluded'); const c = crit(opt(bf, 'ORAL9'), 'pregnancy'); assert.equal(c.result, 'fail'); assert.equal(c.source, 'WHO'); assert.equal(c.cite.quote, 'Only Lzd variation');
+  assert.equal(opt(bf, 'ORAL9_LZD').status, 'eligible'); assert.ok(!bf.preferred.includes('ORAL9') && bf.preferred.includes('ORAL9_LZD'));
+  assert.ok(lines(opt(bf, 'ORAL9')).every((l) => l.doseMg == null));
+  // 3. 影像（空洞）資料未提供：嚴重肺結核為 9 個月全口服處方之排除條件 → 需補資料；BPaLM 不受影響
+  for (const x of [{ cavity: undefined, bilateralCavities: undefined }, { cavity: true, bilateralCavities: undefined }]) {
+    const r = rec(p, { ...dr, ...x });
+    for (const id of ['ORAL9', 'ORAL9_LZD']) { assert.equal(opt(r, id).status, 'needs_info', id); assert.equal(crit(opt(r, id), 'severe_ptb').result, 'unknown'); assert.equal(crit(opt(r, id), 'severe_ptb').required, true); }
+    assert.equal(opt(r, 'BPALM').status, 'eligible'); assert.equal(opt(r, 'BLMZ').status, 'eligible'); assert.ok(!r.preferred.includes('ORAL9'));
+  }
+  assert.equal(opt(rec(p, { ...dr, cavity: false, bilateralCavities: undefined }), 'ORAL9').status, 'eligible'); // 無空洞即可判定
+  // 4. 檢核：正確之標準處方，其組成本身之延長 QT 藥物僅為提醒 → 符合；另有風險時才列為需注意
+  const rx = { regimenId: 'auto', weekOfTreatment: 4, items: [{ drug: 'BDQ', doseMg: 200, frequency: 'tiw' }, { drug: 'Pa', doseMg: 200 }, { drug: 'LZD', doseMg: 600 }, { drug: 'MFX', doseMg: 400 }] };
+  let a = aud(p, dr, rx); assert.equal(a.verdict, 'pass'); assert.equal(finding(a, 'DR_AUD_QT_MONITOR').level, 'info');
+  for (const extra of [{ cardiacRisk: true }, { comeds: { otherQtDrugs: true } }]) { a = aud(p, { ...dr, ...extra }, rx); assert.equal(finding(a, 'DR_AUD_QT_MONITOR').level, 'warning', JSON.stringify(extra)); assert.equal(a.verdict, 'caution'); }
+  a = aud(p, { ...dr, labs: { ...full.labs, qtcMs: 510 } }, rx); assert.equal(a.verdict, 'fail'); assert.equal(finding(a, 'DR_AUD_QT_MONITOR').level, 'warning');
+  a = aud(p, dr, { ...rx, regimenId: 'BPALM', items: [...rx.items, { drug: 'CFZ', doseMg: 100 }] }); assert.equal(finding(a, 'DR_AUD_QT_MONITOR').level, 'warning'); // 處方外之延長 QT 藥物
+  a = aud(p, dr, { regimenId: 'LONG', weekOfTreatment: 4, items: [{ drug: 'BDQ', doseMg: 200, frequency: 'tiw' }, { drug: 'LZD', doseMg: 600 }, { drug: 'LFX', doseMg: 1000 }, { drug: 'CFZ', doseMg: 100 }, { drug: 'CS', doseMg: 750 }] }); assert.equal(finding(a, 'DR_AUD_QT_MONITOR').level, 'warning'); // 個人化處方
+  // 5. 療程事件：藥物中斷、別名、未收載之事件類型
+  const ev = (x) => evt(p, dr, x);
+  for (const days of [5, 20, 60]) { const e1 = ev({ regimenId: 'ORAL9', type: 'drug_interruption', drug: 'BDQ', days }), e2 = ev({ regimenId: 'ORAL9', type: 'bdq_interruption', days }); assert.equal(e1.outcome, e2.outcome); assert.equal(e1.title, e2.title); assert.equal(e1.type, 'bdq_interruption'); }
+  for (const [id, drug] of [['LONG', 'DLM'], ['BPALM', 'LZD'], ['ORAL9', 'CFZ']]) { const e = ev({ regimenId: id, type: 'drug_interruption', drug, days: 10 }); assert.equal(e.ok, true); assert.equal(e.outcome, 'not_covered'); assert.equal(e.ruleId, 'DR-EVT-NONE'); assert.match(e.detail, /未規定/); }
+  assert.equal(E.drTbCourseEvent(p, dr, { regimenId: 'LONG', type: 'drug_interruption', drug: 'DLM' }).ok, false); assert.equal(E.drTbCourseEvent(p, dr, { regimenId: 'LONG', type: 'drug_interruption', days: 5 }).ok, false);
+  const al = ev({ regimenId: 'BPALM', type: 'fq_resistance' }), fu = ev({ regimenId: 'BPALM', type: 'fq_resistance_found' }); assert.equal(al.outcome, fu.outcome); assert.equal(al.title, fu.title); assert.equal(al.type, 'fq_resistance_found');
+  for (const t of ['hospitalised', 'toString', '__proto__', 'NaN']) { const e = ev({ regimenId: 'BPALM', type: t }); assert.equal(e.ok, true); assert.equal(e.outcome, 'not_covered'); assert.equal(e.ruleId, 'DR-EVT-NONE'); assert.equal(e.type, 'unknown'); }
+  for (const t of [undefined, null, 5, '', '  ', {}]) assert.equal(E.drTbCourseEvent(p, dr, { regimenId: 'BPALM', type: t }).ok, false);
 });
 
 test('DR 資料檔：逐字引句、限制清單、可得性與既有 RR 轉介結果之旗標', () => {

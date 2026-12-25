@@ -25,7 +25,8 @@ export const DR_VERDICT_LABEL = table({ pass: '逐項比對相符', caution: '�
 export const DR_OUTCOME_LABEL = table({ continue: '可繼續原處方', modify: '調整處方', stop_regimen: '中止此處方並更換', needs_expert: '需專家決定', not_covered: '指引未規定' });
 export const DR_AVAIL_LABEL = table({ licensed: '一般藥品', public: '疾管署公費藥', project_import: '專案進口公費藥', tmtc_self_purchase: 'TMTC 團隊醫院自購', not_in_taiwan: '台灣沒有', uncertain: '可得性未確認' });
 export const DR_SMEAR_GRADES = Object.freeze(['neg', 'scanty', '1+', '2+', '3+', 'unknown']);
-export const DR_EVENT_TYPES = Object.freeze(['bdq_interruption', 'lzd_permanent_stop', 'lzd_dose_reduction', 'fq_resistance_found', 'mfx_intolerant', 'smear_positive', 'culture_positive', 'missed_doses', 'drug_permanent_stop', 'new_resistance', 'pregnancy']);
+export const DR_EVENT_TYPES = Object.freeze(['bdq_interruption', 'lzd_permanent_stop', 'lzd_dose_reduction', 'fq_resistance_found', 'mfx_intolerant', 'smear_positive', 'culture_positive', 'missed_doses', 'drug_permanent_stop', 'new_resistance', 'pregnancy', 'drug_interruption']);
+export const DR_EVENT_ALIASES = Object.freeze({ fq_resistance: 'fq_resistance_found' });
 const GROUP_LABEL = table({ A: 'Group A', B: 'Group B', C: 'Group C', other: '其他', adjunct: '輔助用藥' });
 export const DR_DRUG_LIST = Object.freeze(D.DR_DRUG_CODES.map((c) => Object.freeze({ code: c, name: D.DR_DRUGS[c].name, group: D.DR_DRUGS[c].group, groupLabel: GROUP_LABEL[D.DR_DRUGS[c].group], route: D.DR_DRUGS[c].route, strengths: D.DR_AVAILABILITY[c].strengths, availability: D.DR_AVAILABILITY[c].status })));
 const TMTC_QUALIFIER = '抗藥性結核病處方應由 TMTC 團隊決定；本結果僅為逐項比對';
@@ -136,6 +137,9 @@ function prepare(patient, dr) {
   const bmi = heightCm ? round1(p.weightKg / ((heightCm / 100) ** 2)) : null;
   const cx = { p, d, bmi, heightCm, ageMonths: p.ageYears * 12, adult: p.ageYears >= 18, audit: false };
   cx.intol = new Set(d.intolerant);
+  // cycloserine 與 terizidone 於表 12-1 為同一項（「cycloserine 或 terizidone」，同類藥物）：其一無法使用即兩者皆不可用
+  cx.intolClass = new Set();
+  if (cx.intol.has('CS') !== cx.intol.has('TRD')) { const other = cx.intol.has('CS') ? 'TRD' : 'CS'; cx.intol.add(other); cx.intolClass.add(other); }
   cx.dstOf = (drug) => { const k = D.DR_DRUGS[drug].dstKey; return k ? d.dst[k] : 'U'; };
   cx.exposed = (drug) => d.exposure[drug] === true;
   classify(cx);
@@ -160,7 +164,8 @@ function classify(cx) {
   cx.clsNote = notes.join('');
   // 嚴重度
   const age = p.ageYears;
-  const adultSev = d.bilateralCavities;                       // 第十二章 12.3.2 2.2：雙側空洞病灶
+  const adultSev = d.bilateralCavities == null && d.cavity === false ? false : d.bilateralCavities; // 無空洞即無雙側空洞
+  //                     // 第十二章 12.3.2 2.2：雙側空洞病灶
   const anyTrue = d.cavity === true || d.extensive === true, allFalse = d.cavity === false && d.extensive === false;
   const childSev = anyTrue ? true : allFalse ? false : null; // 12.3.5 兒童：雙側肺浸潤或開洞性病灶；第十三章：空洞或兩側肺病變
   let severePtb, ptbBasis;
@@ -750,7 +755,7 @@ function criteriaFor(cx, regId, T) {
   else if (family === 'stream') push(mk('pregnancy', '非懷孕、非哺乳', pb ? 'fail' : 'pass', pb ? `${pbTxt}：STREAM stage 2 處方排除懷孕和哺乳婦女。` : '符合。', C_STREAM, 'DR-EXCL-STREAM'));
   else if (regId === 'ORAL9') {
     if (p.pregnant) push(mk('pregnancy', '懷孕：不宜使用 ETO/PTO', 'fail', '懷孕婦女宜避免 ETO（國內為 PTO）：應改用「LZD 替換」之 9 個月處方（以 2 個月之 LZD 取代）。', TW12('12.3.2 2.3', '可將加強期的 ETO 替換成 2 個月的 LZD'), 'DR-PREG-AVOID'));
-    else if (p.breastfeeding) push(mk('pregnancy', '哺乳', 'caution', '表 12-3 列為「懷孕/哺乳婦女 o¶」，但註 ¶ 與正文僅述懷孕婦女以 LZD 取代 ETO；哺乳婦女是否比照，指引未明載。', C_T123, 'DR-PREG-AVOID', false));
+    else if (p.breastfeeding) push(mk('pregnancy', 'WHO：哺乳僅適用 LZD 替換之處方', 'fail', `WHO 之處方選擇表於 9 個月處方之「懷孕／哺乳」欄註明僅限 LZD 替換之變體（${WHO_NOTE}）；台灣表 12-3 之註 ¶ 與正文僅述懷孕婦女以 LZD 取代 ETO，哺乳婦女未明載。排除條件取聯集：哺乳婦女請改用「LZD 替換」之 9 個月處方。`, HB25('Table 2.3.1（p. 72）', 'Only Lzd variation'), 'DR-WHO-CRITERIA'));
   } else if (regId === 'ORAL9_LZD' && pb) push(mk('pregnancy', '懷孕／哺乳', 'pass', '懷孕婦女可用 2 個月的 LZD 取代 ETO；另須避免針劑。', TW12('表 12-3', '由於 ETO 有致畸胎的風險，針對懷孕婦女可用 2 個月的 LZD 來取代 ETO'), 'DR-REG-ORAL9-LZD'));
   else if (pb) push(mk('pregnancy', '懷孕／哺乳', 'pass', `WHO：此處方可用於懷孕與哺乳婦女${family === 'mod9' ? '（修改版 9 個月處方中以 BLMZ 為優先）' : ''}。`, reg.cite, reg.ruleId));
 
@@ -809,7 +814,7 @@ function criteriaFor(cx, regId, T) {
     const c = isChild ? TW12('12.3.5', '在排除嚴重結核病(雙側肺浸潤或有開洞性病灶)及嚴重肺外結核(淋巴結核以') : TW12('12.3.2 2.2', '嚴重肺結核(雙側空洞病灶)');
     const rid = isChild ? 'DR-CHILD-ORAL9' : 'DR-EXCL-SEVERE-PTB';
     if (sp === true) push(mk('severe_ptb', '非嚴重肺結核', 'fail', `嚴重肺結核（${sev.tw.basis}）：不建議使用 9 個月全口服處方，可使用 BPaLM/BPaL 或個人化長程處方。`, c, rid));
-    else if (sp == null) push(mk('severe_ptb', '非嚴重肺結核', 'unknown', `未提供足以判定之影像資料（${sev.tw.basis}）：嚴重肺結核不建議使用此處方，開立前請確認。`, c, rid, false));
+    else if (sp == null) push(mk('severe_ptb', '非嚴重肺結核', 'unknown', `未提供足以判定之影像資料（${sev.tw.basis}）：嚴重肺結核為此處方之排除條件，須先確認是否有空洞及其範圍。`, c, rid));
     else push(mk('severe_ptb', '非嚴重肺結核', 'pass', `非嚴重肺結核（${sev.tw.basis}）。`, c, rid));
     const ex = sev.who.extensive, cw = HB25('§5.1.1（p. 103–104）', 'patients without extensive TB disease and without severe extrapulmonary TB');
     if (ex === true && sp !== true) push(mk('who_extensive', 'WHO：非廣泛肺結核', 'fail', 'WHO 之廣泛肺結核另包含「廣泛肺實質破壞」：9 個月全口服處方不適用（排除條件取聯集）。', cw, 'DR-WHO-CRITERIA'));
@@ -1015,7 +1020,7 @@ function assessDrug(cx, drug) {
   const { p, d } = cx, s = d.dst, info = D.DR_DRUGS[drug], reasons = [], doubts = [];
   const st = cx.dstOf(drug);
   if (st === 'R') reasons.push('藥敏為抗藥');
-  if (cx.intol.has(drug)) reasons.push('已列為無法使用');
+  if (cx.intol.has(drug)) reasons.push(cx.intolClass.has(drug) ? '同類藥物（cycloserine／terizidone 於表 12-1 為同一項）已列為無法使用' : '已列為無法使用');
   if (info.aminoglycoside) {
     if (p.pregnant) reasons.push('懷孕：aminoglycoside 為禁忌');
     if (p.conditions.hearingImpairment) reasons.push('聽神經障礙：aminoglycoside 為禁忌');
@@ -1266,7 +1271,7 @@ export function auditDrTbPrescription(patient, dr, rx) {
   for (const x of rxDrugs) {
     const st = cx.dstOf(x);
     if (st === 'R') F('danger', 'DR_AUD_RESISTANT_DRUG', `處方含藥敏為抗藥之藥物：${nm(x)}`, `${nm(x)} 藥敏為抗藥${x === 'KM' ? '（amikacin 抗藥；kanamycin 與 amikacin 的交互抗藥性高）' : ''}，不計為有效藥。${x === 'MFX' ? 'WHO 提及 fluoroquinolone 之最低抑菌濃度低於臨界值時高劑量 moxifloxacin 可能仍有效，須由專家依藥敏數值判斷。' : ''}`, TOOLC('處方檢核：使用藥敏抗藥或無法使用之藥物'), 'DR-AUD-DST', x);
-    if (cx.intol.has(x)) F('danger', 'DR_AUD_INTOLERANT_DRUG', `處方含已列為無法使用之藥物：${nm(x)}`, `${nm(x)} 已列為因不良反應、過敏或禁忌而無法使用。`, TOOLC('處方檢核：使用藥敏抗藥或無法使用之藥物'), 'DR-AUD-DST', x);
+    if (cx.intol.has(x)) F('danger', 'DR_AUD_INTOLERANT_DRUG', `處方含已列為無法使用之藥物：${nm(x)}`, cx.intolClass.has(x) ? `${nm(x)} 與已列為無法使用之同類藥物於表 12-1 為同一項（cycloserine 或 terizidone），視為同樣無法使用。` : `${nm(x)} 已列為因不良反應、過敏或禁忌而無法使用。`, TOOLC('處方檢核：使用藥敏抗藥或無法使用之藥物'), 'DR-AUD-DST', x);
   }
   if (rxSet.has('Pa')) {
     if (p.pregnant || p.breastfeeding) F('danger', 'DR_AUD_PA_PREGNANCY', '懷孕或哺乳婦女使用 pretomanid', 'Pa 在懷孕及哺乳婦女的相關安全性報告不足，故不建議使用 BPaLM/BPaL 處方。', C_PREG, 'DR-EXCL-PREG-PA', 'Pa');
@@ -1393,8 +1398,11 @@ export function auditDrTbPrescription(patient, dr, rx) {
 
   /* (8) QT、交互作用、可得性 */
   const al = optionAlerts(cx, T, null, rxDrugs);
+  // 已辨識之標準處方，其組成本身之延長 QT 藥物僅為例行心電圖追蹤之提醒；另有風險（QTc 超過門檻、心臟病史、併用其他延長 QT 藥物、處方外之延長 QT 藥物、個人化處方）才列為需注意
+  const regQt = m ? new Set(regimenDrugs(cx, m.id)) : null;
+  const qtExtraRisk = !m || cx.d.cardiacRisk === true || cx.d.comeds.otherQtDrugs === true || (cx.d.labs.qtcMs != null && cx.d.labs.qtcMs > 500) || rxDrugs.some((x) => D.DR_DRUGS[x].qt && !regQt.has(x));
   for (const a of al) if (['DR_QTC_OVER_500', 'DR_BDQ_INDUCER', 'DR_LZD_SEROTONIN'].includes(a.code)) F('danger', `AUD_${a.code}`.replace('AUD_DR_', 'DR_AUD_'), a.title, a.detail, a.cite, a.ruleId);
-  else if (['DR_BDQ_INHIBITOR', 'DR_HEPATIC', 'DR_RENAL_UNKNOWN'].includes(a.code) || (a.code === 'DR_QT_MONITOR' && a.level === 'warning')) F('warning', `AUD_${a.code}`.replace('AUD_DR_', 'DR_AUD_'), a.title, a.detail, a.cite, a.ruleId);
+  else if (['DR_BDQ_INHIBITOR', 'DR_HEPATIC', 'DR_RENAL_UNKNOWN'].includes(a.code) || (a.code === 'DR_QT_MONITOR' && a.level === 'warning' && qtExtraRisk)) F('warning', `AUD_${a.code}`.replace('AUD_DR_', 'DR_AUD_'), a.title, a.detail, a.cite, a.ruleId);
   else F('info', `AUD_${a.code}`.replace('AUD_DR_', 'DR_AUD_'), a.title, a.detail, a.cite, a.ruleId);
   const unc = rxDrugs.filter((x) => D.DR_AVAILABILITY[x].status === 'uncertain'), tm = rxDrugs.filter((x) => D.DR_AVAILABILITY[x].tmtcOnly);
   if (unc.length) F('info', 'DR_AUD_AVAILABILITY_UNCERTAIN', `可得性未確認：${unc.map(nm).join('、')}`, unc.map((x) => `${nm(x)}：${D.DR_AVAILABILITY[x].note}${D.DR_AVAILABILITY[x].access ? `；${D.DR_AVAILABILITY[x].access}` : ''}`).join('。'), TW6('表 6-5'), 'DR-AUD-SAFETY');
@@ -1471,17 +1479,20 @@ export function drTbCourseEvent(patient, dr, event) {
   if (pre.fail) return pre.fail;
   const errors = [];
   if (!isObj(event)) return failure([E('event', '請輸入療程事件')]);
-  const regId = event.regimenId, type = event.type;
+  const regId = event.regimenId, rawType = event.type;
+  let type = typeof rawType === 'string' && Object.prototype.hasOwnProperty.call(DR_EVENT_ALIASES, rawType) ? DR_EVENT_ALIASES[rawType] : rawType;
+  const unknownType = typeof type === 'string' && type.trim() !== '' && !DR_EVENT_TYPES.includes(type);
+  if (unknownType) type = 'unknown'; // 不回顯任意輸入字串
   if (typeof regId !== 'string' || !lookup(D.DR_REGIMENS, regId)) errors.push(E('event.regimenId', '處方代碼無法辨識：請由處方清單選擇'));
-  if (typeof type !== 'string' || !DR_EVENT_TYPES.includes(type)) errors.push(E('event.type', `事件類型需為 ${DR_EVENT_TYPES.join(' / ')}`));
+  if (typeof type !== 'string' || type.trim() === '') errors.push(E('event.type', '請選擇療程事件之類型'));
   const need = (k, lo, hi, label) => { const v = event[k]; if (!isNum(v) || v < lo || v > hi) { errors.push(E(`event.${k}`, `${label}需介於 ${lo}–${hi}`)); return null; } return v; };
   let days = null, week = null, month = null, doseMg = null, drug = null;
   if (!errors.length) {
-    if (type === 'bdq_interruption' || type === 'missed_doses') days = need('days', 1, 730, '天數');
+    if (type === 'bdq_interruption' || type === 'missed_doses' || type === 'drug_interruption') days = need('days', 1, 730, '天數');
     if (type === 'lzd_permanent_stop' || type === 'lzd_dose_reduction') week = need('week', 1, 160, '治療週次');
     if (type === 'lzd_dose_reduction') doseMg = need('doseMg', 1, 1200, '劑量（mg）');
     if (type === 'smear_positive' || type === 'culture_positive') month = need('month', 1, 30, '治療月份');
-    if (type === 'drug_permanent_stop' || type === 'new_resistance') { drug = normalizeDrDrugCode(event.drug); if (!drug) errors.push(E('event.drug', `不支援的藥物代碼：${echo(event.drug)}`)); }
+    if (type === 'drug_permanent_stop' || type === 'new_resistance' || type === 'drug_interruption') { drug = normalizeDrDrugCode(event.drug); if (!drug) errors.push(E('event.drug', `不支援的藥物代碼：${echo(event.drug)}`)); }
     if (event.duringLoading != null && typeof event.duringLoading !== 'boolean') errors.push(E('event.duringLoading', '是否於 loading 期間需為 true 或 false'));
   }
   if (errors.length) return failure(errors);
@@ -1495,7 +1506,11 @@ export function drTbCourseEvent(patient, dr, event) {
   const C_FAIL = TW12('12.4.2', '需考慮短程處方治療失敗，轉換成個人化長程處方');
   const short = !['long', 'ref'].includes(fam);
 
-  if (type === 'bdq_interruption') {
+  const otherDrugInterruption = type === 'drug_interruption' && drug !== 'BDQ';
+  if (type === 'drug_interruption' && drug === 'BDQ') type = 'bdq_interruption';
+  if (unknownType) NC('本工具未收載此類療程事件。');
+  else if (otherDrugInterruption) NC(`${nm(drug)} 中斷 ${days} 天：指引僅對 bedaquiline 之中斷後補服訂有規則，其他藥物之中斷未規定。`);
+  else if (type === 'bdq_interruption') {
     const c = TW12('12.3.2 2.3', '暫停小於 2 週，直接…若暫停超過 8 週，則需考慮不再適合此處方');
     const rule = '指引原文（寫於 9 個月全口服處方）：高劑量 loading 後暫停小於 2 週，直接加回一週 3 次的劑量；暫停超過 2 週但小於 8 週，需補 loading 高劑量 1 週；暫停超過 8 週，需考慮不再適合此處方，應轉換成長程處方。';
     if (!comp.includes('BDQ')) NC('此處方不含 bedaquiline。');

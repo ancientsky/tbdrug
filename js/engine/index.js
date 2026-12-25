@@ -27,7 +27,7 @@ import { scheduleToEvents as _scheduleToEvents, followUpsToEvents as _followUpsT
 import { recommendDrTb as _recommendDrTb, auditDrTbPrescription as _auditDrTbPrescription, drTbCourseEvent as _drTbCourseEvent } from './drtb.js';
 export {
   DR_LIMITATIONS, DR_REGIMEN_LIST, DR_DRUG_CODES, DR_DRUG_ALIASES, DR_DRUG_LIST, DR_FREQ_LABEL, DR_DST_KEYS, DR_SITE_LABEL, DR_STATUS_LABEL, DR_RESULT_LABEL,
-  DR_VERDICT_LABEL, DR_OUTCOME_LABEL, DR_AVAIL_LABEL, DR_SMEAR_GRADES, DR_EVENT_TYPES, DR_ACCESS_ROUTES, DR_AVAILABILITY, normalizeDrDrugCode,
+  DR_VERDICT_LABEL, DR_OUTCOME_LABEL, DR_AVAIL_LABEL, DR_SMEAR_GRADES, DR_EVENT_TYPES, DR_EVENT_ALIASES, DR_ACCESS_ROUTES, DR_AVAILABILITY, normalizeDrDrugCode,
 } from './drtb.js';
 export { comedications, sortAlerts, rifamycinForArt, hivRifamycinAdvice, rmpStatus, rmpResistant, CLASS_ONLY_ART } from './util.js';
 const sorted = (fn) => (...args) => sortAlertsDeep(fn(...args));

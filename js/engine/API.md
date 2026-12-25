@@ -812,11 +812,11 @@ if (rec.ok && !rec.referral) {
 
 - `options`：15 個處方全部列出（`DR_REGIMEN_LIST`）：`BPALM`、`BPAL`、`BPALC`、`BDLLFXC`、`ORAL9`、`ORAL9_LZD`、`BLMZ`、`BLLFXCZ`、`BDLLFXZ`、`LONG`、`STREAM_ORAL`、`STREAM_CONTROL`、`STREAM_6M`、`NEXT`、`INDIA_PREXDR`。
 - 每個 option：`{id, name, shortCode, source, sourceNote, status, statusLabel, research, criteria[], phases[], totalWeeks{min,max}|null, extension, modifications[], monitoring[], availability{allAvailable, tmtcOnly, projectImport[], notInTaiwan[], uncertain[]}, evidence, alerts, trace}`；`BDLLFXC` 另有 `variant`／`variantNote`；`LONG` 另有 `build`；僅供參考者另有 `referenceReason`。
-- `status`：`eligible｜excluded｜needs_info｜reference_only`。任一 `criteria.result==='fail'` → `excluded`；無 fail 而有 `required:true` 之 `unknown` → `needs_info`。腎功能不全本身不改變 `status`。`excluded` 之處方不輸出任何劑量。
+- `status`：`eligible｜excluded｜needs_info｜reference_only`。任一 `criteria.result==='fail'` → `excluded`；無 fail 而有 `required:true` 之 `unknown` → `needs_info`。腎功能不全本身不改變 `status`。來源將肺部病灶範圍列為排除條件之處方（`ORAL9`、`ORAL9_LZD`）於空洞資料未提供時為 `needs_info`。哺乳婦女：`ORAL9` 為 `excluded`（WHO：9 個月處方僅 LZD 替換之變體適用），`ORAL9_LZD` 不受影響。`excluded` 之處方不輸出任何劑量。
 - `criteria[]`：`{id, label, result:'pass'|'fail'|'unknown'|'caution', resultLabel, detail, source, cite, ruleId, required}`。
 - `preferred`：`eligible` 且非研究處方（STREAM）者，順序 6 個月 → 9 個月 → 長程（此排序來自 WHO，見 `preferredNote`）。
 - `phases[].drugs[]`（`DrDoseLine`）：`{drug, name, role:'core'|'choice'|'optional', choiceGroup?, doseMg|null, frequency, frequencyLabel, dailyMg, doseText, schedule[{weeks:[from,to], doseMg, frequency}]|null, split{amMg, pmMg}?, weeks?, tablets{strengthMg, count, text}|null, needsCompounding, basis{source, cite, rangeText}, alt[{source, doseMg, frequency, cite, note, schedule?, fromWeek?}], renal{adjusted, text, source, cite}|null, availability, adjunct?, noDoseReason?, warnings[]}`。`doseMg` 為單次劑量；頻率代碼見 `DR_FREQ_LABEL`（`daily, bid, tid, q12h, q8h, q6h, tiw, biw, biw_tiw`）。`doseMg:null` 時必有 `noDoseReason`。
-- `LONG.build`：`{groupA[], groupB[], groupC[], effectiveCount, needFromC, needFromCWho, autoSelected[], expertSelect, note, childGuidance?}`；各組為 `{label, drugs[], items[{drug, name, usable, effective, state, stateLabel, reasons[], dst, doseLine}], doseLine}`。`phases` 只含 Group A、B 中可用者；Group C 候選與其參考劑量只在 `build.groupC`。`needFromC = max(0, 4 − effectiveCount)`（台灣：起始至少 4 種有效藥）；`needFromCWho` 為 WHO 之算法。XDR：`expertSelect:true`、`totalWeeks:null`。
+- `LONG.build`：`{groupA[], groupB[], groupC[], effectiveCount, needFromC, needFromCWho, autoSelected[], expertSelect, note, childGuidance?}`；各組為 `{label, drugs[], items[{drug, name, usable, effective, state, stateLabel, reasons[], dst, doseLine}], doseLine}`。`phases` 只含 Group A、B 中可用者；Group C 候選與其參考劑量只在 `build.groupC`。`needFromC = max(0, 4 − effectiveCount)`（台灣：起始至少 4 種有效藥）；`needFromCWho` 為 WHO 之算法。XDR：`expertSelect:true`、`totalWeeks:null`。cycloserine 與 terizidone 為同一項（同類）：`intolerant` 列其一或 `dst.cs:'R'`，兩者皆不可用且不計為有效藥。
 
 劑量之取捨（詳見各 `basis`／`alt`／`warnings`）：台灣指引明列之劑量為主（表 12-2、STREAM 劑量表、表 12-1 之成人固定劑量）；台灣只給範圍者與所有兒童，以 WHO Annex 4 體重分級定出實際劑量，並與表 12-1／表 13-2 比對：超過台灣表列上限 → 取台灣上限、WHO 值列於 `alt`；在上限內而超出 mg/kg 範圍 → 採 WHO 值並加 `DR_DOSE_SOURCES_DIFFER`。台灣規格湊不出者 `needsCompounding:true`、`tablets:null`。未滿 3 kg 不輸出劑量。
 
@@ -828,17 +828,18 @@ if (rec.ok && !rec.referral) {
 
 - `verdict`：有 danger → `fail`；否則有 warning → `caution`；否則 `pass`（標示為「逐項比對相符」，不是「處方正確」）。`verdictQualifier` 一律含「抗藥性結核病處方應由 TMTC 團隊決定；本結果僅為逐項比對」。
 - 劑量上限：超過所有適用來源中最高之上限才是 danger（`DR_AUD_DOSE_ABOVE_MAX`）；超過主要來源上限而在另一來源之內 → warning（`DR_AUD_DOSE_ABOVE_PRIMARY_MAX`，兩者並列）。
+- `DR_AUD_QT_MONITOR`：已辨識之標準處方，其組成本身之延長 QT 藥物為 info（例行心電圖追蹤），故完全正確之處方 `verdict` 為 `pass`；心臟病史、併用其他延長 QT 藥物、QTc>500 ms、處方組成以外之延長 QT 藥物，或個人化處方時為 warning。
 - bedaquiline：`loading_tiw` 為 400 mg 每日 × 2 週後 200 mg 每週 3 次；`daily` 為 200 mg 每日 × 8 週後 100 mg 每日。未指定 `bdqScheme` 時由劑量與頻率推定。
 
 ### `drTbCourseEvent(patient, dr, event)`
 
-`event = {regimenId, type, ...參數}`；`type`（`DR_EVENT_TYPES`）：`bdq_interruption{days, duringLoading?}`、`lzd_permanent_stop{week}`、`lzd_dose_reduction{week, doseMg}`、`fq_resistance_found`、`mfx_intolerant`、`smear_positive{month}`、`culture_positive{month}`、`missed_doses{days}`、`drug_permanent_stop{drug}`、`new_resistance{drug}`、`pregnancy`。
+`event = {regimenId, type, ...參數}`；`type`（`DR_EVENT_TYPES`）：`bdq_interruption{days, duringLoading?}`、`lzd_permanent_stop{week}`、`lzd_dose_reduction{week, doseMg}`、`fq_resistance_found`、`mfx_intolerant`、`smear_positive{month}`、`culture_positive{month}`、`missed_doses{days}`、`drug_permanent_stop{drug}`、`new_resistance{drug}`、`pregnancy`、`drug_interruption{drug, days}`（BDQ 等同 `bdq_interruption`；其他藥物一律 `not_covered`）。別名見 `DR_EVENT_ALIASES`（`fq_resistance` → `fq_resistance_found`）。`type` 未提供或非字串 → `ok:false`；為本工具未收載之字串 → `ok:true`、`outcome:'not_covered'`、回傳之 `type` 為 `'unknown'`。
 
 回傳 `{ok, regimenId, regimenName, type, outcome:'continue'|'modify'|'stop_regimen'|'needs_expert'|'not_covered', outcomeLabel, title, detail, actions[], source, cite, ruleId, alerts, trace}`。來源無明文 → `not_covered`（規則 `DR-EVT-NONE`）；兩處條文相衝突 → `needs_expert`，`detail` 兩說並列；條文之邊界值未定義者（bedaquiline 中斷恰 14、56 天）→ `not_covered`。
 
 ### 匯出之常數
 
-`DR_LIMITATIONS[{code, topic, statement, handling, refs}]`（畫面與限制文件由此產生）、`DR_REGIMEN_LIST`、`DR_DRUG_CODES`、`DR_DRUG_ALIASES`、`DR_DRUG_LIST`、`DR_DST_KEYS`、`DR_FREQ_LABEL`、`DR_SITE_LABEL`、`DR_STATUS_LABEL`、`DR_RESULT_LABEL`、`DR_VERDICT_LABEL`、`DR_OUTCOME_LABEL`、`DR_AVAIL_LABEL`、`DR_SMEAR_GRADES`、`DR_EVENT_TYPES`、`DR_AVAILABILITY`、`DR_ACCESS_ROUTES`、`normalizeDrDrugCode()`。
+`DR_LIMITATIONS[{code, topic, statement, handling, refs}]`（畫面與限制文件由此產生）、`DR_REGIMEN_LIST`、`DR_DRUG_CODES`、`DR_DRUG_ALIASES`、`DR_DRUG_LIST`、`DR_DST_KEYS`、`DR_FREQ_LABEL`、`DR_SITE_LABEL`、`DR_STATUS_LABEL`、`DR_RESULT_LABEL`、`DR_VERDICT_LABEL`、`DR_OUTCOME_LABEL`、`DR_AVAIL_LABEL`、`DR_SMEAR_GRADES`、`DR_EVENT_TYPES`、`DR_EVENT_ALIASES`、`DR_AVAILABILITY`、`DR_ACCESS_ROUTES`、`normalizeDrDrugCode()`。
 
 ### 與既有函式之關係
 
