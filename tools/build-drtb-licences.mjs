@@ -21,7 +21,7 @@ const DATASET = { name: '全部藥品許可證資料集', publisher: '衛生福�
 
 const ORAL = /錠|膠囊|顆粒/, INJ = /注射/;
 // ingredient：比對主成分之樣式；exclude：排除之成分樣式；form：劑型限制；single：僅收單方；only：允許之成分（複方時全部成分須在此範圍內）
-const DRUGS = {
+export const DRUGS = {
   BDQ: { ingredient: /BEDAQUILINE/, form: ORAL, single: true },
   DLM: { ingredient: /DELAMANID/ },
   Pa: { ingredient: /PRETOMANID/ },
@@ -39,13 +39,13 @@ const DRUGS = {
   SM: { ingredient: /STREPTOMYCIN/, exclude: /DIHYDROSTREPTOMYCIN/, form: INJ, single: true },
   MPM: { ingredient: /MEROPENEM/, form: INJ, single: true },
   IPM: { ingredient: /IMIPENEM/, form: INJ, only: /IMIPENEM|CILASTATIN/ },
-  AMX_CLV: { ingredient: /CLAVULAN/, form: /錠/, only: /CLAVULAN|AMOXICILLIN/ },
+  AMX_CLV: { ingredient: /CLAVULAN/, form: /錠/, only: /CLAVULAN|AMOX[IY]CILLIN/ },
   EMB: { ingredient: /ETHAMBUTOL/, form: ORAL, single: true },
   PZA: { ingredient: /PYRAZINAMIDE/, form: ORAL, single: true },
   INH: { ingredient: /ISONIAZID/, exclude: /PASINIAZIDE/, form: ORAL, single: true },
 };
 
-function parseCsv(text) {
+export function parseCsv(text) {
   const rows = []; let row = [], cur = '', q = false;
   for (let i = 0; i < text.length; i += 1) {
     const c = text[i];
@@ -58,7 +58,7 @@ function parseCsv(text) {
   if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
   return rows;
 }
-const clean = (s) => String(s || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
+export const clean = (s) => String(s || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
 const isoDate = (s) => { const m = /^(\d{4})\/(\d{2})\/(\d{2})$/.exec(clean(s)); return m ? `${m[1]}-${m[2]}-${m[3]}` : null; };
 function strengthOf(nameEn, nameZh) {
   const rx = /(\d+(?:\.\d+)?)\s*(mg|gm|g|毫克|公絲|公克|克)(?![a-z])(\s*\/\s*(?:ml|毫升|公撮|vial))?/gi;

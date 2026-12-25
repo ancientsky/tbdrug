@@ -6,6 +6,7 @@
 //   GL26 WHO consolidated guidelines on tuberculosis. Module 4: treatment and care, second edition (2026)
 //   AV   docs/mdr/research/availability.md（台灣藥品可得性）
 import { DR_LICENCES, DR_LICENCE_DATASET } from './drtb-licences.js';
+import { DR_NHI, DR_NHI_DATASET } from './drtb-nhi.js';
 import { table } from './drugs.js';
 
 const fz = Object.freeze;
@@ -420,6 +421,31 @@ function licenceFields(code, a) {
   else summary = `${LIC_DS}：無未註銷之許可證${L.cancelledCount ? `（已註銷 ${L.cancelledCount} 張；最近註銷者：${L.cancelled[0].nameZh}，${L.cancelled[0].cancelDate}，註銷理由「${L.cancelled[0].reason}」）` : '（亦無已註銷之紀錄）'}。`;
   return { licence: act.length ? 'licensed' : a.status === 'project_import' ? 'project_import' : 'none', licenceNos: fz(act.map((x) => x.licenceNo)), licenceSummary: summary };
 }
+export const DR_NHI_CAVEAT = '健保收載資料僅供參考：本工具所列抗藥性結核病用藥之供應管道依指引表 6-5（疾管署公費藥或 TMTC 團隊自購），健保收載不代表可依健保給付用於結核病；給付規定之條文內容未能讀取，僅列章節編號，內容未查證。';
+export const DR_NHI_LICENCE_STATE_LABEL = table({ active: '許可證未註銷', expired: '許可證有效日期已過但未註銷', cancelled: '許可證已註銷', not_in_list: '許可證未註銷，但不在本工具所列之劑型範圍', not_found: '食藥署資料集中查無對應許可證', ambiguous: '對應之許可證不只一張', no_licence_id: '健保資料未連結許可證字號' });
+const NHI_DS = `健保署「${DR_NHI_DATASET.name}」（${DR_NHI_DATASET.provided} 取得，以 ${DR_NHI_DATASET.asOf} 為準）`;
+const tail6 = (x) => (/(\d{6})\D*$/.exec(x) || [])[1];
+const fmtPrice = (n) => n.toFixed(2);
+/** 由健保品項資料推得之 nhi 物件（僅供參考，不影響任何劑量或適用判定） */
+function nhiFields(code) {
+  const N = DR_NHI[code], items = N.items, route = ['AMK', 'KM', 'SM', 'MPM', 'IPM'].includes(code) ? '注射劑型' : code === 'AMX_CLV' ? '錠劑' : '口服劑型';
+  const groups = [];
+  for (const it of items) { const key = it.pack ? `${it.ingredient}，${it.pack}` : it.ingredient; let g = groups.find((x) => x.strength === key); if (!g) { g = { strength: key, count: 0, min: it.price, max: it.price }; groups.push(g); } g.count += 1; g.min = Math.min(g.min, it.price); g.max = Math.max(g.max, it.price); }
+  const chapters = uniqA(items.flatMap((x) => x.chapters));
+  const listedTails = items.map((x) => (x.licId && x.licId.length >= 8 ? x.licId.slice(-6) : null));
+  const licensedNotListed = DR_LICENCES[code].active.filter((a) => !listedTails.includes(tail6(a.licenceNo))).map((a) => a.licenceNo);
+  const flagged = items.filter((x) => x.licenceState !== 'active').map((x) => fz({ code: x.code, licenceState: x.licenceState, licenceNo: x.licenceNo }));
+  const parts = [];
+  if (items.length) {
+    parts.push(`${route}中現行支付價大於 0 之品項 ${items.length} 項`);
+    parts.push(groups.map((g) => `${g.strength}：支付價 ${g.min === g.max ? fmtPrice(g.min) : `${fmtPrice(g.min)}–${fmtPrice(g.max)}`}（${g.count} 項）`).join('；'));
+    parts.push(chapters.length ? `給付規定章節 ${chapters.join('、')}（條文內容未查證）` : '給付規定章節欄為空白');
+  } else parts.push(`${route}中無現行支付價大於 0 之品項`);
+  if (N.zeroPriceCount) parts.push(`另有現行支付價為 0 之品項 ${N.zeroPriceCount} 項（資料集未說明其意義，本工具不加解讀）`);
+  if (flagged.length) parts.push(`許可證比對：${flagged.map((x) => `${x.code}（${DR_NHI_LICENCE_STATE_LABEL[x.licenceState]}）`).join('、')}`);
+  if (licensedNotListed.length) parts.push(`食藥署未註銷之許可證中，無現行支付價大於 0 之健保品項者 ${licensedNotListed.length} 張`);
+  return fz({ listed: items.length > 0, itemCount: items.length, zeroPriceCount: N.zeroPriceCount, strengths: fz(groups.map((g) => fz(g))), chapters: fz(chapters), flaggedItems: fz(flagged), licensedNotListed: fz(licensedNotListed), summary: `${NHI_DS}：${parts.join('；')}。` });
+}
 const AV_RAW = {
   LFX: fz({ status: 'public', tmtcOnly: false, strengths: fz([100, 500, 750]), note: '公費藥；一般醫院與 TMTC 團隊醫院皆可申請（表 6-5 一(一)）。疾管署供應之三種規格皆可於食藥署資料集找到未註銷之許可證', product: '750 mg 平福樂欣膜衣錠；500 mg 佐淨菌膜衣錠（Leflodal）；100 mg 培力雷弗欣膜衣錠（Levocin）', confidence: LIC_CDC, cite: T65('Levofloxacin 750/500/100mg'), cdc: CDC_APPEAR('p. 1', '藥證申請商：平廷實業有限公司') }),
   MFX: fz({ status: 'public', tmtcOnly: false, strengths: fz([400]), note: '公費藥；一般醫院與 TMTC 團隊醫院皆可申請（表 6-5 一(一)）', product: '福樂星膜衣錠（Floxsafe）；摩克星膜衣錠（Moxetero）', confidence: LIC_CDC, cite: T65('moxifloxacin 400mg'), cdc: CDC_APPEAR('p. 1', '藥證申請商：上亞科技股份有限公司') }),
@@ -443,8 +469,8 @@ const AV_RAW = {
   Pa: fz({ status: 'project_import', tmtcOnly: true, strengths: fz([200]), note: '專案進口公費藥；限納入 TMTC 計畫之個案，須以書面向疾管署慢性傳染病組申請（表 6-5 二(二)，另列「BPaL處方」；疾管署 2026-12-14 之申請須知已改為「BPaL(M)處方」）', product: 'Dovprela 200 mg', access: ACCESS_PI, confidence: PI_CDC, cite: T65('pretomanid 200mg'), cdc: CDC_14_6D('二（二）', 'bedaquiline 20mg、delamanid 50mg*、pretomanid 200 mg *、BPaL(M)處方') }),
   AMX_CLV: fz({ status: 'licensed', tmtcOnly: false, strengths: fz([1000]), note: '表 12-1 註 b：臨床上可用 Augmentin 1g 錠劑（amoxicillin 875 mg＋clavulanate 125 mg）；表 6-5 與疾管署文件皆未列', confidence: `指引（劑型）；${LIC_UNCONF}`, cite: TW12('表 12-1 註 b', '臨床上可用 Augmentin 1g') }),
 };
-export const DR_AVAILABILITY = table(Object.fromEntries(Object.entries(AV_RAW).map(([code, a]) => [code, fz({ ...a, ...licenceFields(code, a) })])));
-export { DR_LICENCES, DR_LICENCE_DATASET };
+export const DR_AVAILABILITY = table(Object.fromEntries(Object.entries(AV_RAW).map(([code, a]) => [code, fz({ ...a, ...licenceFields(code, a), nhi: nhiFields(code) })])));
+export { DR_LICENCES, DR_LICENCE_DATASET, DR_NHI, DR_NHI_DATASET };
 /** 台灣沒有之劑型／藥品的取得管道（docs/mdr/research/availability.md §2、gap-fill.md §3.4） */
 export const DR_ACCESS_ROUTES = fz({
   formulation: '台灣無此兒童劑型（例如 delamanid 25 mg、clofazimine 50 mg、levofloxacin／moxifloxacin 100 mg 可分散錠、linezolid 150 mg 可分散錠或懸浮液）：可經 TMTC 團隊向疾管署慢性傳染病組洽詢專案進口（疾管署已有兒童複方 RHZ／RH 專案進口之先例；是否可經 WHO 全球藥物基金取得，未見疾管署文件說明）。',
@@ -767,6 +793,7 @@ export const DR_LIMITATIONS = fz([
   L('AV-12', '專案進口藥品之取得管道與藥害救濟', '有文件佐證之管道為：經 TMTC 團隊轉介，由疾管署依「衛生福利部結核病防治費用補助要點」以公費供應。醫院自行申請專案進口之法源一般稱為藥事法第 48 條之 2，惟條文原文未能查證。藥害救濟法第 3 條第 2 款將合法藥物定義為領有藥物許可證者，專案進口藥品不在其內。', '每個專案進口藥品之取得管道皆寫明上述途徑、未能查證之處與不適用藥害救濟。', ['gap-fill §3.4', '藥害救濟法第 3 條']),
   L('AV-13', 'prothionamide 與 kanamycin：疾管署專案進口與國內許可證並存', '疾管署文件將其供應之 prothionamide（Peteha 250 mg）與 kanamycin 1 g 標示為專案進口；食藥署資料集中另有國內廠商之未註銷許可證：prothionamide 2 張（畢癆疾糖衣錠，衛署藥製字第004411號，有效日期 2029-09-15；「強生」癒癆膜衣錠 250 毫克，衛署藥製字第047909號，有效日期 2026-03-28，已過期但未註銷），kanamycin 注射劑 11 張。兩者並存之原因（例如國內品項是否仍實際生產供應）未見說明。', '兩項事實並列，不作推論；可得性仍依疾管署文件列為專案進口，並提醒依實際供應之產品確認是否適用藥害救濟。', ['gap-fill §3.3', '食藥署全部藥品許可證資料集']),
   L('AV-14', 'PAS：國內許可證之規格與指引所列不同', '表 6-5 所列為 PAS 4g；食藥署資料集中未註銷之許可證皆為對氨基水楊酸鈣（calcium aminosalicylate）：500 mg 膜衣錠 3 張（其中「聯邦」鈣肺莎膜衣錠之有效日期 2025-03-09 已過）與顆粒劑 1 張（「培力」欣鈣派斯顆粒，品名未載含量，有效日期 2026-07-25 已過），並無 4 g 規格之許可證。鈣鹽 500 mg 錠與 4 g 規格之間如何換算，指引未載。', '供應仍列為不確定；記錄上述許可證，但劑量行不以 500 mg 錠換算。', ['食藥署全部藥品許可證資料集', 'gap-fill §3.2']),
+  L('AV-15', '健保收載情形（僅供參考）', `依${NHI_DS}：以成分比對、限與結核病治療相關之給藥途徑，「現行」指有效期間涵蓋該日之那一列。(1) bedaquiline、delamanid、pretomanid、ethionamide 在資料集中完全沒有品項；bedaquiline 雖有 2 張未註銷之許可證，仍無健保品項。(2) clofazimine、terizidone 各只有 1 項，現行支付價為 0。(3) linezolid 600 mg 錠有 5 項現行支付價大於 0，其中 3 項之藥品代號以 X 開頭、有效期間僅一年、且未連結許可證字號，其性質資料集未說明。(4) prothionamide 250 mg 有 2 項現行支付價大於 0（其中 1 項對應之許可證有效日期已過），與疾管署以專案進口供應 Peteha 並存。(5) PAS 僅有對氨基水楊酸鈣 500 mg 膜衣錠 2 項。(6) 多數藥物另有為數不少之「現行支付價為 0」品項，資料集未說明其意義。`, '於每個藥物之可得性列出健保品項數、支付價範圍、給付規定章節編號與許可證比對結果；不影響任何劑量、適用判定或可得性狀態。健保收載不代表可依健保給付用於結核病。', ['健保用藥品項查詢項目檔', 'tools/build-drtb-nhi.mjs']),
   L('C8', 'levofloxacin 每日上限（指引與疾管署申請單不同）', '表 12-1：750–1000 mg/day，max 1500 mg/day；疾管署公費藥申請單（TMTC 版）與工作手冊附件 14-6A：7.5–10 mg/kg，每日最大 1000 mg（500–1000 mg）。', '建議劑量不超過 1000 mg；檢核時超過 1000 mg 而未超過 1500 mg 者列為需注意並列出各來源上限，超過 1500 mg 才判為不符。', ['gap-fill C8']),
   L('C9', 'terizidone 劑量（指引與疾管署申請單不同）', '表 12-1 將 cycloserine／terizidone 併列 10–15 mg/kg、max 1000 mg；表 13-2 之 terizidone 為 10–20 mg/kg；疾管署申請單為 15–20 mg/kg（分 2–3 次）、最大 1000 mg。', '成人依表 12-1 與 WHO 體重分級；申請單之寫法僅列於此，不改變輸出。', ['gap-fill C9']),
   L('C10', 'delamanid 成人給法（疾管署申請單）', '疾管署申請單：100 mg 每日 2 次，持續 24 週；與表 12-1 之「200mg daily」每日總量相同、分次不同。', '長程處方輸出 100 mg 每日 2 次（每日 200 mg）；BDLLfxC 依 WHO 之分段給法並列另一寫法。', ['gap-fill C10', 'intl-spec F3-4']),
@@ -783,6 +810,6 @@ export const DR_LIMITATIONS = fz([
   L('D10', 'ATS 不建議或次選之藥物', 'ATS 2019：建議不使用 kanamycin；ethionamide／prothionamide 與 PAS 僅於無法組成 5 種有效藥時使用；amoxicillin-clavulanate 僅與 carbapenem 併用。', '依台灣表 12-1 之分組列出候選藥；kanamycin 僅見於 STREAM 對照處方並已加註。', ['gap-fill §1.3']),
   L('D11', 'linezolid 血中濃度目標', 'ATS 2025：以谷值低於 2 μg/mL 為目標以減少不良反應；台灣指引僅述「建議搭配血中濃度監測」，未列目標值。', '於含 linezolid 之 BPaLM／BPaL 選項列為補充。', ['gap-fill §1.2']),
   L('D12', 'QTcF 450–500 ms 之處置', 'WHO 之分級表僅於第 3、4 級列有處置，第 1、2 級之欄位為空白；450–500 ms 無明文處置。', '僅於超過 500 ms 時列為危險警示；其餘提醒依台灣指引每月追蹤。', ['gap-fill §2.4']),
-  L('U1', '尚未查證之項目', '(1) 健保對 linezolid、bedaquiline 等藥用於結核病之給付規定，以及各藥是否有健保給付品項：健保署「健保用藥品項查詢項目檔」（info.nhi.gov.tw）於 2026-12-25 多次嘗試皆無法讀取（伺服器未回應即關閉連線，curl 錯誤 52「Empty reply from server」；一般請求、瀏覽器 User-Agent、HTTP/1.1、Python 皆同，連首頁亦同）；(2) 藥事法第 48 條之 2 與特定藥物（藥品）專案核准製造及輸入辦法之條文原文；(3) WHO 結核病知識分享平台（線上版）之內容，本工具改以 PDF 逐格核對；(4) BPaLC 之延長規則（WHO 2026 指引無明文）；(5) PAS 之正式停供公告；(6) ATS 指引之印刷頁碼與線上補充資料；(7) 許可證資料為 2026-12-22 之快照，有效日期已過而未註銷者是否展延中、各許可證之核准含量（資料集無含量欄，僅能由品名得知）未查證。', '相關輸出皆標示未查證；需要時請向 TMTC 團隊、疾管署、健保署或食品藥物管理署確認。', ['gap-fill §5']),
+  L('U1', '尚未查證之項目', '(1) 健保給付規定之條文內容：健保用藥品項檔只載章節編號（例如 linezolid 為 10.1.、10.8.3.），條文之 PDF 連結位於 info.nhi.gov.tw，該網站自本工具之建置環境無法連線（伺服器未回應即關閉連線，curl 錯誤 52「Empty reply from server」），故各藥用於結核病是否符合給付規定未查證；健保品項檔中「現行支付價為 0」之意義，資料集本身亦未說明；(2) 藥事法第 48 條之 2 與特定藥物（藥品）專案核准製造及輸入辦法之條文原文；(3) WHO 結核病知識分享平台（線上版）之內容，本工具改以 PDF 逐格核對；(4) BPaLC 之延長規則（WHO 2026 指引無明文）；(5) PAS 之正式停供公告；(6) ATS 指引之印刷頁碼與線上補充資料；(7) 許可證資料為 2026-12-22 之快照，有效日期已過而未註銷者是否展延中、各許可證之核准含量（資料集無含量欄，僅能由品名得知）未查證。', '相關輸出皆標示未查證；需要時請向 TMTC 團隊、疾管署、健保署或食品藥物管理署確認。', ['gap-fill §5', '健保用藥品項查詢項目檔']),
   L('T7', '月與週之換算', '台灣指引以月計，WHO 以週計。', '每 3 個月以 13 週換算（與 WHO「6 個月＝26 週、9 個月＝39 週」一致），四捨五入至整週。', ['intl-spec A1–A2']),
 ]);

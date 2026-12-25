@@ -862,7 +862,12 @@ if (rec.ok && !rec.referral) {
 - 來源：食藥署開放資料「全部藥品許可證資料集」（`DR_LICENCE_DATASET{name, publisher, url, fileDate, downloaded, rows, licences}`）。CSV（約 44 MB）不入版本庫；更新時執行 `node tools/build-drtb-licences.mjs <csv> --file-date YYYY-MM-DD --downloaded YYYY-MM-DD`，再執行 `node tools/gen-drtb-limitations.mjs`。
 - `DR_LICENCES[drug] = {active[{licenceNo, nameZh, nameEn, form, strengthText|null, holder, validUntil, expired, tbIndication}], otherFormCount, cancelledCount, cancelled[{licenceNo, nameZh, nameEn, form, cancelDate, reason}]}`：`active`＝未註銷（`expired`＝有效日期早於資料檔日期但未註銷）；`cancelled` 僅於無未註銷許可證時列出最近 5 筆；`strengthText` 只取自品名；`tbIndication`＝適應症欄是否載有結核病。只收與結核病治療相關之給藥途徑與單方（篩選條件見工具檔頭）。
 - `DR_AVAILABILITY[drug]` 與劑量行 `availability` 之 `licence` 改由此資料推得：`licensed`＝有未註銷之許可證；`project_import`＝無未註銷之許可證且疾管署文件載明專案進口；`none`＝無未註銷之許可證。另新增 `licenceNos[]`、`licenceSummary`（文字）。`status`（供應管道）與 `licence`（藥證）為兩件事：prothionamide、kanamycin 為 `status:'project_import'`＋`licence:'licensed'`（兩項事實並列，見限制 AV-13）；PAS 為 `status:'uncertain'`＋`licence:'licensed'`（規格不同，見 AV-14）。
-- 健保用藥品項檔未能讀取（見限制 U1），本模組不含健保資料。
+
+### 健保用藥品項資料（`drtb-nhi.js`，由 `tools/build-drtb-nhi.mjs` 產生；僅供參考）
+
+- 來源：健保署開放資料「健保用藥品項查詢項目檔」（`DR_NHI_DATASET{name, publisher, rId, url, asOf, provided, rows}`）。CSV（約 96 MB）不入版本庫；該網站自建置環境無法連線，檔案由使用者提供。更新：`node tools/build-drtb-nhi.mjs <csv> --as-of YYYY-MM-DD --provided YYYY-MM-DD [--licence-csv <食藥署 csv>]`，再執行 `node tools/gen-drtb-limitations.mjs`。
+- `DR_NHI[drug] = {items[{code, nameEn, nameZh, ingredient, pack|null, form, price, validFrom, validTo|null, holder, category, atc, chapters[], licId, licenceNo|null, licenceState}], zeroPriceCount, otherFormCount}`：`items`＝有效期間涵蓋 `asOf` 且支付價大於 0 之品項（篩選條件同許可證）；`zeroPriceCount`＝現行支付價為 0.00 之品項數（資料集未說明其意義，本模組不解讀為「不給付」）；`licenceState`＝`active|expired|cancelled|not_in_list|not_found|ambiguous|no_licence_id`（標籤 `DR_NHI_LICENCE_STATE_LABEL`）。
+- `DR_AVAILABILITY[drug].nhi`（劑量行之 `availability.nhi` 相同）＝`{listed, itemCount, zeroPriceCount, strengths[{strength, count, min, max}], chapters[], flaggedItems[{code, licenceState, licenceNo}], licensedNotListed[許可證字號], summary}`。不影響 `status`、`licence` 或任何劑量／適用判定。顯示時請一併顯示 `DR_NHI_CAVEAT`（健保收載不代表可依健保給付用於結核病；給付規定條文內容未查證，僅有章節編號）。
 
 ### 與既有函式之關係
 

@@ -277,7 +277,7 @@ const floorTo = (x, step) => Math.floor(x / step + 1e-9) * step;
 /* ------------------------------------------------------------------ */
 function newLine(drug, role, extra = {}) {
   const av = D.DR_AVAILABILITY[drug];
-  const availability = { status: av.status, statusLabel: DR_AVAIL_LABEL[av.status], tmtcOnly: av.tmtcOnly, strengths: [...av.strengths], note: av.note, confidence: av.confidence, cite: av.cite, licence: av.licence, licenceLabel: D.DR_LICENCE_LABEL[av.licence], licenceNos: av.licenceNos, licenceSummary: av.licenceSummary };
+  const availability = { status: av.status, statusLabel: DR_AVAIL_LABEL[av.status], tmtcOnly: av.tmtcOnly, strengths: [...av.strengths], note: av.note, confidence: av.confidence, cite: av.cite, licence: av.licence, licenceLabel: D.DR_LICENCE_LABEL[av.licence], licenceNos: av.licenceNos, licenceSummary: av.licenceSummary, nhi: av.nhi };
   if (av.access) availability.access = av.access;
   if (av.product) availability.product = av.product;
   if (av.cdc) availability.cdc = av.cdc;

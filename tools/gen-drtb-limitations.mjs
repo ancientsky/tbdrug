@@ -33,11 +33,11 @@ export function renderLimitations() {
     out.push('');
     if (cat.id === 'avail') {
       out.push('### 各藥物之可得性', '');
-      out.push('| 藥物 | 可得性 | 藥證狀態 | 規格（mg） | 限 TMTC | 說明 | 取得管道 | 資料可信程度 | 依據 |', '|---|---|---|---|---|---|---|---|---|');
+      out.push('| 藥物 | 可得性 | 藥證狀態 | 規格（mg） | 限 TMTC | 說明 | 取得管道 | 資料可信程度 | 健保收載（僅供參考） | 依據 |', '|---|---|---|---|---|---|---|---|---|---|');
       for (const code of [...D.DR_DRUG_CODES, 'ETO']) {
         const a = D.DR_AVAILABILITY[code], name = code === 'ETO' ? 'ethionamide' : D.DR_DRUGS[code].name;
         const src = [`指引 ${a.cite.chapter} ${a.cite.ref}`, a.cdc ? `${a.cdc.doc}（${a.cdc.date}）${a.cdc.ref}：「${a.cdc.quote}」 ${a.cdc.url}` : null].filter(Boolean).join('；');
-        out.push(`| ${cell(name)}${a.product ? `<br>${cell(a.product)}` : ''} | ${cell(DR_AVAIL_LABEL[a.status])} | ${cell(D.DR_LICENCE_LABEL[a.licence])} | ${cell(a.strengths.join('、'))} | ${a.tmtcOnly ? '是' : '否'} | ${cell(a.note)} | ${cell(a.access)} | ${cell(a.confidence)}<br>${cell(a.licenceSummary)} | ${cell(src)} |`);
+        out.push(`| ${cell(name)}${a.product ? `<br>${cell(a.product)}` : ''} | ${cell(DR_AVAIL_LABEL[a.status])} | ${cell(D.DR_LICENCE_LABEL[a.licence])} | ${cell(a.strengths.join('、'))} | ${a.tmtcOnly ? '是' : '否'} | ${cell(a.note)} | ${cell(a.access)} | ${cell(a.confidence)}<br>${cell(a.licenceSummary)} | ${a.nhi.listed ? '有' : '無'}現行支付價大於 0 之品項<br>${cell(a.nhi.summary)} | ${cell(src)} |`);
       }
       const ds = D.DR_LICENCE_DATASET;
       out.push('', '### 藥品許可證（食藥署開放資料）', '');
@@ -47,6 +47,16 @@ export function renderLimitations() {
         const l = D.DR_LICENCES[code], name = code === 'ETO' ? 'ethionamide' : D.DR_DRUGS[code].name;
         if (!l.active.length) out.push(`| ${cell(name)} | 無未註銷之許可證${l.cancelledCount ? `（已註銷 ${l.cancelledCount} 張）` : ''} | ${cell(l.cancelled.map((c) => `${c.nameZh}（${c.licenceNo}，${c.cancelDate} 註銷：${c.reason}）`).join('；'))} | — | — | — | — | — | — |`);
         for (const a of l.active) out.push(`| ${cell(name)} | ${cell(a.licenceNo)} | ${cell(a.nameZh)} | ${cell(a.nameEn)} | ${cell(a.form)} | ${cell(a.strengthText)} | ${cell(a.holder)} | ${cell(a.validUntil)}${a.expired ? '（已過期、未註銷）' : ''} | ${a.tbIndication ? '是' : '否'} |`);
+      }
+      const nd = D.DR_NHI_DATASET;
+      out.push('', '### 健保用藥品項（健保署開放資料；僅供參考）', '');
+      out.push(`${D.DR_NHI_CAVEAT}`, '');
+      out.push(`資料來源：${nd.publisher}「${nd.name}」（rId ${nd.rId}） ${nd.url} （${nd.provided} 由使用者提供檔案，因該網站自建置環境無法連線；${nd.rows} 列；以 ${nd.asOf} 為準）。由 \`tools/build-drtb-nhi.mjs\` 機械式篩選：以成分比對、劑型與單複方之限制同許可證表；只列現行（有效期間涵蓋該日）且支付價大於 0 之品項，現行支付價為 0 者只計數，其意義資料集未說明。許可證比對取健保資料所連結之許可證編號末 6 碼。`, '');
+      out.push('| 藥物 | 藥品代號 | 英文品名 | 成分與規格 | 劑型 | 支付價 | 有效期間 | 藥商 | 給付規定章節（內容未查證） | 許可證比對 |', '|---|---|---|---|---|---|---|---|---|---|');
+      for (const code of [...D.DR_DRUG_CODES, 'ETO']) {
+        const n = D.DR_NHI[code], name = code === 'ETO' ? 'ethionamide' : D.DR_DRUGS[code].name;
+        if (!n.items.length) out.push(`| ${cell(name)} | 無現行支付價大於 0 之品項${n.zeroPriceCount ? `（現行支付價為 0 者 ${n.zeroPriceCount} 項）` : ''} | — | — | — | — | — | — | — | — |`);
+        for (const a of n.items) out.push(`| ${cell(name)} | ${cell(a.code)} | ${cell(a.nameEn)} | ${cell(a.ingredient)}${a.pack ? `；${cell(a.pack)}` : ''} | ${cell(a.form)} | ${a.price.toFixed(2)} | ${cell(a.validFrom)} 起${a.validTo ? `至 ${a.validTo}` : ''} | ${cell(a.holder)} | ${cell(a.chapters.join('、'))} | ${cell(D.DR_NHI_LICENCE_STATE_LABEL[a.licenceState])}${a.licenceNo ? `（${cell(a.licenceNo)}）` : ''} |`);
       }
       out.push('', '### 取得管道（通則）', '');
       out.push(`- 公費供應：${D.DR_ACCESS_ROUTES.programme}`);

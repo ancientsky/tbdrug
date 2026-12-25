@@ -57,4 +57,4 @@ export const followUpsToEvents = sorted(_followUpsToEvents);
 export const recommendDrTb = sorted(_recommendDrTb);
 export const auditDrTbPrescription = sorted(_auditDrTbPrescription);
 export const drTbCourseEvent = sorted(_drTbCourseEvent);
-export { DR_LICENCE_LABEL, DR_LIMITATION_CATEGORIES, DR_ATS_NOTES, DR_LICENCES, DR_LICENCE_DATASET } from './drtb-data.js';
+export { DR_LICENCE_LABEL, DR_LIMITATION_CATEGORIES, DR_ATS_NOTES, DR_LICENCES, DR_LICENCE_DATASET, DR_NHI, DR_NHI_DATASET, DR_NHI_CAVEAT, DR_NHI_LICENCE_STATE_LABEL } from './drtb-data.js';

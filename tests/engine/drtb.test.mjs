@@ -844,6 +844,21 @@ test('DR 可得性、ATS 補充參考、畫面所需匯出、限制文件', asyn
   assert.ok(LC.PTO.active.some((x) => x.licenceNo === '衛署藥製字第047909號' && x.expired)); assert.match(AV.PAS.note, /500 mg 膜衣錠與顆粒劑/); assert.ok(LC.PAS.active.every((x) => x.strengthText == null || x.strengthText === '500 mg'));
   assert.deepEqual(Object.fromEntries(Object.entries(LC).map(([d, v]) => [d, v.active.filter((x) => x.expired).length]).filter(([, n]) => n)), { LFX: 3, PAS: 2, PTO: 1, IPM: 1, AMX_CLV: 1 }, '限制 AV-2 所述之逾期未註銷張數須與資料一致');
   assert.deepEqual(Object.keys(LC).filter((d) => LC[d].active.length && !LC[d].active.some((x) => x.tbIndication)).sort(), ['AMK', 'AMX_CLV', 'IPM', 'LFX', 'LZD', 'MFX', 'MPM']); assert.equal(LC.KM.active.length, 11);
+  // 健保品項（僅供參考）：nhi 物件由 drtb-nhi.js 推得，不影響可得性狀態
+  const NH = E.DR_NHI, ND = E.DR_NHI_DATASET; assert.equal(ND.rId, 'A21030000I-E41001-001'); assert.deepEqual(Object.keys(NH).sort(), Object.keys(AV).sort()); assert.match(E.DR_NHI_CAVEAT, /不代表可依健保給付用於結核病/); assert.match(E.DR_NHI_CAVEAT, /內容未查證/);
+  for (const [d, a] of Object.entries(AV)) {
+    const n = a.nhi, it = NH[d].items; assert.equal(n.listed, it.length > 0, d); assert.equal(n.itemCount, it.length); assert.equal(n.zeroPriceCount, NH[d].zeroPriceCount); assert.ok(n.summary.includes(ND.asOf), d);
+    assert.equal(n.strengths.reduce((t, g) => t + g.count, 0), it.length, d); for (const g of n.strengths) assert.ok(g.min > 0 && g.min <= g.max, d);
+    assert.deepEqual([...n.chapters].sort(), [...new Set(it.flatMap((x) => x.chapters))].sort(), d); if (n.chapters.length) assert.match(n.summary, /條文內容未查證/, d);
+    for (const x of it) { assert.ok(x.price > 0 && x.code && x.ingredient && x.form && x.validFrom <= ND.asOf && (x.validTo == null || x.validTo >= ND.asOf), x.code); assert.ok(E.DR_NHI_LICENCE_STATE_LABEL[x.licenceState], x.code); if (x.licenceState === 'active' || x.licenceState === 'expired') assert.ok(LC[d].active.some((l) => l.licenceNo === x.licenceNo && l.expired === (x.licenceState === 'expired')), x.code); }
+    assert.deepEqual(n.flaggedItems.map((x) => x.code), it.filter((x) => x.licenceState !== 'active').map((x) => x.code), d); for (const no of n.licensedNotListed) assert.ok(a.licenceNos.includes(no), d);
+    if (n.zeroPriceCount) assert.match(n.summary, /現行支付價為 0 之品項 \d+ 項（資料集未說明其意義/, d);
+  }
+  assert.deepEqual(Object.keys(AV).filter((d) => !AV[d].nhi.listed).sort(), ['BDQ', 'CFZ', 'DLM', 'ETO', 'Pa', 'TRD'], '限制 AV-15 所述須與資料一致');
+  assert.equal(AV.BDQ.nhi.licensedNotListed.length, 2); assert.equal(AV.BDQ.status, 'public'); assert.equal(NH.CFZ.zeroPriceCount, 1); assert.equal(NH.TRD.zeroPriceCount, 1);
+  assert.deepEqual(AV.LZD.nhi.flaggedItems.map((x) => x.licenceState), ['no_licence_id', 'no_licence_id', 'no_licence_id']); assert.equal(AV.LZD.nhi.itemCount, 5); assert.deepEqual([...AV.LZD.nhi.chapters], ['10.1.', '10.8.3.']);
+  assert.equal(AV.PTO.nhi.itemCount, 2); assert.deepEqual(AV.PTO.nhi.flaggedItems.map((x) => x.licenceState), ['expired']); assert.equal(AV.PAS.nhi.itemCount, 2); assert.ok(NH.PAS.items.every((x) => /500 MG/.test(x.ingredient)));
+  assert.ok(E.DR_LIMITATIONS.some((l) => l.code === 'AV-15')); assert.equal(line(opt(rec(A(60), dr), 'BPALM'), 'LZD').availability.nhi.itemCount, 5);
   for (const c of ['AV-13', 'AV-14']) assert.ok(E.DR_LIMITATIONS.some((l) => l.code === c), c);
   assert.match(E.DR_LIMITATIONS.find((l) => l.code === 'U1').statement, /Empty reply from server/);
   assert.equal(line(opt(rec(A(60), dr), 'BPALM'), 'BDQ').availability.licenceNos.length, 2);
