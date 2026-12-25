@@ -141,7 +141,7 @@ test('L11/L17/S6 中斷評估：14 天為 ATS 數值；ATS 內容標示未經逐
   assert.equal(i.supplementary.verification, 'unverified_against_source'); assert.equal(i.supplementary.notice, E.ATS_NOTICE); assert.ok(E.ATS_NOTICE.includes('未能逐字對照原文') && E.ATS_NOTICE.includes('10.1093/cid/ciw376'));
   assert.equal(i.supplementary.reference.doi, '10.1093/cid/ciw376'); assert.equal(i.supplementary.cite.external, true);
   assert.ok(i.alerts.find((a) => a.source === 'ATS').detail.startsWith(E.ATS_NOTICE));
-  for (const r of E.RULE_LIST.filter((x) => x.source === 'ATS')) { assert.equal(r.cite.external, true); assert.equal(r.cite.verification, 'unverified_against_source'); assert.ok(r.cite.ref.includes('未能逐字對照原文')); }
+  for (const r of E.RULE_LIST.filter((x) => x.source === 'ATS' && x.domain !== 'drtb')) { assert.equal(r.cite.external, true); assert.equal(r.cite.verification, 'unverified_against_source'); assert.ok(r.cite.ref.includes('未能逐字對照原文')); }
   assert.equal(E.RULES['FDC-WHO-25KG'].cite.external, true); assert.equal(E.RULES['TB-STD-NEW'].cite.external, undefined);
   const early = E.assessInterruption({ phase: 'intensive', consecutiveDays: 70, dosesTakenInPhase: 20, dosesPlannedInPhase: 60, daysTreatedBefore: 20 });
   assert.equal(early.action, 'restart'); assert.ok(early.alerts.some((a) => a.code === 'INT_LTFU_EARLY' && a.level === 'danger'));

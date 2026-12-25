@@ -320,6 +320,13 @@ function monitoringTable(rec) {
     }));
 }
 
+/** RMP 抗藥之轉介結果：導向抗藥性結核處方輔助頁（帶入本頁的病人條件與已知藥敏）。 */
+function drtbHandoff() {
+  return h('div.tx-drtb-link.no-print', { dataset: { testid: 'drtb-link' } },
+    h('p', icon('doctor'), h('span', '本頁不輸出抗藥性結核病處方。「抗藥性結核」頁可依第十二章逐條列出各處方的適用條件、劑量與但書，供 TMTC 專家與公衛檢核使用（不取代轉介）。')),
+    h('a.btn.btn-primary', { href: '#/drtb?from=treatment' }, icon('arrow'), '前往抗藥性結核處方輔助'));
+}
+
 function drOptions(rec) {
   if (!rec.drOptions) return null;
   return h('section.tx-sec', { 'aria-labelledby': 'tx-dr-h' },
@@ -379,7 +386,7 @@ export function renderResult(rec, ctx) {
     return h('div.tx-result-body.stack', pieces);
   }
   if (rec.referral) {
-    pieces.push(adjustments(rec), adjuncts(rec), alertsSection(rec.alerts), drOptions(rec), rec.notes?.length ? notesSection(rec.notes) : null, traceCard(rec));
+    pieces.push(rec.drtbAvailable ? drtbHandoff() : null, adjustments(rec), adjuncts(rec), alertsSection(rec.alerts), drOptions(rec), rec.notes?.length ? notesSection(rec.notes) : null, traceCard(rec));
     return h('div.tx-result-body.stack', pieces);
   }
   const intolDrugs = [...new Set(rec.phases.flatMap((ph) => ph.drugs.filter((d) => ACTIVE_ROLES.includes(d.role) && intolerantHit(d, disease)).map((d) => d.drug)))];

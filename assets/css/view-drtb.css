@@ -1,0 +1,240 @@
+/* 抗藥性結核（#/drtb）專用樣式。只使用 tokens.css 的變數。 */
+
+/* ───────── layout ───────── */
+.dr-layout { display: grid; gap: var(--sp-5); grid-template-columns: minmax(0, 1fr); }
+.dr-jump { margin-bottom: var(--sp-4); }
+.dr-result-card .card-head h2:focus-visible, .dr-tab-h:focus-visible, .dr-limits .card-title:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+.dr-result-card, .dr-limits { scroll-margin-top: calc(var(--topbar-h) + 12px); }
+.dr-tmtc .alert { border-width: 2px; }
+.dr-tmtc .alert-title { font-size: var(--fs-lg); }
+.dr-panel { min-width: 0; }
+.dr-tab-h { margin: 0; font-size: var(--fs-lg); }
+.dr-out { display: grid; gap: var(--sp-4); min-width: 0; }
+.dr-inputs { padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.dr-disclaimer { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; color: var(--ink-2); }
+.dr-disclaimer svg { width: 18px; height: 18px; margin-top: 3px; color: var(--info); flex: none; }
+.dr-limlink { margin: 0; }
+
+/* ───────── form ───────── */
+.dr-form .form-section { padding-top: 0; border-top: 0; }
+.dr-rmp-fixed { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); }
+.dr-form-moregroup { display: grid; gap: var(--sp-2); }
+.dr-form-moregroup > .disclosure + .disclosure { margin-top: 0; }
+.dr-form-morehint { margin: 0; color: var(--ink-2); }
+.dr-filled { display: inline-block; margin-inline-start: var(--sp-2); padding: 0 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 700; background: var(--primary-soft); color: var(--primary-soft-ink); }
+.dr-form .tx-dst { gap: var(--sp-3); }
+@media (min-width: 720px) { .dr-form .tx-dst { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dr-rows-foot { display: grid; gap: var(--sp-2); justify-items: start; }
+.dr-rows-foot p { margin: 0; }
+.dr-rows .au-row-grid { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .dr-rows .au-row-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.4fr); } }
+.dr-ev-params { padding-block: var(--sp-2); }
+
+/* ───────── shared text bits ───────── */
+.dr-note { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); overflow-wrap: anywhere; }
+.dr-cites, .dr-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); margin: 0; }
+.dr-cites .rule-link { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.dr-drug-code { font-weight: 800; letter-spacing: .02em; }
+.dr-drug-name { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
+.dr-reasons { margin: 2px 0 0; padding-inline-start: 1.2em; font-size: var(--fs-sm); color: var(--ink-2); }
+.dr-both, .dr-refonly, .dr-nodose {
+  display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-sm); background: var(--surface-2); border: 1.5px dashed var(--line-strong); font-size: var(--fs-sm); color: var(--ink);
+}
+.dr-both svg, .dr-refonly svg, .dr-nodose svg { width: 18px; height: 18px; margin-top: 3px; flex: none; color: var(--warning); }
+.dr-both { font-weight: 600; }
+
+/* ───────── classification / severity / preferred ───────── */
+.dr-class { padding: var(--sp-4); border-radius: var(--r-md); background: var(--primary-soft); color: var(--primary-soft-ink); border: 1.5px solid var(--primary); display: grid; gap: var(--sp-1); }
+.dr-class > p { margin: 0; }
+.dr-class .dr-note { color: var(--primary-soft-ink); }
+.dr-class-k { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .1em; }
+.dr-class-v { font-size: var(--fs-2xl); font-weight: 800; line-height: 1.2; }
+.dr-sev { display: grid; gap: var(--sp-3); grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .dr-sev { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dr-sev-box { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line-strong); border-radius: var(--r-sm); display: grid; gap: var(--sp-2); align-content: start; min-width: 0; }
+.dr-sev-k { margin: 0; font-weight: 700; }
+.dr-sev-box .kv { margin: 0; }
+.dr-pref { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line-strong); border-inline-start: 5px solid var(--primary); border-radius: var(--r-sm); display: grid; gap: var(--sp-2); }
+.dr-pref h3, .dr-sec h3, .dr-sec h4, .dr-build h4 { margin: 0; font-size: var(--fs-md); display: flex; align-items: center; gap: var(--sp-2); }
+.dr-pref h3 svg, .dr-sec h3 svg, .dr-sec h4 svg, .dr-build h4 svg { width: 18px; height: 18px; color: var(--primary); flex: none; }
+.dr-pref-list { margin: 0; padding-inline-start: 1.6em; display: grid; gap: var(--sp-1); }
+.dr-pref > p { margin: 0; }
+
+/* ───────── option groups & cards ───────── */
+.dr-group { display: grid; gap: var(--sp-2); min-width: 0; }
+.dr-group-title { margin: var(--sp-2) 0 0; font-size: var(--fs-xl); display: flex; align-items: baseline; gap: var(--sp-3); padding-bottom: var(--sp-1); border-bottom: 2px solid var(--line); }
+.dr-group-count { margin-inline-start: auto; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); padding: 1px 10px; border: 1px solid var(--line); border-radius: var(--r-pill); white-space: nowrap; }
+.dr-opts { display: grid; gap: var(--sp-3); }
+.dr-opt { --tone: var(--line-strong); border: 1px solid var(--line-strong); border-inline-start: 6px solid var(--tone); border-radius: var(--r-md); background: var(--surface); min-width: 0; }
+.dr-opt.is-eligible { --tone: var(--success); }
+.dr-opt.is-needs_info { --tone: var(--warning); }
+.dr-opt.is-excluded { --tone: var(--danger); }
+.dr-opt > summary { list-style: none; cursor: pointer; display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); min-height: 44px; border-radius: var(--r-md); }
+.dr-opt > summary::-webkit-details-marker { display: none; }
+.dr-opt > summary:hover { background: var(--surface-2); }
+.dr-opt > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.dr-opt > summary .chev { margin-inline-start: auto; width: 20px; height: 20px; flex: none; margin-top: 4px; color: var(--muted); transition: transform var(--dur) var(--ease); }
+.dr-opt[open] > summary .chev { transform: rotate(180deg); }
+.dr-opt-head { display: grid; gap: var(--sp-1); min-width: 0; }
+.dr-opt-name { font-weight: 800; font-size: var(--fs-lg); }
+.dr-opt-code { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--ink-2); overflow-wrap: anywhere; }
+.dr-opt-why { font-size: var(--fs-sm); color: var(--ink-2); }
+.dr-opt-body { display: grid; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4) var(--sp-4); border-top: 1px solid var(--line); min-width: 0; }
+.dr-opt-meta { display: grid; gap: var(--sp-2); }
+.dr-sec { display: grid; gap: var(--sp-3); min-width: 0; }
+.dr-sec > p { margin: 0; }
+.dr-use { margin: 0; }
+.dr-phase { display: grid; gap: var(--sp-2); min-width: 0; }
+
+.dr-criteria { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.dr-crit { --tone: var(--line-strong); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-inline-start: 4px solid var(--tone); border-radius: var(--r-sm); display: grid; gap: var(--sp-1); min-width: 0; }
+.dr-crit.is-pass { --tone: var(--success); }
+.dr-crit.is-fail { --tone: var(--danger); }
+.dr-crit.is-caution { --tone: var(--warning); }
+.dr-crit.is-unknown { --tone: var(--info); border-inline-start-style: dashed; }
+.dr-crit-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.dr-crit-opt { font-size: var(--fs-xs); color: var(--muted); }
+.dr-mods { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
+.dr-mods li { display: grid; gap: var(--sp-1); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
+.dr-mods li:first-child { padding-top: 0; border-top: 0; }
+.dr-mods p { margin: 0; }
+
+/* ───────── dose table：寬度足夠時為表格，窄時每列直向排列（不需水平捲動） ───────── */
+.dr-table-wrap { container-type: inline-size; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); min-width: 0; }
+.dr-dose-table { table-layout: auto; }
+.dr-dose-table th, .dr-dose-table td { overflow-wrap: anywhere; padding: var(--sp-2) var(--sp-3); }
+.dr-dose-table td > * + *, .dr-dose-table th > * + * { margin-top: var(--sp-1); }
+.dr-dose-table p { margin: 0; }
+.dr-dose-table tbody tr:hover { background: transparent; }
+.dr-dose { font-weight: 700; font-variant-numeric: tabular-nums; }
+.dr-tablets { display: flex; gap: 6px; align-items: flex-start; font-size: var(--fs-sm); }
+.dr-tablets svg { width: 16px; height: 16px; margin-top: 4px; flex: none; color: var(--primary); }
+.dr-seg, .dr-alt { margin: 0; padding-inline-start: 1.1em; font-size: var(--fs-sm); display: grid; gap: 2px; }
+.dr-alt { list-style: none; padding: var(--sp-2); border-radius: var(--r-sm); background: var(--accent-soft); color: var(--ink); gap: var(--sp-2); }
+.dr-alt-k { font-weight: 700; }
+.dr-alt .dr-cites { display: flex; margin-top: var(--sp-1); }
+.dr-avail { display: grid; gap: var(--sp-1); }
+.dr-c-drug { min-width: 6.5em; }
+@container (max-width: 719px) {
+  .dr-dose-table, .dr-dose-table tbody, .dr-dose-table tr, .dr-dose-table th, .dr-dose-table td, .dr-dose-table caption { display: block; }
+  .dr-dose-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .dr-dose-table tr { padding: var(--sp-2) 0; border-top: 2px solid var(--line-strong); }
+  .dr-dose-table th, .dr-dose-table td { border-top: 0; padding: var(--sp-1) var(--sp-3); }
+  .dr-dose-table tbody th { font-size: var(--fs-md); }
+  .dr-dose-table td[data-label]::before { content: attr(data-label); display: block; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); letter-spacing: .06em; }
+}
+
+/* ───────── LONG：Group A/B/C ───────── */
+.dr-build { display: grid; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1.5px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-2); min-width: 0; }
+.dr-build-count { display: grid; gap: var(--sp-1); padding: var(--sp-3); border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); border-inline-start: 5px solid var(--success); }
+.dr-build-count.is-short { border-inline-start-color: var(--danger); }
+.dr-build-count p { margin: 0; }
+.dr-build-need { display: flex; gap: 6px; align-items: flex-start; color: var(--danger); }
+.dr-build-need svg { width: 18px; height: 18px; margin-top: 4px; flex: none; }
+.dr-build-group h5 { margin: 0 0 var(--sp-1); font-size: var(--fs-md); }
+.dr-build-slots, .dr-build-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.dr-build-slots > li { padding: var(--sp-2) var(--sp-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.dr-build-slot { margin: 0 0 2px; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); letter-spacing: .04em; }
+.dr-child { padding: var(--sp-3); border-radius: var(--r-sm); background: var(--surface); border: 1px dashed var(--line-strong); display: grid; gap: var(--sp-1); }
+.dr-child p { margin: 0; }
+
+/* ───────── audit / event ───────── */
+.dr-au-kv { margin: 0; }
+.dr-ev-detail { display: grid; gap: var(--sp-2); }
+.dr-ev-detail p { margin: 0; }
+.dr-actions { margin: 0; padding-inline-start: 1.3em; display: grid; gap: var(--sp-1); font-weight: 600; }
+.dr-handoff .alert { border-style: dashed; }
+
+/* ───────── limitations ───────── */
+.dr-lim-tools { display: grid; gap: var(--sp-3); margin-block: var(--sp-3); }
+@media (min-width: 720px) { .dr-lim-tools { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: end; } }
+.dr-lim-status { margin: 0 0 var(--sp-3); color: var(--ink-2); font-weight: 600; }
+.dr-lim-groups { display: grid; gap: var(--sp-2); }
+.dr-lim-groups > .disclosure + .disclosure { margin-top: 0; }
+.dr-lim-group > summary { font-weight: 700; }
+.dr-lim-list { list-style: none; margin: 0; display: grid; gap: var(--sp-2); padding-top: var(--sp-3); }
+.dr-lim { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-sm); display: grid; gap: var(--sp-2); min-width: 0; scroll-margin-top: calc(var(--topbar-h) + 12px); }
+.dr-lim-head { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.dr-lim-code { font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 700; padding: 1px 8px; border-radius: 6px; background: var(--bg-sunken); color: var(--ink-2); border: 1px solid var(--line); }
+.dr-lim-dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px var(--sp-3); font-size: var(--fs-sm); }
+@media (min-width: 640px) { .dr-lim-dl { grid-template-columns: max-content minmax(0, 1fr); } }
+.dr-lim-dl dt { font-weight: 700; color: var(--muted); }
+.dr-lim-dl dd { margin: 0 0 var(--sp-1); overflow-wrap: anywhere; }
+.dr-lim-refs { margin: 0; font-size: var(--fs-xs); color: var(--muted); display: flex; gap: 4px; align-items: flex-start; overflow-wrap: anywhere; }
+.dr-lim-refs svg { width: 13px; height: 13px; margin-top: 4px; flex: none; }
+
+/* ───────── print ───────── */
+@media print {
+  .dr .tab-panel[hidden] { display: none !important; }
+  /* 只印已展開的處方卡與清單分組（其餘只留標題） */
+  .dr .dr-opt:not(.dr-user-open) > .dr-opt-body,
+  .dr .dr-lim-group:not(.dr-user-open) > .disclosure-body,
+  .dr .dr-avail-details:not(.dr-user-open) > .disclosure-body { display: none !important; }
+  /* 劑量表內的「取得管道與依據」：未展開者不印（完整內容在可得性表） */
+  .dr .dr-access:not(.dr-user-open) { display: none !important; }
+  .dr-result-card, .dr-limits, .dr-availability, .dr-group, .dr-opts, .dr-sec, .dr-phase { break-inside: auto !important; }
+  /* 跨頁時 grid 容器會重疊：列印時改為一般區塊流 */
+  .dr-out, .dr-result, .dr-panel, .dr-opt-body, .dr-sec, .dr-group, .dr-opts, .dr-phase, .dr-build, .dr-criteria, .dr-mods, .dr-lim-groups, .dr-lim-list, .dr-build-slots, .dr-build-items, .dr .stack, .dr .alert-list, .dr.stack-lg, .dr-layout, .dr .au-sec, .dr .au-groups, .dr .au-group, .dr .au-findings, .dr-ev-detail, .dr-build-group { display: block !important; }
+  :is(.dr-out, .dr-result, .dr-panel, .dr-opt-body, .dr-sec, .dr-group, .dr-opts, .dr-phase, .dr-build, .dr-criteria, .dr-mods, .dr-lim-groups, .dr-lim-list, .dr-build-slots, .dr-build-items, .dr .stack, .dr .alert-list, .dr.stack-lg, .dr-layout, .dr .au-sec, .dr .au-groups, .dr .au-group, .dr .au-findings, .dr-ev-detail) > * + * { margin-top: 6pt !important; }
+  .dr .trace { break-inside: auto !important; }
+  .dr-pref, .dr-class, .dr-sev, .dr-build-count, .au-verdict, .dr summary, .dr-cites, .dr-badges, .dr-mods > li, .dr-build-item, .dr .trace-steps > li, .dr .au-finding, .dr-lim-group:not(.dr-user-open) { break-inside: avoid; }
+  .dr-print-note { font-size: 9pt; }
+  .dr-opt, .dr-build, .dr-table-wrap { break-inside: auto; }
+  .dr-opt { border: 1px solid #6b6b6b; border-inline-start-width: 4pt; }
+  .dr-opt > summary .chev { display: none; }
+  .dr-print-head { margin-bottom: 8pt; padding-bottom: 6pt; border-bottom: 1px solid #6b6b6b; }
+  .dr-print-head p { margin: 0; }
+  .dr-crit, .dr-dose-table tr, .dr-lim { break-inside: avoid; }
+}
+@media (forced-colors: active) {
+  .dr-opt, .dr-crit, .dr-class, .dr-build-count { border: 2px solid CanvasText; }
+}
+
+/* 觸控目標：核取方塊至少 24×24 px */
+.dr input[type="checkbox"] { min-width: 24px; min-height: 24px; }
+.dr-cmp-table .badge { white-space: nowrap; }
+
+/* ───────── 第二輪：ATS 補充、早晚劑量、可得性 ───────── */
+.dr-links { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.dr-split { margin: 0; font-size: var(--fs-sm); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.dr-need { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+.dr-need li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.dr-ats { padding: var(--sp-3) var(--sp-4); border: 1.5px dashed var(--line-strong); border-radius: var(--r-md); background: var(--surface-2); }
+.dr-access { font-size: var(--fs-sm); }
+.dr-access > summary { cursor: pointer; min-height: 24px; padding: 2px 0; font-weight: 600; color: var(--primary-soft-ink); text-decoration: underline; text-underline-offset: 3px; width: fit-content; border-radius: 4px; }
+.dr-access > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.dr-access[open] > summary { margin-bottom: var(--sp-1); }
+.dr-access > * + * { margin-top: var(--sp-1); }
+.dr-quote { display: block; margin-top: 2px; padding-inline-start: var(--sp-2); border-inline-start: 3px solid var(--line-strong); color: var(--ink-2); }
+.dr-also-k { font-size: var(--fs-sm); font-weight: 700; color: var(--ink-2); }
+.dr-rx-pm[hidden] { display: none; }
+@media (min-width: 640px) { .dr-rows .au-row-grid:has(.dr-rx-pm:not([hidden])) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); } }
+
+.dr-availability { scroll-margin-top: calc(var(--topbar-h) + 12px); }
+.dr-availability .card-title:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+.dr-av-summary { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0 0 var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1.5px solid var(--warning); border-radius: var(--r-sm); background: var(--surface-2); }
+.dr-av-summary svg { width: 18px; height: 18px; margin-top: 4px; flex: none; color: var(--warning); }
+.dr-av-routes { margin: 0 0 var(--sp-3); padding-inline-start: 1.2em; display: grid; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--ink-2); }
+.dr-av-group { display: block; font-size: var(--fs-xs); color: var(--muted); font-weight: 500; }
+.dr-av-flag { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--fs-sm); }
+.dr-av-flag svg { width: 18px; height: 18px; margin-top: 3px; flex: none; }
+.dr-av-flag.tone-danger { color: var(--danger); }
+.dr-av-flag.tone-warning { color: var(--warning); }
+.dr-avail-table tr.is-flag > th { border-inline-start: 5px solid var(--warning); }
+.dr-avail-table tr.is-not_in_taiwan > th { border-inline-start: 5px double var(--danger); }
+.dr-avail-table tr.is-uncertain > th { border-inline-start-style: dashed; }
+/* 七欄：容器未滿 1000 px 時即改為每列直向排列 */
+@container (min-width: 1000px) { .dr-avail-table .dr-av-access { min-width: 16em; } .dr-avail-table .dr-av-tmtc { white-space: nowrap; } }
+@container (max-width: 999px) {
+  .dr-avail-table, .dr-avail-table tbody, .dr-avail-table tr, .dr-avail-table th, .dr-avail-table td, .dr-avail-table caption { display: block; }
+  .dr-avail-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .dr-avail-table tr { padding: var(--sp-2) 0; border-top: 2px solid var(--line-strong); }
+  .dr-avail-table th, .dr-avail-table td { border-top: 0; padding: var(--sp-1) var(--sp-3); }
+  .dr-avail-table tbody th { font-size: var(--fs-md); }
+  .dr-avail-table td[data-label]::before { content: attr(data-label); display: block; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); letter-spacing: .06em; }
+}
+
+.dr-licence, .dr-nhi { display: grid; gap: 2px; }
+.dr-licence-nos { font-variant-numeric: tabular-nums; }
+.dr-nhi { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px dashed var(--line); }

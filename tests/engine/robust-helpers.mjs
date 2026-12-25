@@ -11,6 +11,7 @@ export function scan(o, path, out, depth = 0, seen = new Set()) {
 }
 const P = { ageYears: 40, weightKg: 60 }, KID = { ageYears: 6, weightKg: 20 };
 const okLtbi = { activeTbExcluded: true, cxrWithinMonth: true };
+const DRTB = { dst: { rmp: 'R', inh: 'R', fq: 'S' } }, DRRX = { regimenId: 'auto', weekOfTreatment: 4, items: [{ drug: 'BDQ', doseMg: 200, frequency: 'tiw' }, { drug: 'Pa', doseMg: 200 }, { drug: 'LZD', doseMg: 600 }, { drug: 'MFX', doseMg: 400 }] };
 // 每個匯出函式 × 每個參數位置／欄位代入怪異值
 export const CALLS = {
   calcDose: (v) => [E.calcDose(v, P), E.calcDose('INH', v), E.calcDose('LFX', P, v), E.calcDose('INH', { ageYears: v, weightKg: 60 }), E.calcDose('INH', { ageYears: 40, weightKg: v }), E.calcDose('EMB', { ...P, renal: v, hiv: v, conditions: v, sex: v, pregnant: v })],
@@ -56,5 +57,9 @@ export const CALLS = {
   parseIcs: (v) => [E.parseIcs(v)],
   expandEventDates: (v) => [E.expandEventDates(v), E.expandEventDates({ date: v, rrule: v, exdates: v }), E.expandEventDates({ date: '2026-01-01', rrule: { freq: v, until: v, byDay: v, count: v }, exdates: [v] })],
   dates: (v) => [E.addDays(v, 1), E.addDays('2026-01-01', v), E.addMonths(v, 1), E.addMonths('2026-01-31', v), E.diffDays(v, '2026-01-01'), E.diffDays('2026-01-01', v), E.weekday(v), E.isIsoDate(v)],
+  recommendDrTb: (v) => [E.recommendDrTb(v, DRTB), E.recommendDrTb(P, v), ...['dst', 'rmpMolecular', 'inhMutation', 'site', 'cavity', 'bilateralCavities', 'extensive', 'smearGrade', 'priorExposure', 'priorFailure', 'intolerant', 'labs', 'neuropathyGrade', 'cardiacRisk', 'comeds'].map((k) => E.recommendDrTb(P, { ...DRTB, [k]: v })), E.recommendDrTb(P, { dst: { rmp: 'R', fq: v, bdq: v } }), E.recommendDrTb(P, { ...DRTB, intolerant: [v], labs: { hb: v, plt: v, anc: v, qtcMs: v, altUln: v }, priorExposure: { BDQ: v }, comeds: { efavirenz: v } }), E.recommendDrTb({ ...P, heightCm: v, renal: v }, DRTB)],
+  auditDrTbPrescription: (v) => [E.auditDrTbPrescription(v, DRTB, DRRX), E.auditDrTbPrescription(P, v, DRRX), E.auditDrTbPrescription(P, DRTB, v), ...['regimenId', 'items', 'weekOfTreatment', 'plannedTotalWeeks', 'bdqScheme', 'events'].map((k) => E.auditDrTbPrescription(P, DRTB, { ...DRRX, [k]: v })), E.auditDrTbPrescription(P, DRTB, { items: [v] }), E.auditDrTbPrescription(P, DRTB, { items: [{ drug: v, code: v, doseMg: v, frequency: v }] }), E.auditDrTbPrescription(P, DRTB, { ...DRRX, events: [v, { type: v, week: v }] })],
+  drTbCourseEvent: (v) => [E.drTbCourseEvent(v, DRTB, { regimenId: 'BPALM', type: 'pregnancy' }), E.drTbCourseEvent(P, v, { regimenId: 'BPALM', type: 'pregnancy' }), E.drTbCourseEvent(P, DRTB, v), ...['regimenId', 'type', 'days', 'week', 'month', 'doseMg', 'drug', 'duringLoading'].flatMap((k) => ['bdq_interruption', 'lzd_dose_reduction', 'culture_positive', 'new_resistance'].map((type) => E.drTbCourseEvent(P, DRTB, { regimenId: 'ORAL9', type, days: 20, week: 12, month: 5, doseMg: 300, drug: 'CFZ', [k]: v })))],
+  normalizeDrDrugCode: (v) => [{ code: E.normalizeDrDrugCode(v) }],
   misc: (v) => [E.artRifamycin(v, 'rmp'), E.artRifamycin('dtg', v), E.isBoostedArt(v), E.drugInfo(v), E.fdcInfo(v), E.escapeIcsText(v), E.foldIcsLine(v)],
 };

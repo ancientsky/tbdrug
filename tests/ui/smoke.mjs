@@ -34,7 +34,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/tbdrug-subpath-check/..`; // relative URLs must survive a sub-path
 const origin = `http://127.0.0.1:${server.address().port}`;
 
-const ROUTES = ['/', '/diagnosis', '/treatment', '/ltbi', '/adverse', '/schedule', '/interruption', '/audit', '/learn', '/rules', '/about'];
+const ROUTES = ['/', '/diagnosis', '/treatment', '/ltbi', '/adverse', '/schedule', '/interruption', '/audit', '/drtb', '/learn', '/rules', '/about'];
 const VIEW_FILE = { '/': 'home' };
 const viewExists = (r) => existsSync(path.join(root, 'js/views', `${VIEW_FILE[r] || r.slice(1)}.js`));
 const optionalModules = ['js/engine/rules.js', 'js/diagnosis/rules.js'].filter((f) => !existsSync(path.join(root, f)));

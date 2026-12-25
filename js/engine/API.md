@@ -777,3 +777,98 @@ if (rec.ok && !rec.referral) {
 - **m-H**：`ltbi.reevaluations[].derived:true`（未提供最後服藥日、中斷長度為推算之最大值）；行事曆事件之文字為「最長可能 N 天」。
 - **訊息用語**：中斷後重新評估之訊息改為「請於接續（或重啟、轉換）此療程之處記錄…」，不指名介面元件。
 - **`LTBI_LIMITATIONS` 第 4 項（揭露，無行為變更）**：新療程之開始日較處方建議時延後不超過 30 天者，不重新檢核治療前之胸部 X 光，第一次服藥時該次檢查最久可能已約 60 天。
+
+## 抗藥性結核病（RR／MDR／pre-XDR／XDR）：`drtb.js`、`drtb-data.js`
+
+設計契約見 `docs/mdr/DESIGN.md`（§8 之裁定優先於前文）。資料（劑量表、處方定義、可得性、監測、限制清單）全部在 `drtb-data.js`，每筆帶 `cite{source, chapter|doc, ref, quote?}`；`drtb.js` 只有邏輯。規則代碼前綴 `DR-`、domain `drtb`。來源分層：`TW`（台灣指引第七版第 12、13、6、4 章）優先；`WHO`（操作手冊 2025、指引 2026）為補充並逐處標示「台灣指引第七版未收載」；`TOOL` 為本工具之運算或取捨。
+
+共通約定與既有函式相同：不丟例外；輸入無效回傳 `{ok:false, errors[{field,message,code?}], alerts:[一則 danger], trace}`，不含任何劑量；非 RMP 抗藥回傳 `errors[0].code === 'NOT_RR'`（規則 `DR-NOT-RR`）。所有結果皆帶 `tmtc{required:true, note, cite}` 與第一則警示 `DR_TMTC_REQUIRED`。
+
+### 輸入
+
+`patient`：既有 Patient；另接受 `heightCm`（30–250，用於 BMI）。
+
+`dr`（全部選填；未提供＝未知，不當成正常）：
+
+| 欄位 | 值 | 說明 |
+|---|---|---|
+| `dst` | `{rmp, inh, fq, bdq, lzd, cfz, dlm, pa, pza, emb, amk, sm, pto, cs, pas}`，各為 `'R'｜'S'｜'U'` | `rmp` 須為 `'R'`，或 `rmpMolecular:'resistant'`。鍵見 `DR_DST_KEYS`。`fq` 為單一鍵（不分 LFX／MFX） |
+| `rmpMolecular` | `'resistant'｜'sensitive'｜'not_done'` | |
+| `inhMutation` | `'inhA'｜'katG'｜'both'｜'none'｜'unknown'` | |
+| `site` | `DR_SITE_LABEL` 之鍵，預設 `pulmonary` | |
+| `cavity`、`bilateralCavities`、`extensive` | boolean | 未填＝未知 |
+| `smearGrade` | `DR_SMEAR_GRADES` | |
+| `priorExposure` | `{[藥物代碼｜'fq']: boolean}` | 曾使用 1 個月以上 |
+| `priorFailure` | boolean | |
+| `intolerant` | 藥物代碼陣列（接受別名） | |
+| `labs` | `{hb g/dL, plt ×10³/µL, anc cells/µL, qtcMs（QTcF，ms）, altUln（正常上限之倍數）}` | |
+| `neuropathyGrade` | 0–4 | |
+| `cardiacRisk` | boolean | |
+| `comeds` | `{efavirenz, ritonavirOrCobi, azole, ssriOrMaoi, otherQtDrugs, cyp3aInducer}` boolean | HIV 之 ART 亦會自 `patient.hiv.art` 推得 |
+
+### `recommendDrTb(patient, dr)`
+
+回傳 `{ok, classification, classificationNote, severity{tw{severePtb, severeEp}, who{severe, basis}}, bmi, options[], preferred[], preferredNote, preferredCite, alerts, trace, limitations[], tmtc}`。
+
+- `options`：15 個處方全部列出（`DR_REGIMEN_LIST`）：`BPALM`、`BPAL`、`BPALC`、`BDLLFXC`、`ORAL9`、`ORAL9_LZD`、`BLMZ`、`BLLFXCZ`、`BDLLFXZ`、`LONG`、`STREAM_ORAL`、`STREAM_CONTROL`、`STREAM_6M`、`NEXT`、`INDIA_PREXDR`。
+- 每個 option：`{id, name, shortCode, source, sourceNote, status, statusLabel, research, criteria[], phases[], totalWeeks{min,max}|null, extension, modifications[], monitoring[], availability{allAvailable, tmtcOnly, projectImport[], notInTaiwan[], uncertain[]}, evidence, alerts, trace}`；`BDLLFXC` 另有 `variant`／`variantNote`；`LONG` 另有 `build`；僅供參考者另有 `referenceReason`。
+- `status`：`eligible｜excluded｜needs_info｜reference_only`。任一 `criteria.result==='fail'` → `excluded`；無 fail 而有 `required:true` 之 `unknown` → `needs_info`。腎功能不全本身不改變 `status`。含 pretomanid 之處方於體重未滿 30 kg 時多一條 `pa_weight`（`caution`，不排除）與警示 `DR_PA_UNDER_30KG`。`bmi` 為顯示用（四捨五入至小數 1 位）；BMI<17 之判定用未四捨五入之值。來源將肺部病灶範圍列為排除條件之處方（`ORAL9`、`ORAL9_LZD`）於空洞資料未提供時為 `needs_info`。哺乳婦女：`ORAL9` 為 `excluded`（WHO：9 個月處方僅 LZD 替換之變體適用），`ORAL9_LZD` 不受影響。`excluded` 之處方不輸出任何劑量。
+- `criteria[]`：`{id, label, result:'pass'|'fail'|'unknown'|'caution', resultLabel, detail, source, cite, ruleId, required}`。
+- `preferred`：`eligible` 且非研究處方（STREAM）者，順序 6 個月 → 9 個月 → 長程（此排序來自 WHO，見 `preferredNote`）。
+- `phases[].drugs[]`（`DrDoseLine`）：`{drug, name, role:'core'|'choice'|'optional', choiceGroup?, doseMg|null, frequency, frequencyLabel, dailyMg, doseText, schedule[{weeks:[from,to], doseMg, frequency}]|null, split{amMg, pmMg}?, weeks?, tablets{strengthMg, count, text}|null, needsCompounding, basis{source, cite, rangeText}, alt[{source, doseMg, frequency, cite, note, schedule?, fromWeek?}], renal{adjusted, text, source, cite}|null, availability, adjunct?, noDoseReason?, warnings[]}`。`doseMg` 為單次劑量；頻率代碼見 `DR_FREQ_LABEL`（`daily, bid, tid, q12h, q8h, q6h, tiw, biw, biw_tiw, am_pm`）。`am_pm`＝早晚劑量不同（目前僅 delamanid 16–<30 kg：早 50 mg、晚 25 mg）：`doseMg` 為早上劑量，每日總量一律讀 `dailyMg` 與 `split{amMg, pmMg}`，不可以 `doseMg × 次數` 推算。`doseMg:null` 時必有 `noDoseReason`。
+- `LONG.build`：`{groupA[], groupB[], groupC[], effectiveCount, needFromC, needFromCWho, autoSelected[], expertSelect, note, childGuidance?}`；各組為 `{label, drugs[], items[{drug, name, usable, effective, state, stateLabel, reasons[], dst, doseLine}], doseLine}`。`phases` 只含 Group A、B 中可用者；Group C 候選與其參考劑量只在 `build.groupC`。`needFromC = max(0, 4 − effectiveCount)`（台灣：起始至少 4 種有效藥）；`needFromCWho` 為 WHO 之算法。XDR：`expertSelect:true`、`totalWeeks:null`。cycloserine 與 terizidone 為同一項（同類）：`intolerant` 列其一或 `dst.cs:'R'`，兩者皆不可用且不計為有效藥。
+
+劑量之取捨（詳見各 `basis`／`alt`／`warnings`）：台灣指引明列之劑量為主（表 12-2、STREAM 劑量表、表 12-1 之成人固定劑量）；台灣只給範圍者與所有兒童，以 WHO Annex 4 體重分級定出實際劑量，並與表 12-1／表 13-2 比對：超過台灣表列上限 → 取台灣上限、WHO 值列於 `alt`；在上限內而超出 mg/kg 範圍 → 採 WHO 值並加 `DR_DOSE_SOURCES_DIFFER`。台灣規格湊不出者 `needsCompounding:true`、`tablets:null`。未滿 3 kg 不輸出劑量。
+
+### `auditDrTbPrescription(patient, dr, rx)`
+
+`rx = {regimenId?: 'auto'|處方代碼, items:[{drug|code, doseMg, frequency?}], weekOfTreatment?, plannedTotalWeeks?, bdqScheme?: 'loading_tiw'|'daily', events?: [事件，不含 regimenId]}`。藥物代碼見 `DR_DRUG_CODES`，別名見 `DR_DRUG_ALIASES`（`normalizeDrDrugCode()`；`ETO`／`TBN` 視為 `PTO` 並提示台灣無 ethionamide）。`doseMg` 為單次劑量，`frequency` 預設 `daily`。早晚劑量不同者有兩種輸入法，皆以每日總量比對：`{drug:'DLM', doseMg:50, pmDoseMg:25, frequency:'am_pm'}`（`am_pm` 時 `pmDoseMg` 必填），或以每日總量輸入 `{drug:'DLM', doseMg:75, frequency:'daily'}`。同一藥物不可分成兩個項目。
+
+回傳 `{ok, verdict:'pass'|'caution'|'fail', verdictLabel, verdictQualifier, classification, findings[{level, code, title, detail, drug?, ruleId, cite, source}], matchedRegimen{id, name, confidence:'declared'|'exact'|'none'|'reference_only', confidenceLabel, differences[]}, comparison[{drug, name, prescribed, recommended, basisSource, result, resultLabel}], effectiveDrugCount, effectiveDrugs[], eventResults[], alerts, trace, limitations, tmtc}`。
+
+- `verdict`：有 danger → `fail`；否則有 warning → `caution`；否則 `pass`（標示為「逐項比對相符」，不是「處方正確」）。`verdictQualifier` 一律含「抗藥性結核病處方應由 TMTC 團隊決定；本結果僅為逐項比對」。
+- 劑量上限：超過所有適用來源中最高之上限才是 danger（`DR_AUD_DOSE_ABOVE_MAX`）；超過主要來源上限而在另一來源之內 → warning（`DR_AUD_DOSE_ABOVE_PRIMARY_MAX`，兩者並列）。
+- `DR_AUD_QT_MONITOR`：已辨識之標準處方，其組成本身之延長 QT 藥物為 info（例行心電圖追蹤），故完全正確之處方 `verdict` 為 `pass`；心臟病史、併用其他延長 QT 藥物、QTc>500 ms、處方組成以外之延長 QT 藥物，或個人化處方時為 warning。
+- bedaquiline：`loading_tiw` 為 400 mg 每日 × 2 週後 200 mg 每週 3 次；`daily` 為 200 mg 每日 × 8 週後 100 mg 每日。未指定 `bdqScheme` 時由劑量與頻率推定。
+
+### `drTbCourseEvent(patient, dr, event)`
+
+`event = {regimenId, type, ...參數}`；`type`（`DR_EVENT_TYPES`）：`bdq_interruption{days, duringLoading?}`、`lzd_permanent_stop{week}`、`lzd_dose_reduction{week, doseMg}`、`fq_resistance_found`、`mfx_intolerant`、`smear_positive{month}`、`culture_positive{month}`、`missed_doses{days}`、`drug_permanent_stop{drug}`、`new_resistance{drug}`、`pregnancy`、`drug_interruption{drug, days}`（BDQ 等同 `bdq_interruption`；其他藥物一律 `not_covered`）。別名見 `DR_EVENT_ALIASES`（`fq_resistance` → `fq_resistance_found`）。`type` 未提供或非字串 → `ok:false`；為本工具未收載之字串 → `ok:true`、`outcome:'not_covered'`、回傳之 `type` 為 `'unknown'`。
+
+回傳 `{ok, regimenId, regimenName, type, outcome:'continue'|'modify'|'stop_regimen'|'needs_expert'|'not_covered', outcomeLabel, title, detail, actions[], source, cite, alsoCite?, ruleId, alerts, trace}`。`alsoCite` 僅於同一事件另有第二個來源之寫法時出現（目前為 BPaLM／BPaL／BPaLC 之 `missed_doses`：WHO 2026 指引 p. 91 與「超過 7 天才補足」之寫法不同，`detail` 兩者並列）。來源無明文 → `not_covered`（規則 `DR-EVT-NONE`）；兩處條文相衝突 → `needs_expert`，`detail` 兩說並列；條文之邊界值未定義者（bedaquiline 中斷恰 14、56 天）→ `not_covered`。
+
+### 匯出之常數
+
+`DR_LIMITATIONS[{code, category, topic, statement, handling, refs}]`（畫面與限制文件由此產生）、`DR_REGIMEN_LIST`、`DR_DRUG_CODES`、`DR_DRUG_ALIASES`、`DR_DRUG_LIST`、`DR_DST_KEYS`、`DR_FREQ_LABEL`、`DR_SITE_LABEL`、`DR_STATUS_LABEL`、`DR_RESULT_LABEL`、`DR_VERDICT_LABEL`、`DR_OUTCOME_LABEL`、`DR_AVAIL_LABEL`、`DR_SMEAR_GRADES`、`DR_EVENT_TYPES`、`DR_EVENT_ALIASES`、`DR_AVAILABILITY`、`DR_ACCESS_ROUTES`、`normalizeDrDrugCode()`。
+
+### 最終輪新增（皆為新增欄位／匯出；既有欄位不變）
+
+- **`comparison[].result`** 之值：`ok`（相符）｜`info`（相符（有備註）：劑量相符但該藥有資訊層級之備註，例如採用指引並列之另一給法）｜`caution`（需注意）｜`fail`（不符合）｜`not_checked`（未比對，例如 clavulanate）；取該藥各項發現中最嚴重者，`resultLabel` 為對應文字。
+- **引用物件（cite）之旗標**：台灣指引 `{source:'TW', chapter, ref, quote?, text?}`；WHO／ATS `{source, doc, chapter, ref, quote?, text?, external:true, label}`；本工具慣例 `{source:'TOOL', chapter, ref, tool:true, label}`。`text` 與 `quote` 相同（`js/ui` 之 `citeLabel()`／`CiteChip` 讀 `external`、`tool`、`label`、`text`）。`source` 新增 `'ATS'`（`doc:'ATS25'|'ATS19'`）。
+- **ATS 第三層補充參考**（規則 `DR-ATS-BPAL`、`DR-ATS-LONG`、`DR-ATS-DOSE`，`source:'ATS'`）：不改變任何主要劑量、療程與適用狀態。
+  - `option.atsNotes[{id, title, detail, source:'ATS', cite, ruleId}]`：僅 `BPALM`、`BPAL`、`LONG` 有此欄；另於 `option.alerts` 加一則 `info`／`DR_ATS_REFERENCE`（已排除之處方不加）。資料在 `DR_ATS_NOTES`。
+  - `LONG.build.needFromCAts = max(0, 5 − effectiveCount)`：依 ATS 2019「加強期至少 5 種有效藥」計；`expertSelect`、`needFromC`、狀態皆不受其影響。
+  - 檢核之劑量上限（ruling 3 之「任一適用來源」）多一個來源：`ATS19_TABLE9_MAX`，目前僅 levofloxacin 1250 mg（ATS Table 9 唯一明文之上限）；因台灣表 12-1 之上限為 1500 mg，判定結果不變，僅多列一項並於 `trace` 記 `DR-ATS-DOSE`。
+- **可得性**：`DR_AVAILABILITY[drug]` 與劑量行之 `availability` 新增 `licence:'licensed'|'project_import'|'unconfirmed'|'none'`、`licenceLabel`（`DR_LICENCE_LABEL`）、`product?`、`cdc?{doc, date, url, ref, quote}`（疾管署文件之依據；不帶 `source`）。`status` 之值域不變（`DR_AVAIL_LABEL`）。`DR_ACCESS_ROUTES` 新增 `programme`、`hospital`。
+- **限制**：`DR_LIMITATIONS[]` 每項新增 `category`（`DR_LIMITATION_CATEGORIES[{id,label}]`：`internal|gap|diff|avail|tool|unverified`）。`docs/mdr/LIMITATIONS.md` 由 `node tools/gen-drtb-limitations.mjs` 產生（`--check` 只檢查；單元測試會比對檔案與產生器輸出）。
+- **療程事件**：
+  - 回傳之 `source` 一律等於 `cite.source`（亦等於規則之來源）；規則來源與原引用不同時，原引用移至 `alsoCite`（例如 `lzd_dose_reduction` 於 BPaLM：`source:'WHO'`、`cite` 為 WHO、`alsoCite` 為台灣 12.4.1）。
+  - `drug_permanent_stop{drug:'LZD', week}`：有 `week` 時改依 `lzd_permanent_stop` 之規則判定（回傳之 `type` 為 `lzd_permanent_stop`）；未給 `week` 時維持「需專家」。
+  - `DR_EVENT_TYPE_LABELS[type] = {label, params[{key, label, type:'number'|'boolean'|'drug', required, min?, max?, unit?}]}`：涵蓋 `DR_EVENT_TYPES` 全部（含 `drug_interruption`）；`min`／`max` 即引擎之驗證範圍。
+- **供畫面使用之匯出**：`DR_TMTC_NOTE`、`DR_COMED_LABELS`（`dr.comeds` 之鍵→標籤）、`DR_INPUT_BOUNDS{labs{hb,plt,anc,qtcMs,altUln}, heightCm, neuropathyGrade, rx{doseMg, weekOfTreatment, plannedTotalWeeks, maxItems}, event{days, week, month, doseMg}}`、`DR_PRIOR_EXPOSURE_DRUGS[{key,label}]`、`DR_LICENCE_LABEL`、`DR_LIMITATION_CATEGORIES`、`DR_ATS_NOTES`。
+
+### 藥品許可證資料（`drtb-licences.js`，由 `tools/build-drtb-licences.mjs` 產生）
+
+- 來源：食藥署開放資料「全部藥品許可證資料集」（`DR_LICENCE_DATASET{name, publisher, url, fileDate, downloaded, rows, licences}`）。CSV（約 44 MB）不入版本庫；更新時執行 `node tools/build-drtb-licences.mjs <csv> --file-date YYYY-MM-DD --downloaded YYYY-MM-DD`，再執行 `node tools/gen-drtb-limitations.mjs`。
+- `DR_LICENCES[drug] = {active[{licenceNo, nameZh, nameEn, form, strengthText|null, holder, validUntil, expired, tbIndication}], otherFormCount, cancelledCount, cancelled[{licenceNo, nameZh, nameEn, form, cancelDate, reason}]}`：`active`＝未註銷（`expired`＝有效日期早於資料檔日期但未註銷）；`cancelled` 僅於無未註銷許可證時列出最近 5 筆；`strengthText` 只取自品名；`tbIndication`＝適應症欄是否載有結核病。只收與結核病治療相關之給藥途徑與單方（篩選條件見工具檔頭）。
+- `DR_AVAILABILITY[drug]` 與劑量行 `availability` 之 `licence` 改由此資料推得：`licensed`＝有未註銷之許可證；`project_import`＝無未註銷之許可證且疾管署文件載明專案進口；`none`＝無未註銷之許可證。另新增 `licenceNos[]`、`licenceSummary`（文字）。`status`（供應管道）與 `licence`（藥證）為兩件事：prothionamide、kanamycin 為 `status:'project_import'`＋`licence:'licensed'`（兩項事實並列，見限制 AV-13）；PAS 為 `status:'uncertain'`＋`licence:'licensed'`（規格不同，見 AV-14）。
+
+### 健保用藥品項資料（`drtb-nhi.js`，由 `tools/build-drtb-nhi.mjs` 產生；僅供參考）
+
+- 來源：健保署開放資料「健保用藥品項查詢項目檔」（`DR_NHI_DATASET{name, publisher, rId, url, asOf, provided, rows}`）。CSV（約 96 MB）不入版本庫；該網站自建置環境無法連線，檔案由使用者提供。更新：`node tools/build-drtb-nhi.mjs <csv> --as-of YYYY-MM-DD --provided YYYY-MM-DD [--licence-csv <食藥署 csv>]`，再執行 `node tools/gen-drtb-limitations.mjs`。
+- `DR_NHI[drug] = {items[{code, nameEn, nameZh, ingredient, pack|null, form, price, validFrom, validTo|null, holder, category, atc, chapters[], licId, licenceNo|null, licenceState}], zeroPriceCount, otherFormCount}`：`items`＝有效期間涵蓋 `asOf` 且支付價大於 0 之品項（篩選條件同許可證）；`zeroPriceCount`＝現行支付價為 0.00 之品項數（資料集未說明其意義，本模組不解讀為「不給付」）；`licenceState`＝`active|expired|cancelled|not_in_list|not_found|ambiguous|no_licence_id`（標籤 `DR_NHI_LICENCE_STATE_LABEL`）。
+- `DR_AVAILABILITY[drug].nhi`（劑量行之 `availability.nhi` 相同）＝`{listed, itemCount, zeroPriceCount, strengths[{strength, count, min, max}], chapters[], flaggedItems[{code, licenceState, licenceNo}], licensedNotListed[許可證字號], summary}`。不影響 `status`、`licence` 或任何劑量／適用判定。顯示時請一併顯示 `DR_NHI_CAVEAT`（健保收載不代表可依健保給付用於結核病；給付規定條文內容未查證，僅有章節編號）。
+
+### 與既有函式之關係
+
+`recommendTbRegimen()` 之 RMP 抗藥轉介結果新增 `drtbAvailable:true`，其餘欄位與行為不變。

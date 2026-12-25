@@ -24,6 +24,11 @@ import { assessInterruption as _assessInterruption } from './interruption.js';
 import { assessHepatitis as _assessHepatitis, assessAdr as _assessAdr, rechallengeSchedule as _rechallengeSchedule } from './adverse.js';
 import { auditTbPrescription as _auditTbPrescription, auditLtbiPrescription as _auditLtbiPrescription } from './audit.js';
 import { scheduleToEvents as _scheduleToEvents, followUpsToEvents as _followUpsToEvents } from './ics.js';
+import { recommendDrTb as _recommendDrTb, auditDrTbPrescription as _auditDrTbPrescription, drTbCourseEvent as _drTbCourseEvent } from './drtb.js';
+export {
+  DR_LIMITATIONS, DR_REGIMEN_LIST, DR_DRUG_CODES, DR_DRUG_ALIASES, DR_DRUG_LIST, DR_FREQ_LABEL, DR_DST_KEYS, DR_SITE_LABEL, DR_STATUS_LABEL, DR_RESULT_LABEL,
+  DR_VERDICT_LABEL, DR_OUTCOME_LABEL, DR_AVAIL_LABEL, DR_SMEAR_GRADES, DR_EVENT_TYPES, DR_EVENT_ALIASES, DR_EVENT_TYPE_LABELS, DR_TMTC_NOTE, DR_COMED_LABELS, DR_INPUT_BOUNDS, DR_PRIOR_EXPOSURE_DRUGS, DR_ACCESS_ROUTES, DR_AVAILABILITY, normalizeDrDrugCode,
+} from './drtb.js';
 export { comedications, sortAlerts, rifamycinForArt, hivRifamycinAdvice, rmpStatus, rmpResistant, CLASS_ONLY_ART } from './util.js';
 const sorted = (fn) => (...args) => sortAlertsDeep(fn(...args));
 export const calcDose = sorted(_calcDose);
@@ -49,3 +54,7 @@ export const auditTbPrescription = sorted(_auditTbPrescription);
 export const auditLtbiPrescription = sorted(_auditLtbiPrescription);
 export const scheduleToEvents = sorted(_scheduleToEvents);
 export const followUpsToEvents = sorted(_followUpsToEvents);
+export const recommendDrTb = sorted(_recommendDrTb);
+export const auditDrTbPrescription = sorted(_auditDrTbPrescription);
+export const drTbCourseEvent = sorted(_drTbCourseEvent);
+export { DR_LICENCE_LABEL, DR_LIMITATION_CATEGORIES, DR_ATS_NOTES, DR_LICENCES, DR_LICENCE_DATASET, DR_NHI, DR_NHI_DATASET, DR_NHI_CAVEAT, DR_NHI_LICENCE_STATE_LABEL } from './drtb-data.js';
