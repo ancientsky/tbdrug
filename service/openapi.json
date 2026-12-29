@@ -1,0 +1,3129 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "結核病診治輔助引擎服務",
+    "version": "0.1.0",
+    "description": "把 js/engine 的規則引擎以 HTTP 提供給醫令系統或公衛管理系統呼叫。指引版次：台灣結核病診治指引第七版（第十二章為 2024/10/18 修訂版）。\n\n本結果為臨床決策輔助，依《結核病診治指引》第七版整理，不能取代臨床判斷與專家諮詢；尚未經臨床專家完整審閱，亦非疾病管制署官方產品。\n\n服務不保存也不記錄任何請求內容；請自行部署在內部網路。每個回應的 meta 請連同呼叫端的紀錄一併保存。"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8787",
+      "description": "自架服務（預設埠）"
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "活動性結核病"
+    },
+    {
+      "name": "劑量"
+    },
+    {
+      "name": "潛伏結核感染"
+    },
+    {
+      "name": "時程"
+    },
+    {
+      "name": "不良反應"
+    },
+    {
+      "name": "抗藥性結核病"
+    }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "summary": "健康檢查",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/v1/meta": {
+      "get": {
+        "summary": "版本資訊與功能清單（含各功能的範例）",
+        "responses": {
+          "200": {
+            "description": "版本資訊"
+          }
+        }
+      }
+    },
+    "/v1/rules": {
+      "get": {
+        "summary": "查詢規則目錄",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "關鍵字"
+            }
+          },
+          {
+            "name": "domain",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "dose",
+                "fdc",
+                "tb",
+                "ltbi",
+                "schedule",
+                "interruption",
+                "adr",
+                "audit",
+                "ics",
+                "general",
+                "drtb"
+              ]
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "規則清單"
+          }
+        }
+      }
+    },
+    "/v1/rules/{id}": {
+      "get": {
+        "summary": "單一規則（條件、結論、指引出處、核對狀態）",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "規則"
+          },
+          "404": {
+            "description": "沒有這個規則代碼",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/batch": {
+      "post": {
+        "summary": "批次執行（每筆各自成功或失敗）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requests"
+                ],
+                "properties": {
+                  "requests": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "operation",
+                        "params"
+                      ],
+                      "properties": {
+                        "id": {
+                          "description": "呼叫端自訂的對照代碼；請勿使用病歷號"
+                        },
+                        "operation": {
+                          "type": "string",
+                          "enum": [
+                            "recommendTbRegimen",
+                            "auditTbPrescription",
+                            "calcDose",
+                            "fdcDose",
+                            "fdcOptions",
+                            "intoleranceRegimen",
+                            "recommendLtbi",
+                            "auditLtbiPrescription",
+                            "ltbiTestSelection",
+                            "tstInterpret",
+                            "igraInterpret",
+                            "ltbiResume",
+                            "ltbiSwitch",
+                            "infantContactPlan",
+                            "buildSchedule",
+                            "buildFollowUps",
+                            "assessInterruption",
+                            "assessHepatitis",
+                            "assessAdr",
+                            "rechallengeSchedule",
+                            "recommendDrTb",
+                            "auditDrTbPrescription",
+                            "drTbCourseEvent"
+                          ]
+                        },
+                        "params": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ meta, responses:[{ id, index, status, ok?, result?, error? }] }"
+          },
+          "400": {
+            "description": "格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "筆數或大小超過上限",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/recommendTbRegimen": {
+      "post": {
+        "operationId": "recommendTbRegimen",
+        "tags": [
+          "活動性結核病"
+        ],
+        "summary": "活動性結核病處方建議",
+        "description": "對應引擎函式 `recommendTbRegimen(patient, disease?)`；欄位與輸出詳見 js/engine/API.md §4。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "patient"
+                ],
+                "properties": {
+                  "patient": {
+                    "$ref": "#/components/schemas/Patient"
+                  },
+                  "disease": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Disease"
+                      }
+                    ],
+                    "description": "省略＝新病人、肺結核、藥敏未知"
+                  }
+                }
+              },
+              "example": {
+                "patient": {
+                  "ageYears": 45,
+                  "weightKg": 60,
+                  "sex": "M"
+                },
+                "disease": {
+                  "history": "new",
+                  "site": "pulmonary",
+                  "dst": {
+                    "inh": "S",
+                    "rmp": "S"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auditTbPrescription": {
+      "post": {
+        "operationId": "auditTbPrescription",
+        "tags": [
+          "活動性結核病"
+        ],
+        "summary": "活動性結核病處方檢核",
+        "description": "對應引擎函式 `auditTbPrescription(patient, disease?, rx)`；欄位與輸出詳見 js/engine/API.md §9。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "patient",
+                  "rx"
+                ],
+                "properties": {
+                  "patient": {
+                    "$ref": "#/components/schemas/Patient"
+                  },
+                  "disease": {
+                    "$ref": "#/components/schemas/Disease"
+                  },
+                  "rx": {
+                    "$ref": "#/components/schemas/TbRx"
+                  }
+                }
+              },
+              "example": {
+                "patient": {
+                  "ageYears": 45,
+                  "weightKg": 60,
+                  "sex": "M"
+                },
+                "disease": {
+                  "history": "new",
+                  "site": "pulmonary"
+                },
+                "rx": {
+                  "monthOfTreatment": 1,
+                  "pyridoxine": true,
+                  "items": [
+                    {
+                      "code": "INH",
+                      "doseMg": 300
+                    },
+                    {
+                      "code": "RMP",
+                      "doseMg": 600
+                    },
+                    {
+                      "code": "PZA",
+                      "doseMg": 1500
+                    },
+                    {
+                      "code": "EMB",
+                      "doseMg": 1200
+                    }
+                  ],
+                  "plannedTotalMonths": 6
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calcDose": {
+      "post": {
+        "operationId": "calcDose",
+        "tags": [
+          "劑量"
+        ],
+        "summary": "單方劑量",
+        "description": "對應引擎函式 `calcDose(drugCode, patient, ctx?)`；欄位與輸出詳見 js/engine/API.md §2。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "drugCode",
+                  "patient"
+                ],
+                "properties": {
+                  "drugCode": {
+                    "$ref": "#/components/schemas/DrugCode"
+                  },
+                  "patient": {
+                    "$ref": "#/components/schemas/Patient"
+                  },
+                  "ctx": {
+                    "$ref": "#/components/schemas/Object"
+                  }
+                }
+              },
+              "example": {
+                "drugCode": "EMB",
+                "patient": {
+                  "ageYears": 45,
+                  "weightKg": 60,
+                  "sex": "M"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/fdcDose": {
+      "post": {
+        "operationId": "fdcDose",
+        "tags": [
+          "劑量"
+        ],
+        "summary": "複方製劑顆數",
+        "description": "對應引擎函式 `fdcDose(productCode, patient)`；欄位與輸出詳見 js/engine/API.md §3。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "productCode",
+                  "patient"
+                ],
+                "properties": {
+                  "productCode": {
+                    "$ref": "#/components/schemas/FdcCode"
+                  },
+                  "patient": {
+                    "$ref": "#/components/schemas/Patient"
+                  }
+                }
+              },
+              "example": {
+                "productCode": "AKT-4",
+                "patient": {
+                  "ageYears": 45,
+                  "weightKg": 60,
+                  "sex": "M"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/fdcOptions": {
+      "post": {
+        "operationId": "fdcOptions",
+        "tags": [
+          "劑量"
+        ],
+        "summary": "某組藥物可用的複方選項",
+        "description": "對應引擎函式 `fdcOptions(patient, drugCodes, ctx?)`；欄位與輸出詳見 js/engine/API.md §3。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "patient",
+                  "drugCodes"
+                ],
+                "properties": {
+                  "patient": {
+                    "$ref": "#/components/schemas/Patient"
+                  },
+                  "drugCodes": {
+                    "$ref": "#/components/schemas/DrugCodeList"
+                  },
+                  "ctx": {
+                    "$ref": "#/components/schemas/Object"
+                  }
+                }
+              },
+              "example": {
+                "patient": {
+                  "ageYears": 45,
+                  "weightKg": 60,
+                  "sex": "M"
+                },
+                "drugCodes": [
+                  "INH",
+                  "RMP",
+                  "PZA",
+                  "EMB"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/intoleranceRegimen": {
+      "post": {
+        "operationId": "intoleranceRegimen",
+        "tags": [
+          "活動性結核病"
+        ],
+        "summary": "無法使用某些一線藥時的處方（表 5-3）",
+        "description": "對應引擎函式 `intoleranceRegimen(input)`；欄位與輸出詳見 js/engine/API.md §4、§8。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "properties": {
+                  "input": {
+                    "$ref": "#/components/schemas/Object"
+                  }
+                }
+              },
+              "example": {
+                "input": {
+                  "intolerant": [
+                    "Z"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/recommendLtbi": {
+      "post": {
+        "operationId": "recommendLtbi",
+        "tags": [
+          "潛伏結核感染"
+        ],
+        "summary": "潛伏結核感染處方建議",
+        "description": "對應引擎函式 `recommendLtbi(patient, ctx?)`；欄位與輸出詳見 js/engine/API.md §5。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "patient"
+                ],
+                "properties": {
+                  "patient": {
+                    "$ref": "#/components/schemas/Patient"
+                  },
+                  "ctx": {
+                    "$ref": "#/components/schemas/LtbiCtx"
+                  }
+                }
+              },
+              "example": {
+                "patient": {
+                  "ageYears": 45,
+                  "weightKg": 60,
+                  "sex": "M"
+                },
+                "ctx": {
+                  "indexDst": "susceptible",
+                  "activeTbExcluded": true,
+                  "cxrWithinMonth": true
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auditLtbiPrescription": {
+      "post": {
+        "operationId": "auditLtbiPrescription",
+        "tags": [
+          "潛伏結核感染"
+        ],
+        "summary": "潛伏結核感染處方檢核",
+        "description": "對應引擎函式 `auditLtbiPrescription(patient, ctx?, rx)`；欄位與輸出詳見 js/engine/API.md §9。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "patient",
+                  "rx"
+                ],
+                "properties": {
+                  "patient": {
+                    "$ref": "#/components/schemas/Patient"
+                  },
+                  "ctx": {
+                    "$ref": "#/components/schemas/LtbiCtx"
+                  },
+                  "rx": {
+                    "$ref": "#/components/schemas/LtbiRx"
+                  }
+                }
+              },
+              "example": {
+                "patient": {
+                  "ageYears": 45,
+                  "weightKg": 60,
+                  "sex": "M"
+                },
+                "ctx": {
+                  "indexDst": "susceptible",
+                  "activeTbExcluded": true,
+                  "cxrWithinMonth": true
+                },
+                "rx": {
+                  "regimenId": "4R",
+                  "items": [
+                    {
+                      "code": "RMP",
+                      "doseMg": 600
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ltbiTestSelection": {
+      "post": {
+        "operationId": "ltbiTestSelection",
+        "tags": [
+          "潛伏結核感染"
+        ],
+        "summary": "依年齡選擇 TST 或 IGRA",
+        "description": "對應引擎函式 `ltbiTestSelection(input)`；欄位與輸出詳見 js/engine/API.md §5。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "properties": {
+                  "input": {
+                    "$ref": "#/components/schemas/Object"
+                  }
+                }
+              },
+              "example": {
+                "input": {
+                  "ageYears": 30
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tstInterpret": {
+      "post": {
+        "operationId": "tstInterpret",
+        "tags": [
+          "潛伏結核感染"
+        ],
+        "summary": "TST 判讀",
+        "description": "對應引擎函式 `tstInterpret(input)`；欄位與輸出詳見 js/engine/API.md §5。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "properties": {
+                  "input": {
+                    "$ref": "#/components/schemas/Object"
+                  }
+                }
+              },
+              "example": {
+                "input": {
+                  "indurationMm": 12,
+                  "bcgVaccinated": true
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/igraInterpret": {
+      "post": {
+        "operationId": "igraInterpret",
+        "tags": [
+          "潛伏結核感染"
+        ],
+        "summary": "IGRA 判讀",
+        "description": "對應引擎函式 `igraInterpret(input)`；欄位與輸出詳見 js/engine/API.md §5。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "properties": {
+                  "input": {
+                    "$ref": "#/components/schemas/Object"
+                  }
+                }
+              },
+              "example": {
+                "input": {
+                  "result": "positive"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ltbiResume": {
+      "post": {
+        "operationId": "ltbiResume",
+        "tags": [
+          "潛伏結核感染"
+        ],
+        "summary": "潛伏結核感染治療中斷後接續或重啟",
+        "description": "對應引擎函式 `ltbiResume(input)`；欄位與輸出詳見 js/engine/API.md §5。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "properties": {
+                  "input": {
+                    "$ref": "#/components/schemas/Object"
+                  }
+                }
+              },
+              "example": {
+                "input": {
+                  "regimenId": "4R",
+                  "startDate": "2027-01-04",
+                  "dosesTaken": 60,
+                  "lastDoseDate": "2027-03-04",
+                  "resumeDate": "2027-03-10"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ltbiSwitch": {
+      "post": {
+        "operationId": "ltbiSwitch",
+        "tags": [
+          "潛伏結核感染"
+        ],
+        "summary": "潛伏結核感染處方轉換",
+        "description": "對應引擎函式 `ltbiSwitch(input)`；欄位與輸出詳見 js/engine/API.md §5。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "properties": {
+                  "input": {
+                    "$ref": "#/components/schemas/Object"
+                  }
+                }
+              },
+              "example": {
+                "input": {
+                  "fromId": "9H",
+                  "dosesTaken": 90,
+                  "toId": "4R"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/infantContactPlan": {
+      "post": {
+        "operationId": "infantContactPlan",
+        "tags": [
+          "潛伏結核感染"
+        ],
+        "summary": "新生兒與嬰兒接觸者處置（表 8-4）",
+        "description": "對應引擎函式 `infantContactPlan(input)`；欄位與輸出詳見 js/engine/API.md §5。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "properties": {
+                  "input": {
+                    "$ref": "#/components/schemas/Object"
+                  }
+                }
+              },
+              "example": {
+                "input": {
+                  "ageDaysAtExposure": 10,
+                  "bcgVaccinated": false
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/buildSchedule": {
+      "post": {
+        "operationId": "buildSchedule",
+        "tags": [
+          "時程"
+        ],
+        "summary": "療程排程（含中斷順延）",
+        "description": "對應引擎函式 `buildSchedule(input)`；欄位與輸出詳見 js/engine/API.md §6。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "properties": {
+                  "input": {
+                    "$ref": "#/components/schemas/Object"
+                  }
+                }
+              },
+              "example": {
+                "input": {
+                  "startDate": "2027-01-04",
+                  "phases": [
+                    {
+                      "id": "intensive",
+                      "doses": 60
+                    },
+                    {
+                      "id": "continuation",
+                      "doses": 120
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/buildFollowUps": {
+      "post": {
+        "operationId": "buildFollowUps",
+        "tags": [
+          "時程"
+        ],
+        "summary": "回診與檢查時程",
+        "description": "對應引擎函式 `buildFollowUps(input)`；欄位與輸出詳見 js/engine/API.md §6。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "properties": {
+                  "input": {
+                    "$ref": "#/components/schemas/Object"
+                  }
+                }
+              },
+              "example": {
+                "input": {
+                  "startDate": "2027-01-04",
+                  "endDate": "2027-07-02"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/assessInterruption": {
+      "post": {
+        "operationId": "assessInterruption",
+        "tags": [
+          "時程"
+        ],
+        "summary": "活動性結核病服藥中斷評估",
+        "description": "對應引擎函式 `assessInterruption(input)`；欄位與輸出詳見 js/engine/API.md §7。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "properties": {
+                  "input": {
+                    "$ref": "#/components/schemas/Object"
+                  }
+                }
+              },
+              "example": {
+                "input": {
+                  "phase": "intensive",
+                  "consecutiveDays": 10,
+                  "dosesTakenInPhase": 30,
+                  "dosesPlannedInPhase": 60
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/assessHepatitis": {
+      "post": {
+        "operationId": "assessHepatitis",
+        "tags": [
+          "不良反應"
+        ],
+        "summary": "藥物性肝炎處置（圖 5-1）",
+        "description": "對應引擎函式 `assessHepatitis(input)`；欄位與輸出詳見 js/engine/API.md §8。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "properties": {
+                  "input": {
+                    "$ref": "#/components/schemas/Object"
+                  }
+                }
+              },
+              "example": {
+                "input": {
+                  "context": "tb",
+                  "altXuln": 6,
+                  "symptomatic": false
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/assessAdr": {
+      "post": {
+        "operationId": "assessAdr",
+        "tags": [
+          "不良反應"
+        ],
+        "summary": "其他不良反應處置",
+        "description": "對應引擎函式 `assessAdr(input)`；欄位與輸出詳見 js/engine/API.md §8。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "properties": {
+                  "input": {
+                    "$ref": "#/components/schemas/Object"
+                  }
+                }
+              },
+              "example": {
+                "input": {
+                  "type": "uric_acid",
+                  "uricAcid": 10,
+                  "arthritis": "none"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/rechallengeSchedule": {
+      "post": {
+        "operationId": "rechallengeSchedule",
+        "tags": [
+          "不良反應"
+        ],
+        "summary": "重新給藥流程（表 5-1、5-2）",
+        "description": "對應引擎函式 `rechallengeSchedule(input)`；欄位與輸出詳見 js/engine/API.md §8。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "properties": {
+                  "input": {
+                    "$ref": "#/components/schemas/Object"
+                  }
+                }
+              },
+              "example": {
+                "input": {
+                  "type": "hepatitis",
+                  "patient": {
+                    "ageYears": 45,
+                    "weightKg": 60,
+                    "sex": "M"
+                  },
+                  "startDate": "2027-02-01",
+                  "includePza": false
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/recommendDrTb": {
+      "post": {
+        "operationId": "recommendDrTb",
+        "tags": [
+          "抗藥性結核病"
+        ],
+        "summary": "抗藥性結核病處方選項（RR／MDR／pre-XDR／XDR）",
+        "description": "對應引擎函式 `recommendDrTb(patient, dr)`；欄位與輸出詳見 js/engine/API.md「抗藥性結核病」。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "patient",
+                  "dr"
+                ],
+                "properties": {
+                  "patient": {
+                    "$ref": "#/components/schemas/Patient"
+                  },
+                  "dr": {
+                    "$ref": "#/components/schemas/DrInput"
+                  }
+                }
+              },
+              "example": {
+                "patient": {
+                  "ageYears": 40,
+                  "weightKg": 60,
+                  "sex": "F",
+                  "pregnant": false,
+                  "heightCm": 160
+                },
+                "dr": {
+                  "dst": {
+                    "rmp": "R",
+                    "inh": "R",
+                    "fq": "S"
+                  },
+                  "site": "pulmonary",
+                  "cavity": false,
+                  "bilateralCavities": false,
+                  "extensive": false
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auditDrTbPrescription": {
+      "post": {
+        "operationId": "auditDrTbPrescription",
+        "tags": [
+          "抗藥性結核病"
+        ],
+        "summary": "抗藥性結核病處方檢核",
+        "description": "對應引擎函式 `auditDrTbPrescription(patient, dr, rx)`；欄位與輸出詳見 js/engine/API.md「抗藥性結核病」。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "patient",
+                  "dr",
+                  "rx"
+                ],
+                "properties": {
+                  "patient": {
+                    "$ref": "#/components/schemas/Patient"
+                  },
+                  "dr": {
+                    "$ref": "#/components/schemas/DrInput"
+                  },
+                  "rx": {
+                    "$ref": "#/components/schemas/DrRx"
+                  }
+                }
+              },
+              "example": {
+                "patient": {
+                  "ageYears": 40,
+                  "weightKg": 60,
+                  "sex": "F",
+                  "pregnant": false,
+                  "heightCm": 160
+                },
+                "dr": {
+                  "dst": {
+                    "rmp": "R",
+                    "inh": "R",
+                    "fq": "S"
+                  },
+                  "site": "pulmonary",
+                  "cavity": false,
+                  "bilateralCavities": false,
+                  "extensive": false
+                },
+                "rx": {
+                  "regimenId": "BPALM",
+                  "weekOfTreatment": 4,
+                  "bdqScheme": "loading_tiw",
+                  "items": [
+                    {
+                      "drug": "BDQ",
+                      "doseMg": 200,
+                      "frequency": "tiw"
+                    },
+                    {
+                      "drug": "Pa",
+                      "doseMg": 200
+                    },
+                    {
+                      "drug": "LZD",
+                      "doseMg": 600
+                    },
+                    {
+                      "drug": "MFX",
+                      "doseMg": 400
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/drTbCourseEvent": {
+      "post": {
+        "operationId": "drTbCourseEvent",
+        "tags": [
+          "抗藥性結核病"
+        ],
+        "summary": "抗藥性結核病療程事件（中斷、培養仍陽性等）",
+        "description": "對應引擎函式 `drTbCourseEvent(patient, dr, event)`；欄位與輸出詳見 js/engine/API.md「抗藥性結核病」。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "patient",
+                  "dr",
+                  "event"
+                ],
+                "properties": {
+                  "patient": {
+                    "$ref": "#/components/schemas/Patient"
+                  },
+                  "dr": {
+                    "$ref": "#/components/schemas/DrInput"
+                  },
+                  "event": {
+                    "$ref": "#/components/schemas/DrEvent"
+                  }
+                }
+              },
+              "example": {
+                "patient": {
+                  "ageYears": 40,
+                  "weightKg": 60,
+                  "sex": "F",
+                  "pregnant": false,
+                  "heightCm": 160
+                },
+                "dr": {
+                  "dst": {
+                    "rmp": "R",
+                    "inh": "R",
+                    "fq": "S"
+                  },
+                  "site": "pulmonary",
+                  "cavity": false,
+                  "bilateralCavities": false,
+                  "extensive": false
+                },
+                "event": {
+                  "regimenId": "BPALM",
+                  "type": "bdq_interruption",
+                  "days": 10
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "引擎結果（ok:false 也是 200：代表輸入無效或不適用，result.errors 有說明）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "參數缺漏、不認得的參數或欄位名稱（可能拼錯）、JSON 格式錯誤",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "金鑰錯誤（僅在服務設定了金鑰時）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "僅在服務設定 TBDRUG_API_KEY 時需要"
+      }
+    },
+    "schemas": {
+      "Patient": {
+        "type": "object",
+        "description": "所有功能共用的病人條件。請勿傳入姓名、身分證字號、病歷號等可識別個人的資料；引擎不需要也不使用。",
+        "required": [
+          "weightKg"
+        ],
+        "properties": {
+          "ageYears": {
+            "type": "number",
+            "description": "年齡（歲），可為小數。未滿 18 歲＝兒童。ageYears 與 ageMonths 至少給一個",
+            "minimum": 0,
+            "maximum": 120
+          },
+          "ageMonths": {
+            "type": "number",
+            "description": "總月齡；未滿 2 歲以此為準。兩者皆給時須一致",
+            "minimum": 0
+          },
+          "weightKg": {
+            "type": "number",
+            "description": "體重（公斤），必填",
+            "minimum": 1,
+            "maximum": 300
+          },
+          "heightCm": {
+            "type": "number",
+            "description": "身高（公分）；僅抗藥性結核病功能用於計算 BMI",
+            "minimum": 30,
+            "maximum": 250
+          },
+          "sex": {
+            "type": "string",
+            "description": "性別",
+            "enum": [
+              "M",
+              "F"
+            ]
+          },
+          "pregnant": {
+            "type": "boolean",
+            "description": "懷孕。未提供＝未懷孕（抗藥性結核病功能中未提供＝未知）"
+          },
+          "breastfeeding": {
+            "type": "boolean",
+            "description": "哺乳"
+          },
+          "renal": {
+            "type": "string",
+            "description": "腎功能。unknown＝以正常腎功能計算並加警示",
+            "enum": [
+              "normal",
+              "ccr_lt30",
+              "hemodialysis",
+              "unknown"
+            ]
+          },
+          "hiv": {
+            "type": "object",
+            "properties": {
+              "positive": {
+                "type": "boolean"
+              },
+              "cd4": {
+                "type": "number",
+                "description": "CD4（cells/μL）",
+                "minimum": 0
+              },
+              "art": {
+                "type": "string",
+                "description": "目前的抗病毒藥物；請盡量傳個別藥物而非類別。只能傳一個值（複方請傳與 rifamycin 交互作用最需注意的成分）",
+                "enum": [
+                  "none",
+                  "insti",
+                  "pi_or_cobi",
+                  "pi_ritonavir",
+                  "drv_cobi",
+                  "evg_cobi",
+                  "nnrti",
+                  "other",
+                  "dtg",
+                  "ral",
+                  "bic",
+                  "efv",
+                  "rpv",
+                  "dor",
+                  "etr"
+                ]
+              }
+            }
+          },
+          "conditions": {
+            "type": "object",
+            "description": "共病，皆為 boolean，預設 false",
+            "properties": {
+              "diabetes": {
+                "type": "boolean"
+              },
+              "malnutrition": {
+                "type": "boolean"
+              },
+              "alcoholism": {
+                "type": "boolean"
+              },
+              "chronicLiverDisease": {
+                "type": "boolean"
+              },
+              "peripheralNeuropathy": {
+                "type": "boolean"
+              },
+              "gout": {
+                "type": "boolean"
+              },
+              "visualImpairment": {
+                "type": "boolean"
+              },
+              "anticoagulant": {
+                "type": "boolean"
+              },
+              "transplant": {
+                "type": "boolean"
+              },
+              "epilepsy": {
+                "type": "boolean"
+              },
+              "psychiatric": {
+                "type": "boolean"
+              },
+              "hearingImpairment": {
+                "type": "boolean"
+              },
+              "myastheniaGravis": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "Disease": {
+        "type": "object",
+        "description": "活動性結核病的疾病條件（全部選填）",
+        "properties": {
+          "history": {
+            "type": "string",
+            "description": "治療史",
+            "enum": [
+              "new",
+              "relapse",
+              "after_ltfu",
+              "after_failure",
+              "other_previously_treated",
+              "unknown"
+            ]
+          },
+          "site": {
+            "type": "string",
+            "description": "部位",
+            "enum": [
+              "pulmonary",
+              "lymph",
+              "pleural",
+              "genitourinary",
+              "bone_joint",
+              "cns",
+              "abdominal",
+              "pericardial",
+              "miliary",
+              "other_ep"
+            ]
+          },
+          "cavitaryOrExtensive": {
+            "type": "boolean",
+            "description": "胸部 X 光廣泛或開洞"
+          },
+          "month2CulturePositive": {
+            "type": "boolean",
+            "description": "治療滿 2 個月培養仍陽性"
+          },
+          "pzaFullIntensive": {
+            "type": "boolean",
+            "description": "加強期是否全程使用 PZA（預設 true）"
+          },
+          "severe": {
+            "type": "boolean",
+            "description": "兒童：醫師判定為嚴重肺外結核"
+          },
+          "bilateralCavities": {
+            "type": "boolean"
+          },
+          "dst": {
+            "type": "object",
+            "description": "藥敏結果",
+            "properties": {
+              "inh": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "rmp": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "emb": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "pza": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "fq": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "lzd": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "bdq": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              }
+            }
+          },
+          "rmpMolecular": {
+            "type": "string",
+            "description": "RMP 快速分子檢測",
+            "enum": [
+              "not_done",
+              "sensitive",
+              "resistant"
+            ]
+          },
+          "intolerant": {
+            "type": "array",
+            "description": "因不良反應無法使用的藥物（B＝rifabutin）",
+            "items": {
+              "type": "string",
+              "enum": [
+                "H",
+                "R",
+                "E",
+                "Z",
+                "B"
+              ]
+            }
+          },
+          "hrIdentifiedAfterStart": {
+            "type": "boolean"
+          },
+          "hrHighRisk": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RxItem": {
+        "type": "object",
+        "description": "處方的一個品項。單方給 doseMg（單次劑量）；複方給 tablets（0.5 的倍數）",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "單方代碼（INH、RMP、PZA、EMB、RFB、SM、KM、AMK、LFX、MFX、TBN、CS、PAS、LZD、RPT）或複方代碼（AKT-4、AKT-3、RFT、RFN300、RFN150、RHZ-DT、RH-DT、HP-FDC）"
+          },
+          "doseMg": {
+            "type": "number",
+            "description": "單次劑量（mg）"
+          },
+          "tablets": {
+            "type": "number",
+            "description": "複方顆數"
+          },
+          "frequency": {
+            "type": "string",
+            "description": "頻率，預設 daily（HP-FDC 預設 weekly）",
+            "enum": [
+              "daily",
+              "tiw",
+              "biw",
+              "biw_tiw",
+              "weekly",
+              "bid",
+              "bid_tid"
+            ]
+          }
+        }
+      },
+      "TbRx": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RxItem"
+            }
+          },
+          "phaseId": {
+            "type": "string",
+            "description": "階段代碼；未給時以 monthOfTreatment 推定"
+          },
+          "monthOfTreatment": {
+            "type": "number",
+            "description": "目前為療程第幾個月"
+          },
+          "plannedTotalMonths": {
+            "type": "number",
+            "description": "預定總療程月數；未給則不檢核療程長度"
+          },
+          "pyridoxine": {
+            "type": "boolean",
+            "description": "是否併用 B6；明確為 false 才會檢核"
+          },
+          "addedDrugs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "poorResponse": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LtbiCtx": {
+        "type": "object",
+        "properties": {
+          "indexDst": {
+            "type": "string",
+            "description": "指標個案藥敏",
+            "enum": [
+              "susceptible",
+              "unknown",
+              "inh_r",
+              "rmp_r",
+              "mdr",
+              "mdr_fq_r"
+            ]
+          },
+          "activeTbExcluded": {
+            "type": "boolean",
+            "description": "已排除活動性結核病"
+          },
+          "cxrWithinMonth": {
+            "type": "boolean",
+            "description": "1 個月內有胸部 X 光"
+          },
+          "interactingDrugs": {
+            "type": "boolean"
+          },
+          "tnfBlocker": {
+            "type": "boolean"
+          },
+          "hivPoorControl": {
+            "type": "boolean"
+          },
+          "fqAlternative": {
+            "type": "boolean"
+          },
+          "isContact": {
+            "type": "boolean",
+            "description": "預設 true"
+          }
+        }
+      },
+      "LtbiRx": {
+        "type": "object",
+        "required": [
+          "regimenId",
+          "items"
+        ],
+        "properties": {
+          "regimenId": {
+            "type": "string",
+            "description": "處方代碼",
+            "enum": [
+              "3HP",
+              "1HP",
+              "3HR",
+              "4R",
+              "6H",
+              "9H",
+              "6FQ",
+              "9FQ"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RxItem"
+            }
+          },
+          "plannedDoses": {
+            "type": "number",
+            "description": "預定總劑次"
+          },
+          "dot": {
+            "type": "boolean",
+            "description": "是否都治"
+          },
+          "courseType": {
+            "type": "string",
+            "description": "new｜resume｜restart 等，見 API.md"
+          }
+        }
+      },
+      "DrInput": {
+        "type": "object",
+        "description": "抗藥性結核病的條件。全部選填；未提供＝未知，不會被當成正常。dst.rmp 須為 R，或 rmpMolecular 為 resistant",
+        "properties": {
+          "dst": {
+            "type": "object",
+            "properties": {
+              "rmp": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "inh": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "fq": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "bdq": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "lzd": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "cfz": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "dlm": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "pa": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "pza": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "emb": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "amk": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "sm": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "pto": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "cs": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              },
+              "pas": {
+                "type": "string",
+                "description": "R＝抗藥、S＝敏感、U＝未知（預設）",
+                "enum": [
+                  "R",
+                  "S",
+                  "U"
+                ]
+              }
+            }
+          },
+          "rmpMolecular": {
+            "type": "string",
+            "enum": [
+              "resistant",
+              "sensitive",
+              "not_done"
+            ]
+          },
+          "inhMutation": {
+            "type": "string",
+            "enum": [
+              "inhA",
+              "katG",
+              "both",
+              "none",
+              "unknown"
+            ]
+          },
+          "site": {
+            "type": "string",
+            "description": "部位，預設 pulmonary",
+            "enum": [
+              "pulmonary",
+              "ep_other",
+              "lymph",
+              "pleural",
+              "cns",
+              "bone_joint",
+              "miliary",
+              "pericardial",
+              "disseminated"
+            ]
+          },
+          "cavity": {
+            "type": "boolean"
+          },
+          "bilateralCavities": {
+            "type": "boolean"
+          },
+          "extensive": {
+            "type": "boolean"
+          },
+          "smearGrade": {
+            "type": "string",
+            "description": "痰塗片分級",
+            "enum": [
+              "neg",
+              "scanty",
+              "1+",
+              "2+",
+              "3+",
+              "unknown"
+            ]
+          },
+          "priorExposure": {
+            "type": "object",
+            "description": "曾使用 1 個月以上的藥物：{ 藥物代碼或 fq: boolean }",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "priorFailure": {
+            "type": "boolean"
+          },
+          "intolerant": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "藥物代碼"
+            }
+          },
+          "labs": {
+            "type": "object",
+            "properties": {
+              "hb": {
+                "type": "number",
+                "description": "血色素 g/dL"
+              },
+              "plt": {
+                "type": "number",
+                "description": "血小板 ×10³/µL"
+              },
+              "anc": {
+                "type": "number",
+                "description": "嗜中性球 cells/µL"
+              },
+              "qtcMs": {
+                "type": "number",
+                "description": "QTcF（ms）"
+              },
+              "altUln": {
+                "type": "number",
+                "description": "ALT，正常上限之倍數"
+              }
+            }
+          },
+          "neuropathyGrade": {
+            "type": "number",
+            "description": "周邊神經病變分級",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "cardiacRisk": {
+            "type": "boolean"
+          },
+          "comeds": {
+            "type": "object",
+            "description": "併用藥物",
+            "properties": {
+              "efavirenz": {
+                "type": "boolean",
+                "description": "efavirenz"
+              },
+              "ritonavirOrCobi": {
+                "type": "boolean",
+                "description": "含 ritonavir 或 cobicistat 之藥物"
+              },
+              "azole": {
+                "type": "boolean",
+                "description": "azole 類抗黴菌藥"
+              },
+              "ssriOrMaoi": {
+                "type": "boolean",
+                "description": "SSRI 或 MAOI"
+              },
+              "otherQtDrugs": {
+                "type": "boolean",
+                "description": "其他延長 QT 之藥物"
+              },
+              "cyp3aInducer": {
+                "type": "boolean",
+                "description": "其他 CYP3A 誘導劑"
+              }
+            }
+          }
+        }
+      },
+      "DrRx": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "regimenId": {
+            "type": "string",
+            "description": "auto 或處方代碼",
+            "enum": [
+              "auto",
+              "BPALM",
+              "BPAL",
+              "BPALC",
+              "BDLLFXC",
+              "ORAL9",
+              "ORAL9_LZD",
+              "BLMZ",
+              "BLLFXCZ",
+              "BDLLFXZ",
+              "LONG",
+              "STREAM_ORAL",
+              "STREAM_CONTROL",
+              "STREAM_6M",
+              "NEXT",
+              "INDIA_PREXDR"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "properties": {
+                "drug": {
+                  "type": "string",
+                  "description": "藥物代碼：BDQ、Pa、LZD、MFX、LFX、CFZ、CS、TRD、DLM、EMB、PZA、INH、PTO、AMK、SM、KM、IPM、MPM、AMX_CLV、PAS（亦可用 code）"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "doseMg": {
+                  "type": "number",
+                  "description": "單次劑量（mg）"
+                },
+                "pmDoseMg": {
+                  "type": "number",
+                  "description": "frequency 為 am_pm 時的晚上劑量"
+                },
+                "frequency": {
+                  "type": "string",
+                  "description": "預設 daily",
+                  "enum": [
+                    "daily",
+                    "bid",
+                    "tid",
+                    "q12h",
+                    "q8h",
+                    "q6h",
+                    "tiw",
+                    "biw",
+                    "biw_tiw",
+                    "am_pm"
+                  ]
+                }
+              }
+            }
+          },
+          "weekOfTreatment": {
+            "type": "number",
+            "description": "目前為療程第幾週"
+          },
+          "plannedTotalWeeks": {
+            "type": "number",
+            "description": "預定總療程週數"
+          },
+          "bdqScheme": {
+            "type": "string",
+            "description": "bedaquiline 給法",
+            "enum": [
+              "loading_tiw",
+              "daily"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DrEvent"
+            }
+          }
+        }
+      },
+      "DrEvent": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "description": "療程事件；各 type 所需的參數見 GET /v1/meta 或 API.md",
+        "properties": {
+          "regimenId": {
+            "type": "string",
+            "description": "處方代碼"
+          },
+          "type": {
+            "type": "string",
+            "description": "事件類型",
+            "enum": [
+              "bdq_interruption",
+              "lzd_permanent_stop",
+              "lzd_dose_reduction",
+              "fq_resistance_found",
+              "mfx_intolerant",
+              "smear_positive",
+              "culture_positive",
+              "missed_doses",
+              "drug_permanent_stop",
+              "new_resistance",
+              "pregnancy",
+              "drug_interruption"
+            ]
+          },
+          "days": {
+            "type": "number"
+          },
+          "week": {
+            "type": "number"
+          },
+          "month": {
+            "type": "number"
+          },
+          "doseMg": {
+            "type": "number"
+          },
+          "drug": {
+            "type": "string"
+          },
+          "duringLoading": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DrugCode": {
+        "type": "string",
+        "description": "單方藥物代碼",
+        "enum": [
+          "INH",
+          "RMP",
+          "PZA",
+          "EMB",
+          "RFB",
+          "SM",
+          "KM",
+          "AMK",
+          "LFX",
+          "MFX",
+          "TBN",
+          "CS",
+          "PAS",
+          "LZD",
+          "RPT"
+        ]
+      },
+      "FdcCode": {
+        "type": "string",
+        "description": "複方製劑代碼",
+        "enum": [
+          "AKT-4",
+          "AKT-3",
+          "RFT",
+          "RFN300",
+          "RFN150",
+          "RHZ-DT",
+          "RH-DT",
+          "HP-FDC"
+        ]
+      },
+      "DrugCodeList": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DrugCode"
+        }
+      },
+      "Object": {
+        "type": "object",
+        "description": "欄位見對應的 API.md 章節與本功能的範例"
+      },
+      "Cite": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "指引出處",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "chapter": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          }
+        }
+      },
+      "Alert": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "danger",
+              "warning",
+              "info",
+              "success"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "cite": {
+            "$ref": "#/components/schemas/Cite"
+          },
+          "source": {
+            "type": "string",
+            "description": "TW＝台灣指引；WHO、ATS＝補充來源；TOOL＝本工具的處理"
+          }
+        }
+      },
+      "Trace": {
+        "type": "object",
+        "description": "觸發的規則（決策過程）",
+        "properties": {
+          "ruleId": {
+            "type": "string",
+            "description": "規則代碼，可用 GET /v1/rules/{id} 查詢"
+          },
+          "title": {
+            "type": "string"
+          },
+          "when": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "object"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "cite": {
+            "$ref": "#/components/schemas/Cite"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "Meta": {
+        "type": "object",
+        "description": "請連同呼叫端自己的紀錄一併保存，以便日後追查當時使用的規則版本",
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "guidelineEdition": {
+            "type": "string"
+          },
+          "guidelineLabel": {
+            "type": "string"
+          },
+          "guidelineNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rulesCheckedOn": {
+            "type": "string"
+          },
+          "ruleCount": {
+            "type": "integer"
+          },
+          "engineHash": {
+            "type": "string",
+            "description": "引擎原始碼雜湊；規則或邏輯有任何改動即不同"
+          },
+          "disclaimer": {
+            "type": "string"
+          }
+        }
+      },
+      "Result": {
+        "type": "object",
+        "description": "引擎結果。共通欄位如下，其餘欄位依功能而異（見 API.md）",
+        "additionalProperties": true,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "false＝輸入無效或不適用；此時不含任何劑量或處方，errors 有說明"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "alerts": {
+            "type": "array",
+            "description": "已依嚴重度排序（danger 在前）",
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            }
+          },
+          "trace": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Trace"
+            }
+          },
+          "referral": {
+            "type": "boolean",
+            "description": "true＝指引要求轉介，本工具不輸出處方"
+          },
+          "expertConsult": {
+            "type": "boolean",
+            "description": "true＝需與專家討論"
+          }
+        }
+      },
+      "Success": {
+        "type": "object",
+        "required": [
+          "meta",
+          "operation",
+          "ok",
+          "result"
+        ],
+        "properties": {
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "同 result.ok"
+          },
+          "result": {
+            "$ref": "#/components/schemas/Result"
+          },
+          "warnings": {
+            "type": "array",
+            "description": "僅在關閉嚴格模式時出現",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "meta",
+          "error"
+        ],
+        "properties": {
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

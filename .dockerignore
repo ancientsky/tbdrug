@@ -1,0 +1,7 @@
+.git
+node_modules
+raw
+tests
+docs
+assets
+tools

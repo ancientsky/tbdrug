@@ -102,6 +102,14 @@ node tests/ui/drtb.mjs
 
 設計契約見 [`docs/mdr/DESIGN.md`](docs/mdr/DESIGN.md)；畫面測試為 `node tests/ui/drtb.mjs`（已納入 `npm run test:ui`）。
 
+## 與其他系統整合
+
+引擎可以嵌入醫令系統或公衛管理系統使用，有三種方式：直接 `import`、自架的 HTTP 服務（`node service/server.mjs`，附 `service/Dockerfile` 與 OpenAPI 文件）、
+以及處理 JSONL 的批次檢核工具（`node service/cli.mjs`）。三者都在呼叫端自己的環境執行，病人資料不離開該環境；本專案不提供公開的線上 API。
+每個回應都帶引擎版本、指引版次與引擎雜湊；拼錯的欄位名稱預設會被拒絕，而不是被默默忽略。
+
+說明與限制見 [`docs/integration/README.md`](docs/integration/README.md)。代碼對照（健保藥品代碼等）與 CDS Hooks／FHIR 尚未提供。
+
 ## 問題回報（給協助測試的同仁）
 
 「結核病處方」、「處方審核」與「抗藥性結核」的結果旁有「回報問題」按鈕；其他頁面的按鈕在頁面下方。
